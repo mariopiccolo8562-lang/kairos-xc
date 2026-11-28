@@ -27,6 +27,8 @@ import androidx.recyclerview.widget.RecyclerView
 class LiveActivity : BaseActivity() {
     private lateinit var cats: RecyclerView
     private lateinit var channels: RecyclerView
+    /** il cursore che scappa sulla freccia in alto torna sull'elenco dei canali (28 novembre 2026) */
+    private lateinit var guard: ListGuard
     private lateinit var empty: TextView
     private lateinit var catName: TextView
     private lateinit var pvideo: FrameLayout
@@ -138,6 +140,7 @@ class LiveActivity : BaseActivity() {
         cats.adapter = catAdapter
         channels.fast()
         channels.adapter = chAdapter
+        guard = ListGuard(channels, findViewById<View>(R.id.back).parent as View).also { it.attach() }
 
         curCat = intent.getStringExtra("cat") ?: Store.lastLiveCat.ifEmpty { Db.ALL }
         restoreK = Store.lastLiveK
@@ -254,6 +257,9 @@ class LiveActivity : BaseActivity() {
                 val prevFocus = if (hadFocus) channels.focusedChild?.let { channels.getChildAdapterPosition(it) }?.takeIf { it >= 0 } ?: curPos else -1
                 // elenco nuovo: il canale selezionato si rilegge dal cursore nuovo
                 curPos = -1; curRow = null
+                // cursore sull'elenco: mentre si scambia lo tiene l'elenco stesso (prima la riga che spariva lo passava alla
+                // freccia in alto)
+                if (hadFocus) channels.park()
                 chAdapter.swap(cur)
                 val count = cur.count
                 empty.visibility = if (count == 0) View.VISIBLE else View.GONE
@@ -270,16 +276,19 @@ class LiveActivity : BaseActivity() {
                     count > 0 && (focus || hadFocus || (!cats.hasFocus() && currentFocus == null)) -> { channels.scrollToPosition(0); focusChannel(0) }
                     else -> channels.scrollToPosition(0)
                 }
+                // elenco vuoto con il cursore sull'elenco: va sulla categoria in uso (non sulla freccia in alto); cursore tenuto
+                // dall'elenco senza un canale da ritrovare: va su un canale in vista
+                if (count == 0 && hadFocus) cats.focusAt(catAdapter.selected)
+                else if (hadFocus) channels.post { if (channels.isFocused) channels.focusVisible() }
             }
         }
     }
 
     private fun focusChannel(pos: Int) {
         channels.scrollToPosition(pos)
-        channels.post {
-            val v = channels.findViewHolderForAdapterPosition(pos)?.itemView
-            if (v != null) v.requestFocus() else channels.post { channels.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
-        }
+        guard.last = pos
+        // appena l'elenco lo ha disegnato (prima due soli tentativi: sulle chiavette lente andavano a vuoto)
+        channels.focusWhenReady(pos)
     }
 
     /* ---------------- canale selezionato ---------------- */
@@ -529,8 +538,11 @@ class LiveActivity : BaseActivity() {
                     code == KeyEvent.KEYCODE_DPAD_LEFT && e.action == KeyEvent.ACTION_DOWN -> { cats.focusAt(catAdapter.selected); true }
                     // SU e GIÙ non escono mai dall'elenco: in fondo alla categoria il cursore resta sull'ultimo canale (prima
                     // saltava su una categoria a sinistra o sui pulsanti del riquadro). Dal primo canale SU va ai pulsanti in alto
-                    (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP) && e.action == KeyEvent.ACTION_DOWN ->
-                        channels.keepInside(h.itemView, code == KeyEvent.KEYCODE_DPAD_UP, h.bindingAdapterPosition == 0, cats)
+                    (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP) && e.action == KeyEvent.ACTION_DOWN -> {
+                        val first = h.bindingAdapterPosition == 0
+                        if (first && code == KeyEvent.KEYCODE_DPAD_UP) guard.wantTop() // dal primo canale si sale di proposito
+                        channels.keepInside(h.itemView, code == KeyEvent.KEYCODE_DPAD_UP, first, cats)
+                    }
                     else -> false
                 }
             }

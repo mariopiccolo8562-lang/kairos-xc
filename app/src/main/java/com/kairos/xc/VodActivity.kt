@@ -24,6 +24,8 @@ class VodActivity : BaseActivity() {
     private lateinit var catAdapter: CatAdapter
     private val posters = PosterAdapter()
     private lateinit var glm: GridLayoutManager
+    /** il cursore che scappa sulla freccia in alto torna sulla griglia (28 novembre 2026) */
+    private lateinit var guard: ListGuard
     private var curCat = Db.ALL
     private var pendingCat: Db.Cat? = null
     private var favSet: Set<String> = emptySet()
@@ -69,6 +71,7 @@ class VodActivity : BaseActivity() {
         grid.layoutManager = glm
         grid.fast()
         grid.adapter = posters
+        guard = ListGuard(grid, findViewById<View>(R.id.back).parent as View).also { it.attach() }
         grid.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or2, _ ->
             if (r - l != or2 - ol) {
                 val item = posterW + Ui.dp(this, 14)
@@ -190,15 +193,20 @@ class VodActivity : BaseActivity() {
                 val anchor = if (!keep) -1 else if (focusPos >= 0) focusPos else glm.findFirstVisibleItemPosition()
                 val anchorTop = if (anchor >= 0) (glm.findViewByPosition(anchor)?.top ?: grid.paddingTop) - grid.paddingTop else 0
                 val anchorK = if (anchor >= 0) keyAt(posters.cursor, anchor) else ""
+                // cursore sulla griglia: mentre l'elenco si scambia lo tiene la griglia stessa. Prima la riga che spariva lo
+                // passava alla freccia in alto (28 novembre 2026: categoria nuova arrivata mentre si scorreva già)
+                if (hadFocus) grid.park()
                 posters.swap(cur)
                 val n = cur.count
-                if (!keep) grid.scrollToPosition(0)
+                if (!keep) { grid.scrollToPosition(0); guard.last = -1 }
                 else if (n > 0 && anchor >= 0) {
                     val at = ListNav.findNear(n, anchor, 200, anchorK) { i -> keyAt(cur, i) }
                     val to = (if (at >= 0) at else anchor).coerceIn(0, n - 1)
                     glm.scrollToPositionWithOffset(to, anchorTop)
-                    if (focusPos >= 0) grid.focusWhenReady(to)
+                    if (focusPos >= 0) { guard.last = to; grid.focusWhenReady(to) }
                 }
+                // elenco vuoto con il cursore sulla griglia: va sulla categoria in uso (non sulla freccia in alto)
+                if (n == 0 && hadFocus) focusCats()
                 empty.visibility = if (n == 0) View.VISIBLE else View.GONE
                 if (n == 0) empty.text = when {
                     text.isNotBlank() -> "Nessun risultato per «$text»"
@@ -207,7 +215,11 @@ class VodActivity : BaseActivity() {
                     Sync.running -> "Sto caricando i contenuti…"
                     else -> "Nessun contenuto."
                 }
-                if (n > 0 && !keep && (focus || hadFocus) && !query.hasFocus()) grid.post { grid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+                // al primo titolo appena la griglia lo ha disegnato (prima un solo tentativo: sulle chiavette lente andava a vuoto e
+                // il cursore restava sulla freccia in alto)
+                if (n > 0 && !keep && (focus || hadFocus) && !query.hasFocus()) { guard.last = 0; grid.focusWhenReady(0) }
+                // cursore tenuto dalla griglia senza un titolo da ritrovare: va su un titolo in vista
+                else if (n > 0 && hadFocus && focusPos < 0) grid.post { if (grid.isFocused) grid.focusVisible() }
             }
         }
     }
@@ -275,7 +287,7 @@ class VodActivity : BaseActivity() {
                     // prima colonna: SINISTRA va sempre alle categorie (la griglia altrimenti salta al film della riga sopra)
                     code == KeyEvent.KEYCODE_DPAD_LEFT && e.action == KeyEvent.ACTION_DOWN && pos >= 0 && pos % glm.spanCount == 0 -> { focusCats(); true }
                     // prima riga: SU va alla ricerca
-                    code == KeyEvent.KEYCODE_DPAD_UP && e.action == KeyEvent.ACTION_DOWN && pos in 0 until glm.spanCount -> { query.requestFocus(); true }
+                    code == KeyEvent.KEYCODE_DPAD_UP && e.action == KeyEvent.ACTION_DOWN && pos in 0 until glm.spanCount -> { guard.wantTop(); query.requestFocus(); true }
                     // SU e GIÙ non escono mai dalla griglia: in fondo alla categoria il cursore resta sull'ultimo titolo
                     // (prima saltava su una categoria a sinistra, che caricava la sua lista)
                     (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP) && e.action == KeyEvent.ACTION_DOWN ->

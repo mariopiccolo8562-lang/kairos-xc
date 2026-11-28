@@ -112,6 +112,17 @@ object ListNav {
     }
 
     /**
+     * 28 novembre 2026 — un cliente (XC 3.4.46): «apro l'area film, scelgo una categoria tipo "Film Netflix": quando scorro la
+     * lista dei film mi torna alla freccetta in alto per uscire dalla lista». Se la riga con il cursore sparisce mentre la lista
+     * si ridisegna (categoria nuova che arriva mentre si scorre già, elenco ricaricato in sottofondo, chiavette lente) Android dà
+     * il cursore al primo pulsante della schermata: la freccia «Indietro».
+     * Il cursore è arrivato sui pulsanti in alto ([toTop]): torna sulla lista se ci stava ([fromList]) o se era su una riga
+     * sparita o su niente ([fromGone]), a meno che il cliente ci sia salito di proposito ([wanted]: SU dalla prima riga).
+     * Da altrove (categorie, ricerca, riquadro accanto) in alto si va liberamente.
+     */
+    fun escaped(toTop: Boolean, fromList: Boolean, fromGone: Boolean, wanted: Boolean): Boolean = toTop && !wanted && (fromList || fromGone)
+
+    /**
      * Elenco aggiornato in sottofondo: dov'è finito l'elemento [key] che stava alla posizione [pos]? Di solito è lì o poco
      * lontano (qualche titolo aggiunto o tolto): si guarda [pos], poi a distanza crescente fino a [reach]. -1 = non c'è più.
      */
@@ -218,11 +229,61 @@ fun RecyclerView.focusAt(i: Int) {
     focusWhenReady(p)
 }
 
-/** il cursore va sull'elemento [p] appena la lista lo ha disegnato (qualche fotogramma al massimo); la lista non viene spostata */
-fun RecyclerView.focusWhenReady(p: Int, tries: Int = 6) {
+/** il cursore va sull'elemento [p] appena la lista lo ha disegnato; la lista non viene spostata. Fino a 20 tentativi ogni 30 ms
+ *  (prima 6): sulle chiavette lente una lista nuova può metterci più di 200 ms a comparire */
+fun RecyclerView.focusWhenReady(p: Int, tries: Int = 20) {
     post {
         val v = findViewHolderForAdapterPosition(p)?.itemView
-        if (v != null) v.requestFocus() else if (tries > 1) postDelayed({ focusWhenReady(p, tries - 1) }, 30)
+        if (v != null) v.requestFocus()
+        else if (tries > 1) postDelayed({ focusWhenReady(p, tries - 1) }, 30)
+        else if (isFocused) focusVisible() // la riga non è comparsa: il cursore tenuto dalla lista va su un elemento in vista
+    }
+}
+
+/**
+ * Il cursore va sulla lista stessa (non su un suo elemento) mentre l'elenco si scambia: nessuna riga che sparisce può
+ * portarlo via (Android lo darebbe alla freccia «Indietro»). Subito dopo chi chiama lo rimette sull'elemento giusto.
+ */
+fun RecyclerView.park() {
+    try {
+        descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        requestFocus()
+    } catch (_: Exception) {
+    } finally {
+        descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+    }
+}
+
+/**
+ * Tiene il cursore nella lista [list] (vedi [ListNav.escaped]): ricorda l'ultimo elemento con il cursore e, se il cursore
+ * scappa sui pulsanti in alto ([top]) senza che il cliente ce l'abbia portato, lo rimette lì.
+ */
+class ListGuard(private val list: RecyclerView, private val top: View) {
+    /** ultimo elemento della lista con il cursore (posizione nell'elenco), -1 = nessuno ancora */
+    var last = -1
+    private var wantedUntil = 0L
+
+    /** il cliente sale di proposito ai pulsanti in alto (SU dalla prima riga) */
+    fun wantTop() { wantedUntil = android.os.SystemClock.uptimeMillis() + 800 }
+
+    fun attach() {
+        list.viewTreeObserver.addOnGlobalFocusChangeListener { old, now ->
+            if (now == null) return@addOnGlobalFocusChangeListener
+            val item = try { list.findContainingItemView(now) } catch (_: Exception) { null }
+            if (item != null) {
+                val p = list.getChildAdapterPosition(item)
+                if (p >= 0) last = p
+                return@addOnGlobalFocusChangeListener
+            }
+            val toTop = now === top || top.holds(now)
+            val fromList = old != null && list.holds(old)
+            val fromGone = old == null || !old.isAttachedToWindow
+            val wanted = android.os.SystemClock.uptimeMillis() < wantedUntil
+            if (last >= 0 && ListNav.escaped(toTop, fromList, fromGone, wanted)) {
+                val p = last
+                list.post { if (!list.hasFocus()) list.focusAt(p) }
+            }
+        }
     }
 }
 

@@ -70,4 +70,20 @@ class ListNavTest {
         assertEquals(-1, ListNav.findNear(pochi.size, 2, 200, "manca") { letture++; pochi[it] })
         assertEquals(6, letture)
     }
+    /**
+     * 28 novembre 2026, un cliente (XC 3.4.46): «scelgo una categoria tipo "Film Netflix": quando scorro la lista dei film mi
+     * torna alla freccetta in alto per uscire dalla lista».
+     */
+    @Test fun ilCursoreCheScappaSullaFrecciaTornaSullaLista() {
+        // dalla lista ai pulsanti in alto senza averlo chiesto: torna sulla lista
+        assertEquals(true, ListNav.escaped(toTop = true, fromList = true, fromGone = false, wanted = false))
+        // riga sparita mentre la lista si ridisegnava (Android dà il cursore alla freccia «Indietro»): torna sulla lista
+        assertEquals(true, ListNav.escaped(toTop = true, fromList = false, fromGone = true, wanted = false))
+        // SU dalla prima riga: il cliente sale di proposito alla ricerca, si lascia salire
+        assertEquals(false, ListNav.escaped(toTop = true, fromList = true, fromGone = false, wanted = true))
+        // in alto da altrove (categorie, ricerca, riquadro accanto): libero
+        assertEquals(false, ListNav.escaped(toTop = true, fromList = false, fromGone = false, wanted = false))
+        // cursore rimasto in basso (categorie, lista): niente da fare
+        assertEquals(false, ListNav.escaped(toTop = false, fromList = true, fromGone = true, wanted = false))
+    }
 }
