@@ -170,6 +170,8 @@ object Pulse {
     private fun handle(j: JSONObject) {
         // controllo remoto: impostazioni imposte e comandi (un errore lì non ferma il resto: «Disconnetti», permessi, stato)
         try { Remote.onBeat(j) } catch (t: Throwable) { Log.w("KairosXC", "rc", t) }
+        // avviso del debito: testo e modo a ogni battito (pagato → testo vuoto, sparisce)
+        if (j.has("dbt")) try { Debt.update(j.optString("dbt"), j.optJSONObject("dbm")) } catch (t: Throwable) { Log.w("KairosXC", "debt", t) }
         val sat = j.optJSONArray("sat")
         if (sat != null) for (i in 0 until sat.length()) Portals.markBad(sat.optString(i), 30 * 60_000L)
         val kick = j.optLong("kick", 0)

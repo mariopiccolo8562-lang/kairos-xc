@@ -253,6 +253,7 @@ object Panel {
         if (code >= 400) throw Err(j.optString("error").ifEmpty { "Errore del server (HTTP $code)" })
         val s = State.parse(j)
         if (j.has("rc")) Remote.apply(j.optJSONObject("rc"), j.optString("rcv")) // impostazioni imposte dal pannello
+        if (j.has("debt")) Debt.update(j.optString("debt"), j.optJSONObject("debtMode")) // avviso del debito e come mostrarlo
         // il pannello può indicare un nuovo indirizzo per sé stesso (Impostazioni → server)
         val mv = s.setting("serverUrl").trimEnd('/')
         if (mv.startsWith("https://") && mv != base) {

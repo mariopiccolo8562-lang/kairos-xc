@@ -210,6 +210,7 @@ abstract class BaseActivity : Activity() {
         Updater.offer(this) // versione nuova trovata mentre si guardava un canale: la si propone qui
         // comandi del pannello rimasti in attesa durante la visione (liste, permesso, speed test)
         if (!App.isPlayer(this)) Remote.idle()
+        Debt.show(this) // avviso del debito, se il pannello lo ha acceso per questo cliente
     }
 
     override fun onPause() {
