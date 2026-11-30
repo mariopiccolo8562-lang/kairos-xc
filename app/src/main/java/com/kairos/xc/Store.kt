@@ -204,6 +204,10 @@ object Store {
         set(v) = put("externalEpgUrl", v.trim())
     fun saveEpgBuild(signature: String, at: Long) { p.edit().putString("epgSourceSig", signature).putLong("epgBuiltAt", at).apply() }
     fun clearEpgBuild() { p.edit().remove("epgSourceSig").remove("epgBuiltAt").apply() }
+    /** quante volte di fila il server ha mandato vuota una parte (live / vod / series) delle liste di una playlist: [ListGuard] */
+    fun emptyRuns(pl: String, part: String): Int = p.getInt("emptyRuns:$pl:$part", 0)
+    fun setEmptyRuns(pl: String, part: String, n: Int) { if (emptyRuns(pl, part) != n) p.edit().putInt("emptyRuns:$pl:$part", n).apply() }
+
     fun setSynced(ids: List<String>, sig: String, at: Long) {
         p.edit().putString("syncSig:" + syncKey(ids), Vault.hash(sig)).putLong("syncAt:" + syncKey(ids), at).apply() // impronta: la firma ha utente e password
     }

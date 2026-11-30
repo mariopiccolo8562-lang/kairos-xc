@@ -48,6 +48,12 @@ object Sync {
     @Volatile private var failAt = 0L
     /** portale dell'ultimo errore: l'attesa di 30 minuti vale solo per lui, non per gli altri portali */
     @Volatile private var failKey = ""
+    /** errori di fila sullo stesso portale, e quanto aspettare prima di riprovare: poco se il dispositivo è senza canali ([ListGuard.waitMs]) */
+    @Volatile private var failN = 0
+    @Volatile private var failWait = 30 * 60_000L
+    private val retryR = Runnable { start() }
+    /** una risposta vuota può essere un momento del server: la parte si richiede subito un'altra volta */
+    private class EmptyOnce : Exception()
 
     /**
      * true = da scaricare, false = liste pronte, null = da controllare sul disco (una volta per portale: start() si chiama a ogni
@@ -56,8 +62,8 @@ object Sync {
     private fun needed(pls: List<Playlist>): Boolean? {
         val ids = pls.map { it.id }
         val key = ids.joinToString(",")
-        // dopo un errore si riprova al massimo ogni 30 minuti (o subito con «Aggiorna liste»)
-        if (failKey == key && System.currentTimeMillis() - failAt < 30 * 60_000L) return false
+        // dopo un errore si riprova al massimo ogni 30 minuti (o subito con «Aggiorna liste»); senza canali si riprova prima
+        if (failKey == key && System.currentTimeMillis() - failAt < failWait) return false
         if (!Vault.sameSig(Store.syncSigOf(ids), sig(pls)) || System.currentTimeMillis() - Store.syncAtOf(ids) > 12 * 3600_000L) return true
         // prima volta con la cassaforte: le liste M3U si riscaricano una volta, così nel database non resta l'indirizzo del server
         if (!Store.vaultDb && pls.any { !it.isXtream }) return true
@@ -73,7 +79,9 @@ object Sync {
         if (diskCheck == key) return
         diskCheck = key
         exec.execute {
-            val has = Db.hasData(ids)
+            // 30 novembre 2026: «a posto» vuol dire anche avere i canali. Un portale rimasto senza canali (il server li aveva
+            // mandati vuoti) li riscarica, anche se film e serie ci sono; non si insiste solo se la linea è davvero senza canali
+            val has = Db.hasData(ids) && (Db.hasLive(ids) || pls.all { Store.emptyRuns(it.id, "live") >= ListGuard.LIVE_EMPTY_OK })
             diskCheck = ""
             if (has) { dataOk = key; Epg.schedule(pls) } else ui { if (!running && K.activeIds() == ids) start(force = true) }
         }
@@ -152,27 +160,51 @@ object Sync {
                 val span = 100 / jobs.size
                 val step = { v: Int -> setPct(from + v * span / 100) }
                 var tries = 0
+                var emptyTries = 0
+                val who = if (pls.size > 1) p.name + ": " else ""
                 while (true) {
                 var retry = false
+                var pause = false
+                var soft = ""
                     db.beginTransactionNonExclusive()
                     try {
                         // prima di cancellare le liste vecchie: la linea risponde davvero? (pagina d'errore, linea scaduta…)
                         if (p.isXtream && part == "live") checkLine(p)
+                        val had = if (p.isXtream) Db.countKind(db, p.id, part) else 0
                         if (p.isXtream) Db.dropKind(db, p.id, part) else Db.dropPlaylist(db, p.id)
                         val st = Stmts(db, i * 1_000_000L + parts.indexOf(part) * 300_000L)
-                        if (p.isXtream) xtream(p, st, part, step) else m3u(p, st, step)
+                        if (p.isXtream) {
+                            val got = xtream(p, st, part, step)
+                            // 30 novembre 2026: una lista vuota non cancella più quello che c'era (vedi ListGuard)
+                            if (got == 0 && emptyTries++ == 0) throw EmptyOnce()
+                            val runs = if (got > 0) 0 else (Store.emptyRuns(p.id, part) + 1).coerceAtMost(99)
+                            Store.setEmptyRuns(p.id, part, runs)
+                            when (ListGuard.decide(part, had, got, runs)) {
+                                ListGuard.Act.KEEP_OLD -> throw Exception(ListGuard.msg(part, kept = true))
+                                ListGuard.Act.RETRY_SOON -> soft = ListGuard.msg(part, kept = false)
+                                ListGuard.Act.TAKE -> {}
+                            }
+                        } else {
+                            m3u(p, st, step)
+                            // lista M3U senza canali (solo film): è così davvero, non si riscarica a ogni avvio
+                            Store.setEmptyRuns(p.id, "live", if (Db.countKind(db, p.id, "live") == 0) ListGuard.LIVE_EMPTY_OK else 0)
+                        }
                         db.setTransactionSuccessful()
                         if (!p.isXtream) Store.setPlOrigin(p.id, try { Playlist.origin(URL(Playlist.fixUrl(p.url))) } catch (_: Exception) { "" })
                     } catch (t: Throwable) {
+                        if (t is EmptyOnce) { retry = true; pause = true }
                         // il server non risponde: una volta sola si passa a un indirizzo di riserva e si rifà la parte
-                        if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p) } catch (_: Throwable) { false })) retry = true else {
+                        else if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p) } catch (_: Throwable) { false })) retry = true else {
                             failed.add(p.id)
-                            errors.add((if (pls.size > 1) p.name + ": " else "") + (t.message ?: t.javaClass.simpleName))
+                            errors.add(who + (t.message ?: t.javaClass.simpleName))
                         }
                     } finally {
                         db.endTransaction()
                     }
+                // senza canali e nessuno da tenere: il resto (film, serie) si scarica lo stesso, ma si riprova presto
+                if (soft.isNotEmpty()) errors.add(who + soft)
                 if (!retry) break
+                if (pause) try { Thread.sleep(4_000) } catch (_: InterruptedException) {}
                 }
                 if (p.isXtream) bump(part) else parts.forEach { bump(it) }
                 phase++
@@ -185,16 +217,16 @@ object Sync {
                 Store.setSynced(ids, sig(pls), System.currentTimeMillis())
                 Store.vaultDb = true
                 failAt = 0L
+                failN = 0
                 // scaricato senza errori (anche se il server ha mandato liste vuote): non si riscarica di continuo
                 dataOk = ids.joinToString(",")
                 Epg.syncCompleted(pls) // liste nuove: la guida XMLTV si rilegge in sottofondo (parte quando il caricamento è finito)
-            } else { failAt = System.currentTimeMillis(); failKey = ids.joinToString(",") }
+            } else markFailed(ids)
             // chiesto dal pannello: nessun errore a video (si riprova come sempre)
             error = if (quiet) "" else errors.joinToString(" · ")
         } catch (t: Throwable) {
             error = if (quiet) "" else (t.message ?: t.javaClass.simpleName)
-            failAt = System.currentTimeMillis()
-            failKey = pls.joinToString(",") { it.id }
+            markFailed(pls.map { it.id })
         } finally {
             running = false
             pct = 100
@@ -204,6 +236,20 @@ object Sync {
             val done = pls.map { it.id }
             ui { if (K.activeIds() != done) start() }
         }
+    }
+
+    /**
+     * Scaricamento non riuscito: quando riprovare. Con i canali di prima ancora al loro posto fra mezz'ora, come sempre;
+     * senza canali fra 2, 5, 15 e poi 30 minuti, e da soli: non serve cambiare schermata né premere «Aggiorna liste».
+     */
+    private fun markFailed(ids: List<String>) {
+        val key = ids.joinToString(",")
+        failN = if (failKey == key) failN + 1 else 1
+        failAt = System.currentTimeMillis()
+        failKey = key
+        val none = !Db.hasLive(ids)
+        failWait = ListGuard.waitMs(none, failN)
+        if (none) { val w = failWait + 2_000L; ui { App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, w) } }
     }
 
     /**
@@ -221,6 +267,7 @@ object Sync {
     fun force(quiet: Boolean = false) {
         failAt = 0L
         failKey = ""
+        failN = 0
         start(force = true, quiet = quiet)
     }
 
@@ -258,11 +305,12 @@ object Sync {
 
     /* ---------------- Xtream Codes ---------------- */
     /** una parte ([kind]: live / vod / series) di una playlist Xtream: le sue categorie e i suoi contenuti */
-    private fun xtream(p: Playlist, st: Stmts, kind: String, step: (Int) -> Unit) {
+    private fun xtream(p: Playlist, st: Stmts, kind: String, step: (Int) -> Unit): Int {
+        var got = 0
         val hs = Remote.hideSep
         val known = HashMap<String, Boolean>() // categoria → per adulti
         val catAction = when (kind) { "live" -> "get_live_categories"; "vod" -> "get_vod_categories"; else -> "get_series_categories" }
-        eachObject(p.api(catAction) ?: return, K_CAT) { o ->
+        eachObject(p.api(catAction) ?: return 0, K_CAT) { o ->
             val id = o["category_id"] ?: return@eachObject
             val name = (o["category_name"] ?: "").trim().ifEmpty { "Altro" }
             val key = p.id + ":" + kind + ":" + id
@@ -283,7 +331,7 @@ object Sync {
         when (kind) {
             "live" -> {
                 var n = 0L
-                eachObject(p.api("get_live_streams") ?: return, K_LIVE) { o ->
+                eachObject(p.api("get_live_streams") ?: return 0, K_LIVE) { o ->
                     val sid = o["stream_id"] ?: return@eachObject
                     val name = (o["name"] ?: "").trim()
                     if (hs && sepName(name)) return@eachObject
@@ -299,9 +347,10 @@ object Sync {
                     val arch = if (o["tv_archive"] == "1" || o["tv_archive"] == "true") (o["tv_archive_duration"]?.toDoubleOrNull()?.toLong() ?: 3L).coerceIn(1, 14) else 0L
                     s.bindLong(14, arch)
                     s.executeInsert()
+                    got++
                 }
             }
-            "vod" -> eachObject(p.api("get_vod_streams") ?: return, K_VOD) { o ->
+            "vod" -> eachObject(p.api("get_vod_streams") ?: return 0, K_VOD) { o ->
                 val sid = o["stream_id"] ?: return@eachObject
                 val name = (o["name"] ?: "").trim()
                 if (hs && sepName(name)) return@eachObject
@@ -313,9 +362,10 @@ object Sync {
                 s.s(9, o["rating"]); s.s(10, yearOf(o["year"] ?: o["releasedate"] ?: o["release_date"], name))
                 s.bindLong(11, o["added"]?.toDoubleOrNull()?.toLong() ?: 0); s.bindLong(12, if (ad || adult(name)) 1 else 0)
                 s.executeInsert()
+                got++
             }
             // in modalità leggera la trama non si salva: non si legge nemmeno (testi lunghi, migliaia di serie)
-            else -> eachObject(p.api("get_series") ?: return, if (App.lite) K_SERIES_LITE else K_SERIES) { o ->
+            else -> eachObject(p.api("get_series") ?: return 0, if (App.lite) K_SERIES_LITE else K_SERIES) { o ->
                 val sid = o["series_id"] ?: return@eachObject
                 val name = (o["name"] ?: "").trim()
                 if (hs && sepName(name)) return@eachObject
@@ -329,9 +379,11 @@ object Sync {
                 // la trama arriva comunque aprendo la scheda: in modalità leggera non occupa spazio
                 if (App.lite) s.bindNull(13) else s.s(13, o["plot"]?.take(600))
                 s.executeInsert()
+                got++
             }
         }
         step(100)
+        return got
     }
 
     private val RX_YEAR = Regex("(19|20)\\d{2}")

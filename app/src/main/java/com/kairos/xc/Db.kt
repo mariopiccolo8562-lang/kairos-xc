@@ -227,6 +227,17 @@ object Db {
     }
 
     /** ci sono già canali, film o serie di queste playlist? */
+    /** quante voci ha una parte (live / vod / series) di una playlist: si conta prima di ricaricarla ([ListGuard]) */
+    fun countKind(db: SQLiteDatabase, pl: String, kind: String): Int {
+        val table = if (kind == "live" || kind == "vod") kind else "series"
+        return db.rawQuery("SELECT COUNT(*) FROM $table WHERE pl = ?", arrayOf(pl)).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+
+    /** il portale ha almeno un canale? */
+    fun hasLive(pls: List<String>): Boolean = try {
+        if (pls.isEmpty()) false else r.rawQuery("SELECT EXISTS(SELECT 1 FROM live WHERE pl IN (" + pls.joinToString(",") { "?" } + "))", pls.toTypedArray()).use { c -> c.moveToFirst() && c.getInt(0) == 1 }
+    } catch (_: Exception) { false }
+
     fun hasData(pls: List<String>): Boolean = try {
         if (pls.isEmpty()) false else {
             val ph = pls.joinToString(",") { "?" }

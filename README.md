@@ -99,6 +99,20 @@ Il titolare: «la xc ha gli ultimi visti? e favoriti, poi fammi la ricerca del n
 - I **Preferiti** c'erano già (OK tenuto premuto su un canale o su una locandina), e anche «Continua a guardare» per film e serie: non sono cambiati.
 - Peso: nessuna tabella nuova e nessuna richiesta in rete. L'elenco degli ultimi visti sono al più 20 chiavi nelle preferenze.
 
+## Lista vuota dal server: i canali non spariscono più (3.4.52, 30 novembre 2026)
+
+Il titolare: «nonostante ci sta la lista, XC e Smarters risultano zero canali, sta succedendo spesso».
+
+- **Il difetto.** Quando il server della linea, in un momento di affanno, rispondeva alla richiesta dei canali con una lista vuota (o con una risposta senza canali dentro), l'app la prendeva per buona: cancellava i canali che aveva, segnava le liste come aggiornate e non riprovava per 12 ore. La linea era a posto ma l'app restava a zero canali, senza avviso. Le liste si riscaricano ogni 12 ore e a ogni cambio di utente o password della linea: ogni volta era un'occasione.
+- **Adesso** (regola in `ListGuard.kt`, prove `ListGuardTest`; la applica `Sync.run`):
+  - una risposta vuota si richiede subito una seconda volta, dopo 4 secondi;
+  - canali vuoti e prima c'erano: **restano quelli di prima**; in Home compare «Liste non aggiornate» e si riprova dopo mezz'ora;
+  - canali vuoti e non ce n'erano: si riprova **da soli** dopo 2, 5, 15 e poi 30 minuti, anche restando fermi sulla Home; film e serie intanto si scaricano;
+  - una linea davvero senza canali (solo film) si riconosce dopo 6 risposte vuote di fila: da lì non si insiste più;
+  - film o serie vuoti e prima c'erano: restano quelli di prima; alla terza volta di fila si prende per vero.
+- **Chi è già rimasto a zero** con una versione vecchia: appena apre la 3.4.52 l'app vede che mancano i canali e li riscarica subito, senza aspettare le 12 ore.
+- Le liste M3U avevano già la protezione («la playlist è vuota o non è una M3U valida»).
+
 ## Messa in funzione (una volta sola)
 
 1. Crea su GitHub il repository **`kairos-xc`** (pubblico, altrimenti Downloader e l'aggiornamento automatico non scaricano l'APK) e carica questi file.
