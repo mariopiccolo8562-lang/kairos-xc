@@ -68,6 +68,17 @@ Voce `qbox` del controllo remoto, uguale in tutte le app Kairos, per il riquadro
 
 Il permesso «resInd» bloccato lo nasconde sempre. Non cambiano i nomi dei canali, gli avvisi, la qualità adattiva, e i dati mandati al pannello (risoluzione e FPS in «Online ora»). Una voce cambiata durante la visione vale dal prossimo aggiornamento del riquadro. Il lettore VLC non ha questo riquadro (come prima). Regole in `QBox.kt`, prove in `QBoxTest`; nessun peso in più per le chiavette.
 
+## Cuscinetto d'avvio (3.4.49, 30 novembre 2026)
+Il titolare: «non risolvi il problema della visione: avere un'app che non dia mai problemi». Nello storico dei blocchi del pannello un cliente aveva un blocco su otto canali diversi in dieci minuti: ogni canale parte con circa un secondo di video già scaricato, e alla prima esitazione del flusso si ferma.
+
+- Il «cuscinetto crescente» che c'era arriva **dopo** il blocco e vale solo per quel canale: al canale successivo si ricominciava da capo.
+- Ora la lezione resta (`StartCushion.kt`): se nell'ultima mezz'ora **almeno due canali diversi** si sono bloccati entro un minuto dalla partenza, i canali successivi partono solo quando hanno **3 secondi** di video da parte (5 secondi da quattro canali in su). Attesa massima alla partenza: 4 secondi. Il cliente vede il caricamento un attimo più lungo al posto della rotellina a metà visione.
+- Vale solo per chi ha avuto blocchi: per tutti gli altri i canali partono veloci come prima. Dopo mezz'ora senza blocchi, o riaprendo l'app, si torna alla partenza veloce.
+- Solo per un canale nuovo (`tune` senza `variant`): i cambi di versione dello stesso canale e le ricariche dei rimedi restano rapidi.
+- Con il buffer «Veloce» scelto dal pannello (`p.buffer = fast`) non si fa.
+- Limite: non può mostrare un video che non arriva. Copre le esitazioni del flusso più brevi del video messo da parte.
+- Prove: `StartCushionTest` (8).
+
 ## Messa in funzione (una volta sola)
 
 1. Crea su GitHub il repository **`kairos-xc`** (pubblico, altrimenti Downloader e l'aggiornamento automatico non scaricano l'APK) e carica questi file.

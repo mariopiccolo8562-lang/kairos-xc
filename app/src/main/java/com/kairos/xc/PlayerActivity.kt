@@ -192,6 +192,9 @@ class PlayerActivity : BaseActivity() {
 
     // «cuscinetto crescente»: dopo un blocco breve si riparte solo con un po' più di buffer (nessun riavvio)
     private var cushioning = false
+    /** cuscinetto d'avvio (3.4.49): lo arma tune() per un canale nuovo, lo consuma il primo READY. Mai per i cambi di versione
+     *  dello stesso canale né per le ricariche dei rimedi: quelli devono restare rapidi */
+    private var startCushionArmed = false
     private var cushionTarget = 0L
     private var cushionUntil = 0L
     /** gradini in più decisi dalla scala dei rimedi (+2 s ciascuno, fino a +6 s) */
@@ -304,6 +307,7 @@ class PlayerActivity : BaseActivity() {
             if (p.totalBufferedDuration >= cushionTarget || mono() >= cushionUntil || (st != Player.STATE_READY && st != Player.STATE_BUFFERING)) {
                 cushioning = false
                 p.playWhenReady = true
+                if (st == Player.STATE_READY) hideSpin()
                 return
             }
             App.main.postDelayed(this, 250)
@@ -533,6 +537,7 @@ class PlayerActivity : BaseActivity() {
                         stalled()
                     }
                     if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; drainFrom = 0L }
+                    if (startCushionArmed) { startCushionArmed = false; startCushion() }
                     seeking = false
                     firstReady = true
                     reconnects = 0
@@ -652,6 +657,7 @@ class PlayerActivity : BaseActivity() {
         stalls.add(now); stallsHour.add(now); lastStallAt = now
         stalls.removeAll { now - it > 90_000 }
         Line.stall(stallKey())
+        if (live && playStartAt > 0L) StartCushion.mark(now, stallKey(), now - playStartAt)
         if (stalls.size >= 3) { stalls.clear(); recover("stall", "3 blocchi in 90 s") }
         else cushion(stalls.size)
     }
@@ -671,9 +677,30 @@ class PlayerActivity : BaseActivity() {
         App.main.postDelayed(cushionR, 250)
     }
 
+    /**
+     * «Cuscinetto d'avvio» (3.4.49, vedi [StartCushion]): se nell'ultima mezz'ora più canali si sono bloccati poco dopo la
+     * partenza, questo canale parte solo quando ha qualche secondo di video da parte (al massimo 4 s di attesa). Il cliente
+     * vede il caricamento un attimo più lungo, non la rotellina a metà visione. Con il buffer «Veloce» scelto dal pannello
+     * non si fa: lì il titolare ha chiesto la partenza più rapida possibile.
+     */
+    private fun startCushion() {
+        val p = player ?: return
+        if (!live || cushioning || blocked || kicked) return
+        if (Remote.player("p.buffer", "balanced") == "fast") return
+        val want = StartCushion.want(mono())
+        if (want <= 0L || p.totalBufferedDuration >= want) return
+        cushionTarget = want
+        cushioning = true
+        cushionUntil = mono() + StartCushion.MAX_WAIT_MS
+        p.playWhenReady = false
+        showSpin()
+        App.main.removeCallbacks(cushionR)
+        App.main.postDelayed(cushionR, 250)
+    }
+
     private fun stopCushion() {
         App.main.removeCallbacks(cushionR)
-        if (cushioning) { cushioning = false; player?.playWhenReady = true }
+        if (cushioning) { cushioning = false; player?.playWhenReady = true; if (player?.playbackState == Player.STATE_READY) hideSpin() }
     }
 
     /**
@@ -1312,6 +1339,7 @@ class PlayerActivity : BaseActivity() {
         }
         val my = ++tuneSeq
         if (!variant) curId = id
+        startCushionArmed = !variant
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(slotR)
         slotTries = 0
