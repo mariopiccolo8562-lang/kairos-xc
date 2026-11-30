@@ -48,7 +48,7 @@ object Sync {
     @Volatile private var failAt = 0L
     /** portale dell'ultimo errore: l'attesa di 30 minuti vale solo per lui, non per gli altri portali */
     @Volatile private var failKey = ""
-    /** errori di fila sullo stesso portale, e quanto aspettare prima di riprovare: poco se il dispositivo è senza canali ([ListGuard.waitMs]) */
+    /** errori di fila sullo stesso portale, e quanto aspettare prima di riprovare: poco se il dispositivo è senza canali ([EmptyGuard.waitMs]) */
     @Volatile private var failN = 0
     @Volatile private var failWait = 30 * 60_000L
     private val retryR = Runnable { start() }
@@ -81,7 +81,7 @@ object Sync {
         exec.execute {
             // 30 novembre 2026: «a posto» vuol dire anche avere i canali. Un portale rimasto senza canali (il server li aveva
             // mandati vuoti) li riscarica, anche se film e serie ci sono; non si insiste solo se la linea è davvero senza canali
-            val has = Db.hasData(ids) && (Db.hasLive(ids) || pls.all { Store.emptyRuns(it.id, "live") >= ListGuard.LIVE_EMPTY_OK })
+            val has = Db.hasData(ids) && (Db.hasLive(ids) || pls.all { Store.emptyRuns(it.id, "live") >= EmptyGuard.LIVE_EMPTY_OK })
             diskCheck = ""
             if (has) { dataOk = key; Epg.schedule(pls) } else ui { if (!running && K.activeIds() == ids) start(force = true) }
         }
@@ -175,19 +175,19 @@ object Sync {
                         val st = Stmts(db, i * 1_000_000L + parts.indexOf(part) * 300_000L)
                         if (p.isXtream) {
                             val got = xtream(p, st, part, step)
-                            // 30 novembre 2026: una lista vuota non cancella più quello che c'era (vedi ListGuard)
+                            // 30 novembre 2026: una lista vuota non cancella più quello che c'era (vedi EmptyGuard)
                             if (got == 0 && emptyTries++ == 0) throw EmptyOnce()
                             val runs = if (got > 0) 0 else (Store.emptyRuns(p.id, part) + 1).coerceAtMost(99)
                             Store.setEmptyRuns(p.id, part, runs)
-                            when (ListGuard.decide(part, had, got, runs)) {
-                                ListGuard.Act.KEEP_OLD -> throw Exception(ListGuard.msg(part, kept = true))
-                                ListGuard.Act.RETRY_SOON -> soft = ListGuard.msg(part, kept = false)
-                                ListGuard.Act.TAKE -> {}
+                            when (EmptyGuard.decide(part, had, got, runs)) {
+                                EmptyGuard.Act.KEEP_OLD -> throw Exception(EmptyGuard.msg(part, kept = true))
+                                EmptyGuard.Act.RETRY_SOON -> soft = EmptyGuard.msg(part, kept = false)
+                                EmptyGuard.Act.TAKE -> {}
                             }
                         } else {
                             m3u(p, st, step)
                             // lista M3U senza canali (solo film): è così davvero, non si riscarica a ogni avvio
-                            Store.setEmptyRuns(p.id, "live", if (Db.countKind(db, p.id, "live") == 0) ListGuard.LIVE_EMPTY_OK else 0)
+                            Store.setEmptyRuns(p.id, "live", if (Db.countKind(db, p.id, "live") == 0) EmptyGuard.LIVE_EMPTY_OK else 0)
                         }
                         db.setTransactionSuccessful()
                         if (!p.isXtream) Store.setPlOrigin(p.id, try { Playlist.origin(URL(Playlist.fixUrl(p.url))) } catch (_: Exception) { "" })
@@ -248,7 +248,7 @@ object Sync {
         failAt = System.currentTimeMillis()
         failKey = key
         val none = !Db.hasLive(ids)
-        failWait = ListGuard.waitMs(none, failN)
+        failWait = EmptyGuard.waitMs(none, failN)
         if (none) { val w = failWait + 2_000L; ui { App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, w) } }
     }
 

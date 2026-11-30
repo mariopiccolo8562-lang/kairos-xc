@@ -8,14 +8,14 @@ package com.kairos.xc
  * (o con una risposta senza canali dentro), l'app la prendeva per buona: cancellava i canali che aveva, segnava le liste come
  * aggiornate e non riprovava per 12 ore. La linea era a posto, ma l'app restava a zero canali, senza nemmeno un avviso.
  *
- * La regola, senza Android (ListGuardTest); la applica [Sync]:
+ * La regola, senza Android (EmptyGuardTest); la applica [Sync]:
  * - una risposta vuota si richiede subito una seconda volta;
  * - canali vuoti e prima c'erano: restano quelli di prima e si riprova più tardi;
  * - canali vuoti e non ce n'erano: si riprova presto (2, 5, 15, 30 minuti), anche restando fermi sulla Home; solo dopo
  *   [LIVE_EMPTY_OK] volte di fila si prende per vero che la linea non ha canali;
  * - film o serie vuoti e prima c'erano: restano quelli di prima; alla [VOD_EMPTY_OK]ª volta di fila si prende per vero.
  */
-object ListGuard {
+object EmptyGuard {
     const val LIVE_EMPTY_OK = 6
     const val VOD_EMPTY_OK = 3
 

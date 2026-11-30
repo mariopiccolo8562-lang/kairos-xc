@@ -104,7 +104,7 @@ Il titolare: «la xc ha gli ultimi visti? e favoriti, poi fammi la ricerca del n
 Il titolare: «nonostante ci sta la lista, XC e Smarters risultano zero canali, sta succedendo spesso».
 
 - **Il difetto.** Quando il server della linea, in un momento di affanno, rispondeva alla richiesta dei canali con una lista vuota (o con una risposta senza canali dentro), l'app la prendeva per buona: cancellava i canali che aveva, segnava le liste come aggiornate e non riprovava per 12 ore. La linea era a posto ma l'app restava a zero canali, senza avviso. Le liste si riscaricano ogni 12 ore e a ogni cambio di utente o password della linea: ogni volta era un'occasione.
-- **Adesso** (regola in `ListGuard.kt`, prove `ListGuardTest`; la applica `Sync.run`):
+- **Adesso** (regola in `EmptyGuard.kt`, prove `EmptyGuardTest`; la applica `Sync.run`):
   - una risposta vuota si richiede subito una seconda volta, dopo 4 secondi;
   - canali vuoti e prima c'erano: **restano quelli di prima**; in Home compare «Liste non aggiornate» e si riprova dopo mezz'ora;
   - canali vuoti e non ce n'erano: si riprova **da soli** dopo 2, 5, 15 e poi 30 minuti, anche restando fermi sulla Home; film e serie intanto si scaricano;
