@@ -79,6 +79,17 @@ Il titolare: «non risolvi il problema della visione: avere un'app che non dia m
 - Limite: non può mostrare un video che non arriva. Copre le esitazioni del flusso più brevi del video messo da parte.
 - Prove: `StartCushionTest` (8).
 
+## «Eventi ora» nella Home (3.4.50, 30 novembre 2026)
+Il titolare: «aggiungiamo ad xc eventi ora?». XC aveva già la schermata Eventi (icona «EVENTI» in alto, dalla 3.4.33); fra le proposte ha scelto la **riga nella Home**: le partite in corso e le prossime in vista senza entrare.
+
+- **Dov'è**: una riga di solo testo fra i tre cerchi e i pulsanti in basso, con la scritta «EVENTI ORA» e al più **tre** eventi. Prima quelli in corso («● 67'  Inter 2-1 Milan»: minuto in rosso, risultato in mezzo ai nomi), poi i prossimi («21:00  Juventus – Roma»; «mar 18:30» se non è oggi). Sono gli stessi eventi della schermata Eventi, nello stesso ordine del pannello.
+- **OK su un evento** = «Dove vederla», la stessa finestra della schermata Eventi (`EventUi.where`). L'icona «EVENTI» resta, per vederli tutti.
+- **Quali eventi e come scriverli**: `EventNow.kt` (solo conti, senza Android). In corso, oppure da due ore e mezza fa a 36 ore da adesso.
+- **Leggera** (XC gira anche sulle chiavette con poca memoria): niente loghi né immagini. La prima lettura dal pannello parte 2,5 secondi dopo l'apertura della Home e riusa quello letto negli ultimi 5 minuti; poi si rilegge ogni 2 minuti con un evento in corso, ogni 5 altrimenti, **solo con la Home in vista**.
+- **Home lasciata accesa**: dopo 15 minuti senza toccare il telecomando non si rilegge più e la riga si nasconde (un minuto fermo sarebbe sbagliato); al primo tasto riparte. Eventi letti da più di 20 minuti non si mostrano.
+- **Quando non c'è**: senza eventi (o con gli sport spenti dal pannello), in «Leggerissima», e dove non c'è posto fra i cerchi e i pulsanti in basso (telefoni in orizzontale: lì resta l'icona «EVENTI»).
+- Prove: `EventNowTest` (10). Non provata su una TV vera.
+
 ## Messa in funzione (una volta sola)
 
 1. Crea su GitHub il repository **`kairos-xc`** (pubblico, altrimenti Downloader e l'aggiornamento automatico non scaricano l'APK) e carica questi file.

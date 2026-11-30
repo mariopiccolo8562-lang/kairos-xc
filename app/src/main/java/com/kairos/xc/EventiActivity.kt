@@ -96,22 +96,29 @@ class EventiActivity : BaseActivity() {
 
     private fun icon(s: String) = when (s) { "calcio", "football", "soccer" -> "⚽"; "f1" -> "🏎"; "motogp", "motorcycle" -> "🏍"; "tennis" -> "🎾"; "basket", "basketball" -> "🏀"; "volley" -> "🏐"; else -> "🏆" }
 
-    private fun title(e: SportEvent): String = when {
+    private fun title(e: SportEvent): String = EventUi.title(e)
+
+    private fun where(e: SportEvent) = EventUi.where(this, e)
+}
+
+/** Titolo e «Dove vederla» di un evento: gli stessi nella schermata Eventi e nella riga «Eventi ora» della Home (30 novembre 2026) */
+object EventUi {
+    fun title(e: SportEvent): String = when {
         e.home != null && e.away != null -> "${e.home.name} – ${e.away.name}" + if (e.live && e.home.score.isNotEmpty() && e.away.score.isNotEmpty()) "   ${e.home.score} - ${e.away.score}" else ""
         e.gp.isNotEmpty() -> e.gp + if (e.session.isNotEmpty()) " · ${e.session}" else ""
         else -> e.title.ifEmpty { e.league }
     }
 
     /** «Dove vederla»: ✓ = confermato dalla guida TV o dal nome del canale; ? = di solito la trasmette questa emittente */
-    private fun where(e: SportEvent) {
+    fun where(a: Activity, e: SportEvent) {
         Ui.toast("Cerco i canali…")
         bg {
             val ch = try { Events.channelsFor(e) } catch (_: Exception) { emptyList() }
-            runOnUiThread {
-                if (isFinishing) return@runOnUiThread
-                if (ch.isEmpty()) { Ui.dialog(this, "Dove vederla", if (Events.offAir(e)) Events.OFF_AIR else "Nella tua lista non c'è un canale che la trasmette, o la guida TV non lo dice."); return@runOnUiThread }
+            a.runOnUiThread {
+                if (a.isFinishing) return@runOnUiThread
+                if (ch.isEmpty()) { Ui.dialog(a, "Dove vederla", if (Events.offAir(e)) Events.OFF_AIR else "Nella tua lista non c'è un canale che la trasmette, o la guida TV non lo dice."); return@runOnUiThread }
                 val names = ch.map { (if (it.epgHit) "✓ " + it.name else if (it.probable) "≈ " + it.name + " (probabile)" else "? " + it.name + " (da verificare)") }.toTypedArray()
-                Ui.choose(this, "Dove vederla · " + title(e), names, -1) { i -> LastCh.play(this, ch[i].id, ch[i].k, Db.ALL) }
+                Ui.choose(a, "Dove vederla · " + title(e), names, -1) { i -> LastCh.play(a, ch[i].id, ch[i].k, Db.ALL) }
             }
         }
     }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- una voce della riga «Eventi ora» della Home (30 novembre 2026): solo testo, in rilievo come gli altri pulsanti.
+     Il fondo è la pillola di giorni e stagioni (3dp di rilievo in basso: per questo il testo sta 3dp più su). -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent"
+    android:layout_marginLeft="8dp"
+    android:background="@drawable/bg_pill"
+    android:clickable="true"
+    android:ellipsize="end"
+    android:focusable="true"
+    android:fontFamily="@font/poppins"
+    android:gravity="center_vertical"
+    android:paddingLeft="14dp"
+    android:paddingRight="14dp"
+    android:paddingBottom="3dp"
+    android:singleLine="true"
+    android:textColor="#FFFFFFFF"
+    android:textSize="14sp" />

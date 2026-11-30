@@ -192,6 +192,33 @@
         </FrameLayout>
     </LinearLayout>
 
+    <!-- «Eventi ora» (30 novembre 2026, il titolare: «aggiungiamo ad xc eventi ora?»): le partite in corso e le prossime in una
+         riga di solo testo, fra i cerchi e i pulsanti in basso. La riempie HomeActivity (fillEvents): senza eventi, in
+         «Leggerissima» e dove non c'è posto (telefoni in orizzontale) resta nascosta. OK su un evento = «Dove vederla». -->
+    <LinearLayout
+        android:id="@+id/evRow"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/home_ev_h"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="@dimen/home_ev_bottom"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/evLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/poppins"
+            android:letterSpacing="0.1"
+            android:shadowColor="#E6000000"
+            android:shadowRadius="6"
+            android:singleLine="true"
+            android:text="EVENTI ORA"
+            android:textColor="@color/accent_y"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <!-- in basso -->
     <FrameLayout
         android:layout_width="match_parent"

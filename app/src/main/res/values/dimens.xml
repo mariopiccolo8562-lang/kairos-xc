@@ -31,4 +31,7 @@
     <dimen name="home_pad">22dp</dimen>
     <dimen name="home_pad_v">16dp</dimen>
     <dimen name="home_gap">34dp</dimen>
+    <!-- riga «Eventi ora» della Home: alta 36dp, appoggiata 8dp sopra i pulsanti in basso (home_tile + home_pad_v + 8) -->
+    <dimen name="home_ev_h">36dp</dimen>
+    <dimen name="home_ev_bottom">84dp</dimen>
 </resources>

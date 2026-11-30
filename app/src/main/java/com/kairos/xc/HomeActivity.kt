@@ -1,14 +1,21 @@
 package com.kairos.xc
 
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
  * Home a cerchi (stessa struttura di MirkoTeam):
  * - in alto: logo Kairos XC, nome del portale in uso, Cerca · VPN · Messaggi · Aggiorna;
  * - al centro: Diretta Live TV · Film On Demand · Serie TV;
+ * - sotto i cerchi: «Eventi ora», una riga di solo testo con le partite in corso e le prossime (30 novembre 2026);
  * - in basso: Account (scelta del portale) · Preferiti, Impostazioni.
  * Leggera: niente liste né database qui, solo pulsanti; lo sfondo è un'unica immagine piccola.
  */
@@ -36,6 +43,89 @@ class HomeActivity : BaseActivity() {
         }
     }
 
+    /* «Eventi ora» (30 novembre 2026, il titolare: «aggiungiamo ad xc eventi ora?» — ha scelto la riga nella Home): le partite
+       in corso (minuto e risultato) e le prossime, fra i cerchi e i pulsanti in basso; OK su una = «Dove vederla».
+       Quali eventi e come scriverli lo decide [EventNow]; gli eventi sono quelli della schermata Eventi ([Events]).
+       Leggera: solo testo; la prima lettura dal pannello parte 2,5 secondi dopo l'apertura della Home, poi ogni 2 o 5 minuti,
+       solo con la Home in vista e solo se il telecomando è stato toccato negli ultimi 15 minuti (poi la riga si nasconde:
+       un minuto fermo sarebbe sbagliato). In «Leggerissima» e dove non c'è posto la riga non c'è. */
+    private lateinit var evRow: LinearLayout
+    private var evShown: List<SportEvent> = emptyList()
+    private var evRoom = false   // c'è posto fra i cerchi e i pulsanti in basso (sizeCircles)
+    private var evChipW = 0      // larghezza massima di una voce
+    private var evStopped = false
+    private var evFirst = true
+    private var lastKeyAt = 0L
+    private val evL: () -> Unit = { ui { if (!isFinishing) fillEvents() } }
+    private val evTick = object : Runnable {
+        override fun run() {
+            if (isFinishing || !evOn()) return
+            val wait = EventNow.nextRefreshMs(evShown.any { it.live }, System.currentTimeMillis() - lastKeyAt)
+            if (wait == 0L) { evStopped = true; fillEvents(); return } // Home lasciata accesa: basta letture, riga nascosta
+            // all'apertura vale quello letto negli ultimi 5 minuti; ai giri dopo si rilegge davvero
+            Events.refresh(!evFirst)
+            evFirst = false
+            App.main.postDelayed(this, wait)
+        }
+    }
+    private fun evOn() = !App.max && evRoom
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastKeyAt = System.currentTimeMillis()
+        if (evStopped) { // qualcuno è tornato davanti alla TV: la riga riparte
+            evStopped = false
+            App.main.removeCallbacks(evTick)
+            App.main.postDelayed(evTick, 1_500L)
+        }
+    }
+
+    private fun fillEvents() {
+        val now = System.currentTimeMillis()
+        val list = if (evOn() && !evStopped && !EventNow.stale(Events.lastUpdatedAt(), now)) EventNow.pick(Events.visible(), now) else emptyList()
+        evShown = list
+        val had = evRow.childCount - 1 // il primo figlio è la scritta «EVENTI ORA»
+        if (list.isEmpty()) {
+            if (evRow.visibility != View.GONE) {
+                if (evRow.findFocus() != null) findViewById<View>(R.id.live).requestFocus()
+                evRow.visibility = View.GONE
+            }
+            return
+        }
+        // stesso numero di voci: cambiano solo le scritte, così la selezione del telecomando resta dov'è
+        if (had != list.size) {
+            val focusAt = (1..had).firstOrNull { evRow.getChildAt(it).isFocused }
+            while (evRow.childCount > 1) evRow.removeViewAt(evRow.childCount - 1)
+            repeat(list.size) { evRow.addView(evChip()) }
+            if (focusAt != null) evRow.getChildAt(minOf(focusAt, list.size)).requestFocus()
+        }
+        for ((i, e) in list.withIndex()) paintChip(evRow.getChildAt(i + 1) as TextView, e, now)
+        evRow.visibility = View.VISIBLE
+    }
+
+    private fun evChip(): TextView {
+        val v = layoutInflater.inflate(R.layout.item_home_event, evRow, false) as TextView
+        v.maxWidth = evChipW
+        v.setOnClickListener { (it.tag as? SportEvent)?.let { e -> EventUi.where(this, e) } }
+        // selezionata la voce diventa arancione: minuto e orario passano al bianco (paintChip)
+        v.setOnFocusChangeListener { x, _ -> (x.tag as? SportEvent)?.let { e -> paintChip(x as TextView, e, System.currentTimeMillis()) } }
+        Ui.zoom(v, 1.05f)
+        return v
+    }
+
+    /** «● 67'  Inter 2-1 Milan» (minuto in rosso, come LIVE nella schermata Eventi) oppure «21:00  Juventus – Roma» (orario in giallo) */
+    private fun paintChip(v: TextView, e: SportEvent, now: Long) {
+        val c = EventNow.chip(e, now)
+        val lead = if (c.live) "● " + c.lead else c.lead
+        val s = SpannableString(lead + "  " + c.text)
+        val color = if (v.isFocused) 0xFFFFFFFF.toInt() else if (c.live) 0xFFFF5A64.toInt() else 0xFFFFC233.toInt()
+        s.setSpan(ForegroundColorSpan(color), 0, lead.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        s.setSpan(StyleSpan(Typeface.BOLD), 0, lead.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        v.text = s
+        v.contentDescription = c.full
+        v.tag = e
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         App.main.postDelayed({ Parental.firstRun(this) }, 2500) // primo avvio: scelta del PIN del controllo genitori
@@ -44,6 +134,8 @@ class HomeActivity : BaseActivity() {
         portal = findViewById(R.id.portal)
         portalSub = findViewById(R.id.portalSub)
         sync = findViewById(R.id.sync)
+        evRow = findViewById(R.id.evRow)
+        Events.listen(evL)
         // «Leggerissima»: niente immagine di sfondo (memoria minima)
         if (App.max) findViewById<ImageView>(R.id.bg).setImageDrawable(null)
         sizeCircles()
@@ -141,6 +233,7 @@ class HomeActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         App.main.removeCallbacks(artRotate)
+        App.main.removeCallbacks(evTick) // «Eventi ora»: fuori dalla Home non si legge niente
     }
 
     /** cerchi grandi quanto lo schermo permette (TV, chiavette e telefoni in orizzontale) */
@@ -166,6 +259,13 @@ class HomeActivity : BaseActivity() {
             (art.layoutParams as android.widget.FrameLayout.LayoutParams).setMargins(inset, inset, inset, inset)
             findViewById<TextView>(when (id) { R.id.live -> R.id.liveNow; R.id.film -> R.id.filmNow; else -> R.id.seriesNow }).maxWidth = (vis * 0.72f).toInt()
         }
+        // «Eventi ora»: la riga sta fra i cerchi e i pulsanti in basso solo se c'è posto (sui telefoni in orizzontale no: lì resta
+        // l'icona EVENTI). Conti in dp: bordo basso del cerchio che si vede, e punto dove comincerebbe la riga.
+        val hDp = dm.heightPixels / dm.density
+        val rowTop = hDp - (resources.getDimension(R.dimen.home_ev_bottom) + resources.getDimension(R.dimen.home_ev_h)) / dm.density
+        evRoom = EventNow.fits(hDp / 2f + vis / dm.density / 2f, rowTop)
+        // tre voci più la scritta «EVENTI ORA» devono stare nella larghezza dello schermo
+        evChipW = ((dm.widthPixels - 2 * resources.getDimension(R.dimen.home_pad)) * 0.27f).toInt()
     }
 
     override fun onResume() {
@@ -183,11 +283,19 @@ class HomeActivity : BaseActivity() {
         loadArt()
         App.main.removeCallbacks(artRotate)
         if (artOn() && !App.lite) App.main.postDelayed(artRotate, 8_000L)
+        // «Eventi ora»: subito quello che c'è già in memoria; la lettura dal pannello poco dopo, per non rallentare l'apertura
+        lastKeyAt = System.currentTimeMillis()
+        evStopped = false
+        evFirst = true
+        fillEvents()
+        App.main.removeCallbacks(evTick)
+        if (evOn()) App.main.postDelayed(evTick, 2_500L)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         Sync.unlisten(syncL)
+        Events.unlisten(evL)
     }
 
     // sotto il lettore: via lo sfondo (1280×720) e i cerchi (360×360), tornano appena la Home si rivede
@@ -207,6 +315,7 @@ class HomeActivity : BaseActivity() {
         super.onStateChanged()
         fill()
         newMessages()
+        fillEvents() // il fornitore può aver cambiato gli sport da mostrare
     }
 
     /* ---------------- intestazione ---------------- */
