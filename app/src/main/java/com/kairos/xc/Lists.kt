@@ -322,6 +322,8 @@ fun fixedCats(ctx: Context, kind: String, total: Int, favs: Int, recent: Int = 0
     val out = ArrayList<Db.Cat>()
     out.add(Db.Cat(Db.ALL, if (kind == "live") "Tutti i canali" else "Tutti", total))
     out.add(Db.Cat(Db.FAV, "Preferiti", favs))
+    // canali: «Ultimi visti» c'è sempre, terza (i Preferiti restano la seconda: altrove si aggiorna la riga 1)
+    if (kind == "live") out.add(Db.Cat(Db.REC, "Ultimi visti", recent))
     if (kind != "live" && recent > 0) out.add(Db.Cat(Db.REC, "Continua a guardare", recent))
     if (kind != "live") out.add(Db.Cat(Db.NEW, "Aggiunti di recente", -1))
     return out

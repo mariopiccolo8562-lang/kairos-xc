@@ -86,7 +86,8 @@ class VlcActivity : BaseActivity() {
         if (live) {
             val requested = curId
             bg {
-                val channels = Db.liveIds(cat, K.activeIds(), K.kids, Store.favs("live"))
+                val pls = K.activeIds()
+                val channels = Db.liveIds(cat, pls, K.kids, Store.favs("live"), if (cat == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
                 ui {
                     if (isFinishing) return@ui
                     ids = channels

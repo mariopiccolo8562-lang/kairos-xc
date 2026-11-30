@@ -21,7 +21,7 @@
             android:layout_marginLeft="14dp"
             android:layout_weight="1"
             android:background="@drawable/bg_input"
-            android:hint="Cerca canali, film e serie"
+            android:hint="Cerca per nome: canali, film e serie"
             android:imeOptions="actionSearch"
             android:inputType="text"
             android:paddingLeft="16dp"
@@ -31,6 +31,16 @@
             android:textColorHint="@color/dim"
             android:textSize="@dimen/text_m" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/summary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap"
+        android:paddingLeft="4dp"
+        android:singleLine="true"
+        android:textColor="@color/muted"
+        android:textSize="@dimen/text_s"
+        android:visibility="gone" />
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

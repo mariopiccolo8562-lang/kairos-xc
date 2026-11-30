@@ -242,20 +242,39 @@ object Db {
     /* ---------------- canali ---------------- */
     private const val LIVE_COLS = "_id, k, pl, cat, num, name, logo, sid, url, epg, qkey, q, hevc"
 
-    fun live(cat: String, pls: List<String>, kids: Boolean, favs: Set<String>): Cursor {
-        val q = base(pls, kids, byKey = cat == FAV)
+    /** [recent] = chiavi di «Ultimi visti» ([Store.recentLive]), dalla più recente: servono solo alla cartella [REC] */
+    fun live(cat: String, pls: List<String>, kids: Boolean, favs: Set<String>, recent: List<String> = emptyList()): Cursor {
+        val q = base(pls, kids, byKey = cat == FAV || cat == REC)
+        var order = "num, _id"
+        val orderArgs = ArrayList<String>()
         when (cat) {
             ALL -> {}
             FAV -> favIn(q, favs)
+            REC -> {
+                // «Ultimi visti» (30 novembre 2026): nell'ordine in cui sono stati guardati. Mai i canali per adulti: la cartella
+                // è in cima alla lista, davanti a tutti, e non deve essere una strada per saltare il controllo genitori.
+                val keys = recent.take(RecentLive.MAX)
+                if (keys.isEmpty()) q.where += " AND 0" else {
+                    q.where += " AND adult = 0 AND k IN (" + keys.joinToString(",") { "?" } + ")"
+                    q.args.addAll(keys)
+                    val sb = StringBuilder("CASE k")
+                    keys.forEachIndexed { i, key -> sb.append(" WHEN ? THEN ").append(i); orderArgs.add(key) }
+                    order = sb.append(" ELSE 999 END").toString()
+                }
+            }
             else -> { q.where += " AND cat = ?"; q.args.add(cat) }
         }
-        val c = r.rawQuery("SELECT $LIVE_COLS FROM live WHERE ${q.where} ORDER BY num, _id", q.args.toTypedArray())
+        val c = r.rawQuery("SELECT $LIVE_COLS FROM live WHERE ${q.where} ORDER BY $order", (q.args + orderArgs).toTypedArray())
         c.count // riempie la prima finestra qui, fuori dal thread dell'interfaccia
         return c
     }
 
-    fun liveIds(cat: String, pls: List<String>, kids: Boolean, favs: Set<String>): LongArray {
-        live(cat, pls, kids, favs).use { c ->
+    /** quanti canali ha la cartella «Ultimi visti»: quelli che la lista ha ancora, senza i canali per adulti */
+    fun recentCount(pls: List<String>, kids: Boolean, recent: List<String>): Int =
+        if (pls.isEmpty() || recent.isEmpty()) 0 else live(REC, pls, kids, emptySet(), recent).use { it.count }
+
+    fun liveIds(cat: String, pls: List<String>, kids: Boolean, favs: Set<String>, recent: List<String> = emptyList()): LongArray {
+        live(cat, pls, kids, favs, recent).use { c ->
             val out = LongArray(c.count)
             var i = 0
             while (c.moveToNext()) out[i++] = c.getLong(0)
@@ -372,7 +391,8 @@ object Db {
     }
 
     /* ---------------- ricerca ---------------- */
-    class Hit(val table: String, val id: Long, val name: String, val img: String, val cat: String, val k: String)
+    /** [sub]: per i canali, il nome della cartella (due canali con lo stesso nome si distinguono così) */
+    class Hit(val table: String, val id: Long, val name: String, val img: String, val cat: String, val k: String, val sub: String = "")
 
     /** testo cercato così com'è: % e _ sono lettere normali (es. «UK_BBC», «100%») */
     /** titoli di una classifica (titolo, anno) che la linea ha davvero, nell'ordine della classifica (vedi [Trend]) */
@@ -408,16 +428,42 @@ object Db {
         if (k.isEmpty()) null else r.rawQuery("SELECT * FROM $table WHERE k = ? LIMIT 1", arrayOf(k)).use { c -> if (c.moveToFirst()) row(c) else null }
 
     /** [cancel]: la ricerca si ferma a metà se il testo è già cambiato (OperationCanceledException) */
+    /** Ricerca per nome: la regola è in [SearchRule] (parole in qualunque ordine; per i canali spazi e trattini non contano). */
     fun search(text: String, pls: List<String>, kids: Boolean, cancel: android.os.CancellationSignal? = null): List<Hit> {
-        val t = text.trim()
-        if (t.length < 2 || pls.isEmpty()) return emptyList()
+        if (!SearchRule.ok(text) || pls.isEmpty()) return emptyList()
+        val words = SearchRule.words(text)
         val out = ArrayList<Hit>()
+        // i nomi delle cartelle dei canali: finiscono accanto a ogni canale trovato
+        val catName = HashMap<String, String>()
+        val qc = base(pls, kids)
+        r.rawQuery("SELECT id, name FROM cat WHERE kind = 'live' AND ${qc.where}", qc.args.toTypedArray(), cancel).use { c ->
+            while (c.moveToNext()) catName[c.getString(0) ?: ""] = c.getString(1) ?: ""
+        }
+        val allWords = words.joinToString(" AND ") { "name LIKE ? ESCAPE '\\'" }
+        val wordArgs = words.map { "%" + like(it) + "%" }
         for ((table, img) in listOf("live" to "logo", "vod" to "img", "series" to "img")) {
+            val live = table == "live"
             val q = base(pls, kids, byKey = true) // nome «contiene»: lettura in fila della tabella, come prima
-            q.where += " AND name LIKE ? ESCAPE '\\'"
-            q.args.add("%" + like(t) + "%")
-            r.rawQuery("SELECT _id, name, $img, cat, k FROM $table WHERE ${q.where} ORDER BY name LIMIT 60", q.args.toTypedArray(), cancel).use { c ->
-                while (c.moveToNext()) out.add(Hit(table, c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4) ?: ""))
+            val args = ArrayList(q.args)
+            var order = "name"
+            if (live) {
+                // canali: tutte le parole, oppure il testo senza spazi dentro il nome senza spazi («moto gp» = «MotoGP»)
+                q.where += " AND (($allWords) OR ${SearchRule.SQL_SQUASH} LIKE ? ESCAPE '\\')"
+                args.addAll(wordArgs)
+                args.add("%" + like(SearchRule.squash(text)) + "%")
+                // davanti quelli il cui nome comincia con la prima parola cercata
+                order = "CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name"
+                args.add(like(words[0]) + "%")
+            } else {
+                q.where += " AND $allWords"
+                args.addAll(wordArgs)
+            }
+            val limit = if (live) SearchRule.MAX_LIVE else SearchRule.MAX_VOD
+            r.rawQuery("SELECT _id, name, $img, cat, k FROM $table WHERE ${q.where} ORDER BY $order LIMIT $limit", args.toTypedArray(), cancel).use { c ->
+                while (c.moveToNext()) {
+                    val cat = c.getString(3) ?: ""
+                    out.add(Hit(table, c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", cat, c.getString(4) ?: "", if (live) catName[cat].orEmpty() else ""))
+                }
             }
         }
         return out

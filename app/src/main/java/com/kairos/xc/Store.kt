@@ -252,8 +252,19 @@ object Store {
      * (con dentro lo stato del pannello) si riscrive una volta invece di due, e uscendo dalla schermata Android aspetta meno.
      */
     fun setLastLive(id: Long, k: String) {
-        p.edit().putLong("liveId", id).putString("liveK", k).apply()
+        val e = p.edit().putLong("liveId", id).putString("liveK", k)
+        // «Ultimi visti» (30 novembre 2026): il canale che parte va in testa all'elenco, nella stessa scrittura
+        val now = System.currentTimeMillis()
+        RecentLive.push(recentLive(), lines("recentLiveB_${prof()}"), k, now, p.getLong("recentLiveAt_${prof()}", 0L))?.let {
+            e.putString("recentLive_${prof()}", it.list.joinToString("\n")).putString("recentLiveB_${prof()}", it.before.joinToString("\n"))
+                .putLong("recentLiveAt_${prof()}", now)
+        }
+        e.apply()
     }
+
+    /** «Ultimi visti» dei canali (per profilo): chiavi stabili (portale:numero), dal più recente; vedi [RecentLive] */
+    fun recentLive(): List<String> = lines("recentLive_${prof()}")
+    private fun lines(key: String): List<String> = s(key).split('\n').filter { it.isNotEmpty() }
 
     var seenMsgs: Set<String>
         get() = p.getStringSet("seenMsgs", emptySet()) ?: emptySet()

@@ -12,10 +12,11 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
-/** Ricerca unica su canali, film e serie (archivio locale, istantanea) */
+/** Ricerca unica su canali, film e serie (archivio locale, istantanea). La regola dei nomi è in [SearchRule]. */
 class SearchActivity : BaseActivity() {
     private lateinit var query: EditText
     private lateinit var empty: TextView
+    private lateinit var summary: TextView
     private val adapter = HitAdapter()
     private var seq = 0
     private val searchR = Runnable { search() }
@@ -27,6 +28,7 @@ class SearchActivity : BaseActivity() {
         setContentView(R.layout.activity_search)
         query = findViewById(R.id.query)
         empty = findViewById(R.id.empty)
+        summary = findViewById(R.id.summary)
         findViewById<View>(R.id.back).setOnClickListener { finish() }
         val rv = findViewById<RecyclerView>(R.id.results)
         rv.fast()
@@ -63,7 +65,10 @@ class SearchActivity : BaseActivity() {
                 adapter.items = hits
                 adapter.notifyDataSetChanged()
                 empty.visibility = if (hits.isEmpty()) View.VISIBLE else View.GONE
-                empty.text = if (t.trim().length < 2) "Scrivi almeno 2 lettere" else "Nessun risultato per «${t.trim()}»"
+                empty.text = if (!SearchRule.ok(t)) "Scrivi almeno 2 lettere" else "Nessun risultato per «${t.trim()}»"
+                // quanti ne ha trovati: «12 canali · 3 film · 1 serie»
+                summary.text = SearchRule.summary(hits.count { it.table == "live" }, hits.count { it.table == "vod" }, hits.count { it.table == "series" })
+                summary.visibility = if (hits.isEmpty()) View.GONE else View.VISIBLE
             }
         }
     }
@@ -86,6 +91,7 @@ class SearchActivity : BaseActivity() {
             val img: ImageView = v.findViewById(R.id.img)
             val name: TextView = v.findViewById(R.id.name)
             val kind: TextView = v.findViewById(R.id.kind)
+            val sub: TextView = v.findViewById(R.id.sub)
         }
         override fun getItemCount() = items.size
         override fun onCreateViewHolder(p: ViewGroup, t: Int): H {
@@ -96,6 +102,9 @@ class SearchActivity : BaseActivity() {
         override fun onBindViewHolder(h: H, i: Int) {
             val x = items[i]
             h.name.text = x.name
+            // canali: sotto il nome la cartella (due canali con lo stesso nome si distinguono così)
+            h.sub.text = x.sub
+            h.sub.visibility = if (x.sub.isEmpty()) View.GONE else View.VISIBLE
             h.kind.text = when (x.table) { "live" -> "CANALE"; "vod" -> "FILM"; else -> "SERIE" }
             val s = Ui.dp(h.itemView.context, 36)
             Ui.img(h.img, x.img, s, s, if (x.table == "live") Img.LOGO else Img.POSTER)

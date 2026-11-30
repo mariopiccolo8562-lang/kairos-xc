@@ -90,6 +90,15 @@ Il titolare: «aggiungiamo ad xc eventi ora?». XC aveva già la schermata Event
 - **Quando non c'è**: senza eventi (o con gli sport spenti dal pannello), in «Leggerissima», e dove non c'è posto fra i cerchi e i pulsanti in basso (telefoni in orizzontale: lì resta l'icona «EVENTI»).
 - Prove: `EventNowTest` (10). Non provata su una TV vera.
 
+## Ricerca per nome e «Ultimi visti» (3.4.51, 30 novembre 2026)
+
+Il titolare: «la xc ha gli ultimi visti? e favoriti, poi fammi la ricerca del nome canale in base alla lista, dopo la ricerca mi fai uscire tutti i canali con quel nome».
+
+- **Ricerca** (la lente): si scrive un nome ed escono **tutti** i canali che lo contengono (fino a 300; prima erano 60), ognuno con la sua cartella sotto il nome. Contano le parole, in qualunque ordine («sky uno» trova «SKY SPORT UNO»); spazi, trattini e punti non contano («moto gp» trova «MotoGP»). Davanti i canali il cui nome comincia con la parola cercata. Sotto la casella il conto: «12 canali · 3 film · 1 serie». Film e serie restano 60 per tipo, anche loro con le parole in qualunque ordine. La regola è in `SearchRule.kt` (prove: `SearchRuleTest`), la lettura dell'archivio in `Db.search`.
+- **«Ultimi visti»**: terza cartella fissa nella lista dei canali, dopo «Tutti i canali» e «Preferiti». Dentro ci sono gli ultimi 20 canali guardati a schermo intero, dal più recente, per profilo. Un canale rimasto acceso meno di 15 secondi (zapping) non entra e non sposta gli altri. Non ci finiscono mai i canali per adulti. La regola è in `RecentLive.kt` (prove: `RecentLiveTest`); salva `Store.setLastLive`, legge `Db.live` con la cartella `Db.REC`.
+- I **Preferiti** c'erano già (OK tenuto premuto su un canale o su una locandina), e anche «Continua a guardare» per film e serie: non sono cambiati.
+- Peso: nessuna tabella nuova e nessuna richiesta in rete. L'elenco degli ultimi visti sono al più 20 chiavi nelle preferenze.
+
 ## Messa in funzione (una volta sola)
 
 1. Crea su GitHub il repository **`kairos-xc`** (pubblico, altrimenti Downloader e l'aggiornamento automatico non scaricano l'APK) e carica questi file.

@@ -1310,7 +1310,7 @@ class PlayerActivity : BaseActivity() {
         val favs = Store.favs("live")
         val c = cat
         bg {
-            val a = Db.liveIds(c, pls, kids, favs)
+            val a = Db.liveIds(c, pls, kids, favs, if (c == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
             ui {
                 ids = a
                 val i = a.indexOf(curId)

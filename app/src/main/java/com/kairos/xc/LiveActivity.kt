@@ -198,13 +198,15 @@ class LiveActivity : BaseActivity() {
         val pls = K.activeIds()
         val kids = K.kids
         val favs = Store.favs("live")
+        val recent = RecentLive.of(Store.recentLive(), pls)
         bg {
             // in cima quelle in primo piano, in fondo quelle nascoste dal fornitore
             val list = HomeCfg.order(Db.cats("live", pls, kids)) { it.name }
             val total = Db.count("live", pls, kids)
+            val seen = Db.recentCount(pls, kids, recent)
             ui {
                 if (isFinishing) return@ui
-                val all = fixedCats(this, "live", total, favs.count { f -> pls.any { f.startsWith("$it:") } }) + list
+                val all = fixedCats(this, "live", total, favs.count { f -> pls.any { f.startsWith("$it:") } }, seen) + list
                 var idx = all.indexOfFirst { it.id == curCat }
                 if (idx < 0) { idx = 0; curCat = Db.ALL }
                 // elenco delle categorie ridisegnato: se il cursore era lì, torna sulla categoria in uso (prima finiva sui pulsanti in alto)
@@ -238,10 +240,11 @@ class LiveActivity : BaseActivity() {
         val pls = K.activeIds()
         val kids = K.kids
         val favs = Store.favs("live")
+        val recent = if (c.id == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList()
         val want = restoreK
         val my = ++seq
         bg {
-            val cur = Db.live(c.id, pls, kids, favs)
+            val cur = Db.live(c.id, pls, kids, favs, recent)
             var at = -1
             if (want.isNotEmpty()) {
                 var n = 0
@@ -265,6 +268,7 @@ class LiveActivity : BaseActivity() {
                 empty.visibility = if (count == 0) View.VISIBLE else View.GONE
                 if (count == 0) empty.text = when {
                     c.id == Db.FAV -> "Nessun preferito: tieni premuto OK su un canale per aggiungerlo."
+                    c.id == Db.REC -> "Qui trovi gli ultimi canali che hai guardato."
                     Sync.running -> "Sto caricando i canali…"
                     else -> "Nessun canale."
                 }
@@ -487,9 +491,27 @@ class LiveActivity : BaseActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 7 && data != null) {
-            val k = data.getStringExtra("chK").orEmpty()
-            if (k.isNotEmpty()) { lastFullK = k; restoreK = k; pendingCat = catAdapter.items.find { it.id == curCat }; loadChannels() }
+        if (requestCode == 7) {
+            val k = data?.getStringExtra("chK").orEmpty()
+            if (k.isNotEmpty()) { lastFullK = k; restoreK = k }
+            // in «Ultimi visti» l'elenco si rilegge sempre: il canale appena guardato è salito in testa
+            if (k.isNotEmpty() || curCat == Db.REC) { pendingCat = catAdapter.items.find { it.id == curCat }; loadChannels() }
+            refreshRecent()
+        }
+    }
+
+    /** il numero accanto a «Ultimi visti», dopo aver guardato un canale a schermo intero */
+    private fun refreshRecent() {
+        val pls = K.activeIds()
+        val kids = K.kids
+        val recent = RecentLive.of(Store.recentLive(), pls)
+        bg {
+            val n = Db.recentCount(pls, kids, recent)
+            ui {
+                if (isFinishing) return@ui
+                val i = catAdapter.items.indexOfFirst { it.id == Db.REC }
+                if (i >= 0 && catAdapter.items[i].count != n) { catAdapter.items[i].count = n; catAdapter.notifyItemChanged(i) }
+            }
         }
     }
 
