@@ -261,6 +261,9 @@ class PlayerActivity : BaseActivity() {
     private val tuneR = Runnable { if (ids.isNotEmpty()) tune(ids[idx]) }
     private val zapR = Runnable { commitZap() }
     private val retryR = Runnable { startUrl() }
+    /** modalità semplice (letta all'apertura del canale) e quante volte si è riaperto lo stesso indirizzo */
+    private var simple = false
+    private var sameTries = 0
     /** linea ancora occupata dalla connessione di prima: stesso indirizzo dopo una pausa (vedi onPlayerError) */
     private var slotTries = 0
     private val slotR = Runnable { if (!isFinishing && player != null) startUrl() }
@@ -633,6 +636,8 @@ class PlayerActivity : BaseActivity() {
             }
             // decoder audio che non parte (AC-3, MP2…): via la traccia audio, il video continua; niente decodifica software
             val mime = (error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: ""
+            // modalità semplice: l'audio che il dispositivo non sa leggere (AC-3, MP2) lo legge VLC, già dentro l'app; si toglie solo se VLC non si può usare
+            if (code in 4000..4999 && mime.startsWith("audio/") && simple && fallbackToVlc()) return
             if (code in 4000..4999 && mime.startsWith("audio/") && !audioOff) {
                 audioOff = true
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
@@ -660,6 +665,7 @@ class PlayerActivity : BaseActivity() {
         stalls.removeAll { now - it > 90_000 }
         Line.stall(stallKey())
         if (live && playStartAt > 0L) StartCushion.mark(now, stallKey(), now - playStartAt)
+        if (simple) return // modalità semplice: il video riparte appena ha dati, niente pausa e niente cambi per i blocchi brevi
         if (stalls.size >= 3) { stalls.clear(); recover("stall", "3 blocchi in 90 s") }
         else cushion(stalls.size)
     }
@@ -687,7 +693,7 @@ class PlayerActivity : BaseActivity() {
      */
     private fun startCushion() {
         val p = player ?: return
-        if (!live || cushioning || blocked || kicked) return
+        if (!live || cushioning || blocked || kicked || simple) return
         if (Remote.player("p.buffer", "balanced") == "fast") return
         val want = StartCushion.want(mono())
         if (want <= 0L || p.totalBufferedDuration >= want) return
@@ -886,6 +892,7 @@ class PlayerActivity : BaseActivity() {
         event(problem, lastAction, "risolto", problemErr)
         // se lo stesso problema torna entro 3 minuti si riparte dal passo successivo, non da capo
         lastKind = problem; lastStep = step; resolvedAt = now
+        sameTries = 0
         problem = ""
         fixAt = 0L
     }
@@ -927,7 +934,11 @@ class PlayerActivity : BaseActivity() {
         }
         // canale partito già ridotto per la connessione e che si blocca ancora: dritto alla versione ancora più leggera
         if (fresh && kind == "stall" && reduced && reducedByLine && switchLighter(byLine = true)) { lastAction = "versione più leggera"; fixAt = now; return }
-        val ladder0 = if (live) when (problem) {
+        val ladder0 = if (live && simple && problem != "freeze") when (problem) {
+            // modalità semplice: prima lo stesso indirizzo, con la connessione di prima chiusa (linee con 1 sola connessione), poi il resto
+            "stall" -> if (longStall) listOf("same", "same", "alt", "lighter", "server") else emptyList()
+            else -> listOf("same", "same", "same", "alt", "server", "soft", "lighter")
+        } else if (live) when (problem) {
             // video nero con l'audio (23 novembre 2026, il titolare: «con video nero… il secondo DNS entra?»): dopo il riavvio il DNS di riserva
             "freeze" -> if (problemErr == "video nero") listOf("reload", "server", "soft", "alt", "lighter")
                 else if (Line.device() == "D" || problemErr == "immagine a scatti") listOf("reload", "lighter", "alt", "soft") else listOf("reload", "soft", "alt", "lighter")
@@ -1013,6 +1024,16 @@ class PlayerActivity : BaseActivity() {
 
     private fun applyFix(a: String): Boolean = when (a) {
         "other" -> switchOther()
+        // stesso indirizzo: il flusso di prima si chiude subito (il fornitore la libera), poi si riapre dopo 2 - 3 - 4 s
+        "same" -> {
+            sameTries++
+            lastAction = "riaperto lo stesso canale"
+            try { player?.stop() } catch (_: Exception) {}
+            showSpin()
+            App.main.removeCallbacks(retryR)
+            App.main.postDelayed(retryR, 1_000L + 1_000L * sameTries.coerceAtMost(3))
+            true
+        }
         "reload" -> {
             lastAction = "ricaricato"
             notice("Ricarico…")
@@ -1365,6 +1386,8 @@ class PlayerActivity : BaseActivity() {
         val my = ++tuneSeq
         if (!variant) curId = id
         startCushionArmed = !variant
+        simple = Remote.simple()
+        sameTries = 0
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(slotR)
         slotTries = 0

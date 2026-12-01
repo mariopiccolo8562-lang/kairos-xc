@@ -37,6 +37,7 @@ object Remote {
     private val playerValues = mapOf(
         // locandine dei titoli di tendenza dentro i cerchi della Home (13 novembre 2026)
         "o.homeArt" to listOf("on", "off"),
+        "o.simple" to listOf("off", "on"), // «Modalità semplice (come MirkoTeam)», 1 dicembre 2026: spenta di serie
         "epg2" to listOf("on", "off"), // «Guida TV di riserva» (21 novembre 2026), accesa di serie
         "o.engLive" to listOf("auto", "exo", "vlc"),
         "o.engMovie" to listOf("auto", "exo", "vlc"),
@@ -90,6 +91,15 @@ object Remote {
     fun player(k: String, default: String): String = eff(k, Store.playerOption(k, default), default)
     fun engineKey(kind: String): String = when (kind) { "live" -> "o.engLive"; "series" -> "o.engSeries"; else -> "o.engMovie" }
     fun engine(kind: String): String = player(engineKey(kind), "auto")
+    /** «Modalità semplice (come MirkoTeam)», decisa dal titolare nel pannello (1 dicembre 2026): il canale si apre e si lascia
+     *  andare; sui blocchi si riprova lo stesso indirizzo prima di cambiare versione, formato o DNS (linee con 1 connessione) */
+    fun simple(): Boolean = player("o.simple", "off") == "on"
+    /** nome con cui l'app si presenta al server delle linee (vuoto = quello di sempre); solo caratteri ASCII stampabili */
+    fun streamUa(): String {
+        val r = rc()
+        val v = if (r.isNull("o.ua")) "" else r.optJSONArray("o.ua")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: r.optString("o.ua", "")
+        return v.filter { it.code in 32..126 }.trim().take(80).ifEmpty { Http.UA }
+    }
 
     /** permesso di Android «Installa app sconosciute» (serve per installare gli aggiornamenti): nessuna app può darselo da sola */
     fun canInstall(): Boolean = Build.VERSION.SDK_INT < 26 || App.I.packageManager.canRequestPackageInstalls()

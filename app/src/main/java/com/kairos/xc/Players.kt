@@ -89,10 +89,11 @@ object Players {
      */
     fun build(ctx: Context, live: Boolean, soft: Boolean = false, preview: Boolean = false, cls: Int = Line.cls(), net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto"), hw: String = Remote.player("o.hw", "auto")): ExoPlayer {
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(Http.UA)
+            .setUserAgent(Remote.streamUa())
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(8_000) // con IPv6 morto si perderebbe tutto il timeout prima di passare all'IPv4
-            .setReadTimeoutMs(20_000)
+            // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
+            .setReadTimeoutMs(if (Remote.simple()) 8_000 else 20_000)
         // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
         // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)
         val resolver = ResolvingDataSource.Resolver { spec ->
