@@ -51,7 +51,9 @@ object Http {
     }
 
     fun stream(c: HttpURLConnection): InputStream {
-        val raw: InputStream = if (c.responseCode >= 400) (c.errorStream ?: ByteArrayInputStream(ByteArray(0))) else c.inputStream
+        // il nome del server non si trova: può essere il DNS dell'operatore (vedi DnsAsk). Lo si annota e l'errore resta quello di prima
+        val code = try { c.responseCode } catch (e: java.net.UnknownHostException) { DnsShield.noteFail(c.url?.host ?: ""); throw e }
+        val raw: InputStream = if (code >= 400) (c.errorStream ?: ByteArrayInputStream(ByteArray(0))) else c.inputStream
         return if ("gzip".equals(c.contentEncoding, ignoreCase = true)) GZIPInputStream(raw, 32 * 1024) else raw
     }
 

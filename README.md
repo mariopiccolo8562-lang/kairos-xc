@@ -153,3 +153,14 @@ Il titolare: «quando installano lo Store e le mie app troppo macchinoso, la que
 - Il comando «permesso per gli aggiornamenti» dal pannello non cambia: lo manda il titolare quando vuole.
 - Regola in `PermAsk.kt`, provata in `PermAskTest.kt`.
 
+
+## DNS cifrato: la richiesta di Android non compare più al primo avvio (1 dicembre 2026)
+
+Il titolare, con la foto della finestra «Richiesta di connessione… desidera configurare una connessione VPN» sulla TV di un cliente: «tutti questi messaggi devono sparire ed attivarsi in automatico, confonde il cliente».
+
+Quella finestra è di Android: nessuna app può toglierla o accettarla al posto del cliente. L'app adesso non la fa comparire quando non serve (`DnsAsk`):
+- se Android il permesso l'ha già dato, il DNS cifrato si accende da solo, in silenzio, come prima;
+- se non l'ha mai dato, al primo avvio non si chiede più niente. Si chiede solo quando serve davvero: l'app non trova l'indirizzo di un server mentre il resto di internet risponde (è il DNS dell'operatore che non lo dà), oppure il cliente tocca lui la voce «DNS cifrato»;
+- la VPN «sempre attiva» decisa dal fornitore resta com'era: per quella Android chiede sempre il permesso, una volta.
+
+Prove: `DnsAskTest`.

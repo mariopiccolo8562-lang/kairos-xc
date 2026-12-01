@@ -40,6 +40,8 @@ object DnsShield {
     private var asked = false
     @Volatile private var refused = false
     @Volatile private var retryAt = 0L
+    /** l'ha chiesto il cliente (voce nelle Impostazioni o tasto in Home): la richiesta di Android si può mostrare */
+    @Volatile private var byUser = false
 
     fun wanted(): Boolean = Remote.sdns && Panel.state?.active == true
 
@@ -53,7 +55,22 @@ object DnsShield {
     }
 
     /** il cliente ha toccato la riga nelle Impostazioni: si può richiedere di nuovo */
-    fun retry() { refused = false; retryAt = 0L }
+    fun retry() { refused = false; retryAt = 0L; byUser = true }
+
+    /** Un nome di server non si trova. Se il nome del pannello invece si trova, internet c'è ed è il DNS dell'operatore che non
+     *  lo dà: da adesso il DNS cifrato serve davvero e la richiesta di Android si può mostrare (una volta). Non blocca chi chiama. */
+    fun noteFail(host: String) {
+        if (host.isEmpty() || !wanted() || state == "on" || Store.dnsNeed) return
+        thread(name = "kx-dnsneed") {
+            try {
+                val panelHost = try { java.net.URI(Panel.base).host ?: "" } catch (_: Exception) { "" }
+                if (panelHost.isEmpty() || host.equals(panelHost, ignoreCase = true)) return@thread
+                val panelOk = try { java.net.InetAddress.getByName(panelHost); true } catch (_: Exception) { false }
+                val lineOk = try { java.net.InetAddress.getByName(host); true } catch (_: Exception) { false }
+                if (DnsAsk.blockedName(lineOk, panelOk)) Store.dnsNeed = true
+            } catch (_: Throwable) {}
+        }
+    }
 
     /** nuova schermata: una richiesta rimasta senza risposta si può rifare */
     fun forgetAsk() { if (asked) { asked = false; if (state == "asking") state = "off" } }
@@ -70,8 +87,9 @@ object DnsShield {
         if (otherVpn()) { state = "other"; return }
         val i = try { VpnService.prepare(App.I) } catch (_: Exception) { state = "error"; return }
         if (i == null) start()
+        else if (!DnsAsk.due(Store.dnsNeed, byUser)) { if (state != "asking") state = "off" } // mai dato il permesso e non serve: niente finestra al cliente
         else if (a != null && !asked) {
-            asked = true; state = "asking"
+            asked = true; byUser = false; state = "asking"
             ConsentIntro.show(a, { a.startActivityForResult(i, REQ) }) { asked = false; state = "error" }
         }
     }

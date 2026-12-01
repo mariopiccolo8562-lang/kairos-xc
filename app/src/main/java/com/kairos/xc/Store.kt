@@ -232,6 +232,10 @@ object Store {
     var vpnUser: Boolean
         get() = p.getBoolean("vpnUser", false)
         set(v) = p.edit().putBoolean("vpnUser", v).apply()
+    /** il DNS cifrato serve davvero: un nome di server non si è trovato mentre internet rispondeva (vedi [DnsAsk]) */
+    var dnsNeed: Boolean
+        get() = p.getBoolean("dnsNeed", false)
+        set(v) = p.edit().putBoolean("dnsNeed", v).apply()
     /** ultima volta che l'app ha chiesto il permesso per installare gli aggiornamenti */
     var permAskT: Long
         get() = p.getLong("permAskT", 0L)
