@@ -31,7 +31,9 @@ object Play {
     fun liveUrls(r: Db.Row): List<String> {
         val p = K.pl(r.s("pl")) ?: return emptyList()
         val sid = r.s("sid")
-        if (p.isXtream && sid.isNotEmpty()) return listOfNotNull(p.liveUrl(sid, "m3u8"), p.liveUrl(sid, "ts"))
+        // 1 dicembre 2026: prima TS (il canale arriva in un flusso solo, come nella Pro e nelle altre app Xtream), HLS di riserva.
+        // Dalla 1.0 era il contrario: con HLS il server rifà il canale a pezzi e sulle partite si bloccava di più.
+        if (p.isXtream && sid.isNotEmpty()) return listOfNotNull(p.liveUrl(sid, "ts"), p.liveUrl(sid, "m3u8"))
         val u = r.s("url")
         return if (u.isEmpty()) emptyList() else listOf(p.fix(u))
     }
@@ -87,7 +89,7 @@ class PlayerActivity : BaseActivity() {
         /** dopo un calo della linea, per 10 minuti i canali partono già nella versione più leggera */
         @Volatile var lighterUntil = 0L
         @Volatile var reducedNoticed = false
-        /** per ogni portale l'ultimo formato che ha funzionato (0 = m3u8, 1 = ts) */
+        /** per ogni portale l'ultimo formato che ha funzionato (0 = ts, 1 = m3u8) */
         val fmtPref = java.util.concurrent.ConcurrentHashMap<String, Int>()
         private const val VLC_REQ = 781
         /** fotogrammi al secondo «standard»: una misura che dista meno di 1,5 si arrotonda a questi */
@@ -1419,7 +1421,7 @@ class PlayerActivity : BaseActivity() {
                 }
                 row = r
                 urls = list
-                // formato che ha funzionato l'ultima volta su questo portale (m3u8 o ts): si parte da quello
+                // formato che ha funzionato l'ultima volta su questo portale (ts o m3u8): si parte da quello
                 urlIdx = (fmtPref[r.s("pl")] ?: 0).coerceIn(0, (list.size - 1).coerceAtLeast(0))
                 altTried = 0
                 forceHls = false
