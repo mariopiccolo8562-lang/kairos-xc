@@ -37,6 +37,7 @@ class HomeActivity : BaseActivity() {
     private var artShown = false
     private val artRotate = object : Runnable {
         override fun run() {
+            if (isFinishing || isDestroyed) return
             artIndex++
             showArt(true)
             App.main.postDelayed(this, 8_000L)
@@ -193,7 +194,7 @@ class HomeActivity : BaseActivity() {
             val prog = row?.let { try { Epg.now(K.pl(it.s("pl")), it.s("sid"), it.s("epg"), it.s("name")) } catch (_: Exception) { null } }
             val l = row?.let { Art(it.s("logo"), prog?.title?.takeIf { t -> t.isNotBlank() }?.let { t -> "Ora · $t" } ?: it.s("name")) }
             ui {
-                if (token != artReq || isFinishing) return@ui
+                if (token != artReq || isFinishing || isDestroyed) return@ui
                 films = f
                 series = s
                 live = l

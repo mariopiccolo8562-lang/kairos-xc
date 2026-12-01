@@ -91,6 +91,21 @@ object Img {
             v.setImageDrawable(null)
             return
         }
+        // 1 dicembre 2026 (XC 3.4.55, tre chiusure di fila nella Home): un'immagine arrivata quando Android aveva già chiuso la
+        // schermata faceva chiudere l'app (Glide non carica su una schermata chiusa). Adesso si salta: niente immagine, niente chiusura.
+        if (gone(v)) return
+        try { loadNow(v, url, w, h, kind) } catch (_: Exception) {}
+    }
+
+    /** la schermata della vista è già chiusa (o si sta chiudendo): non si carica niente */
+    fun gone(v: View): Boolean {
+        var c: Context? = v.context
+        while (c is android.content.ContextWrapper && c !is Activity) c = c.baseContext
+        val a = c as? Activity ?: return false
+        return a.isFinishing || a.isDestroyed
+    }
+
+    private fun loadNow(v: ImageView, url: String, w: Int, h: Int, kind: Int) {
         val rm = with(v)
         val low = low()
         val small = if (kind == LOGO) null else tmdb(url, kind, w)
