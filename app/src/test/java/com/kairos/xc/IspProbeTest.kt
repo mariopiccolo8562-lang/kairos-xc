@@ -35,4 +35,12 @@ class IspProbeTest {
         assertFalse(IspProbe.due(now = 1_000_000L, last = 1_000_000L - 60_000L))
         assertTrue(IspProbe.due(now = 1_000_000L, last = 1_000_000L - IspProbe.EVERY_MS - 1))
     }
+
+    @Test fun ilRicontrolloInviaUnaProvaSoloSeIlDispositivoNonArrivaEIlPannelloSi() {
+        assertEquals(120_000L, IspProbe.RECHECK_DELAY_MS)
+        assertTrue(IspProbe.recheckBlocked(deviceReach = false, panelReach = true))
+        assertFalse(IspProbe.recheckBlocked(deviceReach = true, panelReach = true))
+        assertFalse(IspProbe.recheckBlocked(deviceReach = false, panelReach = false))
+        assertFalse(IspProbe.recheckBlocked(deviceReach = false, panelReach = null))
+    }
 }

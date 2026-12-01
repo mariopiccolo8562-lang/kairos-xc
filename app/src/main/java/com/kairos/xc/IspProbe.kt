@@ -2,6 +2,9 @@ package com.kairos.xc
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Controllo dell'operatore, cliente per cliente e in silenzio (1 dicembre 2026). Il titolare: «questo voglio che lo facciano tutte
@@ -16,7 +19,10 @@ import org.json.JSONObject
  */
 object IspProbe {
     const val EVERY_MS = 5 * 60_000L
+    const val RECHECK_DELAY_MS = 120_000L
     @Volatile private var lastAt = 0L
+    private val rechecks = ConcurrentHashMap.newKeySet<String>()
+    private val recheckExecutor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "kx-isp-recheck").apply { isDaemon = true } }
     private val HTTP = Regex("http \\d{3}")
     private val NET = listOf("connection", "timeout", "timed_out", "timed out", "refused", "reset", "unreachable", "unknownhost", "resolve", "dns", "tls", "ssl", "socket", "network")
 
@@ -30,6 +36,7 @@ object IspProbe {
 
     /** blocco provato: il dispositivo non ci arriva e il pannello sì. panelReach null = non si sa, quindi niente */
     fun blocked(deviceReach: Boolean, panelReach: Boolean?): Boolean = !deviceReach && panelReach == true
+    fun recheckBlocked(deviceReach: Boolean, panelReach: Boolean?): Boolean = blocked(deviceReach, panelReach)
 
     /** http://server.esempio:8080/live/u/p/1.ts → http://server.esempio:8080 */
     fun originOf(url: String): String = try {
@@ -47,10 +54,29 @@ object IspProbe {
             try {
                 if (deviceReach(origin)) return@Thread
                 if (!blocked(false, Panel.reach(origin))) return@Thread
-                Panel.errors(JSONArray().put(JSONObject().put("t", System.currentTimeMillis()).put("problem", "unreach").put("action", "diagnosi")
-                    .put("outcome", "non risolto").put("err", err.take(80)).put("title", title).put("id", id).put("k", kind).put("engine", "exo")))
+                report(err, title, id, kind)
+                scheduleRecheck(origin, err, title, id, kind)
             } catch (_: Throwable) {}
         }, "kx-isp").start()
+    }
+
+    private fun scheduleRecheck(origin: String, err: String, title: String, id: String, kind: String) {
+        if (!rechecks.add(origin)) return
+        recheckExecutor.schedule({
+            try {
+                if (deviceReach(origin)) return@schedule
+                if (!recheckBlocked(false, Panel.reach(origin))) return@schedule
+                report(err, title, id, kind)
+            } catch (_: Throwable) {
+            } finally {
+                rechecks.remove(origin)
+            }
+        }, RECHECK_DELAY_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun report(err: String, title: String, id: String, kind: String) {
+        Panel.errors(JSONArray().put(JSONObject().put("t", System.currentTimeMillis()).put("problem", "unreach").put("action", "diagnosi")
+            .put("outcome", "non risolto").put("err", err.take(80)).put("title", title).put("id", id).put("k", kind).put("engine", "exo")))
     }
 
     /** Ci si arriva se il collegamento col server si apre (anche se poi il server risponde con un errore o non dice niente).
