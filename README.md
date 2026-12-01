@@ -175,3 +175,7 @@ Quando un canale o un film non parte per un errore di rete, l'app controlla da s
 3. se il pannello lo raggiunge e il dispositivo no, l'app manda al pannello la segnalazione «unreach». La prova la tiene il pannello, che avvisa il titolare (Telegram e pagina «Problemi»). Al cliente non compare niente.
 
 Al massimo una volta ogni 5 minuti. Non cambia niente di come l'app apre i canali. Prove: `IspProbeTest`.
+
+## Canale fermo: l'app prova da sola le altre versioni dello stesso canale (1 dicembre 2026)
+
+Il titolare: «canale rotto che prova da solo le altre versioni (HD, SD, copie di riserva)». Prima l'app passava solo alle versioni più leggere. Ora, in diretta, quando ha già provato tutto il resto e il canale è ancora fermo, come ultimo passo prova una alla volta le altre versioni dello stesso canale non ancora scartate (`VariantPick`, `switchOther`): prima le copie della stessa qualità, poi le più vicine, a parità prima la più leggera. Mai una HEVC al posto di un canale che non lo è. La versione che non andava non si riprova finché non si cambia canale. Chi non ha problemi non se ne accorge: il passo scatta solo a canale fermo. Prove: `VariantPickTest`.

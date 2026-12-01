@@ -925,7 +925,7 @@ class PlayerActivity : BaseActivity() {
         }
         // canale partito già ridotto per la connessione e che si blocca ancora: dritto alla versione ancora più leggera
         if (fresh && kind == "stall" && reduced && reducedByLine && switchLighter(byLine = true)) { lastAction = "versione più leggera"; fixAt = now; return }
-        val ladder = if (live) when (problem) {
+        val ladder0 = if (live) when (problem) {
             // video nero con l'audio (23 novembre 2026, il titolare: «con video nero… il secondo DNS entra?»): dopo il riavvio il DNS di riserva
             "freeze" -> if (problemErr == "video nero") listOf("reload", "server", "soft", "alt", "lighter")
                 else if (Line.device() == "D" || problemErr == "immagine a scatti") listOf("reload", "lighter", "alt", "soft") else listOf("reload", "soft", "alt", "lighter")
@@ -936,6 +936,8 @@ class PlayerActivity : BaseActivity() {
             "stall" -> if (longStall) listOf("reload", "server", "reload") else listOf("cushion", "cushion")
             else -> listOf("reload", "server", "soft")
         }
+        // in diretta, quando il canale è proprio fermo, l'ultimo passo è provare le altre versioni dello stesso canale (VariantPick)
+        val ladder = if (live && !(problem == "stall" && !longStall)) ladder0 + "other" else ladder0
         // stesso problema tornato dopo l'ultima soluzione possibile: si ricomincia (una volta) dal primo passo
         if (fresh && step >= ladder.size) step = 0
         while (step < ladder.size) {
@@ -1008,6 +1010,7 @@ class PlayerActivity : BaseActivity() {
     }
 
     private fun applyFix(a: String): Boolean = when (a) {
+        "other" -> switchOther()
         "reload" -> {
             lastAction = "ricaricato"
             notice("Ricarico…")
@@ -1117,6 +1120,24 @@ class PlayerActivity : BaseActivity() {
     }
 
     /** versione più leggera dello stesso canale (mai una HEVC come ripiego di un canale che non lo è) */
+    /**
+     * Ultimo passo quando un canale in diretta resta fermo: un'altra versione dello stesso canale non ancora scartata, anche di
+     * qualità uguale (copia di riserva) o più alta. Quella che non andava si segna e non si riprova finché non si cambia canale.
+     */
+    private fun switchOther(): Boolean {
+        if (!live) return false
+        val r = row ?: return false
+        if (baseRow?.l("_id") != curId) return false // nel frattempo il cliente ha cambiato canale
+        val cur = r.l("_id")
+        badVariants.add(cur)
+        val next = VariantPick.other(variants.map { VariantPick.V(it.id, it.q, it.hevc) }, cur, r.l("q").toInt(), r.l("hevc") == 1L, badVariants) ?: return false
+        lastAction = "altra versione del canale"
+        stayReduced = true // quella di prima è guasta: non ci si torna da soli
+        notice("Passo a un'altra versione del canale", 5_000)
+        tune(next, variant = true)
+        return true
+    }
+
     private fun lighterThan(r: Db.Row): Db.Variant? {
         val q = r.l("q").toInt()
         val hv = r.l("hevc") == 1L
