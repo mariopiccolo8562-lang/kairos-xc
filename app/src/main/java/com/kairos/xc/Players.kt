@@ -120,7 +120,8 @@ object Players {
         else {
             val b = buf(live, cls)
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)
+                // modalità semplice: dopo un blocco si riparte con 1 s di video, come MirkoTeam (di solito 3 - 6 s)
+                .setBufferDurationsMs(b.min, b.max, b.start, if (live && Remote.simple()) minOf(1_000, b.rebuffer) else b.rebuffer)
                 .setTargetBufferBytes(b.mb shl 20)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .setBackBuffer(b.back, false)

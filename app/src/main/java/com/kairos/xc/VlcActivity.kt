@@ -22,6 +22,9 @@ class VlcActivity : BaseActivity() {
     private lateinit var spin: ProgressBar
     private lateinit var info: TextView
     private var live = false
+    /** modalità semplice (come MirkoTeam), letta all'apertura; tentativi di riaprire lo stesso canale dopo un errore */
+    private val simple = Remote.simple()
+    private var errTries = 0
     private var cat = Db.ALL
     private var curId = 0L
     private var row: Db.Row? = null
@@ -71,6 +74,8 @@ class VlcActivity : BaseActivity() {
         root.requestFocus()
 
         val opts = arrayListOf("--http-reconnect", "--no-stats", "--no-video-title-show")
+        // modalità semplice: le opzioni di MirkoTeam (flusso che ricomincia da solo, niente controlli che scartano pezzi di TS, decodifica hardware ovunque si può)
+        if (simple) opts.addAll(listOf("--repeat", "--no-ts-trust-pcr", "--no-ts-cc-check", "--avcodec-hw=any"))
         lib = LibVLC(applicationContext, opts)
         mp = MediaPlayer(lib)
         mp.attachViews(video, null, true, false)
@@ -78,9 +83,19 @@ class VlcActivity : BaseActivity() {
             when (e.type) {
                 MediaPlayer.Event.Opening -> ui { spin.visibility = View.VISIBLE }
                 MediaPlayer.Event.Buffering -> ui { spin.visibility = if (e.buffering >= 100f) View.GONE else View.VISIBLE }
-                MediaPlayer.Event.Playing -> ui { spin.visibility = View.GONE }
+                MediaPlayer.Event.Playing -> ui { spin.visibility = View.GONE; errTries = 0 }
                 MediaPlayer.Event.TimeChanged -> ui { if (mp.isPlaying) spin.visibility = View.GONE }
-                MediaPlayer.Event.EncounteredError -> ui { if (!isFinishing) { spin.visibility = View.GONE; showInfo("Il contenuto non si apre") } }
+                MediaPlayer.Event.EncounteredError -> ui {
+                    if (isFinishing) return@ui
+                    // modalità semplice, in diretta: si riapre lo stesso canale dopo 2 - 3 - 4 s, al massimo 3 volte, prima di arrendersi
+                    if (live && simple && errTries < 3 && url.isNotEmpty()) {
+                        errTries++
+                        val again = url
+                        App.main.postDelayed({ if (!isFinishing && !released && url == again) play(again, 0L) }, 1_000L + 1_000L * errTries)
+                        return@ui
+                    }
+                    spin.visibility = View.GONE; showInfo("Il contenuto non si apre")
+                }
             }
         }
         if (live) {
@@ -178,6 +193,7 @@ class VlcActivity : BaseActivity() {
     private fun play(value: String, position: Long) {
         if (isFinishing) return
         if (value.isEmpty()) { spin.visibility = View.GONE; showInfo("Indirizzo non valido"); return }
+        if (value != url) errTries = 0
         url = value
         spin.visibility = View.VISIBLE
         io.execute {
@@ -191,6 +207,8 @@ class VlcActivity : BaseActivity() {
                 media.addOption(if (live) ":live-caching=$cache" else ":file-caching=$cache")
                 Remote.player("p.quality", "auto").toIntOrNull()?.takeIf { it in listOf(480, 720, 1080) }?.let { media.addOption(":adaptive-maxheight=$it") }
                 if (position > 0) media.addOption(":start-time=${position / 1000.0}")
+                // il nome con cui l'app si presenta al server (voce del pannello), come nel lettore normale
+                if (simple || Remote.streamUa() != Http.UA) media.addOption(":http-user-agent=${Remote.streamUa()}")
                 mp.media = media
                 media.release()
                 mp.play()
