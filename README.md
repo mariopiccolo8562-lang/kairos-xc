@@ -143,3 +143,13 @@ Per ora l'app si presenta al pannello come Kairos TV (stesse funzioni) e si dist
 | `app/src/main/baseline-prof.txt` | Profilo di avvio |
 | `docs/` | Logo e banner (SVG e PNG), `src/grafica.py` (sfondi e cerchi 3D) e `src/pulsanti.py` (pulsanti in rilievo) |
 | `.github/workflows/` | Compilazione e pubblicazione, preparazione dei segreti |
+
+## Kairos XC 3.4.53 — il permesso «Installa app sconosciute» non si chiede più se c'è il Kairos Store (1 dicembre 2026)
+
+Il titolare: «quando installano lo Store e le mie app troppo macchinoso, la questione dei permessi te li chiede troppe volte».
+
+- Nella Home l'app mostrava «Aggiornamenti automatici… premi Apri e attiva Consenti da questa fonte» a chi non aveva dato il permesso all'app, e la riproponeva ogni settimana. Ma dal 25 novembre gli aggiornamenti li installa il Kairos Store, che quel permesso ce l'ha già: la finestra non serviva più.
+- Ora, se sul dispositivo c'è un Kairos Store che installa gli aggiornamenti, la finestra non compare mai. Senza Store resta come prima.
+- Il comando «permesso per gli aggiornamenti» dal pannello non cambia: lo manda il titolare quando vuole.
+- Regola in `PermAsk.kt`, provata in `PermAskTest.kt`.
+
