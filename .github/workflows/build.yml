@@ -91,6 +91,10 @@ jobs:
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: ignore
 
+      - name: Leggi l'errore (solo ramo retrace)
+        if: github.ref == 'refs/heads/retrace-3455'
+        run: python3 .github/scripts/retrace_kx.py app/build/outputs/mapping/release/mapping.txt
+
       - name: File per l'aggiornamento automatico
         if: env.IS_RELEASE == '1'
         run: |
