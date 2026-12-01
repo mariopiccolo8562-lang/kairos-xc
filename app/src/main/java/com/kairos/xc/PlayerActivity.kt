@@ -1301,6 +1301,8 @@ class PlayerActivity : BaseActivity() {
         if (Line.bw > 0) o.put("bw", Math.round(Line.bw / 100_000.0) / 10.0)
         if (live) o.put("var", variantLabel())
         events.put(o)
+        // non è partito per un errore di rete: in silenzio si controlla se è la rete del cliente che non arriva al server (IspProbe)
+        if (outcome == "non risolto" && problem != "unreach") IspProbe.check(urls.getOrNull(urlIdx).orEmpty(), err, title, if (live) base?.s("k") ?: "" else vodId, if (live) "live" else kind)
     }
 
     /* ---------------- diretta ---------------- */

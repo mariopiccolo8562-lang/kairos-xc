@@ -344,6 +344,12 @@ object Panel {
     } catch (e: Exception) { e.message ?: "Errore di rete" }
 
     /** problemi di riproduzione → pannello, «Errori applicazione» */
+    /** il pannello raggiunge il server della linea? true o false; null = non si sa (pannello non raggiunto o richiesta rifiutata) */
+    fun reach(origin: String): Boolean? = try {
+        val (code, json) = post("/api/player/reach", auth().put("origin", origin), 4_000, 6_000)
+        if (code !in 200..299) null else json?.opt("ok") as? Boolean
+    } catch (_: Exception) { null }
+
     fun errors(items: JSONArray) {
         if (items.length() == 0) return
         try { post("/api/player/errors", auth().put("items", items).put("ver", ver).put("model", model)) } catch (_: Exception) {}

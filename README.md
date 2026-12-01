@@ -164,3 +164,14 @@ Quella finestra è di Android: nessuna app può toglierla o accettarla al posto 
 - la VPN «sempre attiva» decisa dal fornitore resta com'era: per quella Android chiede sempre il permesso, una volta.
 
 Prove: `DnsAskTest`.
+
+## Controllo dell'operatore, cliente per cliente e in silenzio (1 dicembre 2026)
+
+Il titolare: «questo voglio che lo facciano tutte in modo preciso ed impeccabile… devono poterlo fare subito», e prima: «l'avviso solo a me, non al cliente».
+
+Quando un canale o un film non parte per un errore di rete, l'app controlla da sola, senza mostrare niente (`IspProbe`):
+1. il dispositivo raggiunge il server della linea? Se sì, non è un blocco;
+2. se no, lo chiede al pannello (`/api/player/reach`). Se il pannello non risponde non si sa, e non si segnala niente;
+3. se il pannello lo raggiunge e il dispositivo no, l'app manda al pannello la segnalazione «unreach». La prova la tiene il pannello, che avvisa il titolare (Telegram e pagina «Problemi»). Al cliente non compare niente.
+
+Al massimo una volta ogni 5 minuti. Non cambia niente di come l'app apre i canali. Prove: `IspProbeTest`.

@@ -1,0 +1,38 @@
+package com.kairos.xc
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IspProbeTest {
+    @Test fun soloGliErroriDiRetePossonoEssereUnBlocco() {
+        assertTrue(IspProbe.looksNetwork("io_network_connection_failed"))
+        assertTrue(IspProbe.looksNetwork("io_network_connection_timeout"))
+        assertTrue(IspProbe.looksNetwork("UnknownHostException"))
+        assertFalse("il server ha risposto: non è l'operatore", IspProbe.looksNetwork("io_bad_http_status · http 404"))
+        assertFalse(IspProbe.looksNetwork("io_bad_http_status · HTTP 403"))
+        assertFalse(IspProbe.looksNetwork("decoding_failed"))
+        assertFalse(IspProbe.looksNetwork(""))
+    }
+
+    @Test fun bloccoProvatoSoloSeIlPannelloLoRaggiungeEIlDispositivoNo() {
+        assertTrue(IspProbe.blocked(deviceReach = false, panelReach = true))
+        assertFalse("server spento per tutti", IspProbe.blocked(deviceReach = false, panelReach = false))
+        assertFalse("il pannello non ha risposto: non si sa", IspProbe.blocked(deviceReach = false, panelReach = null))
+        assertFalse(IspProbe.blocked(deviceReach = true, panelReach = true))
+    }
+
+    @Test fun ilServerSiRicavaDallIndirizzoDelCanale() {
+        assertEquals("http://server.esempio:8080", IspProbe.originOf("http://server.esempio:8080/live/u/p/1.ts"))
+        assertEquals("https://server.esempio", IspProbe.originOf("https://server.esempio/movie/u/p/2.mkv?x=1"))
+        assertEquals("", IspProbe.originOf("rtmp://server.esempio/live"))
+        assertEquals("", IspProbe.originOf("non è un indirizzo"))
+        assertEquals("", IspProbe.originOf(""))
+    }
+
+    @Test fun alMassimoUnaVoltaOgniCinqueMinuti() {
+        assertFalse(IspProbe.due(now = 1_000_000L, last = 1_000_000L - 60_000L))
+        assertTrue(IspProbe.due(now = 1_000_000L, last = 1_000_000L - IspProbe.EVERY_MS - 1))
+    }
+}
