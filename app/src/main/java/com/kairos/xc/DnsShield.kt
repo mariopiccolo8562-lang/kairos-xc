@@ -84,15 +84,33 @@ object DnsShield {
         if (!wanted() || vpn) { stop(); return }
         if (state == "on") return
         if (refused || System.currentTimeMillis() < retryAt) return
-        if (otherVpn()) { state = "other"; return }
-        val i = try { VpnService.prepare(App.I) } catch (_: Exception) { state = "error"; return }
-        if (i == null) start()
-        else if (!DnsAsk.due(Store.dnsNeed, byUser)) { if (state != "asking") state = "off" } // mai dato il permesso e non serve: niente finestra al cliente
-        else if (a != null && !asked) {
-            asked = true; byUser = false; state = "asking"
-            ConsentIntro.show(a, { a.startActivityForResult(i, REQ) }) { asked = false; state = "error" }
+        // 2 dicembre 2026: «c'è un'altra VPN?» e il permesso della VPN si chiedono ad Android in sottofondo (dalla schermata una
+        // TV lenta a rispondere la fermava 8 s: «Bloccata 8s … IConnectivityManager»), poi si continua sulla schermata
+        if (checking) return
+        checking = true
+        bg {
+          try {
+            val other = otherVpn()
+            var failed = false
+            val i = if (other) null else try { VpnService.prepare(App.I) } catch (_: Exception) { failed = true; null }
+            ui {
+                checking = false
+                when {
+                    other -> state = "other"
+                    failed -> state = "error"
+                    state == "on" || !wanted() -> {}
+                    i == null -> start()
+                    !DnsAsk.due(Store.dnsNeed, byUser) -> { if (state != "asking") state = "off" } // mai dato il permesso e non serve: niente finestra al cliente
+                    a != null && !asked && !a.isFinishing -> {
+                        asked = true; byUser = false; state = "asking"
+                        ConsentIntro.show(a, { a.startActivityForResult(i, REQ) }) { asked = false; state = "error" }
+                    }
+                }
+            }
+          } catch (t: Throwable) { ui { checking = false } } // mai bloccato su «sto controllando»
         }
     }
+    @Volatile private var checking = false
 
     fun onConsent(ok: Boolean) {
         asked = false

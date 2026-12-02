@@ -41,7 +41,7 @@ object Parental {
     /** primo avvio, o PIN reimpostato dal fornitore: si chiede di scegliere il proprio PIN */
     fun firstRun(a: Activity, force: Boolean = false) {
         if (a.isFinishing || !on() || !pinIsDefault()) return
-        if (!force && System.currentTimeMillis() - Store.pinLater < 86_400_000L) return
+        if (!force) return // 2 dicembre 2026: mai da sola al primo avvio; solo dopo «Reimposta PIN» dal pannello
         Store.pinLater = System.currentTimeMillis()
         Ui.dialog(a, "Controllo genitori", "Il controllo genitori è attivo: le categorie per adulti chiedono un PIN. Ora il PIN è 0000: scegline uno tuo di 4 cifre.\n\nPuoi farlo anche dopo, da Impostazioni.", "Scegli il PIN", "Più tardi") { choose(a) }
     }

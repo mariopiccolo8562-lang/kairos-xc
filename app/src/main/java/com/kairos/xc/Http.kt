@@ -70,16 +70,26 @@ object Http {
 
 /** rete del dispositivo; la qualità della linea imparata dalla visione è in [Line] (Adaptive.kt) */
 object Net {
+    /* 2 dicembre 2026: dalla schermata (thread principale) si risponde con l'ultimo valore letto e si rilegge in sottofondo:
+       su alcune TV Android ci mette secondi a rispondere e la schermata restava ferma («Bloccata 8s … IConnectivityManager») */
+    @Volatile private var lastType = ""
+    @Volatile private var lastRssi = 0
+    private val reading = java.util.concurrent.atomic.AtomicBoolean(false)
+    private fun main() = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+    private fun refresh() { if (reading.compareAndSet(false, true)) bg { try { lastType = readType(); lastRssi = readRssi() } finally { reading.set(false) } } }
+    fun type(): String = if (main()) { refresh(); lastType } else readType().also { lastType = it }
+    fun rssi(): Int = if (main()) { refresh(); lastRssi } else readRssi().also { lastRssi = it }
+
     /** potenza del Wi-Fi (dBm) per la diagnostica del pannello; 0 se non si sa */
     @Suppress("DEPRECATION")
-    fun rssi(): Int = try {
+    private fun readRssi(): Int = try {
         val wm = App.I.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
         val r = wm.connectionInfo?.rssi ?: 0
         if (r in -120..-1) r else 0
     } catch (_: Exception) { 0 }
 
     @Suppress("DEPRECATION")
-    fun type(): String = try {
+    private fun readType(): String = try {
         val cm = App.I.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val n = cm.activeNetworkInfo
         when {

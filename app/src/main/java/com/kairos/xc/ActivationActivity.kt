@@ -41,12 +41,13 @@ class ActivationActivity : BaseActivity() {
         findViewById<TextView>(R.id.version).text = getString(R.string.app_name) + " " + BuildConfig.VERSION_NAME
         val brand = cached?.setting("brand").orEmpty()
         if (brand.isNotEmpty()) findViewById<TextView>(R.id.brand).text = brand
-        val link = findViewById<Button>(R.id.link)
-        link.setOnClickListener { askPin() }
-        findViewById<Button>(R.id.privacy).setOnClickListener { showPrivacy() }
+        // 2 dicembre 2026, il titolare: la schermata di attivazione non chiede più il codice a 6 cifre («Collega a un abbonamento
+        // attivo»): il pulsante sparisce e resta solo il codice della TV da dare al venditore
+        findViewById<Button>(R.id.link).visibility = View.GONE
+        val privacy = findViewById<Button>(R.id.privacy)
+        privacy.setOnClickListener { showPrivacy() }
         retry.setOnClickListener { tick() }
-        Ui.zoom(link, 1.03f)
-        link.requestFocus()
+        privacy.requestFocus()
     }
 
     override fun onResume() {
