@@ -15,7 +15,26 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
-class VlcActivity : BaseActivity() {
+/**
+ * Lettore VLC: scelto dal pannello (motore «vlc») oppure ultimo rimedio di PlayerActivity (motore «auto», extra «fromExo»).
+ *
+ * 6 dicembre 2026 — recupero in diretta e nei film, anche fuori dalla modalità semplice (prima: un solo errore e «Il contenuto
+ * non si apre», nessun timer, nessuna riprova nei film, niente keepScreenOn):
+ *  - errore del lettore, caricamento di oltre 12 s a visione partita o apertura di oltre 20 s ⇒ si riapre lo stesso indirizzo
+ *    dopo 2 - 3 - 4 s (3 volte);
+ *  - dopo 3 fallimenti: se si è arrivati da ExoPlayer si torna lì (RESULT_FAILED, PlayerActivity riprova ogni 30 s), altrimenti
+ *    «Riprovo tra poco» con un nuovo tentativo ogni 30 s (al massimo 10);
+ *  - schermo acceso (keepScreenOn), motore fermato con l'app in sfondo (EngineReg), eventi al pannello (Telemetry) come da ExoPlayer.
+ */
+class VlcActivity : BaseActivity(), Stoppable {
+    companion object {
+        /** VLC ha fallito 3 volte: PlayerActivity (motore «auto») riprende da sé */
+        const val RESULT_FAILED = android.app.Activity.RESULT_FIRST_USER + 7
+        const val BUFFERING_MAX_MS = 12_000L
+        const val OPENING_MAX_MS = 20_000L
+        const val RETRY_MS = 30_000L
+    }
+
     private lateinit var lib: LibVLC
     private lateinit var mp: MediaPlayer
     private lateinit var video: VLCVideoLayout
@@ -25,6 +44,10 @@ class VlcActivity : BaseActivity() {
     /** modalità semplice (come MirkoTeam), letta all'apertura; tentativi di riaprire lo stesso canale dopo un errore */
     private val simple = Remote.simple()
     private var errTries = 0
+    /** arrivati qui da ExoPlayer come ultimo rimedio: dopo 3 fallimenti si torna là */
+    private var fromExo = false
+    /** riprove da 30 s dopo i 3 fallimenti (solo con motore «vlc» scelto dal pannello) */
+    private var giveUps = 0
     private var cat = Db.ALL
     private var curId = 0L
     private var row: Db.Row? = null
@@ -35,9 +58,26 @@ class VlcActivity : BaseActivity() {
     private var title = ""
     private var url = ""
     private var startPos = 0L
+    /** ultima posizione vista (ms): i film riprendono da qui dopo un errore */
+    private var lastTime = 0L
+    // stato per i timer: apertura in corso da quando, caricamento in corso da quando (orologio monotono), video partito almeno una volta
+    private var openingAt = 0L
+    private var bufferingSince = 0L
+    private var playedOnce = false
+    private var buffers = 0
+    private var errors = 0
     @Volatile private var released = false
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kx-vlc").apply { isDaemon = true } }
     private val hideInfo = Runnable { info.visibility = View.GONE }
+    private val retryR = Runnable { if (!isFinishing && !released && url.isNotEmpty()) { showInfo(); play(url, resumePos()) } }
+    private val tick = object : Runnable {
+        override fun run() {
+            checkTimers()
+            App.main.postDelayed(this, 1_000)
+        }
+    }
+
+    private fun mono(): Long = android.os.SystemClock.elapsedRealtime()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,9 +89,12 @@ class VlcActivity : BaseActivity() {
         title = intent.getStringExtra("title") ?: ""
         url = intent.getStringExtra("url") ?: ""
         startPos = intent.getLongExtra("pos", 0)
+        fromExo = intent.getBooleanExtra("fromExo", false)
+        lastTime = startPos
 
         video = VLCVideoLayout(this)
         val root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        root.keepScreenOn = true // come activity_player.xml: niente salvaschermo o standby durante la visione (Fire TV / Android TV)
         root.addView(video, FrameLayout.LayoutParams(-1, -1))
         spin = ProgressBar(this).apply {
             isIndeterminate = true
@@ -72,6 +115,7 @@ class VlcActivity : BaseActivity() {
         setContentView(root)
         root.isFocusableInTouchMode = true
         root.requestFocus()
+        EngineReg.add(this) // app in sfondo: si ferma con tutti gli altri motori (vedi EngineReg)
 
         val opts = arrayListOf("--http-reconnect", "--no-stats", "--no-video-title-show")
         // modalità semplice: le opzioni di MirkoTeam (flusso che ricomincia da solo, niente controlli che scartano pezzi di TS, decodifica hardware ovunque si può)
@@ -82,20 +126,21 @@ class VlcActivity : BaseActivity() {
         mp.setEventListener { e ->
             when (e.type) {
                 MediaPlayer.Event.Opening -> ui { spin.visibility = View.VISIBLE }
-                MediaPlayer.Event.Buffering -> ui { spin.visibility = if (e.buffering >= 100f) View.GONE else View.VISIBLE }
-                MediaPlayer.Event.Playing -> ui { spin.visibility = View.GONE; errTries = 0 }
-                MediaPlayer.Event.TimeChanged -> ui { if (mp.isPlaying) spin.visibility = View.GONE }
-                MediaPlayer.Event.EncounteredError -> ui {
-                    if (isFinishing) return@ui
-                    // modalità semplice, in diretta: si riapre lo stesso canale dopo 2 - 3 - 4 s, al massimo 3 volte, prima di arrendersi
-                    if (live && simple && errTries < 3 && url.isNotEmpty()) {
-                        errTries++
-                        val again = url
-                        App.main.postDelayed({ if (!isFinishing && !released && url == again) play(again, 0L) }, 1_000L + 1_000L * errTries)
-                        return@ui
+                MediaPlayer.Event.Buffering -> {
+                    val pct = e.buffering
+                    ui {
+                        spin.visibility = if (pct >= 100f) View.GONE else View.VISIBLE
+                        if (pct >= 100f) bufferingSince = 0L
+                        else if (bufferingSince == 0L && playedOnce) { bufferingSince = mono(); buffers++ }
                     }
-                    spin.visibility = View.GONE; showInfo("Il contenuto non si apre")
                 }
+                MediaPlayer.Event.Playing -> ui { spin.visibility = View.GONE; errTries = 0; giveUps = 0; playedOnce = true; openingAt = 0L; bufferingSince = 0L }
+                MediaPlayer.Event.TimeChanged -> {
+                    val t = e.timeChanged
+                    ui { if (t > 0) lastTime = t; if (mp.isPlaying) { spin.visibility = View.GONE; openingAt = 0L; bufferingSince = 0L } }
+                }
+                MediaPlayer.Event.EncounteredError -> ui { fail("errore del lettore") }
+                MediaPlayer.Event.EndReached -> ui { if (live) fail("il flusso si è chiuso") }
             }
         }
         if (live) {
@@ -121,12 +166,14 @@ class VlcActivity : BaseActivity() {
             showInfo()
             play(url, startPos)
         }
-        Pulse.stats = { JSONObject().put("engine", "vlc") }
+        Pulse.stats = { stats() }
     }
+
+    private fun stats(): JSONObject = JSONObject().put("engine", "vlc").put("buffers", buffers).put("errors", errors)
 
     override fun onResume() {
         super.onResume()
-        Pulse.stats = { JSONObject().put("engine", "vlc") }
+        Pulse.stats = { stats() }
         if (live) row?.let { Pulse.watch(Pulse.Watch("live", "", title, it.s("k"), "", it.s("pl"))) } else watchVod()
     }
 
@@ -134,26 +181,43 @@ class VlcActivity : BaseActivity() {
         super.onStart()
         Img.playerOn()
         for (a in App.alive.toList()) if (a !== this && a is BaseActivity && a.stopped) a.releaseForPlayer()
+        App.main.removeCallbacks(tick)
+        App.main.postDelayed(tick, 1_000)
     }
 
     override fun onKicked() {
+        App.main.removeCallbacks(retryR)
         if (::mp.isInitialized) io.execute { try { mp.stop() } catch (_: Exception) {} }
         Pulse.watch(null)
         finish()
     }
 
+    /** EngineReg: nessuna schermata dell'app visibile, il motore si ferma */
+    override fun stop() {
+        App.main.removeCallbacks(retryR)
+        App.main.removeCallbacks(tick)
+        openingAt = 0L; bufferingSince = 0L
+        if (::mp.isInitialized) io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
+    }
+
     override fun onStop() {
         super.onStop()
+        App.main.removeCallbacks(tick)
+        App.main.removeCallbacks(retryR)
         if (!live && vodId.isNotEmpty()) Store.setPosition(vodId, mp.time.coerceAtLeast(0L), mp.length.coerceAtLeast(0L))
         Pulse.stats = null
         Pulse.watch(null)
         Img.playerOff()
         io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
+        if (Telemetry.pending() > 0) net { Telemetry.flush() }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         App.main.removeCallbacks(hideInfo)
+        App.main.removeCallbacks(retryR)
+        App.main.removeCallbacks(tick)
+        EngineReg.remove(this)
         released = true
         try { mp.setEventListener(null) } catch (_: Exception) {}
         try { mp.detachViews() } catch (_: Exception) {}
@@ -165,8 +229,62 @@ class VlcActivity : BaseActivity() {
         }
     }
 
+    /** caricamento di oltre 12 s a visione partita, o apertura di oltre 20 s: come un errore, si riapre lo stesso indirizzo */
+    private fun checkTimers() {
+        if (isFinishing || released || url.isEmpty()) return
+        val now = mono()
+        if (bufferingSince > 0L && playedOnce && now - bufferingSince > BUFFERING_MAX_MS) { bufferingSince = 0L; fail("caricamento di oltre ${BUFFERING_MAX_MS / 1000} s"); return }
+        if (openingAt > 0L && !playedOnce && now - openingAt > OPENING_MAX_MS) { openingAt = 0L; fail("apertura oltre ${OPENING_MAX_MS / 1000} s") }
+    }
+
+    /**
+     * Un fallimento (errore, flusso chiuso, timer): si riapre lo stesso indirizzo dopo 2 - 3 - 4 s, al massimo 3 volte; poi si torna
+     * a ExoPlayer (se si è arrivati da lì) oppure «Riprovo tra poco» ogni 30 s (al massimo 10).
+     */
+    private fun fail(why: String) {
+        if (isFinishing || released) return
+        errors++
+        openingAt = 0L; bufferingSince = 0L
+        App.main.removeCallbacks(retryR)
+        io.execute { try { mp.stop() } catch (_: Exception) {} }
+        if (errTries < 3 && url.isNotEmpty()) {
+            errTries++
+            vev("error", "riaperto lo stesso indirizzo", "applicato", why)
+            spin.visibility = View.VISIBLE
+            App.main.postDelayed(retryR, 1_000L + 1_000L * errTries)
+            return
+        }
+        if (fromExo) {
+            vev("error", "VLC non parte: torno a ExoPlayer", "non risolto", why)
+            setResult(RESULT_FAILED, Intent().putExtra("err", why))
+            finish()
+            return
+        }
+        spin.visibility = View.GONE
+        vev("error", if (giveUps < 10) "riprovo tra 30 s" else "nessuna", "non risolto", why)
+        if (giveUps >= 10) { showInfo("Il contenuto non si apre"); return }
+        giveUps++
+        showInfo(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure cambia canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco.", RETRY_MS)
+        App.main.postDelayed(retryR, RETRY_MS)
+    }
+
+    /** evento per il pannello, con gli stessi campi di PlayerActivity.event (motore «vlc») */
+    private fun vev(problem: String, action: String, outcome: String, err: String) {
+        try {
+            Telemetry.add(JSONObject().put("t", System.currentTimeMillis()).put("problem", problem).put("action", action).put("outcome", outcome)
+                .put("err", err).put("title", title).put("id", if (live) row?.s("k") ?: "" else vodId).put("k", if (live) "live" else kind).put("engine", "vlc")
+                .put("line", Line.line()).put("dev", Line.device()).put("fmt", if (live) (if (Players.isHls(url)) "hls" else "ts") else "vod"))
+            // non è partito: in silenzio si controlla se è la rete del cliente che non arriva al server (IspProbe decide da solo)
+            if (outcome == "non risolto") IspProbe.check(url, err, title, if (live) row?.s("k") ?: "" else vodId, if (live) "live" else kind)
+        } catch (_: Throwable) {}
+    }
+
+    private fun resumePos(): Long = if (live) 0L else lastTime.coerceAtLeast(0L)
+
     private fun tune(id: Long) {
         curId = id
+        App.main.removeCallbacks(retryR)
+        errTries = 0; giveUps = 0
         bg {
             val r = Db.one("live", id) ?: return@bg
             val u = Play.liveUrls(r).firstOrNull().orEmpty()
@@ -196,9 +314,12 @@ class VlcActivity : BaseActivity() {
         // 3.5.0: niente chiaro. VLC fa la rete da sé (il blocco del sistema non lo ferma): la politica la applica il codice,
         // con la stessa frase chiara del lettore normale. Senza «allowHttp» l'indirizzo è già passato a https (NetPolicy.fix)
         if (NetPolicy.isClear(value) && !NetPolicy.clearPossible(NetPolicy.allowHttp, android.os.Build.VERSION.SDK_INT)) { spin.visibility = View.GONE; showInfo(NetPolicy.CLEAR_MSG); return }
-        if (value != url) errTries = 0
+        if (value != url) { errTries = 0; giveUps = 0 }
         url = value
         spin.visibility = View.VISIBLE
+        openingAt = mono()
+        bufferingSince = 0L
+        playedOnce = false
         io.execute {
             if (released) return@execute
             try {
@@ -216,7 +337,7 @@ class VlcActivity : BaseActivity() {
                 media.release()
                 mp.play()
             } catch (_: Exception) {
-                ui { spin.visibility = View.GONE; showInfo() }
+                ui { fail("il lettore non si apre") }
             }
         }
     }
@@ -227,11 +348,11 @@ class VlcActivity : BaseActivity() {
         tune(ids[idx])
     }
 
-    private fun showInfo(message: String? = null) {
+    private fun showInfo(message: String? = null, ms: Long = 5_000) {
         info.text = message ?: title
         info.visibility = View.VISIBLE
         App.main.removeCallbacks(hideInfo)
-        App.main.postDelayed(hideInfo, 5_000)
+        App.main.postDelayed(hideInfo, ms)
     }
 
     private fun leave() {

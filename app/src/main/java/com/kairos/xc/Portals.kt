@@ -11,9 +11,22 @@ object Portals {
         Playlist.origin(URL(Playlist.fixUrl(value)))
     } catch (_: Exception) { "" }
 
-    private fun hostKey(value: String): String = value.trim().replace(Regex("^https?://", RegexOption.IGNORE_CASE), "").trimEnd('/').lowercase()
+    /** 6 dicembre 2026: schema + host + porta (prima senza schema: http:8080 e il suo gemello https sono due server diversi) */
+    private fun hostKey(value: String): String = PortalCands.key(value)
 
-    fun cands(p: Playlist): List<String> {
+    /**
+     * Politica «niente chiaro» (6 dicembre 2026): finché vale true i server http restano e il gemello https:443 si
+     * aggiunge in coda a quelli http:8080; se vale false restano SOLO gli https (vedi [PortalCands.complete]).
+     * 3.5.0: vale il campo «allowHttp» dello stato di register ([NetPolicy.allowHttp], default false = solo https). Nota: con
+     * allowHttp=false [origin] passa già da [NetPolicy.fix], quindi i server arrivano qui già in https.
+     */
+    @Volatile var cleartextOk: () -> Boolean = { NetPolicy.allowHttp }
+
+    /** server del pannello (host + alts) nel loro ordine, poi il gemello https:443 dei server http:8080 (stesso motore dietro Caddy) */
+    fun cands(p: Playlist): List<String> = PortalCands.complete(given(p), try { cleartextOk() } catch (_: Throwable) { true })
+
+    /** solo i server scritti dal pannello */
+    fun given(p: Playlist): List<String> {
         val main = p.host.ifBlank { p.url }
         return (listOf(main) + p.alts).mapNotNull { origin(it).takeIf { host -> host.isNotEmpty() } }.distinctBy(::hostKey)
     }

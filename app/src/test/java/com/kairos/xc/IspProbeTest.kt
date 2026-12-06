@@ -10,6 +10,8 @@ class IspProbeTest {
         assertTrue(IspProbe.looksNetwork("io_network_connection_failed"))
         assertTrue(IspProbe.looksNetwork("io_network_connection_timeout"))
         assertTrue(IspProbe.looksNetwork("UnknownHostException"))
+        assertTrue("nome non risolto segnato dal lettore (6 dicembre 2026)", IspProbe.looksNetwork("dns · nome non risolto · server.example"))
+        assertTrue("canale che non parte: si controlla lo stesso (il controllo decide)", IspProbe.looksNetwork("avvio lento"))
         assertFalse("il server ha risposto: non è l'operatore", IspProbe.looksNetwork("io_bad_http_status · http 404"))
         assertFalse(IspProbe.looksNetwork("io_bad_http_status · HTTP 403"))
         assertFalse(IspProbe.looksNetwork("decoding_failed"))
@@ -42,5 +44,25 @@ class IspProbeTest {
         assertFalse(IspProbe.recheckBlocked(deviceReach = true, panelReach = true))
         assertFalse(IspProbe.recheckBlocked(deviceReach = false, panelReach = false))
         assertFalse(IspProbe.recheckBlocked(deviceReach = false, panelReach = null))
+    }
+
+    @Test fun perchéNonCiSiArriva() {
+        // 6 dicembre 2026: oltre al TCP connect una GET breve; si distingue il motivo
+        assertEquals(IspWhy.DNS, IspWhy.classify(java.net.UnknownHostException("server.example"), connected = false))
+        assertEquals(IspWhy.REFUSED, IspWhy.classify(java.net.ConnectException("Connection refused"), connected = false))
+        assertEquals(IspWhy.TIMEOUT, IspWhy.classify(java.net.SocketTimeoutException("connect timed out"), connected = false))
+        assertEquals("la connessione si è aperta ma poi nessun dato: DPI", IspWhy.CUT, IspWhy.classify(java.net.SocketTimeoutException("Read timed out"), connected = true))
+        assertEquals(IspWhy.CUT, IspWhy.classify(java.net.SocketException("Connection reset"), connected = true))
+        assertEquals(IspWhy.CUT, IspWhy.classify(java.io.EOFException(), connected = true))
+        assertEquals("TLS interrotto dopo l'apertura", IspWhy.CUT, IspWhy.classify(javax.net.ssl.SSLHandshakeException("Remote host terminated the handshake"), connected = true))
+        assertEquals("nome non risolto anche se segnalato da un altro errore", IspWhy.DNS, IspWhy.classify(java.net.SocketException("Unable to resolve host"), connected = false))
+        assertEquals(IspWhy.TIMEOUT, IspWhy.classify(java.net.NoRouteToHostException("No route"), connected = false))
+        assertTrue(IspWhy.reach(IspWhy.OK)); assertFalse(IspWhy.reach(IspWhy.CUT))
+    }
+
+    @Test fun laProvaSulla443SiFaSoloSeIlServerEHttp8080() {
+        assertEquals("https://server.example", IspProbe.twinToProbe("http://server.example:8080"))
+        assertEquals(null, IspProbe.twinToProbe("https://server.example"))
+        assertEquals(null, IspProbe.twinToProbe("http://server.example:2095"))
     }
 }

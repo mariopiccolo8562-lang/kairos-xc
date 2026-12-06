@@ -53,7 +53,27 @@ tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della po
 - L'indirizzo predefinito del pannello non contiene più nomi di persone: `https://api.store-k.download` (dominio «per le app» del
   Worker), con `KAIROS_SERVER_URL` che lo sostituisce e `KAIROS_SERVER_URL_OLD` come riserva per le TV già installate.
 
-**Prove JVM nuove**: `NetPolicyTest`, `UaTest`, `PanelHostsTest`, `FeedShaTest`, `RekeyTest`, `VpnGateTest`.
+**Lettore e cambio server (contro i blocchi degli operatori)**
+- Scala dei rimedi (`FixLadder.kt`): con un errore di rete pura (connessione rifiutata, tempo scaduto, nome non risolto) o un
+  canale che non parte, il passo «server» (dominio o server di riserva) arriva per primo o secondo, anche in Modalità semplice;
+  il Wi-Fi debole non lo ferma più (vale solo per i problemi di banda). VLC non si usa più come rimedio per gli errori di rete;
+  prima di passare a VLC parte il controllo `IspProbe`.
+- Server di riserva automatico (`PortalCands.kt`): per ogni server `http://host:8080` del pannello c'è in coda il gemello
+  `https://host` (443, lo stesso motore dietro Caddy). Con «solo https» restano solo gli https.
+- Canale che non parte (`StartGuard.kt`, dal Player): a 6 s l'altro formato, a 12 s «avvio lento» ⇒ server (voci pannello
+  `o.startAlt` / `o.startNa`, 0 = mai).
+- Formato TS/HLS per canale (`FmtPref.kt`): si ricorda solo dopo 30 s di visione senza blocchi, scade dopo 30 minuti; un formato
+  già provato non si ritenta per 10 minuti (stop al ping-pong TS↔HLS).
+- VLC (`VlcActivity.kt` riscritta): schermo acceso, recupero anche fuori dalla Modalità semplice e nei film (2-3-4 s, poi ogni 30 s),
+  timer su «Buffering» > 12 s e «Opening» > 20 s, dopo 3 fallimenti torna a ExoPlayer; eventi al pannello anche da VLC.
+- Telemetria in tempo reale (`EventQueue.kt`, `Telemetry.kt`): gli eventi del lettore partono a ogni battito (prima solo alla
+  chiusura, massimo 20); evento «dns» con il nome del server; attesa prima dell'avvio (VPN, limite visioni) misurata e inviata
+  (`wait`); `IspProbe` fa anche una GET breve e dice il motivo (`why`: nome non risolto / rifiutato / tempo scaduto / dati tagliati)
+  e prova la 443 (`p443`). Tutti i campi nuovi sono facoltativi.
+- Motori video fermi quando l'app va in sfondo (`EngineReg.kt`).
+
+**Prove JVM nuove**: `NetPolicyTest`, `UaTest`, `PanelHostsTest`, `FeedShaTest`, `RekeyTest`, `VpnGateTest`, `FixLadderTest`,
+`FmtPrefTest`, `EventQueueTest`, `StartGuardTest`, `EngineRegTest`, `PortalCandsTest` (+ `IspProbeTest` esteso).
 
 **Da fare prima di pubblicare**: Kairos Control deve avere la rotta `/api/player/rekey`, i campi `allowHttp` e `vpn.strict`
 (`CONTRATTO-STATO.md`) e il `sha256` nel file degli aggiornamenti; le variabili `KAIROS_SERVER_URL`, `KAIROS_SERVER_URL_OLD` e
