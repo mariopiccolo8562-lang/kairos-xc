@@ -589,6 +589,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 Player.STATE_BUFFERING -> { showSpin(); if (bufferingSince == 0L) bufferingSince = mono() }
                 Player.STATE_READY -> {
                     hideSpin()
+                    // partito nell'http del pannello dopo un https rotto (Http.tryClear): ora si ricorda «https no» per questo server
+                    if (!firstReady) try { Http.clearWorked(curUrl()) } catch (_: Throwable) {}
                     msg.visibility = View.GONE
                     val now = mono()
                     // stallo = caricamento di almeno 1 s a video partito da almeno 4 s (non all'avvio, dopo un salto o un cambio traccia)
@@ -689,12 +691,14 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 App.main.postDelayed(netWaitR, 3_000)
                 return
             }
-            // 6 dicembre 2026 (sera), modalità «auto»: il flusso andava al gemello https (la prova lo aveva trovato valido) e si è rotto.
-            // Per questo server si torna all'http del pannello per 6 ore (Http.httpsKo) e si riprova subito lo stesso indirizzo.
-            // Una volta sola: dopo httpsKo Http.httpsUsed è falso. Non con «linea occupata» (403/429/…: la conta il fornitore)
-            if (code in 2000..2999 && Http.httpsUsed(cur) && !(code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY)) {
-                Http.httpsKo(cur)
-                event("error", "https del server non va: si torna all'http del pannello", "applicato", name)
+            // 6 dicembre 2026 (sera), modalità «auto»: il flusso andava al gemello https (la prova lo aveva trovato valido) e non è
+            // partito. Si riprova subito lo stesso indirizzo nell'http del pannello (Http.tryClear, 90 s, senza ricordare niente): se
+            // parte, a «pronto» Http.clearWorked ricorda «https no» per 6 ore; se non parte nemmeno in http (canale spento dal
+            // fornitore) l'https del server resta. Una volta sola: durante la prova Http.httpsUsed è falso. Solo all'avvio (a visione
+            // partita un errore è quasi sempre passeggero) e non con «linea occupata» (403/429/…: la conta il fornitore)
+            if (code in 2000..2999 && !firstReady && Http.httpsUsed(cur) && !(code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY)) {
+                Http.tryClear(cur)
+                event("error", "https del server non va: provo l'http del pannello", "applicato", name)
                 startUrl(if (live) null else p.currentPosition)
                 return
             }

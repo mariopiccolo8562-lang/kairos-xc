@@ -121,11 +121,38 @@ class NetPolicyTest {
         // «No required SSL certificate was sent» vale sempre come «no», anche dopo
         assertFalse(NetPolicy.httpsAnswer(400, first = false, body = "<center>No required SSL certificate was sent</center>"))
         assertTrue(NetPolicy.httpsAnswer(404, first = false))
-        // pagina web al posto delle API Xtream
+        // pagina web al posto delle API Xtream, di una M3U o di una guida: per tutti i percorsi (dopo le revisioni, non solo .php)
         assertTrue(NetPolicy.wrongPage("http://linea.example:8080/player_api.php?username=u", "text/html; charset=UTF-8"))
         assertFalse(NetPolicy.wrongPage("http://linea.example:8080/player_api.php?username=u", "application/json"))
-        assertFalse(NetPolicy.wrongPage("http://linea.example:8080/live/u/p/1.ts", "text/html"))
+        assertTrue(NetPolicy.wrongPage("http://linea.example:8080/lista.m3u", "text/html"))
+        assertFalse(NetPolicy.wrongPage("http://linea.example:8080/lista.m3u", "audio/x-mpegurl"))
         assertFalse(NetPolicy.wrongPage("http://linea.example:8080/get.php", null))
+        // risposta buona per Http.open (liste, API, guide)
+        assertTrue(NetPolicy.lineAnswer("http://linea.example:8080/player_api.php", 200, "application/json"))
+        assertFalse(NetPolicy.lineAnswer("http://linea.example:8080/player_api.php", 404, "application/json"))
+        assertFalse(NetPolicy.lineAnswer("http://linea.example:8080/player_api.php", 200, "text/html"))
+        assertFalse(NetPolicy.lineAnswer("http://linea.example:8080/xmltv.php", 502, null))
+    }
+
+    @Test fun provaDellaRadiceEPiuStretta() {
+        // un sito o un CDN valido sulla 443 (pagina 200/403, redirect con pagina) non dice niente dell'Xtream sulla 8080
+        assertNull(NetPolicy.rootAnswer(200, "text/html; charset=utf-8"))
+        assertNull(NetPolicy.rootAnswer(403, "text/html"))
+        assertNull(NetPolicy.rootAnswer(404, "application/json"))
+        assertNull(NetPolicy.rootAnswer(502, null))
+        // risposta vera, non pagina web: valido
+        assertEquals(true, NetPolicy.rootAnswer(200, "application/json"))
+        assertEquals(true, NetPolicy.rootAnswer(401, null))
+        // certificato: no chiaro
+        assertEquals(false, NetPolicy.rootAnswer(496, "text/html"))
+        assertEquals(false, NetPolicy.rootAnswer(400, "text/html", "<center>No required SSL certificate was sent</center>"))
+        assertNull(NetPolicy.rootAnswer(400, "text/html", "Bad Request"))
+        // errori: solo il TLS dice «no»; porta chiusa, tempo scaduto, nome non trovato = non si sa
+        assertEquals(false, NetPolicy.rootError(SSLHandshakeException("autofirmato")))
+        assertEquals(false, NetPolicy.rootError(IOException("x", SSLHandshakeException("altro nome"))))
+        assertNull(NetPolicy.rootError(ConnectException("443 chiusa")))
+        assertNull(NetPolicy.rootError(java.net.SocketTimeoutException("lenta")))
+        assertNull(NetPolicy.rootError(UnknownHostException("linea.example")))
     }
 
     @Test fun erroreDellaProvaHttps() {

@@ -135,7 +135,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                         else if (bufferingSince == 0L && playedOnce) { bufferingSince = mono(); buffers++ }
                     }
                 }
-                MediaPlayer.Event.Playing -> ui { spin.visibility = View.GONE; errTries = 0; giveUps = 0; playedOnce = true; openingAt = 0L; bufferingSince = 0L }
+                MediaPlayer.Event.Playing -> ui { if (!playedOnce) try { Http.clearWorked(url) } catch (_: Throwable) {}; spin.visibility = View.GONE; errTries = 0; giveUps = 0; playedOnce = true; openingAt = 0L; bufferingSince = 0L }
                 MediaPlayer.Event.TimeChanged -> {
                     val t = e.timeChanged
                     ui { if (t > 0) lastTime = t; if (mp.isPlaying) { spin.visibility = View.GONE; openingAt = 0L; bufferingSince = 0L } }
@@ -248,6 +248,16 @@ class VlcActivity : BaseActivity(), Stoppable {
         openingAt = 0L; bufferingSince = 0L
         App.main.removeCallbacks(retryR)
         io.execute { try { mp.stop() } catch (_: Exception) {} }
+        // 6 dicembre 2026 (sera), modalità «auto», come PlayerActivity: VLC era sul gemello https (Http.lineUrl) e non è partito.
+        // Subito lo stesso indirizzo nell'http del pannello (Http.tryClear, senza ricordare); se parte, a «Playing» Http.clearWorked
+        // ricorda «https no» per 6 ore. Una volta sola (durante la prova Http.httpsUsed è falso), solo prima della prima immagine
+        if (!playedOnce && url.isNotEmpty() && Http.httpsUsed(url)) {
+            Http.tryClear(url)
+            vev("error", "https del server non va: provo l'http del pannello", "applicato", why)
+            spin.visibility = View.VISIBLE
+            App.main.postDelayed(retryR, 300)
+            return
+        }
         if (errTries < 3 && url.isNotEmpty()) {
             errTries++
             vev("error", "riaperto lo stesso indirizzo", "applicato", why)

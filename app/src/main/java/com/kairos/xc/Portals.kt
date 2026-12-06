@@ -23,8 +23,15 @@ object Portals {
      */
     @Volatile var cleartextOk: () -> Boolean = { !NetPolicy.httpsOnly }
 
-    /** server del pannello (host + alts) nel loro ordine, poi il gemello https:443 dei server http:8080 (stesso motore dietro Caddy) */
-    fun cands(p: Playlist): List<String> = PortalCands.complete(given(p), try { cleartextOk() } catch (_: Throwable) { true })
+    /**
+     * Server del pannello (host + alts) nel loro ordine, poi il gemello https:443 dei server http:8080 (stesso motore dietro Caddy).
+     * In «auto» il gemello resta solo finché dell'https di quel server non si sa niente ([Http.twinUseful], dopo le revisioni del
+     * 6 dicembre 2026, sera): con la 443 rotta il gradino «server» non deve passare al gemello e segnare giù l'http che va.
+     */
+    fun cands(p: Playlist): List<String> = PortalCands.complete(given(p), try { cleartextOk() } catch (_: Throwable) { true }, twinOk)
+
+    /** gemelli https da tenere in «auto» (gancio per le prove; nell'app la memoria della prova https) */
+    @Volatile var twinOk: (String) -> Boolean = { Http.twinUseful(it) }
 
     /** solo i server scritti dal pannello */
     fun given(p: Playlist): List<String> {

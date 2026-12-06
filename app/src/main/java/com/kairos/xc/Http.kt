@@ -38,31 +38,51 @@ object Http {
 
     /**
      * Indirizzo da dare a lettori (ExoPlayer, VLC) e immagini per un server delle linee: in «auto» il gemello https se la prova
-     * lo ha trovato valido, altrimenti com'è. Solo memoria (va bene anche sul thread principale): se non si sa ancora, la prova
-     * parte in sottofondo e intanto l'indirizzo resta quello del pannello.
+     * lo ha trovato valido (anche se l'esito è scaduto: si resta in https finché una prova nuova non dice «no»), altrimenti com'è.
+     * Solo memoria (va bene anche sul thread principale): se non si sa ancora, la prova parte in sottofondo e intanto l'indirizzo
+     * resta quello del pannello.
      */
     fun lineUrl(url: String): String {
         if (NetPolicy.httpsOnly || !NetPolicy.isClear(url)) return url
-        val v = book.get(url)
-        if (v == null) probeLater(url)
-        return NetPolicy.pick(url, v)
+        if (book.get(url) == null) probeLater(url)
+        return NetPolicy.pick(url, book.line(url))
     }
 
-    /** [url] (http, nella forma del pannello) in questo momento va in https per la memoria della prova */
-    fun httpsUsed(url: String): Boolean = !NetPolicy.httpsOnly && NetPolicy.isClear(url) && book.get(url) == true
+    /** [url] (http, nella forma del pannello) in questo momento va in https per la memoria della prova (vedi [lineUrl]) */
+    fun httpsUsed(url: String): Boolean = !NetPolicy.httpsOnly && NetPolicy.isClear(url) && book.line(url) == true
 
-    /** l'https del server di [url] si è rotto (es. nel lettore): per 6 ore si usa l'http del pannello */
-    fun httpsKo(url: String) = book.put(url, false)
+    /**
+     * Il flusso https di [url] non è partito (lettori): per 90 s il server va nell'http del pannello SENZA ricordare niente. Se lo
+     * stesso flusso parte in http, il lettore chiama [clearWorked] e solo allora l'https si ricorda «no» per 6 ore: un canale spento
+     * dal fornitore (404 anche in http) non spegne l'https di tutto il server.
+     */
+    fun tryClear(url: String) = book.tryClear(url)
+
+    /** [url] è partito (lettori, a ogni avvio riuscito): vedi [tryClear]. true = l'https del server si ricorda «no» */
+    fun clearWorked(url: String): Boolean = NetPolicy.isClear(url) && book.clearWorked(url)
+
+    /**
+     * Gemello https di un server http da tenere fra i candidati (Portals): solo se non si sa ancora niente dell'https di quel server.
+     * Se la prova lo sa rotto, il gemello porterebbe il gradino «server» su un indirizzo che non va (e segnerebbe giù per 30 minuti
+     * l'http che funziona); se lo sa valido, le richieste all'http vanno già in https e il gemello sarebbe un doppione.
+     */
+    fun twinUseful(twin: String): Boolean = book.line(twin) == null
 
     private fun probeLater(url: String) {
+        // VPN rigida non su: nessuna prova fuori dal tunnel (come IspProbe e le immagini, vedi Vpns.gateClosed)
+        if (try { Vpns.gateClosed() } catch (_: Throwable) { true }) return
+        // una prova della radice senza esito non si ripete prima di 30 minuti (nomi morti, porte chiuse: tanti loghi, una prova)
+        if (!book.rootDue(url)) return
         val k = NetPolicy.httpsKey(url)
         if (k.isEmpty() || !probing.add(k)) return
-        bg { try { probe(url)?.let { book.put(url, it) } } finally { probing.remove(k) } }
+        book.rootTried(url)
+        bg { try { probe(url)?.let { book.putIfUnknown(url, it) } } finally { probing.remove(k) } }
     }
 
     /**
      * Prova https della radice del server di [url] (per lettori e immagini, che non passano da [open]): certificato verificato dal
-     * sistema (nessuna eccezione al controllo), connessione corta, nessun redirect seguito. null = non si sa (nome non trovato).
+     * sistema (nessuna eccezione al controllo), connessione corta, nessun redirect seguito. Più stretta della prova vera di [open]
+     * (vedi [NetPolicy.rootAnswer] / [NetPolicy.rootError]); null = non si sa. L'esito si scrive solo se non c'è già quello vero.
      */
     private fun probe(url: String): Boolean? {
         var c: HttpURLConnection? = null
@@ -75,9 +95,9 @@ object Http {
             c.setRequestProperty("User-Agent", Remote.streamUa())
             val code = c.responseCode
             val body = if (code == 400) try { (c.errorStream ?: ByteArrayInputStream(ByteArray(0))).bufferedReader().use { it.readText().take(2_000) } } catch (_: Exception) { "" } else ""
-            NetPolicy.httpsAnswer(code, first = true, body = body)
+            NetPolicy.rootAnswer(code, c.contentType, body)
         } catch (e: Exception) {
-            NetPolicy.httpsError(e)
+            NetPolicy.rootError(e)
         } finally {
             try { c?.disconnect() } catch (_: Exception) {}
         }
@@ -92,19 +112,29 @@ object Http {
         val clearOk = NetPolicy.clearOk(panel)
         if (NetPolicy.isClear(url) && !clearOk) throw java.net.UnknownServiceException(if (panel) "Pannello e aggiornamenti solo in https: indirizzo in chiaro rifiutato." else NetPolicy.CLEAR_MSG)
         // «auto»: server delle linee in http → il gemello https se lo ha valido. Alla prima volta (esito non ricordato) la richiesta
-        // vera fa da prova, con la connessione corta; se l'https non va si ricorda «no» per 6 ore e si va in http, come le altre app
+        // vera fa da prova, con la connessione corta; se l'https non va si va in http, come le altre app
         if (clearOk && NetPolicy.isClear(url) && body == null && method == "GET") {
             val known = book.get(url)
             if (known != false) {
                 val first = known == null
+                var c: HttpURLConnection? = null
+                var tls = false // l'https non ha risposto per niente (TLS, certificato, porta chiusa, tempo scaduto)
                 try {
-                    val c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, readMs, ua, clearOk)
-                    if (!first || (NetPolicy.httpsAnswer(c.responseCode, first = true) && !NetPolicy.wrongPage(url, c.contentType))) { if (first) book.put(url, true); return c }
-                    c.disconnect()
-                    book.put(url, false)
+                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, readMs, ua, clearOk)
+                    if (NetPolicy.lineAnswer(url, c.responseCode, c.contentType)) { if (first) book.put(url, true); return c }
                 } catch (e: Exception) {
-                    NetPolicy.httpsError(e)?.let { book.put(url, it) } // nome non trovato: niente da ricordare, l'http dirà lo stesso
+                    try { c?.disconnect() } catch (_: Exception) {}
+                    c = null
+                    tls = NetPolicy.httpsError(e) == false // nome non trovato: niente da ricordare, l'http dirà lo stesso
                 }
+                // Dopo le revisioni (6 dicembre 2026, sera): l'https non va o risponde male (400 del certificato cliente, 404, 5xx,
+                // pagina web, anche se era ricordato valido). Stessa richiesta nell'http del pannello; il «no» si ricorda solo se
+                // l'http risponde davvero (server spento = niente da ricordare). Se anche l'http risponde male vale la risposta https.
+                val h = try { connect(url, method, null, connectMs, readMs, ua, clearOk) } catch (e: Exception) { if (c != null) return c; throw e }
+                if (c == null) { if (tls) book.put(url, false); return h }
+                if (NetPolicy.lineAnswer(url, h.responseCode, h.contentType)) { try { c.disconnect() } catch (_: Exception) {}; book.put(url, false); return h }
+                try { h.disconnect() } catch (_: Exception) {}
+                return c
             }
         }
         return connect(url, method, body, connectMs, readMs, ua, clearOk)

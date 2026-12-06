@@ -105,12 +105,44 @@ object NetPolicy {
     }
 
     /**
-     * Alla prima prova: il gemello https risponde con una pagina web (text/html) a una richiesta delle API Xtream (`.php`: player_api,
-     * get.php, xmltv.php)? Sulla 443 c'è un altro sito (pagina del fornitore, dominio parcheggiato): vale come https non valido.
+     * Il server delle linee risponde con una pagina web (text/html)? Liste M3U, API Xtream (player_api, get.php), guide XMLTV non
+     * sono mai pagine: sulla 443 c'è un altro sito (pagina del fornitore, dominio parcheggiato, CDN davanti alla 80). Vale come
+     * risposta sbagliata. Dopo le revisioni (6 dicembre 2026, sera) per tutti i percorsi, non solo `.php` (es. `/lista.m3u`):
+     * sbagliare in questa direzione vuol dire solo restare sull'http del pannello. [url] resta per chi lo passa già.
      */
-    fun wrongPage(url: String, contentType: String?): Boolean {
-        val path = url.substringBefore('?').substringBefore('#')
-        return path.endsWith(".php", ignoreCase = true) && (contentType ?: "").trim().startsWith("text/html", ignoreCase = true)
+    @Suppress("UNUSED_PARAMETER")
+    fun wrongPage(url: String, contentType: String?): Boolean = (contentType ?: "").trim().startsWith("text/html", ignoreCase = true)
+
+    /**
+     * Risposta buona di un server delle linee a una richiesta di Http.open (liste, API, guide): come la prima prova di
+     * [httpsAnswer] (niente 400, 404, 5xx, errori del certificato) e non una pagina web ([wrongPage]).
+     */
+    fun lineAnswer(url: String, code: Int, contentType: String?): Boolean = httpsAnswer(code, first = true) && !wrongPage(url, contentType)
+
+    /**
+     * Prova della radice `https://server/` (lettori e immagini, che non passano da Http.open). Più stretta della prova vera:
+     * true solo con una risposta vera che non è una pagina web; false solo se il certificato o la 443 dicono chiaramente «no»
+     * (495/496/497, 400 «No required SSL certificate»); null = non si sa (404, 5xx, pagina web: decide la prova vera della lista).
+     */
+    fun rootAnswer(code: Int, contentType: String?, body: String = ""): Boolean? = when {
+        code in 495..497 -> false
+        code == 400 && (body.contains("SSL", ignoreCase = true) || body.contains("certificate", ignoreCase = true)) -> false
+        httpsAnswer(code, first = true) && !(contentType ?: "").trim().startsWith("text/html", ignoreCase = true) -> true
+        else -> null
+    }
+
+    /**
+     * Errore della prova della radice: false solo per un errore TLS (certificato autofirmato, intestato a un altro nome, 443 che
+     * chiede un certificato cliente); porta chiusa, tempo scaduto, nome non trovato, rete assente = null (non si sa).
+     */
+    fun rootError(t: Throwable?): Boolean? {
+        var e = t
+        var n = 0
+        while (e != null && n++ < 8) {
+            if (e is javax.net.ssl.SSLException) return false
+            e = e.cause
+        }
+        return null
     }
 
     /**

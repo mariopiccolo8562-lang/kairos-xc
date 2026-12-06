@@ -49,4 +49,29 @@ class PortalCandsTest {
     @Test fun doppioniEVuoti() {
         assertEquals(listOf("http://server.example:8080", "https://server.example"), PortalCands.complete(listOf("http://server.example:8080", "", "http://SERVER.example:8080/")))
     }
+
+    /** revisione «funziona» (6 dicembre 2026, sera): in «auto» il gemello resta solo se dell'https del server non si sa niente */
+    @Test fun gemelloSoloSeServeInAuto() {
+        val dato = listOf("http://server.example:8080")
+        // https noto rotto (o noto valido: doppione) → niente gemello, il gradino «server» non ha dove andare
+        assertEquals(dato, PortalCands.complete(dato, cleartextOk = true, twinOk = { false }))
+        // non si sa: il gemello resta in coda (porta 8080 chiusa dall'operatore)
+        assertEquals(dato + "https://server.example", PortalCands.complete(dato, cleartextOk = true, twinOk = { true }))
+        // un https scritto dal pannello non è un gemello: resta sempre
+        assertEquals(listOf("http://server.example:8080", "https://server.example"),
+            PortalCands.complete(listOf("http://server.example:8080", "https://server.example"), cleartextOk = true, twinOk = { false }))
+        // «solo https»: i gemelli sono gli unici server, restano comunque
+        assertEquals(listOf("https://server.example"), PortalCands.complete(dato, cleartextOk = false, twinOk = { false }))
+    }
+
+    @Test fun gemelloConLaMemoriaVera() {
+        val book = HttpsMemo.Book(clock = { 1_800_000_000_000L })
+        val dato = listOf("http://server.example:8080")
+        val utile: (String) -> Boolean = { book.line(it) == null } // come Http.twinUseful
+        assertEquals(2, PortalCands.complete(dato, true, utile).size)
+        book.put("http://server.example:8080/player_api.php", false) // la prova della lista: 443 rotta
+        assertEquals(dato, PortalCands.complete(dato, true, utile))
+        book.put("http://server.example:8080/player_api.php", true) // 443 valida: le richieste all'http vanno già in https
+        assertEquals(dato, PortalCands.complete(dato, true, utile))
+    }
 }

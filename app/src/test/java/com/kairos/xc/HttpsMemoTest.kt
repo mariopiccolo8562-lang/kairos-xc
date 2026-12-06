@@ -43,10 +43,12 @@ class HttpsMemoTest {
         assertEquals(true, book.get(flusso))
         assertEquals("https://linea.example/live/u/p/1.ts", book.pick(flusso, httpsOnly = false))
         assertEquals(setOf("https://linea.example"), salvati.keys) // la chiave è l'origine del gemello https
-        // dopo 24 ore si riprova
+        // dopo 24 ore si riprova (get = null: Http.open rifà la prova), ma lettori e immagini restano in https finché una prova
+        // nuova non dice «no»: niente utente e password in chiaro alla scadenza (revisione «sicurezza», punto 2)
         adesso += 24 * ore
         assertNull(book.get(flusso))
-        assertEquals(flusso, book.pick(flusso, httpsOnly = false))
+        assertEquals(true, book.last(flusso))
+        assertEquals("https://linea.example/live/u/p/1.ts", book.pick(flusso, httpsOnly = false))
         // https non valido: 6 ore di http, poi si riprova
         book.put(flusso, false)
         assertEquals(flusso, book.pick(flusso, httpsOnly = false))
@@ -87,5 +89,82 @@ class HttpsMemoTest {
         book.put("rtmp://linea.example/a", true) // non è http: niente gemello, niente da ricordare
         assertTrue(salvati.isEmpty())
         assertFalse(book.get("rtmp://linea.example/a") == true)
+    }
+
+    @Test fun ultimoEsitoAncheScaduto() {
+        assertEquals(true, HttpsMemo.last(HttpsMemo.encode(true, ora)))
+        assertEquals(false, HttpsMemo.last(HttpsMemo.encode(false, ora)))
+        assertNull(HttpsMemo.last(""))
+        assertNull(HttpsMemo.last("1:abc"))
+        // scaduto «no»: non si sa (si rifà la prova, intanto l'http del pannello)
+        val dopo = HttpsMemo.Book({ HttpsMemo.encode(false, ora) }, { _, _ -> }, { ora + 7 * ore })
+        assertNull(dopo.line("http://linea.example:8080/a"))
+        assertEquals("http://linea.example:8080/a", dopo.pick("http://linea.example:8080/a", httpsOnly = false))
+    }
+
+    @Test fun laProvaDellaRadiceNonCopreQuellaVera() {
+        val book = HttpsMemo.Book(clock = { ora })
+        val lista = "http://linea.example:8080/player_api.php?username=u&password=p"
+        // la prova vera (Http.open) ha detto «no»: la radice (sito valido sulla 443) non la cambia
+        book.put(lista, false)
+        assertFalse(book.putIfUnknown("http://linea.example:8080/images/1.png", true))
+        assertEquals(false, book.get(lista))
+        // e nemmeno il contrario
+        book.put(lista, true)
+        assertFalse(book.putIfUnknown(lista, false))
+        assertEquals(true, book.get(lista))
+        // server mai provato: la radice scrive
+        assertTrue(book.putIfUnknown("http://riserva.example:8080/a.png", true))
+        assertEquals(true, book.get("http://riserva.example:8080/x"))
+    }
+
+    @Test fun provaDellaRadiceNonSiRipeteSubito() {
+        var adesso = ora
+        val book = HttpsMemo.Book(clock = { adesso })
+        val logo = "http://morto.example:8080/images/1.png"
+        assertTrue(book.rootDue(logo))
+        book.rootTried(logo)
+        assertFalse(book.rootDue("http://morto.example:8080/images/2.png")) // stesso server: una prova ogni 30 minuti
+        assertTrue(book.rootDue("http://altro.example:8080/images/1.png"))
+        adesso += HttpsMemo.ROOT_RETRY_MS
+        assertTrue(book.rootDue(logo))
+        assertFalse(book.rootDue("rtmp://morto.example/a"))
+    }
+
+    @Test fun flussoHttpsRottoSiProvaLHttpSenzaRicordare() {
+        var adesso = ora
+        val book = HttpsMemo.Book(clock = { adesso })
+        val canale = "http://linea.example:8080/live/u/p/1.ts"
+        val altro = "http://linea.example:8080/live/u/p/2.ts"
+        book.put(canale, true)
+        assertEquals("https://linea.example/live/u/p/1.ts", book.pick(canale, httpsOnly = false))
+        // il flusso https non parte: per 90 s il server va in http, ma non si ricorda niente
+        book.tryClear(canale)
+        assertTrue(book.trying(canale))
+        assertEquals(canale, book.pick(canale, httpsOnly = false))
+        assertEquals(false, book.line(altro)) // anche i pezzi HLS dello stesso server
+        assertEquals(true, book.get(canale))
+        // un ALTRO canale che parte in http non conta (il primo poteva essere spento dal fornitore)
+        assertFalse(book.clearWorked(altro))
+        assertEquals(true, book.get(canale))
+        // lo stesso flusso parte in http: ora sì, «https no» per 6 ore
+        assertTrue(book.clearWorked(canale))
+        assertEquals(false, book.get(canale))
+        assertFalse(book.trying(canale))
+        assertFalse(book.clearWorked(canale)) // una volta sola
+    }
+
+    @Test fun provaDellHttpScaduta() {
+        var adesso = ora
+        val book = HttpsMemo.Book(clock = { adesso })
+        val canale = "http://linea.example:8080/live/u/p/1.ts"
+        book.put(canale, true)
+        book.tryClear(canale)
+        adesso += HttpsMemo.TRY_MS
+        // finita la prova (anche l'http non è partito: canale spento) si torna in https, e un avvio dopo non scrive «no»
+        assertFalse(book.trying(canale))
+        assertEquals("https://linea.example/live/u/p/1.ts", book.pick(canale, httpsOnly = false))
+        assertFalse(book.clearWorked(canale))
+        assertEquals(true, book.get(canale))
     }
 }

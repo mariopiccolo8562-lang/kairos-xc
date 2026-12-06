@@ -18,16 +18,29 @@ tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della po
   poi http. La prima richiesta a un server fa da prova (connessione corta, 4 s); TLS/certificato sbagliato, 400, 404, 5xx o una pagina web
   al posto delle API valgono «https no». L'esito si ricorda per origine (schema + host + porta): https valido 24 ore, non valido 6 ore
   (`HttpsMemo.kt`, salvato in `Store`), così l'avvio non rallenta e non c'è un doppio tentativo a ogni richiesta. Se l'https ricordato
-  si rompe (lista o flusso), per quel server si torna all'http per 6 ore e si riprova subito una volta. I redirect da https a http dei
-  server delle linee si seguono (bilanciatori dei fornitori, come nelle altre app).
-- **«Solo https» per cliente**: se lo stato di register porta `httpsOnly: true` (assente = false) l'app fa come la 3.5.0 di prima: tutto
-  in https, un http si rifiuta con la frase «Questa lista è in chiaro (http): chiedi al fornitore l'indirizzo https.», redirect verso http
-  rifiutati (anche in ExoPlayer: `setAllowCrossProtocolRedirects(!httpsOnly)`, deciso quando si crea il lettore).
+  si rompe (lista o flusso), si prova subito lo stesso indirizzo in http e «https no» si ricorda per 6 ore solo se in http va. I redirect
+  da https a http dei server delle linee si seguono (bilanciatori dei fornitori, come nelle altre app).
+- Correzioni dopo le due revisioni (stessa sera):
+  - la prova https in sottofondo di lettori e immagini non esce più dalla VPN rigida (con la VPN giù non parte);
+  - un «https valido» scaduto vale ancora per lettori e immagini finché una prova nuova non dice «no» (prima il primo canale dopo 24 ore
+    andava in chiaro con utente e password nel percorso);
+  - la prova della radice `https://server/` (lettori e immagini) è più stretta (una pagina web, un 404 o un 5xx non dicono niente) e non
+    copre mai l'esito della prova vera delle liste; un «https valido» sbagliato si corregge da solo alla prima lista che risponde male in
+    https e bene in http (prima «lista non aggiornata» fino a 24 ore). Una pagina web al posto di una lista vale «risposta sbagliata»
+    per tutti i percorsi, non solo `.php`;
+  - un canale spento dal fornitore non spegne più l'https di tutto il server: il «no» si ricorda solo se lo stesso flusso parte in http.
+    Lo fa anche VLC (prima restava sul gemello https rotto);
+  - il gemello https di un server http:8080 resta fra i server di riserva solo finché dell'https di quel server non si sa niente: con
+    la 443 rotta il gradino «server» non passa più al gemello segnando giù per 30 minuti l'http che va.
+- **«Solo https» per cliente**: se lo stato di register porta `httpsOnly: true` (assente = false) tutto va in https, un http si rifiuta
+  con la frase «Questa lista è in chiaro (http): chiedi al fornitore l'indirizzo https.», redirect verso http rifiutati in `Http` e in
+  ExoPlayer (`setAllowCrossProtocolRedirects(!httpsOnly)`, deciso quando si crea il lettore). Differenza dalla 3.5.0 di prima: il sistema
+  non ferma più il chiaro, quindi un redirect da https a http seguito da Glide (loghi e locandine) o da libVLC passa (vedi NOTE).
 - Il vecchio campo `allowHttp` si legge ancora ma non decide più niente.
 - **Sempre https, in tutte e due le modalità**: pannello Kairos Control (register, battito, rekey, eventi, tendenze, trailer, privacy,
   spostamento del pannello), file degli aggiornamenti e APK (`Http.open(..., strict = true)`: un http o un redirect verso http si rifiuta).
 - Restano come prima: VPN rigida, segreto e rekey, Identity, PanelHosts, impronta sha256 degli aggiornamenti, UpdGate, EmptyGuard.
-- Prove: `NetPolicyTest` (riscritta per il nuovo contratto di `NetPolicy.fix`), `HttpsMemoTest` (nuova).
+- Prove: `NetPolicyTest` (riscritta per il nuovo contratto di `NetPolicy.fix`), `HttpsMemoTest` (nuova), `PortalCandsTest` (gemello in «auto»).
 
 **TV reinstallata: si ricollega da sola (6 dicembre 2026, sera)**
 - Prova sulla TV del titolare: «xc 3.5.0 mi dice lista zero canali». Nel pannello: una fila di «Tentativo con codice già in uso». Causa:

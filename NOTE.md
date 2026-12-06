@@ -20,18 +20,26 @@ ogni volta che il server lo ha valido. Percorso `app/src/main/java/com/kairos/xc
   `setHttpsMemo` (chiave `hs_` + impronta dell'origine, niente nomi di server nelle preferenze).
 - **`Http.kt`**: `open(..., strict)`. `strict` (o il nome `UA_PANEL`) = pannello / aggiornamenti / rekey: solo https, redirect verso http
   rifiutati. Linee in «auto»: un GET `http://` va prima al gemello https; se l'esito non è ricordato la richiesta vera fa da prova
-  (connessione 4 s) e l'esito si ricorda; se l'https ricordato dà un errore di rete/TLS si ricorda «no» e si rifà la stessa richiesta in
-  http. `lineUrl` (solo memoria, per lettori e immagini; se non si sa, prova della radice `https://host/` in sottofondo), `httpsUsed`,
-  `httpsKo`. Chiamate con `strict = true`: `Panel.post` (register, battito, rekey…), ping del nuovo pannello, `privacyText`,
-  `updFeed`, `Updater.fetchOne` (APK), `Events`, `Trend`, `Trailers`.
+  (connessione 4 s) e l'esito si ricorda. Se l'https non va o risponde male (`NetPolicy.lineAnswer`: 400, 404, 5xx, pagina web), anche
+  se era ricordato valido, si rifà la stessa richiesta in http; «no» si ricorda solo se l'http risponde (errore TLS + http che risponde,
+  oppure https che risponde male + http che risponde bene); se anche l'http risponde male vale la risposta https. `lineUrl` (solo memoria,
+  per lettori e immagini; un «valido» scaduto vale ancora; se non si sa, prova della radice `https://host/` in sottofondo: mai con la
+  VPN rigida giù, una ogni 30 minuti per server, scrive solo se non si sa niente, `NetPolicy.rootAnswer`/`rootError`), `httpsUsed`,
+  `tryClear`/`clearWorked` (lettori), `twinUseful` (Portals). Chiamate con `strict = true`: `Panel.post` (register, battito, rekey…),
+  ping del nuovo pannello, `privacyText`, `updFeed`, `Updater.fetchOne` (APK), `Events`, `Trend`, `Trailers`.
 - **Lettori**: `Players.build` decide `httpsOnly` quando crea la sorgente: `setAllowCrossProtocolRedirects(!httpsOnly)`; nel `Resolver`
   un http si rifiuta con «solo https» (poi `onPlayerError` prova una volta in https come prima) o va a `Http.lineUrl` in «auto».
-  `PlayerActivity.onPlayerError`: se il flusso andava al gemello https e si rompe (errore di rete 2000-2999, non «linea occupata»)
-  → `Http.httpsKo` e si riprova subito lo stesso indirizzo (in http). `VlcActivity.play`: rifiuto solo con «solo https», apre `Http.lineUrl`.
-- **Altro**: `Img.load` → `Http.lineUrl(NetPolicy.fix(url))`; `Portals.cleartextOk = { !NetPolicy.httpsOnly }`; `Panel.State.httpsOnly`
+  `PlayerActivity.onPlayerError`: se il flusso andava al gemello https e non parte (errore 2000-2999 prima del «pronto», non «linea
+  occupata») → `Http.tryClear` (90 s di http senza ricordare) e si riprova subito lo stesso indirizzo; al «pronto» `Http.clearWorked`
+  ricorda «https no» solo se è partito proprio quel flusso. `VlcActivity`: rifiuto solo con «solo https», apre `Http.lineUrl`; stessa
+  prova dell'http in `fail()` (prima di «Playing») e `clearWorked` a «Playing».
+- **Altro**: `Img.load` → `Http.lineUrl(NetPolicy.fix(url))`; `Portals.cleartextOk = { !NetPolicy.httpsOnly }`, `Portals.cands` passa
+  `Http.twinUseful` a `PortalCands.complete(…, twinOk)` (gemello solo se dell'https non si sa niente); `Panel.State.httpsOnly`
   (+ `loadCached`/`register`); `Epg`: guida di riserva n. 2 di nuovo in `http://` passata da `NetPolicy.fix` (in «auto» prova prima https).
 - **Prove**: `NetPolicyTest` riscritta (contratto nuovo di `fix`, scelta auto/solo-https, https mai giù, pannello e aggiornamenti mai in
-  http, redirect, risposte del gemello), `HttpsMemoTest` nuova (scadenze 24 h / 6 h, origine, memoria ad app chiusa).
+  http, redirect, risposte del gemello, prova della radice più stretta), `HttpsMemoTest` nuova (scadenze 24 h / 6 h, origine, memoria ad
+  app chiusa, «valido» scaduto che resta, radice che non copre la prova vera, http «senza ricordare» dopo un flusso rotto),
+  `PortalCandsTest` (gemello in «auto» solo se dell'https non si sa niente). 73 verdi con kotlinc + junit4.
 - **Limiti e rischi**:
   1. In «auto» i server senza https valido vanno in chiaro, come nelle altre app (utente e password della linea leggibili sulla rete).
      Per non averne: la linea deve avere un https valido sulla 443, o passare dal Ponte / VPN.
@@ -39,12 +47,25 @@ ogni volta che il server lo ha valido. Percorso `app/src/main/java/com/kairos/xc
      Kairos Control e in `CONTRATTO-STATO.md`, che sta fuori da questa copia). Finché non c'è, tutti sono in «auto».
   3. Con «solo https» il sistema non ferma più il chiaro: lo ferma il codice in `Http.open`, nel lettore ExoPlayer e in VLC. Restano fuori
      i redirect https→http seguiti da Glide (immagini) e da libVLC: con «solo https» un'immagine o un flusso VLC rimandato a http passa.
-  4. Prova https «sbagliata»: sulla 443 un altro sito che risponde 200 con un file non HTML (raro) farebbe credere l'https valido;
-     la lista darebbe errore, poi `PortalReach`/scala dei rimedi cambiano server; i flussi tornano da soli all'http (`httpsKo`), le liste
-     al giro dopo se l'https dà errore di rete. Un errore di rete passeggero su https ricordato fa usare l'http per 6 ore.
+  4. Prova https «sbagliata» (sulla 443 un altro sito, un CDN, una pagina del fornitore): la prova della radice non scrive niente con
+     una pagina web, 404 o 5xx; se scrive «valido» a torto (risposta non HTML), le liste si correggono da sole alla prima richiesta
+     (https risponde male, http bene → «no» per 6 ore), i flussi con `tryClear`/`clearWorked` (ExoPlayer e VLC). Le immagini non hanno
+     un ritorno proprio: tornano giuste appena una lista o un flusso corregge l'esito.
   5. Lettori e immagini usano solo la memoria: un server mai passato da `Http.open` (flussi M3U su un altro host) parte in http e
-     passa a https dalla visione dopo la prova in sottofondo.
-  6. Non compilato con Gradle: media3 (`DataSpec.withUri`, `spec.uri`) e Glide non sono sul classpath di kotlinc.
+     passa a https dalla visione dopo la prova in sottofondo (solo se la radice risponde «valido» senza pagina web).
+  6. Chi sta in mezzo sulla rete (operatore, Wi-Fi pubblico) può sempre far scendere a http una linea in «auto»: basta che blocchi la
+     443 o rompa il TLS mentre l'http risponde, e per 6 ore utente e password vanno in chiaro. Il «no» ora si ricorda solo se l'http
+     risponde davvero (un errore passeggero con il server spento non conta più), ma contro un attacco vero l'unica difesa è
+     «Solo https» (o il Ponte / la VPN).
+  7. Prima prova lenta: la prova accorcia solo la connessione (4 s); se la 443 accetta la connessione ma non completa il TLS, la prima
+     lista aspetta il tempo di lettura di chi chiama (30-120 s), una volta ogni 6 ore. Non accorciato: in HttpURLConnection lo stesso
+     tempo vale anche per l'attesa della risposta, e le M3U grandi ci mettono decine di secondi a partire (si perderebbe l'https buono).
+  8. Rinforzo possibile, non fatto: «mai http» per il pannello dipende da `strict = true` in ogni chiamata (oggi tutte lo hanno; una
+     chiamata nuova senza `strict` andrebbe in «auto»). Si potrebbe considerare `strict` anche per gli host di `Panel.base`/`DL_BASE`
+     o generare un `domain-config` senza chiaro per quei domini alla compilazione.
+  9. Non compilato con Gradle: media3 (`DataSpec.withUri`, `spec.uri`) e Glide non sono sul classpath di kotlinc. Con kotlinc +
+     android.jar su tutto `app/src/main` gli errori sono gli stessi di prima delle correzioni (solo librerie assenti, 1110).
+  10. `CONTRATTO-STATO.md` (fuori da questa copia) è ancora da aggiornare con `httpsOnly` (e `allowHttp` che non decide più niente).
 
 ## «Aggiornamenti app» decisi dal titolare (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
 Decisione del titolare: da oggi è LUI a decidere, dispositivo per dispositivo o di massa, chi riceve un aggiornamento. Contratto app ↔ pannello

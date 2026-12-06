@@ -53,11 +53,15 @@ object PortalCands {
     /**
      * Elenco finale dei candidati, senza doppioni (vedi [key]): [given] nell'ordine del pannello, poi i gemelli https dei server
      * http:8080 che non ci sono già. Con [cleartextOk] = false i server http escono e i gemelli valgono per tutti gli http.
+     * [twinOk] (solo con [cleartextOk] = true, modalità «auto» della 3.5.0): il gemello si aggiunge solo se serve davvero; Portals
+     * passa «dell'https di quel server non si sa ancora niente» (Http.twinUseful). Se la prova lo sa rotto il gemello porterebbe
+     * il gradino «server» su un indirizzo che non va; se lo sa valido le richieste all'http vanno già in https (doppione).
      */
-    fun complete(given: List<String>, cleartextOk: Boolean = true): List<String> {
+    fun complete(given: List<String>, cleartextOk: Boolean = true, twinOk: (String) -> Boolean = { true }): List<String> {
         val base = given.filter { it.isNotBlank() }.distinctBy(::key)
         val keep = if (cleartextOk) base else base.filterNot(::isHttp)
         val twins = base.filter { isHttp(it) && (!cleartextOk || portOf(it) == 8080) }.mapNotNull(::httpsTwin)
+            .filter { !cleartextOk || try { twinOk(it) } catch (_: Throwable) { true } }
         return (keep + twins).distinctBy(::key)
     }
 }
