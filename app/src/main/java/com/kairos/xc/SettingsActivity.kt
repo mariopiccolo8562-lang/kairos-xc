@@ -142,7 +142,8 @@ class SettingsActivity : BaseActivity() {
         val liteFixed = Remote.imposed("lite") || !K.liteAllowed()
         val liteVal = when (Store.liteMode) { "on" -> "Sempre"; "max" -> "Leggerissima"; "off" -> "Mai"; else -> "Automatica" } + (if (liteFixed) " · fornitore" else "")
         row(R.drawable.ic_bolt, "Modalità leggera", "Per chiavette e TV vecchie: niente animazioni, immagini e memoria ridotte", liteVal) { if (liteFixed) Ui.toast("Impostazione scelta dal tuo fornitore") else chooseLite() }
-        row(R.drawable.ic_shield, "Controllo genitori", "Le categorie per adulti chiedono il PIN", if (Parental.on()) "Attivo" else "Spento") {
+        row(R.drawable.ic_shield, "Controllo genitori", "Le categorie per adulti chiedono il PIN", (if (Parental.on()) "Attivo" else "Spento") + (if ((Remote.lockAdult != null)) " · fornitore" else "")) {
+            if ((Remote.lockAdult != null)) { Ui.toast("Impostazione scelta dal tuo fornitore"); return@row }
             if (Parental.on()) Parental.ask(this, "PIN per disattivare") { Store.parental = false; Parental.unlocked = false; build() }
             else { Store.parental = true; Parental.unlocked = false; build(); if (Parental.pinIsDefault()) Parental.choose(this) { build() } }
         }

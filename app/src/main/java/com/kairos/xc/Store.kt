@@ -172,7 +172,7 @@ object Store {
     /** auto | on | max | off (quella imposta dal pannello vince) */
     /** controllo genitori (attivo di serie), PIN scelto dal cliente (vuoto = 0000) e ultimo rinvio della scelta del PIN */
     var parental: Boolean
-        get() = p.getBoolean("parental", true)
+        get() = p.getBoolean("parental", false) // 6 dicembre 2026: spento di serie, niente PIN chiesto (vedi Parental.on)
         set(v) = p.edit().putBoolean("parental", v).apply()
     var pin: String
         get() = s("pin", "")

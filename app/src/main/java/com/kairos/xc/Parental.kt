@@ -3,7 +3,7 @@ package com.kairos.xc
 import android.app.Activity
 
 /**
- * Controllo genitori: attivo di serie con il PIN 0000. Al primo avvio l'app chiede di scegliere un PIN proprio
+ * Controllo genitori: dal 6 dicembre 2026 SPENTO di serie (lo accende il pannello o il cliente), PIN iniziale 0000. Al primo avvio l'app chiede di scegliere un PIN proprio
  * («Più tardi» rimanda al giorno dopo). Le categorie per adulti chiedono il PIN una volta per apertura dell'app.
  * Il fornitore può riportare il PIN a 0000 dal pannello Kairos Control (comando «Reimposta PIN controllo genitori»), senza avvisi
  * che lo citino: l'app chiede subito di scegliere un PIN nuovo con la schermata del primo avvio (a lettore chiuso, se si guardava).
@@ -13,7 +13,12 @@ object Parental {
     /** PIN inserito in questa apertura: le categorie protette restano aperte fino alla chiusura dell'app */
     @Volatile var unlocked = false
 
-    fun on(): Boolean = Store.parental
+    /**
+     * Controllo genitori acceso? (6 dicembre 2026, sera, il titolare: «eliminare la richiesta del pin genitori»): di serie SPENTO,
+     * nessun PIN chiesto. Lo decide il pannello con la voce «Blocca contenuti per adulti» (o.lockAdult: true = sì, false = no); se il
+     * pannello non la manda vale la scelta del cliente nelle Impostazioni (di serie spenta).
+     */
+    fun on(): Boolean = Remote.lockAdult ?: Store.parental
     fun pinIsDefault(): Boolean = Store.pin.isEmpty()
     fun check(p: String): Boolean = p.trim() == Store.pin.ifEmpty { DEFAULT }
     fun locked(adult: Boolean): Boolean = adult && on() && !unlocked

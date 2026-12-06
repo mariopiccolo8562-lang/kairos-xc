@@ -73,6 +73,8 @@ object Remote {
     val privacy: String? get() = str("privacy")?.takeIf { it == "show" || it == "skip" }
     /** riquadro della qualità nel lettore (voce «qbox»): off = mai, noq = senza la sigla, full = come sempre (vedi [QBox]) */
     val qbox: String get() = QBox.mode(str("qbox"))
+    /** «Blocca contenuti per adulti» deciso dal pannello (voce «o.lockAdult»: true/false), null = decide il cliente (vedi [Parental.on]) */
+    val lockAdult: Boolean? get() = when (str("o.lockAdult")?.lowercase()) { "true", "yes", "on" -> true; "false", "no", "off" -> false; else -> null }
     fun imposed(k: String): Boolean = str(k) != null
     fun value(k: String): String? {
         val values = playerValues[k] ?: return null

@@ -42,6 +42,12 @@ tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della po
 - Restano come prima: VPN rigida, segreto e rekey, Identity, PanelHosts, impronta sha256 degli aggiornamenti, UpdGate, EmptyGuard.
 - Prove: `NetPolicyTest` (riscritta per il nuovo contratto di `NetPolicy.fix`), `HttpsMemoTest` (nuova), `PortalCandsTest` (gemello in «auto»).
 
+**Niente PIN genitori di serie (6 dicembre 2026, sera)**
+- Il titolare: «eliminare la richiesta del pin genitori». Il controllo genitori è ora SPENTO di serie (`Store.parental` false):
+  le categorie per adulti non chiedono il PIN. Lo decide il pannello con «Blocca contenuti per adulti» (`o.lockAdult`,
+  `Remote.lockAdult`); se il pannello non lo manda vale la scelta del cliente in Impostazioni. Con la voce imposta dal pannello
+  le Impostazioni dicono «· fornitore» e non si cambia dall'app.
+
 **VLC di nuovo automatico come nella 3.4.59 (6 dicembre 2026, sera)**
 - Prova del titolare: «i canali fhd non li apre». La 3.5.0 non passava a VLC quando l'errore di ExoPlayer sembrava «di rete»
   (apertura fallita, tempo scaduto, chiaro rifiutato): proprio il caso di molti FHD. Ora VLC è di nuovo SEMPRE l'ultimo rimedio dopo
