@@ -88,6 +88,11 @@ object FixLadder {
         return true
     }
 
-    /** VLC come ultimo rimedio: mai per un errore di rete pura (non aggira un blocco), sì per immagine ferma, decoder, avvio lento */
-    fun vlcAllowed(netErr: Boolean): Boolean = !netErr
+    /**
+     * VLC come ultimo rimedio, SEMPRE, come nella 3.4.59 (6 dicembre 2026, sera). Prima della correzione VLC non si provava per gli
+     * errori «di rete» (2000-2002, 2007): così i canali FHD, che sul dispositivo spesso solo VLC apre (o che ExoPlayer vede come
+     * apertura fallita / tempo scaduto), restavano neri. Il titolare: «i canali fhd non li apre». [netErr] resta per compatibilità.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun vlcAllowed(netErr: Boolean): Boolean = true
 }

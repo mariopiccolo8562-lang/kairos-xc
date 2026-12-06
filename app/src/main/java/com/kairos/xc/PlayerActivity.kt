@@ -1054,7 +1054,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             return
         }
         // prima di VLC il controllo dell'operatore (IspProbe decide da solo se l'errore può essere un blocco; al massimo uno ogni 5 min).
-        // VLC non è un rimedio per un errore di rete pura: un altro lettore non aggira un blocco
+        // VLC sempre come ultimo rimedio, come nella 3.4.59 (6 dicembre 2026, sera: senza, i FHD restavano neri)
         IspProbe.check(curUrl(), problemErr, eventTitle(), eventId(), if (live) "live" else kind)
         if (FixLadder.vlcAllowed(netErr) && fallbackToVlc()) return
         // provato tutto: ci si ferma, con nuovi tentativi automatici ogni 30 s (al massimo 10)

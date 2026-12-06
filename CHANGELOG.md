@@ -42,6 +42,11 @@ tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della po
 - Restano come prima: VPN rigida, segreto e rekey, Identity, PanelHosts, impronta sha256 degli aggiornamenti, UpdGate, EmptyGuard.
 - Prove: `NetPolicyTest` (riscritta per il nuovo contratto di `NetPolicy.fix`), `HttpsMemoTest` (nuova), `PortalCandsTest` (gemello in «auto»).
 
+**VLC di nuovo automatico come nella 3.4.59 (6 dicembre 2026, sera)**
+- Prova del titolare: «i canali fhd non li apre». La 3.5.0 non passava a VLC quando l'errore di ExoPlayer sembrava «di rete»
+  (apertura fallita, tempo scaduto, chiaro rifiutato): proprio il caso di molti FHD. Ora VLC è di nuovo SEMPRE l'ultimo rimedio dopo
+  la scala dei rimedi, come nella 3.4.59 (`FixLadder.vlcAllowed`). Nessuna scelta da fare sulla TV.
+
 **TV reinstallata: si ricollega da sola (6 dicembre 2026, sera)**
 - Prova sulla TV del titolare: «xc 3.5.0 mi dice lista zero canali». Nel pannello: una fila di «Tentativo con codice già in uso». Causa:
   l'app installata da zero (non come aggiornamento sopra la 3.4) aveva il codice di sempre ma un segreto casuale nuovo; il pannello

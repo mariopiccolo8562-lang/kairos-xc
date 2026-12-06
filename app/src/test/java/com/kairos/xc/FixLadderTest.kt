@@ -85,8 +85,9 @@ class FixLadderTest {
         assertFalse("rete assente", FixLadder.serverAllowed("auto", 2, false, "none", 0, netErr = true))
     }
 
-    @Test fun vlcNonPerGliErroriDiRete() {
-        assertFalse(FixLadder.vlcAllowed(netErr = true))
+    @Test fun vlcSempreComeUltimoRimedio() {
+        // 6 dicembre 2026, sera: VLC sempre come ultimo rimedio, come nella 3.4.59 (i FHD non partivano)
+        assertTrue(FixLadder.vlcAllowed(netErr = true))
         assertTrue(FixLadder.vlcAllowed(netErr = false))
     }
 }
