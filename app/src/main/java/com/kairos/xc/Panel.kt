@@ -177,6 +177,11 @@ class State(
      * di prima (dopo l'attesa si va avanti anche senza VPN). Vedi [VpnGate].
      */
     val vpnStrict: Boolean = true,
+    /**
+     * 3.5.0 (6 dicembre 2026): «Aggiornamenti app» decisi dal pannello per QUESTO dispositivo: "auto" (di serie) | "block" | "ask".
+     * Vuoto = pannello che non lo manda = auto, come oggi. Vedi [UpdGate] e CONTRATTO-UPD.md.
+     */
+    val updMode: String = "",
 ) {
     val active: Boolean get() = status == "active"
     fun perm(k: String): Boolean = perms?.optBoolean(k, true) ?: true
@@ -209,6 +214,7 @@ class State(
                 updLock = j.optJSONObject("updLock")?.optString("version", "").orEmpty(),
                 allowHttp = j.optBoolean("allowHttp", false),
                 vpnStrict = vpn?.optBoolean("strict", true) ?: true,
+                updMode = j.optString("updMode", ""),
             )
         }
         fun locked() = State("locked", "", "", JSONObject(), emptyList(), emptyList(), null, "off", "", null)
@@ -271,6 +277,7 @@ object Panel {
         if (code >= 400) throw Err(j.optString("error").ifEmpty { "Errore del server (HTTP $code)" })
         val s = State.parse(j)
         NetPolicy.allowHttp = s.allowHttp // politica «niente chiaro» per questo dispositivo (3.5.0)
+        Updater.setMode(UpdGate.fromRegister(s.updMode)) // «Aggiornamenti app» del pannello: campo assente = auto, come oggi
         if (j.has("rc")) Remote.apply(j.optJSONObject("rc"), j.optString("rcv")) // impostazioni imposte dal pannello
         if (j.has("debt")) Debt.update(j.optString("debt"), j.optJSONObject("debtMode")) // avviso del debito e come mostrarlo
         // il pannello può indicare un nuovo indirizzo per sé stesso (Impostazioni → server): dalla 3.5.0 solo verso i domini

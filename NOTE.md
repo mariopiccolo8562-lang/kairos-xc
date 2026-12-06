@@ -6,6 +6,32 @@ sullo stesso punto di partenza: «rete e sicurezza» (sezione A sotto) e «letto
 `lettore/sicurezza` = copia `xc-lettore`). Lo stato per il titolare, con l'ordine delle cose da fare, è in
 `/private/tmp/claude-501/s/927703171041/scratchpad/STATO-XC.md`.
 
+## «Aggiornamenti app» decisi dal titolare (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
+Decisione del titolare: da oggi è LUI a decidere, dispositivo per dispositivo o di massa, chi riceve un aggiornamento. Contratto app ↔ pannello
+in `scratchpad/CONTRATTO-UPD.md`; il lato pannello in `scratchpad/cf-gate/` (`NOTE.md` lì). Percorso `app/src/main/java/com/kairos/xc/`.
+- **`UpdGate.kt` (nuovo, logica pura)**: `norm` (sconosciuto/vuoto = `auto`), `fromRegister` (assente = `auto`), `fromBeat` (assente = resta),
+  `autoCheck`/`manualCheck` (solo `auto`), `panelCheck` (`auto` e `ask`), `canOffer` (non `block`), `dropPending` (verso `block`),
+  `settingsHint`, testi `MANAGED` = «Aggiornamenti gestiti dal fornitore», `BLOCKED_INFO`.
+- `Store.kt`: `updMode` (chiave `updMode`, di serie `auto`), sotto `updSeen`.
+- `Panel.kt`: `State.updMode` (campo `updMode` del register, vuoto se manca) e in `register()` `Updater.setMode(UpdGate.fromRegister(s.updMode))`
+  subito dopo `NetPolicy.allowHttp`.
+- `Pulse.kt` `handle()`: il campo `um` del battito si legge PRIMA di `Remote.onBeat` (così `upd` e il comando «update» dello stesso battito
+  trovano già il valore giusto); assente = nessun cambio.
+- `Updater.kt`: `setMode()` + `forget()` (verso «Bloccati»: `pending`/`ready` via, `Store.saveUpd(0…)`, `Quiet.cancel()`, finestre chiuse, il
+  contenuto che aspettava parte); `restore()` dimentica la versione salvata con `block`; `maybeCheck()` solo con `auto`; `fromPanel()` rifiuta
+  con `block` (`done(false, BLOCKED_INFO)`), con `ask` è il via; `checkNow()` dalle Impostazioni solo con `auto` (altrimenti toast `MANAGED`),
+  da soli solo con `auto`; `must()`/`offer()`/`now()` fermi con `block`.
+- `SettingsActivity.kt` riga «Aggiornamenti dell'app»: con `block`/`ask` e niente in attesa si legge «Versione installata X · Aggiornamenti
+  gestiti dal fornitore» e il tocco dice lo stesso; una versione già arrivata col via si installa come sempre. `HomeActivity.kt` `update()`:
+  il controllo dell'app parte solo con `auto` (il cliente ha chiesto le liste: niente avvisi).
+- Prove: `app/src/test/java/com/kairos/xc/UpdGateTest.kt` (6 prove) nel banco «rete» JVM (kotlinc + JUnit 4 di Android Studio, senza Gradle):
+  **50 verdi / 0 rosse** (`scratchpad/upd-gate-work/jvm-rete.log`). kotlinc + `android.jar` su tutto `app/src/main`: 1104 → 1105 errori, l'unico
+  in più è `BuildConfig` (generato da Gradle, assente) sulla riga nuova di `SettingsActivity.kt`; nessun riferimento interno rotto.
+- Compatibilità: 3.4.59 con pannello nuovo = ignora i campi (ma controlla da sola il file degli aggiornamenti: il blocco vero vale dalla 3.5.0);
+  3.5.0 con pannello vecchio = campo assente = `auto`, come oggi. Lingua: l'app è solo in italiano (nessun `strings.xml` tradotto), quindi
+  niente testi EN da aggiungere.
+- Non fatto: Gradle sempre assente, niente APK, non provato su TV.
+
 ## Integrazione: cosa ho unito e come (file:riga nella copia unita)
 - Conflitti risolti a mano in 3 punti di `app/src/main/java/com/kairos/xc/PlayerActivity.kt` e 1 di `VlcActivity.kt`:
   - `onPlayerError` (~649-675): PRIMA il «nome non risolto» del lettore (evento `dns`, `DnsShield.noteFail`, versione del lettore),

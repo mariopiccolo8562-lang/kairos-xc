@@ -174,6 +174,9 @@ object Pulse {
     }
 
     private fun handle(j: JSONObject) {
+        // «Aggiornamenti app» del pannello (um: auto | block | ask, 6 dicembre 2026): PRIMA dei comandi, così «upd» e «update» trovano
+        // già il valore giusto. Campo assente (pannello vecchio) = resta quello di register
+        if (j.has("um")) try { Updater.setMode(UpdGate.fromBeat(j.optString("um"), Store.updMode)) } catch (t: Throwable) { Log.w("KairosXC", "um", t) }
         // controllo remoto: impostazioni imposte e comandi (un errore lì non ferma il resto: «Disconnetti», permessi, stato)
         try { Remote.onBeat(j) } catch (t: Throwable) { Log.w("KairosXC", "rc", t) }
         // avviso del debito: testo e modo a ogni battito (pagato → testo vuoto, sparisce)

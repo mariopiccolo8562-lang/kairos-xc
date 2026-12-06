@@ -438,7 +438,7 @@ class HomeActivity : BaseActivity() {
         showSync()
         Ui.toast("Aggiornamento delle liste avviato")
         val a = this
-        bg { Updater.check(a) }
+        bg { if (UpdGate.manualCheck(Store.updMode)) Updater.check(a) } // «Aggiornamenti app» non automatici: qui in silenzio (il cliente ha chiesto le liste)
     }
 
     private fun toggleVpn() {

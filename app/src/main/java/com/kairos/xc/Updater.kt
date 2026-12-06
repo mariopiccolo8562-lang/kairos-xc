@@ -65,6 +65,8 @@ object Updater {
     fun restore() {
         val code = Store.updCode
         if (code <= 0) return
+        // «Aggiornamenti app = Bloccati» (UpdGate): la versione trovata l'ultima volta non si ripropone, si dimentica
+        if (!UpdGate.canOffer(Store.updMode)) { Store.saveUpd(0, "", ""); return }
         val url = Store.updUrl
         if (code <= BuildConfig.VERSION_CODE || !url.startsWith("https://")) { Store.saveUpd(0, "", ""); return } // già installata
         val u = Upd(code, Store.updVer, url, Store.updSha)
@@ -110,8 +112,35 @@ object Updater {
         }
     }
 
-    /** chiamato anche dal battito ogni 20 s: il controllo vero parte solo ogni [gap] */
+    /**
+     * «Aggiornamenti app» dal pannello (6 dicembre 2026, [UpdGate]): da register (updMode) e da ogni battito (um). Passando a
+     * «Bloccati» la versione nuova in attesa si dimentica (anche su disco) e le finestre aperte si chiudono: il dispositivo resta
+     * sulla versione che ha. Il valore resta in [Store.updMode], quindi vale anche offline.
+     */
+    fun setMode(v: String) {
+        val old = Store.updMode
+        val new = UpdGate.norm(v)
+        if (new == old) return
+        Store.updMode = new
+        if (UpdGate.dropPending(old, new)) forget()
+    }
+
+    /** versione nuova in attesa dimenticata: niente più proposta, blocco o installazione silenziosa; il contenuto che aspettava parte */
+    private fun forget() {
+        pending = null; ready = null; installWhenReady = false; afterPerm = null
+        Store.saveUpd(0, "", "")
+        Quiet.cancel()
+        ui {
+            val g = afterLater; afterLater = null
+            try { lock?.dismiss() } catch (_: Exception) {}; lock = null
+            try { offerDlg?.dismiss() } catch (_: Exception) {}; offerDlg = null
+            g?.invoke()
+        }
+    }
+
+    /** chiamato anche dal battito ogni 20 s: il controllo vero parte solo ogni [gap]; con «Bloccati» o «Solo con il mio via» niente */
     fun maybeCheck(gap: Long = 60 * 60_000L) {
+        if (!UpdGate.autoCheck(Store.updMode)) return
         val now = SystemClock.elapsedRealtime()
         if (lastCheck != 0L && now - lastCheck < gap) return
         if (!checking.compareAndSet(false, true)) return
@@ -125,6 +154,8 @@ object Updater {
      * dominio dei download e riserve irraggiungibili, la conferma diceva «già aggiornata»).
      */
     fun fromPanel(done: ((Boolean, String) -> Unit)? = null) {
+        // «Bloccati» (UpdGate): nemmeno su richiesta del pannello; con «Solo con il mio via» questa È la richiesta che si aspettava
+        if (!UpdGate.panelCheck(Store.updMode)) { done?.invoke(false, UpdGate.BLOCKED_INFO); return }
         if (!checking.compareAndSet(false, true)) { done?.invoke(true, "controllo già in corso"); return }
         lastCheck = SystemClock.elapsedRealtime()
         bg {
@@ -156,6 +187,11 @@ object Updater {
 
     /** come [check]; in più se la risposta è arrivata (false = dominio dei download e riserve non raggiungibili: non si sa se c'è una versione nuova) */
     private fun checkNow(manual: Activity?, force: Boolean): Pair<Boolean, Upd?> {
+        // «Aggiornamenti app» del pannello (UpdGate): dalle Impostazioni solo con «Automatici» (altrimenti «gestiti dal fornitore»);
+        // da soli solo con «Automatici»; [force] è la richiesta del pannello, già filtrata da fromPanel
+        val mode = Store.updMode
+        if (manual != null && !UpdGate.manualCheck(mode)) { ui { Ui.toast(UpdGate.MANAGED) }; return false to null }
+        if (manual == null && !force && !UpdGate.autoCheck(mode)) return false to null
         val apk = Panel.update()?.optJSONObject("apk")
         val code = apk?.optInt("versionCode", 0) ?: 0
         val url = apk?.optString("url", "") ?: ""
@@ -294,6 +330,7 @@ object Updater {
 
     /** l'app va bloccata: termine scaduto e APK già scaricato e verificato (mai per un problema di rete) */
     fun must(): Boolean {
+        if (!UpdGate.canOffer(Store.updMode)) return false // «Bloccati»: resta sulla versione che ha, mai il blocco
         val u = pending ?: return false
         val days = Remote.forceDays ?: return false
         return System.currentTimeMillis() - firstSeen(u) >= days * 86_400_000L
@@ -305,6 +342,7 @@ object Updater {
      */
     fun offer(a: Activity?) {
         if (a == null || a.isFinishing || App.isPlayer(a)) return
+        if (!UpdGate.canOffer(Store.updMode)) return // «Bloccati» (UpdGate): niente proposte
         if (resumeInstall(a)) return
         val u = pending ?: return
         // 25 novembre 2026: versione nuova trovata durante la visione (lì non si scarica mai): si scarica adesso, appena si è in un menu
@@ -389,6 +427,7 @@ object Updater {
      * aggiornamenti è pubblico.
      */
     fun now(a: Activity) {
+        if (!UpdGate.canOffer(Store.updMode)) { Ui.toast(UpdGate.MANAGED); return } // «Bloccati» (UpdGate): il pannello non lo chiede, ma per sicurezza
         if (busy.get()) { installWhenReady = true; Ui.toast("La versione nuova si sta già scaricando: l'installazione parte appena è pronta"); return }
         Ui.toast("Cerco la versione nuova…")
         bg {

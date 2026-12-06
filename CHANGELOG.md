@@ -5,6 +5,14 @@
 Il titolare ha deciso: app sicura e senza traffico in chiaro. Ordine di uscita: prima questa app nuova e il «passa a https» a
 tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della porta 8080.
 
+**Aggiornamenti decisi dal fornitore (6 dicembre 2026)**
+- Il pannello dice all'app, dispositivo per dispositivo, come trattare gli aggiornamenti (campo `updMode` nello stato di register, `um` in
+  ogni battito; salvato in `Store.updMode`, così vale anche offline; logica pura in `UpdGate.kt`, contratto in `CONTRATTO-UPD.md`):
+  «Automatici» (di serie, come oggi), «Bloccati» (resta sulla versione che ha: nessun controllo, nemmeno dalle Impostazioni, dove si legge
+  «Aggiornamenti gestiti dal fornitore»; una versione già trovata si dimentica) o «Solo con il mio via» (si aggiorna solo quando dal pannello
+  arriva «Invia aggiornamento» o il comando «update»).
+- Pannello vecchio che non manda il campo = «Automatici», come oggi. Le app 3.4 non leggono il campo e continuano come prima.
+
 **Niente chiaro**
 - Il sistema non permette più l'http (`network_security_config.xml`, Manifest `usesCleartextTraffic=false`).
 - Un indirizzo di lista senza schema (`dominio:8080`) o in `http://` diventa `https://dominio` (la porta del chiaro si toglie: lo

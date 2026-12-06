@@ -189,6 +189,14 @@ object Store {
     var updSeen: Long
         get() = p.getLong("updSeen", 0)
         set(v) = p.edit().putLong("updSeen", v).apply()
+    /**
+     * «Aggiornamenti app» decisi dal pannello (6 dicembre 2026): auto (di serie) | block | ask, vedi [UpdGate] e CONTRATTO-UPD.md.
+     * Arriva con register (updMode) e con ogni battito (um); salvato qui vale anche offline e alla prossima apertura. Pannello
+     * vecchio che non manda il campo = auto, come oggi.
+     */
+    var updMode: String
+        get() = UpdGate.norm(p.getString("updMode", UpdGate.AUTO))
+        set(v) { val n = UpdGate.norm(v); if (n != updMode) p.edit().putString("updMode", n).apply() }
     /** anteprima nella lista canali: click (primo OK = riquadro, secondo OK = schermo intero) | off */
     var preview: String
         get() = Remote.preview ?: s("previewMode", "click") // primo OK = anteprima nel riquadro, secondo OK = schermo intero

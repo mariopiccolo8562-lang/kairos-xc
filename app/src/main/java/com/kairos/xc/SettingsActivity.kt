@@ -151,8 +151,12 @@ class SettingsActivity : BaseActivity() {
             else Parental.ask(this, "PIN attuale") { Parental.choose(this) { build() } }
         }
         val upd = Updater.pending
-        row(R.drawable.ic_refresh, "Aggiornamenti dell'app", "Versione installata " + BuildConfig.VERSION_NAME + (if (upd != null) (if (Updater.ready != null) " · scaricata la " else " · pronta la ") + upd.ver else ""), if (upd != null) (if (Updater.ready != null) "Installa" else "Aggiorna") else "") {
+        // «Aggiornamenti app» decisi dal pannello (UpdGate, 6 dicembre 2026): con «Bloccati» o «Solo con il mio via» niente controllo
+        // manuale, si legge «Aggiornamenti gestiti dal fornitore»; una versione già arrivata col via del fornitore si installa come sempre
+        val updMode = Store.updMode
+        row(R.drawable.ic_refresh, "Aggiornamenti dell'app", if (upd != null) "Versione installata " + BuildConfig.VERSION_NAME + (if (Updater.ready != null) " · scaricata la " else " · pronta la ") + upd.ver else UpdGate.settingsHint(updMode, BuildConfig.VERSION_NAME), if (upd != null) (if (Updater.ready != null) "Installa" else "Aggiorna") else "") {
             if (upd != null) Updater.download(this, upd.url)
+            else if (!UpdGate.manualCheck(updMode)) Ui.toast(UpdGate.MANAGED)
             else { Ui.toast("Controllo…"); bg { Updater.check(this) } }
         }
         val bgVal = (if (Store.bgUpdate) "Sì" else "No") + (if (Remote.imposed("bgupd")) " · fornitore" else "")
