@@ -5,8 +5,19 @@ plugins {
 
 fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
 val keystore = env("KS_PATH")?.let { file(it) }?.takeIf { it.exists() }
-// pannello Kairos (lo stesso di KAIROS TV); la variabile KAIROS_SERVER_URL del repository, se c'è, lo sostituisce
-val serverUrl = (env("KAIROS_SERVER_URL") ?: "https://kairos-panel.mariopiccolo8562.workers.dev").trimEnd('/').replace("\"", "")
+// pannello Kairos (lo stesso di KAIROS TV): la variabile KAIROS_SERVER_URL del repository lo indica. Dicembre 2026: il valore
+// predefinito è il dominio «per le app» del pannello (APP_HOSTS del Worker: solo /api/player/…), senza nomi di persone dentro il
+// codice distribuito. Se la variabile manca si usa questo.
+val serverUrl = (env("KAIROS_SERVER_URL") ?: "https://api.store-k.download").trimEnd('/').replace("\"", "")
+// indirizzi PRECEDENTI del pannello (variabile KAIROS_SERVER_URL_OLD, separati da virgola, vuota di serie): l'app li prova se
+// quello principale non risponde, così le TV già installate (che non hanno mai ricevuto «serverUrl») restano collegate dopo
+// l'aggiornamento. Mai scritti nel codice: solo nella variabile del repository.
+val serverUrlOld = (env("KAIROS_SERVER_URL_OLD") ?: "").replace("\"", "").split(',').map { it.trim().trimEnd('/') }.filter { it.startsWith("https://") }
+// domini da cui l'app accetta uno spostamento del pannello («serverUrl» nello stato): variabile KAIROS_PANEL_HOSTS (nomi
+// separati da virgola, valgono anche i sottodomini); di serie i domini degli indirizzi qui sopra. Vedi PanelHosts.kt
+fun hostOf(u: String): String = u.removePrefix("https://").substringBefore('/').substringBefore(':').lowercase()
+val panelHosts = ((env("KAIROS_PANEL_HOSTS") ?: "").replace("\"", "").split(',').map { it.trim().lowercase() } + listOf(serverUrl).plus(serverUrlOld).map { hostOf(it) })
+    .filter { it.isNotEmpty() }.distinct().joinToString(",")
 // download e aggiornamenti solo dal dominio dei download, niente pannello né GitHub (vedi UpdFeed.kt): l'app chiede
 // <DL_BASE>/get/xc.json; la variabile KAIROS_DL_BASE del repository, se c'è, lo sostituisce
 val dlBase = (env("KAIROS_DL_BASE") ?: "https://store-k.download").trimEnd('/').replace("\"", "")
@@ -28,6 +39,8 @@ android {
         versionName = env("VERSION_NAME") ?: "1.0.1"
         resValue("string", "app_name", env("XC_APP_NAME") ?: "Kairos XC")
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
+        buildConfigField("String", "SERVER_URL_OLD", "\"${serverUrlOld.joinToString(",")}\"")
+        buildConfigField("String", "PANEL_HOSTS", "\"$panelHosts\"")
         buildConfigField("String", "DL_BASE", "\"$dlBase\"")
         buildConfigField("String", "DL_BASE2", "\"$dlBase2\"")
         // Fire TV / Android TV / telefoni sono ARM: niente x86, APK più piccolo

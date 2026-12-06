@@ -45,7 +45,7 @@ object Epg {
        la guida del fornitore non si scarica. Dal pannello: voce «Guida TV di riserva» («epg2»), accesa di serie. */
     private val BACKUP_GUIDES = listOf(
         "https://epgshare01.online/epgshare01/epg_ripper_IT1.xml.gz",
-        "http://www.epgitalia.tv/gzip",
+        "https://www.epgitalia.tv/gzip", // 3.5.0: niente chiaro; se il sito non risponde in https la guida si salta (era http)
     )
     private fun backupUrls(): List<String> =
         // saltata solo con «Leggerissima»: la lettura è a flusso, con un tetto di programmi, e si ferma da sola quando Android
@@ -327,7 +327,8 @@ object Epg {
                 (it.startsWith("http://", true) || it.startsWith("https://", true))
         }
         // prima la guida del server, poi quella esterna: a parità di canale e orario resta il programma letto per primo
-        return (pls.asSequence().mapNotNull { it.xmltvUrl() }.toList() + listOfNotNull(external)).distinct().take(4)
+        // 3.5.0: anche la guida esterna scritta dal cliente passa dalla politica «niente chiaro» (http → https)
+        return (pls.asSequence().mapNotNull { it.xmltvUrl() }.toList() + listOfNotNull(external?.let { NetPolicy.fix(it) })).distinct().take(4)
     }
 
     private fun deferMs(): Long = when {

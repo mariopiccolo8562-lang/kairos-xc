@@ -89,8 +89,8 @@ object Players {
      */
     fun build(ctx: Context, live: Boolean, soft: Boolean = false, preview: Boolean = false, cls: Int = Line.cls(), net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto"), hw: String = Remote.player("o.hw", "auto")): ExoPlayer {
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(Remote.streamUa())
-            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent(Remote.streamUa()) // nome anonimo (o quello scelto dal pannello): mai «KairosXC» nei flussi (3.5.0)
+            .setAllowCrossProtocolRedirects(false) // 3.5.0: un redirect da https a http non si segue (NetPolicy)
             .setConnectTimeoutMs(8_000) // con IPv6 morto si perderebbe tutto il timeout prima di passare all'IPv4
             // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
             .setReadTimeoutMs(if (Remote.simple()) 8_000 else 20_000)

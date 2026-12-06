@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Molti flussi IPTV sono in http: il traffico in chiaro va consentito.
-     La comunicazione con il pannello Cloudflare resta sempre in https. -->
+<!-- Dicembre 2026 (3.5.0): niente traffico in chiaro. Le liste e i flussi passano in https (l'app porta da sola a https gli
+     indirizzi senza schema o in http, vedi NetPolicy.kt); il pannello è sempre stato in https.
+     Su Android 7 e successivi questo file vale per tutto il traffico dell'app (liste, EPG, ExoPlayer, VLC, aggiornamenti).
+     Su Android 6 vale «usesCleartextTraffic=false» del Manifest; su Android 5.1 (Fire TV di 1ª e 2ª generazione) il sistema non
+     applica né l'uno né l'altro: lì il chiaro resta possibile e la politica la fa il codice (NetPolicy). -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

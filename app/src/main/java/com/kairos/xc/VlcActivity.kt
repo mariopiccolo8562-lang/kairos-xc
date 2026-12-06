@@ -193,6 +193,9 @@ class VlcActivity : BaseActivity() {
     private fun play(value: String, position: Long) {
         if (isFinishing) return
         if (value.isEmpty()) { spin.visibility = View.GONE; showInfo("Indirizzo non valido"); return }
+        // 3.5.0: niente chiaro. VLC fa la rete da sé (il blocco del sistema non lo ferma): la politica la applica il codice,
+        // con la stessa frase chiara del lettore normale. Senza «allowHttp» l'indirizzo è già passato a https (NetPolicy.fix)
+        if (NetPolicy.isClear(value) && !NetPolicy.clearPossible(NetPolicy.allowHttp, android.os.Build.VERSION.SDK_INT)) { spin.visibility = View.GONE; showInfo(NetPolicy.CLEAR_MSG); return }
         if (value != url) errTries = 0
         url = value
         spin.visibility = View.VISIBLE
