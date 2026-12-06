@@ -84,13 +84,12 @@ object Play {
  * Film/serie: ◀▶ 10 secondi, OK pausa, la posizione resta salvata, l'episodio dopo parte da solo.
  */
 @OptIn(UnstableApi::class)
-class PlayerActivity : BaseActivity() {
+class PlayerActivity : BaseActivity(), Stoppable {
     companion object {
         /** dopo un calo della linea, per 10 minuti i canali partono già nella versione più leggera */
         @Volatile var lighterUntil = 0L
         @Volatile var reducedNoticed = false
-        /** per ogni portale l'ultimo formato che ha funzionato (0 = ts, 1 = m3u8) */
-        val fmtPref = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        // 6 dicembre 2026: il formato che ha funzionato (0 = ts, 1 = m3u8) è per CANALE e con scadenza, vedi FmtPref (prima per portale, per sempre)
         private const val VLC_REQ = 781
         /** fotogrammi al secondo «standard»: una misura che dista meno di 1,5 si arrotonda a questi */
         private val FPS_STD = intArrayOf(24, 25, 30, 48, 50, 60, 100, 120)
@@ -149,7 +148,7 @@ class PlayerActivity : BaseActivity() {
     /** rotellina a singhiozzo: niente conteggio fino a quest'ora (orologio monotono), dopo un cambio di fonte (21 novembre 2026) */
     private var stuckQuietUntil = 0L
     private var playSec = 0
-    private val events = JSONArray()
+    // gli eventi per il pannello stanno in Telemetry (coda unica dell'app, svuotata a ogni battito), non più qui con il tetto a 20
 
     // recupero automatico (Kairos Adaptive §6): blocchi, immagine ferma, errore del lettore
     private var soft = false
@@ -191,6 +190,27 @@ class PlayerActivity : BaseActivity() {
     private var forceHls = false
     /** il pannello ha chiuso la visione: niente più riproduzione in questa schermata */
     private var kicked = false
+
+    // 6 dicembre 2026: errore di rete pura (la connessione non si apre, cade o resta muta) e non una risposta del server o del
+    // decoder: cambia l'ordine della scala dei rimedi (FixLadder) e VLC non si usa
+    private var netErr = false
+    /** la connessione non si è proprio aperta (rifiutata, timeout, nome non risolto, chiaro vietato) */
+    private var connectErr = false
+    /** il video era andato almeno 10 s prima del guaio (connessione caduta a metà, non un blocco all'apertura) */
+    private var errStarted = false
+    /** canale che non parte (StartGuard, dal Player): apertura dell'indirizzo in corso, immagine vista, altro formato già provato */
+    private var chanStartAt = 0L
+    private var chanShown = false
+    private var startAltDone = false
+    private var guardNaDone = false
+    /** l'altro formato chiesto da StartGuard non riparte il conteggio: i 12 s si contano dall'apertura del canale */
+    private var keepGuardClock = false
+    /** il formato in uso è già stato salvato come buono per questo canale (FmtPref) */
+    private var fmtSaved = false
+    /** attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello), ms; -1 = non misurata */
+    private var waitMs = -1L
+    /** VLC non ce l'ha fatta: al ritorno qui si aspetta e si riprova ogni 30 s (non si chiude) */
+    private var vlcFailed = false
 
     // «cuscinetto crescente»: dopo un blocco breve si riparte solo con un po' più di buffer (nessun riavvio)
     private var cushioning = false
@@ -330,8 +350,11 @@ class PlayerActivity : BaseActivity() {
             checkDrain()
             checkDrainStart()
             checkFill()
+            checkStartGuard()
+            checkFmtGood()
             if (live) measureFps()
             if (!live) { savePos(false); goodPos() }
+            Telemetry.flushIfStale() // eventi in coda da oltre un minuto: partono anche senza battito
             App.main.postDelayed(this, 1000)
         }
     }
@@ -341,6 +364,7 @@ class PlayerActivity : BaseActivity() {
         // aggiornamento obbligatorio scaduto: nessuna visione, si torna al menu dove compare il blocco
         if (Updater.must()) { finish(); return }
         setContentView(R.layout.activity_player)
+        EngineReg.add(this) // app in sfondo: il motore si ferma con tutti gli altri (vedi EngineReg)
         pv = findViewById(R.id.pv)
         spin = findViewById(R.id.spin)
         msg = findViewById(R.id.msg)
@@ -411,13 +435,31 @@ class PlayerActivity : BaseActivity() {
         if (player == null) {
             newPlayer()
             Pulse.stats = { stats() }
-            if (live) {
+            if (vlcFailed) {
+                // tornati da VLC che non ce l'ha fatta: come dopo «provato tutto», nuovo tentativo ogni 30 s (al massimo 10)
+                vlcFailed = false
+                gaveUp = true
+                giveUps = 0
+                hideSpin()
+                showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco, oppure premi OK.")
+                App.main.removeCallbacks(giveUpR)
+                App.main.postDelayed(giveUpR, 30_000)
+                if (live) loadIds()
+            } else if (live) {
                 tune(curId)
                 loadIds()
             } else startVod()
         }
         App.main.removeCallbacks(tickR)
         App.main.post(tickR)
+    }
+
+    /** EngineReg: nessuna schermata dell'app visibile, il motore si ferma anche se qualche strada l'ha lasciato acceso */
+    override fun stop() {
+        App.main.removeCallbacks(retryR); App.main.removeCallbacks(slotR); App.main.removeCallbacks(giveUpR)
+        App.main.removeCallbacks(netWaitR); App.main.removeCallbacks(tuneR)
+        stopCushion()
+        try { player?.stop() } catch (_: Exception) {}
     }
 
     override fun onStop() {
@@ -458,6 +500,7 @@ class PlayerActivity : BaseActivity() {
         App.main.removeCallbacks(spinR)
         App.main.removeCallbacks(noticeR)
         App.main.removeCallbacks(resR)
+        EngineReg.remove(this)
         sendEvents()
     }
 
@@ -465,6 +508,13 @@ class PlayerActivity : BaseActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VLC_REQ) {
+            vlcHandoff = false
+            // 6 dicembre 2026: VLC ha fallito 3 volte e torna qui: si resta su ExoPlayer con «Riprovo tra poco» (vedi onStart)
+            if (resultCode == VlcActivity.RESULT_FAILED) {
+                vlcFailed = true
+                event("error", "VLC non parte: torno a ExoPlayer", "non risolto", data?.getStringExtra("err") ?: "vlc")
+                return
+            }
             setResult(resultCode, data)
             finish()
         }
@@ -548,7 +598,7 @@ class PlayerActivity : BaseActivity() {
                     reconnects = 0
                     giveUps = 0
                     bufferingSince = 0L
-                    if (live) row?.s("pl")?.let { fmtPref[it] = urlIdx }
+                    // il formato si salva come buono solo dopo 30 s di visione senza blocchi (checkFmtGood), non a ogni «pronto»
                 }
                 Player.STATE_ENDED -> {
                     bufferingSince = 0L
@@ -574,6 +624,7 @@ class PlayerActivity : BaseActivity() {
         }
 
         override fun onRenderedFirstFrame() {
+            chanShown = true
             if (ttff < 0 && startAt > 0) ttff = mono() - startAt
             if (live) resFlash(6_000) // canale aperto: risoluzione e FPS per qualche secondo
         }
@@ -594,7 +645,15 @@ class PlayerActivity : BaseActivity() {
         override fun onPlayerError(error: PlaybackException) {
             val p = player ?: return
             val code = error.errorCode
-            val name = error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.ROOT) + httpSuffix(error)
+            var name = error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.ROOT) + httpSuffix(error)
+            // 6 dicembre 2026: nome del server non risolto (blocco DNS dell'operatore): lo scudo DNS lo viene a sapere anche dal
+            // lettore (prima solo dalle liste, Http.kt) e il pannello riceve l'evento «dns»
+            val dnsHost = if (unknownHost(error)) hostOf(curUrl()) else null
+            if (dnsHost != null) {
+                name = "dns · nome non risolto · $dnsHost"
+                try { DnsShield.noteFail(dnsHost) } catch (_: Throwable) {}
+                event("dns", "nome non risolto", "applicato", dnsHost)
+            }
             if (code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 // rimasti fuori dalla finestra della diretta: si torna al bordo, al massimo 3 volte, poi l'altro formato
                 if (++behindLive <= 3) { seeking = true; p.seekToDefaultPosition(); p.prepare(); return }
@@ -646,8 +705,10 @@ class PlayerActivity : BaseActivity() {
                 startUrl(if (live) null else p.currentPosition)
                 return
             }
-            // 4000-4999 = errori del decoder (lì serve la decodifica software), il resto è rete o formato
-            recover("error", name, decoderError = code in 4000..4999)
+            // 4000-4999 = errori del decoder (lì serve la decodifica software), il resto è rete o formato. Rete pura (connessione non
+            // aperta, caduta o muta, nome non risolto): la scala mette il server di riserva al primo o al secondo posto (FixLadder)
+            recover("error", name, decoderError = code in 4000..4999,
+                net = dnsHost != null || FixLadder.netCode(code), connect = dnsHost != null || FixLadder.connectCode(code))
         }
     }
 
@@ -724,6 +785,9 @@ class PlayerActivity : BaseActivity() {
             return
         }
         playSec = 0
+        // 6 dicembre 2026: prima del primo «pronto» ci pensa StartGuard (altro formato a 6 s, «avvio lento» a 12 s, vedi
+        // checkStartGuard); qui si contano solo le rotelline a visione partita
+        if (!firstReady) { stuckSec = 0; return }
         // 21 novembre 2026: 10 s, e per 20 s dopo un cambio di fonte non si conta (come Kairos Pro 2.8.18 e KAIROS HEAVY 1.0.13).
         // Con 4 s fissi (19 novembre) i cambi si rincorrevano: ogni cambio apre una connessione nuova, il server tiene occupata
         // per qualche secondo quella vecchia e la visione si bloccava di continuo
@@ -910,7 +974,7 @@ class PlayerActivity : BaseActivity() {
      * blocchi brevi ripetuti = linea (prima la versione più leggera, mai la ricarica per prima); blocco lungo = ricarica;
      * immagine ferma o errore del decoder = dispositivo (decodifica software).
      */
-    private fun recover(kind: String, err: String, decoderError: Boolean = false, long: Boolean = false) {
+    private fun recover(kind: String, err: String, decoderError: Boolean = false, long: Boolean = false, net: Boolean = false, connect: Boolean = false) {
         val p = player ?: return
         if (blocked) return
         drainSamples.clear()
@@ -921,10 +985,13 @@ class PlayerActivity : BaseActivity() {
             longStall = long
             step = if (kind == lastKind && now - resolvedAt < 180_000) lastStep else 0
             decoderProblem = decoderError
+            netErr = net; connectErr = connect
+            errStarted = firstReady && playStartAt > 0L && now - playStartAt >= 10_000L
         } else {
             // una soluzione è appena partita: i blocchi e l'immagine ferma si ricontrollano dopo; gli errori no
             if (kind != "error" && now - fixAt < 4_000) return
             if (decoderError) decoderProblem = true
+            if (net) { netErr = true; if (connect) connectErr = true }
         }
         // tornati alla qualità piena e la linea non regge ancora: giù di nuovo (al secondo ritorno fallito si resta giù)
         if (tryingFull && kind == "stall") {
@@ -934,23 +1001,10 @@ class PlayerActivity : BaseActivity() {
         }
         // canale partito già ridotto per la connessione e che si blocca ancora: dritto alla versione ancora più leggera
         if (fresh && kind == "stall" && reduced && reducedByLine && switchLighter(byLine = true)) { lastAction = "versione più leggera"; fixAt = now; return }
-        val ladder0 = if (live && simple && problem != "freeze") when (problem) {
-            // modalità semplice: prima lo stesso indirizzo, con la connessione di prima chiusa (linee con 1 sola connessione), poi il resto
-            "stall" -> if (longStall) listOf("same", "same", "alt", "lighter", "server") else emptyList()
-            else -> listOf("same", "same", "same", "alt", "server", "soft", "lighter")
-        } else if (live) when (problem) {
-            // video nero con l'audio (23 novembre 2026, il titolare: «con video nero… il secondo DNS entra?»): dopo il riavvio il DNS di riserva
-            "freeze" -> if (problemErr == "video nero") listOf("reload", "server", "soft", "alt", "lighter")
-                else if (Line.device() == "D" || problemErr == "immagine a scatti") listOf("reload", "lighter", "alt", "soft") else listOf("reload", "soft", "alt", "lighter")
-            "stall" -> if (longStall && problemErr == "avvio lento") listOf("alt", "server", "reload", "lighter") // 23 novembre 2026: canale che non parte (né video né audio): presto il DNS di riserva
-                else if (longStall) listOf("alt", "lighter", "reload", "server") else listOf("lighter", "alt", "cushion")
-            else -> listOf("reload", "server", "alt", "soft", "lighter")
-        } else when (problem) {
-            "stall" -> if (longStall) listOf("reload", "server", "reload") else listOf("cushion", "cushion")
-            else -> listOf("reload", "server", "soft")
-        }
-        // in diretta, quando il canale è proprio fermo, l'ultimo passo è provare le altre versioni dello stesso canale (VariantPick)
-        val ladder = if (live && !(problem == "stall" && !longStall)) ladder0 + "other" else ladder0
+        // 6 dicembre 2026: l'ordine dei passi è in FixLadder (regole pure, provate a tavolino): con un errore di rete o un avvio
+        // lento il server di riserva è al primo o al secondo posto, anche in modalità semplice; in diretta, quando il canale è
+        // proprio fermo, l'ultimo passo è provare le altre versioni dello stesso canale (VariantPick)
+        val ladder = FixLadder.ladder(live, simple, problem, problemErr, longStall, Line.device(), netErr, connectErr, errStarted)
         // stesso problema tornato dopo l'ultima soluzione possibile: si ricomincia (una volta) dal primo passo
         if (fresh && step >= ladder.size) step = 0
         while (step < ladder.size) {
@@ -965,7 +1019,10 @@ class PlayerActivity : BaseActivity() {
             lastKind = ""
             return
         }
-        if (fallbackToVlc()) return
+        // prima di VLC il controllo dell'operatore (IspProbe decide da solo se l'errore può essere un blocco; al massimo uno ogni 5 min).
+        // VLC non è un rimedio per un errore di rete pura: un altro lettore non aggira un blocco
+        IspProbe.check(curUrl(), problemErr, eventTitle(), eventId(), if (live) "live" else kind)
+        if (FixLadder.vlcAllowed(netErr) && fallbackToVlc()) return
         // provato tutto: ci si ferma, con nuovi tentativi automatici ogni 30 s (al massimo 10)
         event(problem, lastAction.ifEmpty { "nessuna" }, "non risolto", problemErr)
         problem = ""
@@ -985,7 +1042,7 @@ class PlayerActivity : BaseActivity() {
         if (Remote.engine(if (live) "live" else kind) != "auto") return false
         val itemKey = if (live) "live:${row?.s("pl").orEmpty()}:$curId" else "$kind:${recent?.optString("pl").orEmpty()}:$vodId"
         if (!vlcFallbacks.add(itemKey)) return false
-        val i = Intent(this, VlcActivity::class.java)
+        val i = Intent(this, VlcActivity::class.java).putExtra("fromExo", true) // dopo 3 fallimenti VLC torna qui (RESULT_FAILED)
         val fallbackUrl = recent?.optString("pl")?.let { K.pl(it)?.fix(vodUrl) } ?: vodUrl
         if (live) i.putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId)
         else i.putExtra("kind", kind).putExtra("id", vodId).putExtra("title", vodTitle)
@@ -1051,17 +1108,27 @@ class PlayerActivity : BaseActivity() {
             true
         }
         "alt" -> if (!live || urls.size < 2) false else {
-            lastAction = "formato alternativo"
-            notice("Provo il formato alternativo…")
-            urlIdx = (urlIdx + 1) % urls.size
-            startUrl()
-            true
+            // il formato in uso non è andato: per questo canale non ci si torna per 10 minuti (niente ping-pong TS ↔ HLS, FmtPref)
+            val now = mono()
+            val key = fmtKey()
+            FmtPref.tried(key, urlIdx, now)
+            val nx = FmtPref.nextAlt(key, urlIdx, now, urls.size)
+            if (nx == null) false else {
+                lastAction = "formato alternativo"
+                notice("Provo il formato alternativo…")
+                urlIdx = nx
+                startAltDone = true
+                startUrl()
+                true
+            }
         }
         "server" -> {
             val r = if (live) row else null
             val p = if (live) r?.let { K.pl(it.s("pl")) } else vodPlaylist(vodUrl, recent)
             val net = Net.type()
-            if (p == null || (live && r == null) || (p.mode != "auto" && p.mode != "rot") || Portals.cands(p).size < 2 || decoderProblem || net == "none" || (net == "wifi" && Net.rssi() in -120..-76)) false
+            // Wi-Fi debole: ferma il cambio server solo per i problemi di banda, non per un errore di rete o un canale che non parte
+            val netProblem = netErr || problemErr == FixLadder.SLOW_START
+            if (p == null || (live && r == null) || !FixLadder.serverAllowed(p.mode, Portals.cands(p).size, decoderProblem, net, Net.rssi(), netProblem)) false
             else {
                 val playingUrl = if (live) urls.getOrNull(urlIdx).orEmpty() else vodUrl
                 val oldOrigin = Portals.playingOrigin(p, playingUrl)
@@ -1135,11 +1202,59 @@ class PlayerActivity : BaseActivity() {
         try { p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoBitrate(Players.maxQualityBitrate(Remote.player("p.quality", "auto"), playerNet)).build() } catch (_: Exception) {}
     }
 
+    /** gli eventi in coda partono subito (chiusura del lettore, passaggio a VLC); di norma li manda il battito (Pulse) */
     private fun sendEvents() {
-        if (events.length() == 0) return
-        val e = JSONArray(events.toString())
-        while (events.length() > 0) events.remove(0)
-        net { Panel.errors(e) }
+        if (Telemetry.pending() == 0) return
+        net { Telemetry.flush() }
+    }
+
+    /** indirizzo in corso (diretta: formato in uso; film: il file) */
+    private fun curUrl(): String = if (live) urls.getOrNull(urlIdx).orEmpty() else vodUrl
+    private fun eventTitle(): String = if (live) (baseRow ?: row)?.s("name") ?: "" else vodTitle
+    private fun eventId(): String = if (live) (baseRow ?: row)?.s("k") ?: "" else vodId
+    /** chiave del canale per il formato (FmtPref): playlist + canale, uguale per tutte le versioni */
+    private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey()
+    /** voci del pannello «o.startAlt» / «o.startNa» (secondi; 0 = mai), assenti = 6 e 12 come nel Player */
+    private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF))
+    private fun startNaSec(): Int = StartGuard.naSec(Remote.rc().optInt("o.startNa", StartGuard.NA_DEF))
+
+    /**
+     * Canale che non parte (StartGuard, portato dal Player il 6 dicembre 2026): finché non c'è né «pronto» né un'immagine,
+     * a 6 s si prova l'altro formato (una volta per canale, senza riazzerare il conteggio), a 12 s è «avvio lento» e parte la
+     * scala dei rimedi, che per l'avvio lento mette il server di riserva al primo posto. I secondi si contano da ogni apertura
+     * (startUrl): ogni passo della scala ha i suoi 12 s. Mai per le radio (arrivano a «pronto» senza immagine).
+     */
+    private fun checkStartGuard() {
+        val p = player ?: return
+        if (!live || blocked || kicked || gaveUp || cushioning || chanStartAt == 0L || firstReady || chanShown || guardNaDone) return
+        val st = p.playbackState
+        if (st == Player.STATE_IDLE || st == Player.STATE_ENDED) return
+        val now = mono()
+        val canAlt = problem.isEmpty() && urls.size > 1 && FmtPref.nextAlt(fmtKey(), urlIdx, now, urls.size) != null
+        when (StartGuard.decide(now - chanStartAt, firstReady, chanShown, startAltSec(), startNaSec(), startAltDone, canAlt)) {
+            "alt" -> {
+                startAltDone = true
+                keepGuardClock = true
+                if (applyFix("alt")) event("stall", "formato alternativo", "applicato", "avvio oltre ${startAltSec()} s") else keepGuardClock = false
+            }
+            "na" -> {
+                guardNaDone = true
+                bufferingSince = 0L
+                stallsHour.add(now); lastStallAt = now
+                if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "chiuso", problemErr); problem = ""; fixAt = 0L }
+                recover("stall", FixLadder.SLOW_START, long = true)
+            }
+        }
+    }
+
+    /** dopo 30 s di visione senza blocchi il formato in uso è «buono» per questo canale (FmtPref): ci riparte per 30 minuti */
+    private fun checkFmtGood() {
+        val p = player ?: return
+        if (!live || fmtSaved || !firstReady || playStartAt == 0L || !p.isPlaying) return
+        val now = mono()
+        if (now - playStartAt < FmtPref.SETTLE_MS || lastStallAt >= playStartAt) return
+        fmtSaved = true
+        FmtPref.good(fmtKey(), urlIdx, now)
     }
 
     /** versione più leggera dello stesso canale (mai una HEVC come ripiego di un canale che non lo è) */
@@ -1322,6 +1437,7 @@ class PlayerActivity : BaseActivity() {
         o.put("stallMs", stallMs)
         if (fmt.isNotEmpty()) o.put("fmt", fmt)
         if (live) o.put("var", variantLabel())
+        if (waitMs >= 0) o.put("wait", waitMs) // attesa prima dell'avvio (VPN, limite visioni), prima invisibile al pannello
         return o
     }
 
@@ -1335,18 +1451,17 @@ class PlayerActivity : BaseActivity() {
     }
 
     private fun event(problem: String, action: String, outcome: String, err: String) {
-        if (events.length() >= 20) return
-        val base = baseRow ?: row
-        val title = if (live) base?.s("name") ?: "" else vodTitle
+        val title = eventTitle()
         val o = JSONObject().put("t", System.currentTimeMillis()).put("problem", problem).put("action", action).put("outcome", outcome)
-            .put("err", err).put("title", title).put("id", if (live) base?.s("k") ?: "" else vodId).put("k", if (live) "live" else kind).put("engine", "exo")
+            .put("err", err).put("title", title).put("id", eventId()).put("k", if (live) "live" else kind).put("engine", "exo")
             .put("line", Line.line()).put("dev", Line.device()).put("fmt", fmt).put("stallMs", stallMs)
         if (action == "server di riserva" && lastSrv.isNotEmpty()) o.put("srv", lastSrv)
         if (Line.bw > 0) o.put("bw", Math.round(Line.bw / 100_000.0) / 10.0)
         if (live) o.put("var", variantLabel())
-        events.put(o)
+        if (waitMs >= 0) o.put("wait", waitMs)
+        Telemetry.add(o) // coda unica dell'app, ultimi 60, svuotata a ogni battito del pannello (Pulse) o entro un minuto
         // non è partito per un errore di rete: in silenzio si controlla se è la rete del cliente che non arriva al server (IspProbe)
-        if (outcome == "non risolto" && problem != "unreach") IspProbe.check(urls.getOrNull(urlIdx).orEmpty(), err, title, if (live) base?.s("k") ?: "" else vodId, if (live) "live" else kind)
+        if (outcome == "non risolto" && problem != "unreach") IspProbe.check(curUrl(), err, title, eventId(), if (live) "live" else kind)
     }
 
     /* ---------------- diretta ---------------- */
@@ -1424,10 +1539,14 @@ class PlayerActivity : BaseActivity() {
                 if (st.byLine) Db.one("live", st.start.id)?.let { r = it; startReduced = true }
             }
             val list = Play.liveUrls(r)
+            // attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello): misurata e mandata al pannello («wait»)
+            val w0 = mono()
             Vpns.awaitForced()
             val block = if (variant) null else Panel.stream("live", r0.s("name"))
+            val waited = mono() - w0
             ui {
                 if (isFinishing || my != tuneSeq || player == null) return@ui
+                waitMs = waited
                 if (!variant) {
                     baseRow = r0
                     variants = vars
@@ -1444,8 +1563,9 @@ class PlayerActivity : BaseActivity() {
                 }
                 row = r
                 urls = list
-                // formato che ha funzionato l'ultima volta su questo portale (ts o m3u8): si parte da quello
-                urlIdx = (fmtPref[r.s("pl")] ?: 0).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
+                urlIdx = FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                if (!variant) startAltDone = false
                 altTried = 0
                 forceHls = false
                 behindLive = 0
@@ -1484,6 +1604,12 @@ class PlayerActivity : BaseActivity() {
         bufferingSince = startAt // il tempo di avvio si conta da qui (il lettore può restare in caricamento)
         firstReady = false
         gaveUp = false
+        // StartGuard: ogni apertura ha i suoi 6/12 s, salvo l'altro formato chiesto da StartGuard stesso (conteggio che continua)
+        if (!keepGuardClock || chanStartAt == 0L) chanStartAt = startAt
+        keepGuardClock = false
+        chanShown = false
+        guardNaDone = false
+        fmtSaved = false
         // flusso nuovo: la risoluzione si rilegge dal primo formato video, gli fps si misurano da capo
         resH = 0
         resUntil = 0L
@@ -1581,10 +1707,13 @@ class PlayerActivity : BaseActivity() {
         val title = vodTitle
         showSpin()
         bg {
+            val w0 = mono()
             Vpns.awaitForced()
             val block = Panel.stream(st, title)
+            val waited = mono() - w0
             ui {
                 if (player == null || isFinishing) return@ui
+                waitMs = waited
                 blocked = block != null
                 if (block != null) { hideSpin(); showMsg(block); return@ui }
                 if (vodUrl.isEmpty()) { hideSpin(); showMsg("Indirizzo non valido."); return@ui }
@@ -1857,6 +1986,19 @@ internal fun httpCode(e: Throwable?): Int {
 
 /** risposte del fornitore con la linea ancora occupata dalla connessione di prima (o il server pieno per un attimo) */
 internal val SLOT_BUSY = setOf(403, 429, 458, 503, 509)
+
+/** dietro l'errore del lettore c'è un nome di server non risolto (DNS): tipico del blocco dell'operatore sul nome */
+internal fun unknownHost(e: Throwable?): Boolean {
+    var c = e; var n = 0
+    while (c != null && n++ < 8) {
+        if (c is java.net.UnknownHostException) return true
+        c = c.cause
+    }
+    return false
+}
+
+/** host di un indirizzo http/https, "?" se non si legge */
+internal fun hostOf(url: String): String = try { java.net.URI(url.trim()).host ?: "?" } catch (_: Exception) { "?" }
 
 /** codice HTTP del server dietro l'errore del lettore (« · HTTP 404»), vuoto se non c'è: nelle segnalazioni
     si vede subito se è la linea (401/403), il contenuto che non esiste (404) o il server (5xx) */
