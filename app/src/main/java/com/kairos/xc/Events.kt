@@ -102,7 +102,7 @@ object Events {
         }
         executor.execute {
             val fresh = try {
-                val response = Http.text("${Panel.base.trimEnd('/')}/api/player/events?v=2", connectMs = 4_000, readMs = 8_000)
+                val response = Http.text("${Panel.base.trimEnd('/')}/api/player/events?v=2", connectMs = 4_000, readMs = 8_000, strict = true)
                 if (response.code == 200) decode(response.text) else null
             } catch (_: Exception) { null }
             synchronized(lock) {

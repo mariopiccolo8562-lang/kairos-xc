@@ -5,6 +5,30 @@
 Il titolare ha deciso: app sicura e senza traffico in chiaro. Ordine di uscita: prima questa app nuova e il «passa a https» a
 tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della porta 8080.
 
+**https quando il server lo ha (6 dicembre 2026, sera)**
+- Prova sulla TV del titolare: con il chiaro vietato del tutto («Niente chiaro» qui sotto) tanti clienti avevano «lista non aggiornata» e
+  zero canali. I server delle linee sono di fornitori terzi e molti NON hanno un https valido sulla 443 (certificato autofirmato o
+  intestato a un altro nome; oppure la 443 chiede un certificato cliente e risponde 400 «No required SSL certificate was sent»). Il campo
+  `allowHttp` del pannello non serviva, perché il sistema bloccava comunque il chiaro. Le altre app Kairos vanno sia in http sia in https.
+- Ora il sistema permette il chiaro (`network_security_config.xml` con `cleartextTrafficPermitted="true"`, solo le autorità di sistema,
+  nessun certificato utente; Manifest `usesCleartextTraffic=true`) e la politica la fa il codice (`NetPolicy.kt`).
+- **«auto», di serie** per i server delle linee (liste, player_api, get.php, xmltv, flussi live/film/serie, loghi e locandine): si usa
+  https se il server lo ha VALIDO (certificato verificato dal sistema, nessuna eccezione al controllo), altrimenti l'indirizzo http come
+  lo dà il pannello, porta compresa (es. `:8080`). Un indirizzo che il pannello dà già in https resta https. Senza schema: prima https,
+  poi http. La prima richiesta a un server fa da prova (connessione corta, 4 s); TLS/certificato sbagliato, 400, 404, 5xx o una pagina web
+  al posto delle API valgono «https no». L'esito si ricorda per origine (schema + host + porta): https valido 24 ore, non valido 6 ore
+  (`HttpsMemo.kt`, salvato in `Store`), così l'avvio non rallenta e non c'è un doppio tentativo a ogni richiesta. Se l'https ricordato
+  si rompe (lista o flusso), per quel server si torna all'http per 6 ore e si riprova subito una volta. I redirect da https a http dei
+  server delle linee si seguono (bilanciatori dei fornitori, come nelle altre app).
+- **«Solo https» per cliente**: se lo stato di register porta `httpsOnly: true` (assente = false) l'app fa come la 3.5.0 di prima: tutto
+  in https, un http si rifiuta con la frase «Questa lista è in chiaro (http): chiedi al fornitore l'indirizzo https.», redirect verso http
+  rifiutati (anche in ExoPlayer: `setAllowCrossProtocolRedirects(!httpsOnly)`, deciso quando si crea il lettore).
+- Il vecchio campo `allowHttp` si legge ancora ma non decide più niente.
+- **Sempre https, in tutte e due le modalità**: pannello Kairos Control (register, battito, rekey, eventi, tendenze, trailer, privacy,
+  spostamento del pannello), file degli aggiornamenti e APK (`Http.open(..., strict = true)`: un http o un redirect verso http si rifiuta).
+- Restano come prima: VPN rigida, segreto e rekey, Identity, PanelHosts, impronta sha256 degli aggiornamenti, UpdGate, EmptyGuard.
+- Prove: `NetPolicyTest` (riscritta per il nuovo contratto di `NetPolicy.fix`), `HttpsMemoTest` (nuova).
+
 **TV reinstallata: si ricollega da sola (6 dicembre 2026, sera)**
 - Prova sulla TV del titolare: «xc 3.5.0 mi dice lista zero canali». Nel pannello: una fila di «Tentativo con codice già in uso». Causa:
   l'app installata da zero (non come aggiornamento sopra la 3.4) aveva il codice di sempre ma un segreto casuale nuovo; il pannello
@@ -28,7 +52,7 @@ tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della po
   arriva «Invia aggiornamento» o il comando «update»).
 - Pannello vecchio che non manda il campo = «Automatici», come oggi. Le app 3.4 non leggono il campo e continuano come prima.
 
-**Niente chiaro**
+**Niente chiaro** (superato il 6 dicembre 2026, sera: vedi «https quando il server lo ha»; resta così solo con «Solo https»)
 - Il sistema non permette più l'http (`network_security_config.xml`, Manifest `usesCleartextTraffic=false`).
 - Un indirizzo di lista senza schema (`dominio:8080`) o in `http://` diventa `https://dominio` (la porta del chiaro si toglie: lo
   stesso motore risponde sulla 443). Vale per liste Xtream e M3U, server di riserva, indirizzi salvati, guida esterna (`NetPolicy.kt`).

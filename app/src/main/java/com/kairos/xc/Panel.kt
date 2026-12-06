@@ -100,7 +100,8 @@ class Playlist(
             )
         }
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-        /** 3.5.0: senza schema → https; http → https (porta del chiaro tolta), salvo «allowHttp» dal pannello. Vedi [NetPolicy.fix] */
+        /** 3.5.0: indirizzo di un server delle linee. «auto» (di serie): http resta (Http sceglie https se il server lo ha valido),
+            senza schema → http://; «solo https» (`httpsOnly` dal pannello): tutto in https. Vedi [NetPolicy.fix] */
         fun fixUrl(u: String): String = NetPolicy.fix(u)
         fun origin(u: URL): String = u.protocol + "://" + u.host + (if (u.port > 0) ":" + u.port else "")
         fun pathOf(u: String): String = try { val x = URL(fixUrl(u)); x.path + "?" + (x.query ?: "") } catch (_: Exception) { u }
@@ -167,11 +168,15 @@ class State(
      */
     val updLock: String = "",
     /**
-     * 3.5.0 (dicembre 2026): il pannello concede a QUESTO dispositivo le liste in chiaro (http). Facoltativo, false se il pannello
-     * non lo manda («solo https» di serie). Con true l'indirizzo http resta com'è e, dove il sistema blocca il chiaro, il cliente
-     * legge il messaggio chiaro invece di un errore muto. Vedi [NetPolicy] e CONTRATTO-STATO.md.
+     * 3.5.0 (dicembre 2026): campo `allowHttp` del pannello. Dal 6 dicembre 2026 (sera) si legge solo per compatibilità e non decide
+     * più niente: di serie l'app è in «auto» (https quando il server lo ha valido, altrimenti http). Vedi [httpsOnly] e [NetPolicy].
      */
     val allowHttp: Boolean = false,
+    /**
+     * 3.5.0 (6 dicembre 2026, sera): «Solo https» per QUESTO dispositivo (campo `httpsOnly`, facoltativo: assente = false = «auto»).
+     * Con true niente http verso le linee: come la 3.5.0 di prima, messaggio chiaro [NetPolicy.CLEAR_MSG]. Vedi [NetPolicy].
+     */
+    val httpsOnly: Boolean = false,
     /**
      * 3.5.0: VPN «Sempre attiva» a prova di caduta (`vpn.strict`, facoltativo: assente = true). Con false si torna al comportamento
      * di prima (dopo l'attesa si va avanti anche senza VPN). Vedi [VpnGate].
@@ -213,6 +218,7 @@ class State(
                 vpnShield = vpn?.optBoolean("shield") == true,
                 updLock = j.optJSONObject("updLock")?.optString("version", "").orEmpty(),
                 allowHttp = j.optBoolean("allowHttp", false),
+                httpsOnly = j.optBoolean("httpsOnly", false),
                 vpnStrict = vpn?.optBoolean("strict", true) ?: true,
                 updMode = j.optString("updMode", ""),
             )
@@ -247,11 +253,11 @@ object Panel {
     private fun post(path: String, body: JSONObject, connectMs: Int = 12_000, readMs: Int = 20_000): Pair<Int, JSONObject?> {
         if (base.isEmpty()) throw Err("Server non configurato")
         // verso il pannello l'app si presenta con il suo nome (UA_PANEL): è così che il pannello la riconosce. Mai verso le linee
-        val r = try { Http.text(base + path, "POST", body.toString(), connectMs, readMs, ua = Http.UA_PANEL) } catch (e: Exception) {
+        val r = try { Http.text(base + path, "POST", body.toString(), connectMs, readMs, ua = Http.UA_PANEL, strict = true) } catch (e: Exception) {
             // il pannello aveva indicato un indirizzo nuovo che non risponde (o l'indirizzo compilato è cambiato con l'aggiornamento):
             // si riprova con quello dell'app e poi con quelli precedenti
             for (home in fallbacks(base)) {
-                val r2 = try { Http.text(home + path, "POST", body.toString(), connectMs, readMs, ua = Http.UA_PANEL) } catch (_: Exception) { null }
+                val r2 = try { Http.text(home + path, "POST", body.toString(), connectMs, readMs, ua = Http.UA_PANEL, strict = true) } catch (_: Exception) { null }
                 if (r2 != null && r2.code < 500) { Store.server = home; return r2.code to (try { JSONObject(r2.text) } catch (_: Exception) { null }) }
             }
             throw Err("Impossibile raggiungere il server")
@@ -265,7 +271,7 @@ object Panel {
         state?.let { return it }
         val t = Store.stateJson
         if (t.isEmpty()) return null
-        return try { State.parse(JSONObject(t)).also { state = it; NetPolicy.allowHttp = it.allowHttp } } catch (_: Exception) { null }
+        return try { State.parse(JSONObject(t)).also { state = it; NetPolicy.allowHttp = it.allowHttp; NetPolicy.httpsOnly = it.httpsOnly } } catch (_: Exception) { null }
     }
 
     /** «locked» già ricevuto in questa esecuzione e l'altro segreto già provato: non si insiste (il pannello limita le richieste) */
@@ -292,7 +298,8 @@ object Panel {
         if (code == 429) throw Err("Troppe richieste: riprovo tra poco")
         if (code >= 400) throw Err(j.optString("error").ifEmpty { "Errore del server (HTTP $code)" })
         val s = State.parse(j)
-        NetPolicy.allowHttp = s.allowHttp // politica «niente chiaro» per questo dispositivo (3.5.0)
+        NetPolicy.allowHttp = s.allowHttp // letto per compatibilità: non decide più niente (6 dicembre 2026, sera)
+        NetPolicy.httpsOnly = s.httpsOnly // «Solo https» per questo dispositivo; assente = «auto» (https quando il server lo ha valido)
         Updater.setMode(UpdGate.fromRegister(s.updMode)) // «Aggiornamenti app» del pannello: campo assente = auto, come oggi
         if (j.has("rc")) Remote.apply(j.optJSONObject("rc"), j.optString("rcv")) // impostazioni imposte dal pannello
         if (j.has("debt")) Debt.update(j.optString("debt"), j.optJSONObject("debtMode")) // avviso del debito e come mostrarlo
@@ -301,7 +308,7 @@ object Panel {
         val mv = s.setting("serverUrl").trimEnd('/')
         if (mv.startsWith("https://") && mv != base && PanelHosts.allowed(mv, BuildConfig.PANEL_HOSTS)) {
             // si passa al nuovo indirizzo solo se risponde davvero (un errore di battitura non blocca tutte le TV)
-            val ok = try { Http.text("$mv/api/player/ping", connectMs = 8_000, readMs = 8_000, ua = Http.UA_PANEL).code == 200 } catch (_: Exception) { false }
+            val ok = try { Http.text("$mv/api/player/ping", connectMs = 8_000, readMs = 8_000, ua = Http.UA_PANEL, strict = true).code == 200 } catch (_: Exception) { false }
             if (ok) Store.server = mv
         }
         // nella copia salvata resta solo la modalità VPN, mai la configurazione (solo in memoria)
@@ -434,7 +441,7 @@ object Panel {
      * (Updater); i «mirrors» si ricordano SOLO se il file ha l'impronta (un file senza impronta non può aggiungere domini).
      */
     private fun updFeed(src: String): JSONObject? {
-        val r = Http.text(src, connectMs = 5_000, readMs = 10_000)
+        val r = Http.text(src, connectMs = 5_000, readMs = 10_000, strict = true) // aggiornamenti: solo https, mai giù in http
         if (r.code != 200) return null
         val j = JSONObject(r.text)
         val v = j.optString("version").trim().removePrefix("v")
@@ -452,7 +459,7 @@ object Panel {
         val t = state?.setting("privacy") ?: ""
         if (t.isNotBlank()) return t
         return try {
-            val r = Http.text("$base/privacy", connectMs = 10_000, readMs = 15_000, ua = Http.UA_PANEL)
+            val r = Http.text("$base/privacy", connectMs = 10_000, readMs = 15_000, ua = Http.UA_PANEL, strict = true)
             if (r.code != 200) "" else {
                 val body = r.text.replace(Regex("(?is)<head.*?</head>|<style.*?</style>|<script.*?</script>"), "")
                 @Suppress("DEPRECATION")

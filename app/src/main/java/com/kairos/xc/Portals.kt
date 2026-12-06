@@ -17,10 +17,11 @@ object Portals {
     /**
      * Politica «niente chiaro» (6 dicembre 2026): finché vale true i server http restano e il gemello https:443 si
      * aggiunge in coda a quelli http:8080; se vale false restano SOLO gli https (vedi [PortalCands.complete]).
-     * 3.5.0: vale il campo «allowHttp» dello stato di register ([NetPolicy.allowHttp], default false = solo https). Nota: con
-     * allowHttp=false [origin] passa già da [NetPolicy.fix], quindi i server arrivano qui già in https.
+     * 3.5.0 (6 dicembre 2026, sera): vale false solo con «Solo https» dal pannello ([NetPolicy.httpsOnly]; in quel caso [origin]
+     * passa già da [NetPolicy.fix] e i server arrivano qui in https). Di serie («auto») true: gli http restano e a ogni richiesta
+     * Http va al gemello https se il server lo ha valido (memoria in [HttpsMemo]).
      */
-    @Volatile var cleartextOk: () -> Boolean = { NetPolicy.allowHttp }
+    @Volatile var cleartextOk: () -> Boolean = { !NetPolicy.httpsOnly }
 
     /** server del pannello (host + alts) nel loro ordine, poi il gemello https:443 dei server http:8080 (stesso motore dietro Caddy) */
     fun cands(p: Playlist): List<String> = PortalCands.complete(given(p), try { cleartextOk() } catch (_: Throwable) { true })

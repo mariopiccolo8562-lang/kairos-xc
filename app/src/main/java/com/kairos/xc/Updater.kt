@@ -288,7 +288,7 @@ object Updater {
 
     /** scarica [url] in [out] e lo verifica (un solo indirizzo); [sha] = impronta attesa dal file degli aggiornamenti (3.5.0) */
     private fun fetchOne(url: String, out: File, progress: ((Int) -> Unit)?, pause: (() -> Boolean)?, sha: String = "") {
-        val c = Http.open(url, connectMs = 10_000, readMs = 30_000)
+        val c = Http.open(url, connectMs = 10_000, readMs = 30_000, strict = true) // APK: solo https, redirect verso http rifiutati
         try {
             if (c.responseCode != 200) throw Exception(if (c.responseCode == 404) "file non trovato (HTTP 404)" else "HTTP ${c.responseCode}")
             val total = c.contentLength.toLong()

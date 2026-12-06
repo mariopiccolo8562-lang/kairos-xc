@@ -35,19 +35,19 @@ object Play {
         // Dalla 1.0 era il contrario: con HLS il server rifà il canale a pezzi e sulle partite si bloccava di più.
         if (p.isXtream && sid.isNotEmpty()) return listOfNotNull(p.liveUrl(sid, "ts"), p.liveUrl(sid, "m3u8"))
         val u = r.s("url")
-        return if (u.isEmpty()) emptyList() else listOf(NetPolicy.fix(p.fix(u))) // 3.5.0: http → https salvo «allowHttp»
+        return if (u.isEmpty()) emptyList() else listOf(NetPolicy.fix(p.fix(u))) // 3.5.0: https con «solo https»; in «auto» la scelta la fa il lettore (Http.lineUrl)
     }
 
     fun movieUrl(r: Db.Row): String? {
         val p = K.pl(r.s("pl")) ?: return null
         if (p.isXtream && r.s("sid").isNotEmpty()) return p.movieUrl(r.s("sid"), r.s("ext"))
-        return r.s("url").ifEmpty { null }?.let { NetPolicy.fix(p.fix(it)) } // 3.5.0: http → https salvo «allowHttp»
+        return r.s("url").ifEmpty { null }?.let { NetPolicy.fix(p.fix(it)) } // 3.5.0: https con «solo https»; in «auto» la scelta la fa il lettore (Http.lineUrl)
     }
 
     fun vod(a: Activity, kind: String, id: String, title: String, sub: String, url: String, pos: Long, recent: JSONObject, queue: JSONArray?) {
         val target = if (Remote.engine(kind) == "vlc") VlcActivity::class.java else PlayerActivity::class.java
         val playlist = K.pl(recent.optString("pl"))
-        val resolvedUrl = NetPolicy.fix(playlist?.fix(url) ?: url) // 3.5.0: niente chiaro
+        val resolvedUrl = NetPolicy.fix(playlist?.fix(url) ?: url) // 3.5.0: https con «solo https», in «auto» com'è (sceglie il lettore)
         val i = Intent(a, target)
             .putExtra("kind", kind).putExtra("id", id).putExtra("title", title).putExtra("sub", sub)
             .putExtra("url", resolvedUrl).putExtra("pos", pos).putExtra("recent", recent.toString())
@@ -660,9 +660,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 try { DnsShield.noteFail(dnsHost) } catch (_: Throwable) {}
                 event("dns", "nome non risolto", "applicato", dnsHost)
             }
-            // 3.5.0: il sistema ha bloccato un flusso in chiaro (http): niente rimedi a vuoto, al cliente la frase chiara
+            // 3.5.0: flusso in chiaro (http) rifiutato con «solo https» (Players.build): niente rimedi a vuoto, al cliente la frase chiara
             if (NetPolicy.cleartextError(error)) {
-                if (NetPolicy.isClear(cur) && !NetPolicy.allowHttp && !clearUpgraded) {
+                if (NetPolicy.isClear(cur) && !clearUpgraded) {
                     // si prova una volta lo stesso indirizzo in https (443): lo stesso motore dietro Caddy
                     clearUpgraded = true
                     if (live) urls = urls.map { NetPolicy.upgrade(it) } else vodUrl = NetPolicy.upgrade(vodUrl)
@@ -687,6 +687,15 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 showMsg("Connessione assente.\nLa visione riprende da sola appena torna la rete.")
                 App.main.removeCallbacks(netWaitR)
                 App.main.postDelayed(netWaitR, 3_000)
+                return
+            }
+            // 6 dicembre 2026 (sera), modalità «auto»: il flusso andava al gemello https (la prova lo aveva trovato valido) e si è rotto.
+            // Per questo server si torna all'http del pannello per 6 ore (Http.httpsKo) e si riprova subito lo stesso indirizzo.
+            // Una volta sola: dopo httpsKo Http.httpsUsed è falso. Non con «linea occupata» (403/429/…: la conta il fornitore)
+            if (code in 2000..2999 && Http.httpsUsed(cur) && !(code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY)) {
+                Http.httpsKo(cur)
+                event("error", "https del server non va: si torna all'http del pannello", "applicato", name)
+                startUrl(if (live) null else p.currentPosition)
                 return
             }
             // subito dopo un avvio (cambio di versione o di canale) il fornitore può contare ancora la connessione di prima

@@ -45,12 +45,14 @@ object Epg {
        la guida del fornitore non si scarica. Dal pannello: voce «Guida TV di riserva» («epg2»), accesa di serie. */
     private val BACKUP_GUIDES = listOf(
         "https://epgshare01.online/epgshare01/epg_ripper_IT1.xml.gz",
-        "https://www.epgitalia.tv/gzip", // 3.5.0: niente chiaro; se il sito non risponde in https la guida si salta (era http)
+        // 6 dicembre 2026 (sera): di nuovo com'era (http). In «auto» Http.open prova prima il gemello https e lo usa se è valido;
+        // con «Solo https» NetPolicy.fix (in backupUrls) la porta a https
+        "http://www.epgitalia.tv/gzip",
     )
     private fun backupUrls(): List<String> =
         // saltata solo con «Leggerissima»: la lettura è a flusso, con un tetto di programmi, e si ferma da sola quando Android
         // chiede memoria (con «!App.lite» molte Fire Stick sarebbero rimaste senza)
-        if (!App.max && Remote.player("epg2", "on") != "off") BACKUP_GUIDES else emptyList()
+        if (!App.max && Remote.player("epg2", "on") != "off") BACKUP_GUIDES.map { NetPolicy.fix(it) } else emptyList()
 
     private var backupQueued = false
     private var backupTries = 0
@@ -327,7 +329,7 @@ object Epg {
                 (it.startsWith("http://", true) || it.startsWith("https://", true))
         }
         // prima la guida del server, poi quella esterna: a parità di canale e orario resta il programma letto per primo
-        // 3.5.0: anche la guida esterna scritta dal cliente passa dalla politica «niente chiaro» (http → https)
+        // 3.5.0: anche la guida esterna scritta dal cliente passa da NetPolicy.fix («Solo https»: http → https; «auto»: com'è)
         return (pls.asSequence().mapNotNull { it.xmltvUrl() }.toList() + listOfNotNull(external?.let { NetPolicy.fix(it) })).distinct().take(4)
     }
 

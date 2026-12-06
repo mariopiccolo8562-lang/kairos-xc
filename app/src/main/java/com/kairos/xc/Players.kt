@@ -88,15 +88,28 @@ object Players {
      * più piccoli ma, con la linea buona, la stessa qualità degli altri dispositivi
      */
     fun build(ctx: Context, live: Boolean, soft: Boolean = false, preview: Boolean = false, cls: Int = Line.cls(), net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto"), hw: String = Remote.player("o.hw", "auto")): ExoPlayer {
+        // «Solo https» deciso qui, quando si crea la sorgente: vale per tutta la vita di questo lettore (6 dicembre 2026, sera)
+        val httpsOnly = NetPolicy.httpsOnly
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(Remote.streamUa()) // nome anonimo (o quello scelto dal pannello): mai «KairosXC» nei flussi (3.5.0)
-            .setAllowCrossProtocolRedirects(false) // 3.5.0: un redirect da https a http non si segue (NetPolicy)
+            // «auto»: i redirect da https a http si seguono (bilanciatori dei fornitori, come nelle altre app); «solo https»: no
+            .setAllowCrossProtocolRedirects(!httpsOnly)
             .setConnectTimeoutMs(8_000) // con IPv6 morto si perderebbe tutto il timeout prima di passare all'IPv4
             // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
             .setReadTimeoutMs(if (Remote.simple()) 8_000 else 20_000)
         // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
         // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)
-        val resolver = ResolvingDataSource.Resolver { spec ->
+        val resolver = ResolvingDataSource.Resolver { given ->
+            // rete (6 dicembre 2026, sera): il sistema ora permette il chiaro, la regola la fa il codice per ogni richiesta del lettore.
+            // «solo https»: un http si rifiuta (onPlayerError lo riconosce con NetPolicy.cleartextError e prova una volta in https);
+            // «auto»: un http va al gemello https se la prova lo ha trovato valido (Http.lineUrl, solo memoria), altrimenti resta
+            var spec = given
+            val u = spec.uri.toString()
+            if (NetPolicy.isClear(u)) {
+                if (httpsOnly) throw java.net.UnknownServiceException(NetPolicy.CLEAR_MSG)
+                val real = Http.lineUrl(u)
+                if (real != u) spec = spec.withUri(Uri.parse(real))
+            }
             if (spec.isFlagSet(DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)) spec.buildUpon().setFlags(spec.flags or DataSpec.FLAG_MIGHT_NOT_USE_FULL_NETWORK_SPEED).build() else spec
         }
         val extractors = DefaultExtractorsFactory()

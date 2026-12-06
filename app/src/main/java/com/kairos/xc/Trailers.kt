@@ -37,7 +37,7 @@ object Trailers {
         synchronized(cache) { if (cache.containsKey(key)) return cache[key] }
         val found = try {
             val q = "?t=${Playlist.enc(title.take(160))}&y=${Playlist.enc(year.take(4))}&kind=${if (kind == "series") "series" else "movie"}&c=${Playlist.enc(Store.code)}"
-            val r = Http.text(Panel.base + "/api/player/trailer" + q, connectMs = 4_000, readMs = 12_000)
+            val r = Http.text(Panel.base + "/api/player/trailer" + q, connectMs = 4_000, readMs = 12_000, strict = true)
             if (r.code !in 200..299) return null // pannello non raggiungibile: si riprova alla prossima apertura della scheda
             parse(r.text, title)
         } catch (_: Exception) { return null }

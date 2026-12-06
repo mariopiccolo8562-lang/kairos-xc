@@ -146,6 +146,9 @@ object Store {
     fun setPortalProbeAt(id: String, at: Long) = put("ptlt_$id", at.toString())
     fun portalBadUntil(origin: String): Long = s("ptlbad_${portalKey(origin)}").toLongOrNull() ?: 0L
     fun setPortalBadUntil(origin: String, until: Long) = put("ptlbad_${portalKey(origin)}", until.toString())
+    /** esito ricordato della prova https di un server delle linee (6 dicembre 2026, vedi [HttpsMemo]); nome del server in impronta */
+    fun httpsMemo(key: String): String = s("hs_${Vault.hash(key)}")
+    fun setHttpsMemo(key: String, v: String) = put("hs_${Vault.hash(key)}", v)
 
     /** indirizzo del pannello: quello della build, oppure quello nuovo indicato dal pannello stesso */
     var server: String

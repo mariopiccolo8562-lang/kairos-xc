@@ -312,9 +312,10 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun play(value: String, position: Long) {
         if (isFinishing) return
         if (value.isEmpty()) { spin.visibility = View.GONE; showInfo("Indirizzo non valido"); return }
-        // 3.5.0: niente chiaro. VLC fa la rete da sé (il blocco del sistema non lo ferma): la politica la applica il codice,
-        // con la stessa frase chiara del lettore normale. Senza «allowHttp» l'indirizzo è già passato a https (NetPolicy.fix)
-        if (NetPolicy.isClear(value) && !NetPolicy.clearPossible(NetPolicy.allowHttp, android.os.Build.VERSION.SDK_INT)) { spin.visibility = View.GONE; showInfo(NetPolicy.CLEAR_MSG); return }
+        // 3.5.0: VLC fa la rete da sé (il sistema non lo ferma): la politica la applica il codice, deciso qui per questo indirizzo.
+        // «Solo https» (dal pannello): niente http, con la stessa frase chiara del lettore normale (l'indirizzo di solito è già
+        // passato a https da NetPolicy.fix). «auto»: si apre il gemello https se il server lo ha valido (Http.lineUrl, in [open])
+        if (NetPolicy.isClear(value) && NetPolicy.httpsOnly) { spin.visibility = View.GONE; showInfo(NetPolicy.CLEAR_MSG); return }
         if (value != url) { errTries = 0; giveUps = 0 }
         url = value
         spin.visibility = View.VISIBLE
@@ -324,7 +325,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         // (fino a 8 s) sta su un thread di lavoro, poi si torna qui sul principale
         bg {
             if (!Vpns.awaitForced()) { ui { if (!isFinishing && !released && url == value) { spin.visibility = View.GONE; showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, 5_000) } }; return@bg }
-            ui { if (!isFinishing && !released && url == value) open(value, position) }
+            ui { if (!isFinishing && !released && url == value) open(Http.lineUrl(value), position) }
         }
     }
 

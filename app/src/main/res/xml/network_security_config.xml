@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dicembre 2026 (3.5.0): niente traffico in chiaro. Le liste e i flussi passano in https (l'app porta da sola a https gli
-     indirizzi senza schema o in http, vedi NetPolicy.kt); il pannello è sempre stato in https.
-     Su Android 7 e successivi questo file vale per tutto il traffico dell'app (liste, EPG, ExoPlayer, VLC, aggiornamenti).
-     Su Android 6 vale «usesCleartextTraffic=false» del Manifest; su Android 5.1 (Fire TV di 1ª e 2ª generazione) il sistema non
-     applica né l'uno né l'altro: lì il chiaro resta possibile e la politica la fa il codice (NetPolicy). -->
+<!-- 6 dicembre 2026, sera (3.5.0): il sistema PERMETTE il chiaro e la politica la fa il codice (NetPolicy.kt, Http.kt, Players.kt).
+     Perché: molti server delle linee sono di fornitori terzi e non hanno un https valido sulla 443 (certificato di un altro nome,
+     certificato cliente richiesto); con il chiaro vietato dal sistema quelle liste restavano senza canali. Ora:
+     - linee in «auto» (di serie): https se il server lo ha valido, altrimenti l'http del pannello, come le altre app Kairos;
+     - linee in «Solo https» (campo httpsOnly del pannello): niente http, lo rifiuta il codice;
+     - pannello, aggiornamenti e rekey: sempre e solo https (Http.open con strict).
+     Il controllo dei certificati resta quello del sistema: solo le autorità di sistema, NESSUN certificato utente, nessuna eccezione.
+     Un domain-config per i soli domini delle linee non si può fare: questo file si legge all'installazione e i domini cambiano
+     dal pannello ogni giorno. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

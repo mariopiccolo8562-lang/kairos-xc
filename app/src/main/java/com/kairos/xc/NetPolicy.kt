@@ -4,24 +4,26 @@ import java.net.UnknownHostException
 import java.net.UnknownServiceException
 
 /**
- * Politica «niente chiaro» (3.5.0, dicembre 2026). Logica pura, senza Android: la provano le prove JVM (NetPolicyTest).
+ * Politica della rete (3.5.0, dicembre 2026). Logica pura, senza Android: la provano le prove JVM (NetPolicyTest, HttpsMemoTest).
  *
- * Il titolare: app sicura e senza traffico in chiaro. Il sistema non permette più l'http (network_security_config.xml e
- * Manifest `usesCleartextTraffic=false`) e il codice porta da solo gli indirizzi a https:
- * - indirizzo senza schema («dominio:8080» o «dominio») → `https://dominio`: la porta 8080 è quella del chiaro e si toglie,
- *   lo stesso motore risponde in https sulla 443 (Caddy);
- * - indirizzo `http://` → stesso trattamento ([upgrade]), SALVO che il pannello mandi per questo dispositivo il campo
- *   facoltativo `allowHttp: true` nello stato di register (default false, vedi CONTRATTO-STATO.md): allora l'indirizzo
- *   resta com'è. Il chiaro però lo blocca comunque il sistema (Android 6+: non si può cambiare mentre l'app gira), quindi
- *   `allowHttp` serve a UNA cosa: mostrare al cliente il messaggio chiaro [CLEAR_MSG] invece di un errore muto. Solo su
- *   Android 5.1 (nessun blocco di sistema) con `allowHttp` il chiaro passa davvero ([clearPossible]).
- * - redirect da https a http: rifiutati ([redirectOk]), sia in Http.open sia in ExoPlayer (setAllowCrossProtocolRedirects(false)).
+ * 6 dicembre 2026, sera (prova sulla TV del titolare): «niente chiaro per tutti» lasciava senza canali tanti clienti, perché molti
+ * server delle linee (fornitori terzi) NON hanno un https valido sulla 443 (certificato intestato a un altro nome, o la 443 chiede
+ * un certificato cliente e risponde 400). Le altre app Kairos vanno sia in http sia in https. Ora:
+ * - il sistema permette il chiaro (network_security_config.xml e Manifest `usesCleartextTraffic=true`): la politica la fa il codice;
+ * - modalità «auto» (di serie) per i server delle LINEE: https se il server lo ha valido (certificato verificato dal sistema, la
+ *   prova la fa Http e il risultato si ricorda per origine in [HttpsMemo]), altrimenti l'indirizzo http così come lo dà il pannello
+ *   (porta compresa). Un indirizzo già https resta https. I redirect da https a http dei server delle linee si seguono;
+ * - modalità «solo https» per cliente: campo `httpsOnly: true` nello stato di register ([httpsOnly], assente = false). Come la 3.5.0
+ *   di prima: senza schema o `http://` → https ([upgrade]), un http rimasto si rifiuta con [CLEAR_MSG], redirect verso http rifiutati;
+ * - SEMPRE https, in tutte e due le modalità: pannello Kairos Control, aggiornamenti dell'app, rekey (Http.open con `strict`).
  *
- * Perché non un «domain-config» per i soli domini dichiarati dal pannello: il file di sicurezza della rete si legge
- * all'installazione e non si può cambiare mentre l'app gira; i domini delle linee cambiano dal pannello ogni giorno.
+ * Il vecchio campo `allowHttp` si legge ancora (compatibilità con i pannelli che lo mandano) ma non decide più niente: con «auto» il
+ * chiaro passa già dove serve.
  */
 object NetPolicy {
-    /** il pannello ha concesso il chiaro a questo dispositivo (campo `allowHttp` dello stato; false se il pannello non lo manda) */
+    /** il pannello vuole SOLO https per questo dispositivo (campo `httpsOnly` dello stato; false se il pannello non lo manda) */
+    @Volatile var httpsOnly = false
+    /** campo `allowHttp` dello stato, letto per compatibilità: dal 6 dicembre 2026 (sera) non decide più niente, vedi [httpsOnly] */
     @Volatile var allowHttp = false
 
     const val CLEAR_MSG = "Questa lista è in chiaro (http): chiedi al fornitore l'indirizzo https."
@@ -32,16 +34,17 @@ object NetPolicy {
     fun isSecure(u: String): Boolean = u.trim().startsWith("https://", ignoreCase = true)
 
     /**
-     * Indirizzo da usare davvero. Senza schema → https. `http://` → https ([upgrade]) se il chiaro non è concesso, altrimenti
-     * resta `http://` (e il sistema lo bloccherà con il messaggio chiaro, salvo Android 5.1).
+     * Indirizzo di un server delle linee nella forma del pannello. Già https → resta. «solo https»: senza schema o `http://` →
+     * https ([upgrade]). «auto»: `http://` resta com'è (porta compresa), senza schema → `http://…`; poi a ogni richiesta [pick]
+     * sceglie il gemello https se la prova lo ha trovato valido.
      */
-    fun fix(u: String, allowHttp: Boolean = this.allowHttp): String {
+    fun fix(u: String, httpsOnly: Boolean = this.httpsOnly): String {
         val t = u.trim()
         return when {
             t.isEmpty() -> t
             isSecure(t) -> t
-            isClear(t) -> if (allowHttp) t else upgrade(t)
-            else -> upgrade("http://$t")
+            isClear(t) -> if (httpsOnly) upgrade(t) else t
+            else -> if (httpsOnly) upgrade("http://$t") else "http://$t"
         }
     }
 
@@ -64,13 +67,59 @@ object NetPolicy {
         return "https://$auth$tail"
     }
 
-    /** un redirect si segue solo se non scende da https a http */
-    fun redirectOk(from: String, to: String): Boolean = !(isSecure(from) && isClear(to))
+    /**
+     * Modalità «auto»: l'indirizzo da usare davvero. [verdict] = esito ricordato della prova https per l'origine (true valido,
+     * false no, null non si sa). Solo un `http://` con https valido cambia (nel suo gemello [upgrade]); tutto il resto resta.
+     */
+    fun pick(u: String, verdict: Boolean?, httpsOnly: Boolean = this.httpsOnly): String =
+        if (!httpsOnly && isClear(u) && verdict == true) upgrade(u) else u
 
-    /** con `allowHttp` il chiaro passa davvero solo dove il sistema non lo blocca (Android 5.1, API 22) */
-    fun clearPossible(allowHttp: Boolean, sdk: Int): Boolean = allowHttp && sdk < 23
+    /** chiave della memoria https: origine (schema + host + porta) del gemello https di [u], vedi [PortalCands.key] */
+    fun httpsKey(u: String): String {
+        val up = upgrade(u)
+        if (!isSecure(up)) return ""
+        val rest = up.trim().substring("https://".length)
+        val end = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+        return PortalCands.key("https://" + rest.substring(0, end).substringAfter('@'))
+    }
 
-    /** l'errore viene dal blocco del chiaro del sistema («CLEARTEXT communication … not permitted») */
+    /**
+     * Il chiaro può passare? Mai verso pannello / aggiornamenti / rekey ([strict]) e mai con «solo https»; con «auto» sì, verso i
+     * server delle linee.
+     */
+    fun clearOk(strict: Boolean, httpsOnly: Boolean = this.httpsOnly): Boolean = !strict && !httpsOnly
+
+    /** un redirect si segue se non scende da https a http, oppure se il chiaro è permesso ([clearOk]: «auto», server delle linee) */
+    fun redirectOk(from: String, to: String, clearOk: Boolean = false): Boolean = clearOk || !(isSecure(from) && isClear(to))
+
+    /**
+     * Risposta del gemello https. 495/496/497 (errori del certificato di nginx) = https non valido. Alla PRIMA prova ([first])
+     * valgono «no» anche 400 (es. «No required SSL certificate was sent»: la 443 chiede un certificato cliente), 404 (sulla 443
+     * c'è un altro sito) e 5xx: meglio l'http del pannello, che le altre app usano già. Tutto il resto è una risposta vera.
+     */
+    fun httpsAnswer(code: Int, first: Boolean, body: String = ""): Boolean = when {
+        code in 495..497 -> false
+        code == 400 && (body.contains("SSL", ignoreCase = true) || body.contains("certificate", ignoreCase = true)) -> false
+        first && (code == 400 || code == 404 || code >= 500) -> false
+        else -> code in 100..599
+    }
+
+    /**
+     * Alla prima prova: il gemello https risponde con una pagina web (text/html) a una richiesta delle API Xtream (`.php`: player_api,
+     * get.php, xmltv.php)? Sulla 443 c'è un altro sito (pagina del fornitore, dominio parcheggiato): vale come https non valido.
+     */
+    fun wrongPage(url: String, contentType: String?): Boolean {
+        val path = url.substringBefore('?').substringBefore('#')
+        return path.endsWith(".php", ignoreCase = true) && (contentType ?: "").trim().startsWith("text/html", ignoreCase = true)
+    }
+
+    /**
+     * Errore durante la prova https: null = non si sa (nome del server non trovato: anche l'http fallirebbe, non si ricorda
+     * niente); false = https non valido (TLS, certificato, nome sbagliato nel certificato, porta chiusa, tempo scaduto).
+     */
+    fun httpsError(t: Throwable?): Boolean? = if (dnsError(t)) null else false
+
+    /** l'errore viene dal blocco del chiaro («CLEARTEXT communication … not permitted», o il rifiuto di «solo https») */
     fun cleartextError(t: Throwable?): Boolean {
         var e = t
         var n = 0

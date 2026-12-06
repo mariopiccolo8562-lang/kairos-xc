@@ -24,7 +24,7 @@ object Trend {
         val now = System.currentTimeMillis()
         if (at > 0 && now - at < MAX_AGE) return parse(body)
         val fresh = try {
-            val r = Http.text(Panel.base + "/api/player/trending", connectMs = 4_000, readMs = 8_000)
+            val r = Http.text(Panel.base + "/api/player/trending", connectMs = 4_000, readMs = 8_000, strict = true)
             if (r.code in 200..299 && r.text.length < 200_000) r.text.takeIf { parse(it) != null } else null
         } catch (_: Exception) { null }
         // senza risposta si riprova tra un quarto d'ora, intanto vale l'ultima classifica

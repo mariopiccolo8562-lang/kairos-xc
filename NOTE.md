@@ -6,6 +6,46 @@ sullo stesso punto di partenza: «rete e sicurezza» (sezione A sotto) e «letto
 `lettore/sicurezza` = copia `xc-lettore`). Lo stato per il titolare, con l'ordine delle cose da fare, è in
 `/private/tmp/claude-501/s/927703171041/scratchpad/STATO-XC.md`.
 
+## https quando il server lo ha (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
+Problema provato sulla TV del titolare: con il chiaro vietato dal sistema molti clienti avevano «lista non aggiornata» e zero canali, perché
+tanti server delle linee (fornitori terzi) non hanno un https valido sulla 443. Decisione: come le altre app Kairos (http e https), ma https
+ogni volta che il server lo ha valido. Percorso `app/src/main/java/com/kairos/xc/`.
+- **Sistema**: `res/xml/network_security_config.xml` `cleartextTrafficPermitted="true"` (trust-anchors solo `system`, nessun certificato
+  utente), Manifest `usesCleartextTraffic=true`. La politica la fa il codice.
+- **`NetPolicy.kt`**: `httpsOnly` (nuovo, dal register; assente = false = «auto»); `allowHttp` resta ma non decide più niente; `fix` in «auto»
+  lascia l'http com'è e mette `http://` davanti agli indirizzi senza schema, in «solo https» fa come prima; `pick` (gemello https se la
+  prova è andata bene), `httpsKey` (origine del gemello), `clearOk(strict)`, `redirectOk(from, to, clearOk)`, `httpsAnswer`, `wrongPage`,
+  `httpsError`. Tolto `clearPossible` (il sistema non blocca più niente).
+- **`HttpsMemo.kt` (nuovo, logica pura)**: esito della prova https per origine, 24 h se valido, 6 h se no; `Store.httpsMemo` /
+  `setHttpsMemo` (chiave `hs_` + impronta dell'origine, niente nomi di server nelle preferenze).
+- **`Http.kt`**: `open(..., strict)`. `strict` (o il nome `UA_PANEL`) = pannello / aggiornamenti / rekey: solo https, redirect verso http
+  rifiutati. Linee in «auto»: un GET `http://` va prima al gemello https; se l'esito non è ricordato la richiesta vera fa da prova
+  (connessione 4 s) e l'esito si ricorda; se l'https ricordato dà un errore di rete/TLS si ricorda «no» e si rifà la stessa richiesta in
+  http. `lineUrl` (solo memoria, per lettori e immagini; se non si sa, prova della radice `https://host/` in sottofondo), `httpsUsed`,
+  `httpsKo`. Chiamate con `strict = true`: `Panel.post` (register, battito, rekey…), ping del nuovo pannello, `privacyText`,
+  `updFeed`, `Updater.fetchOne` (APK), `Events`, `Trend`, `Trailers`.
+- **Lettori**: `Players.build` decide `httpsOnly` quando crea la sorgente: `setAllowCrossProtocolRedirects(!httpsOnly)`; nel `Resolver`
+  un http si rifiuta con «solo https» (poi `onPlayerError` prova una volta in https come prima) o va a `Http.lineUrl` in «auto».
+  `PlayerActivity.onPlayerError`: se il flusso andava al gemello https e si rompe (errore di rete 2000-2999, non «linea occupata»)
+  → `Http.httpsKo` e si riprova subito lo stesso indirizzo (in http). `VlcActivity.play`: rifiuto solo con «solo https», apre `Http.lineUrl`.
+- **Altro**: `Img.load` → `Http.lineUrl(NetPolicy.fix(url))`; `Portals.cleartextOk = { !NetPolicy.httpsOnly }`; `Panel.State.httpsOnly`
+  (+ `loadCached`/`register`); `Epg`: guida di riserva n. 2 di nuovo in `http://` passata da `NetPolicy.fix` (in «auto» prova prima https).
+- **Prove**: `NetPolicyTest` riscritta (contratto nuovo di `fix`, scelta auto/solo-https, https mai giù, pannello e aggiornamenti mai in
+  http, redirect, risposte del gemello), `HttpsMemoTest` nuova (scadenze 24 h / 6 h, origine, memoria ad app chiusa).
+- **Limiti e rischi**:
+  1. In «auto» i server senza https valido vanno in chiaro, come nelle altre app (utente e password della linea leggibili sulla rete).
+     Per non averne: la linea deve avere un https valido sulla 443, o passare dal Ponte / VPN.
+  2. Il pannello deve offrire la voce «Solo https» per cliente che manda `httpsOnly: true` nello stato di register (da aggiungere in
+     Kairos Control e in `CONTRATTO-STATO.md`, che sta fuori da questa copia). Finché non c'è, tutti sono in «auto».
+  3. Con «solo https» il sistema non ferma più il chiaro: lo ferma il codice in `Http.open`, nel lettore ExoPlayer e in VLC. Restano fuori
+     i redirect https→http seguiti da Glide (immagini) e da libVLC: con «solo https» un'immagine o un flusso VLC rimandato a http passa.
+  4. Prova https «sbagliata»: sulla 443 un altro sito che risponde 200 con un file non HTML (raro) farebbe credere l'https valido;
+     la lista darebbe errore, poi `PortalReach`/scala dei rimedi cambiano server; i flussi tornano da soli all'http (`httpsKo`), le liste
+     al giro dopo se l'https dà errore di rete. Un errore di rete passeggero su https ricordato fa usare l'http per 6 ore.
+  5. Lettori e immagini usano solo la memoria: un server mai passato da `Http.open` (flussi M3U su un altro host) parte in http e
+     passa a https dalla visione dopo la prova in sottofondo.
+  6. Non compilato con Gradle: media3 (`DataSpec.withUri`, `spec.uri`) e Glide non sono sul classpath di kotlinc.
+
 ## «Aggiornamenti app» decisi dal titolare (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
 Decisione del titolare: da oggi è LUI a decidere, dispositivo per dispositivo o di massa, chi riceve un aggiornamento. Contratto app ↔ pannello
 in `scratchpad/CONTRATTO-UPD.md`; il lato pannello in `scratchpad/cf-gate/` (`NOTE.md` lì). Percorso `app/src/main/java/com/kairos/xc/`.
@@ -176,6 +216,7 @@ java -cp "kt-prova/out:$JUNIT:$KC/lib/kotlin-stdlib.jar" RunnerKt com.kairos.xc.
 ```
 
 ## Decisioni prese (e perché)
+- (Le due voci qui sotto sono superate dal 6 dicembre 2026, sera: vedi «https quando il server lo ha» in cima.)
 - **allowHttp = solo messaggio chiaro.** Il file di sicurezza della rete si legge all'installazione: nessun «domain-config» a
   runtime. Con `allowHttp` l'indirizzo http resta e, dove il sistema blocca (Android 6+), il cliente legge la frase chiara; su
   Android 5.1 (Fire TV gen 1-2) il chiaro passa davvero perché lì il sistema non lo blocca (`NetPolicy.clearPossible`).
@@ -204,9 +245,9 @@ java -cp "kt-prova/out:$JUNIT:$KC/lib/kotlin-stdlib.jar" RunnerKt com.kairos.xc.
    sola (6 dicembre 2026, sera). Dettagli in `CONTRATTO-REKEY.md`.
 2. **Dipendenze dal pannello**: senza la rotta `/api/player/rekey` le TV restano col segreto vecchio (funzionano, riprovano ogni
    giorno). Senza `sha256` nel feed gli aggiornamenti funzionano ma i «mirrors» non si ricordano più.
-3. **Linee che non rispondono in https**: con «solo https» quelle liste non si caricano (errore di rete, non il messaggio del chiaro,
+3. **Linee che non rispondono in https**: (dal 6 dicembre 2026, sera, vale solo per i clienti in «Solo https») con «solo https» quelle liste non si caricano (errore di rete, non il messaggio del chiaro,
    perché l'app ha già cambiato l'indirizzo). Il titolare deve pubblicare `https://` (Caddy 443) prima del rollout, come deciso.
-4. **epgitalia.tv in https**: non ho verificato che il sito risponda in https; se no, la guida di riserva n. 2 si salta (c'è la n. 1).
+4. **Guida di riserva n. 2**: dal 6 dicembre 2026 (sera) di nuovo in http, in «auto» prova prima https; con «solo https» si salta se il sito non ha https valido.
 5. **VLC e redirect**: libVLC fa la rete da sé: i redirect https→http dentro VLC non li posso vietare; l'app gli dà solo indirizzi
    https e rifiuta quelli http (`VlcActivity.play`).
 6. **Non compilato con Gradle** (vedi sopra): possibili errori di compilazione nei file Android non coperti dalle prove pure; la CI
