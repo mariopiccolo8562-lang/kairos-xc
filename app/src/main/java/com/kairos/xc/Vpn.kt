@@ -30,7 +30,10 @@ object KxVpn {
     private val tunnel = object : Tunnel {
         override fun getName(): String = "kairoslite"
         override fun onStateChange(newState: Tunnel.State) {
-            if (newState == Tunnel.State.DOWN && !userStop && state == "on") set("off", "La VPN è stata disattivata dal sistema")
+            if (newState == Tunnel.State.DOWN && !userStop && state == "on") {
+                set("off", "La VPN è stata disattivata dal sistema")
+                Vpns.fallen() // 3.5.0: si riaccende da sola (5 s, poi 15, poi 30)
+            }
         }
     }
 
@@ -138,39 +141,78 @@ object Vpns {
         }
     }
 
-    /** «Sempre attiva»: liste e visione aspettano la VPN (al massimo 6 s). Da chiamare fuori dal thread principale. */
-    fun awaitForced() {
-        if (Panel.state?.vpnMode != "force") return
-        // configurazione non disponibile (app aperta senza pannello): la VPN non partirà, non si aspetta a vuoto
-        if (wanted() == null) return
-        val end = System.currentTimeMillis() + 6_000
+    /** fail-closed in vigore: «force» e il pannello non ha messo vpn.strict=false (vedi [VpnGate]) */
+    fun strict(): Boolean { val s = Panel.state ?: return false; return VpnGate.strict(s.vpnMode, s.vpnStrict) }
+
+    /**
+     * «Sempre attiva»: liste e visione aspettano la VPN (al massimo [VpnGate.WAIT_MS]). Da chiamare fuori dal thread principale.
+     * true = si può andare avanti; false (3.5.0, solo con fail-closed) = VPN non attiva: NIENTE liste né flussi, chi chiama mostra
+     * [VpnGate.BLOCKED_MSG] e riprova; la VPN intanto si riaccende da sola ([restart]). Senza fail-closed come prima: sempre true.
+     */
+    fun awaitForced(): Boolean {
+        if (Panel.state?.vpnMode != "force") return true
+        // configurazione non disponibile (app aperta senza pannello): con fail-closed non si parte, senza non si aspetta a vuoto
+        if (wanted() == null) return !strict()
+        val strict = strict()
+        if (strict && VpnGate.needsRestart(true, KxVpn.state)) restart(0L) // caduta o mai partita: si riaccende subito
+        val end = System.currentTimeMillis() + VpnGate.WAIT_MS
         while (System.currentTimeMillis() < end) {
-            val st = KxVpn.state
-            if (st == "on" || st == "error" || st == "denied" || refused) return
-            try { Thread.sleep(200) } catch (_: InterruptedException) { return }
+            if (VpnGate.waitOver(strict, KxVpn.state, refused)) break
+            try { Thread.sleep(200) } catch (_: InterruptedException) { break }
         }
+        return VpnGate.mayProceed(strict, KxVpn.state)
+    }
+
+    /* ---------------- riaccensione automatica (3.5.0) ---------------- */
+    @Volatile private var retries = 0
+    private val retryR: Runnable = object : Runnable {
+        override fun run() {
+            val conf = wanted()
+            if (conf != null && VpnGate.needsRestart(true, KxVpn.state) && !refused) {
+                current = null // la stessa configurazione va riavviata
+                apply(null)
+                retries++
+                App.main.postDelayed(this, VpnGate.retryDelay(retries)) // finché non torna su: 15 s, poi ogni 30
+            } else retries = 0
+        }
+    }
+
+    /** la VPN è caduta (dalla libreria): nuovo tentativo tra 5 s, poi 15, poi 30 */
+    fun fallen() { retries = 0; restart(VpnGate.retryDelay(0)) }
+
+    /** riaccensione pianificata tra [delayMs] (una sola in coda) */
+    fun restart(delayMs: Long) {
+        App.main.removeCallbacks(retryR)
+        App.main.postDelayed(retryR, delayMs)
     }
 
     fun apply(a: Activity?) {
         val conf = wanted()
-        // DNS cifrato: solo senza la VPN del fornitore (con la VPN il DNS passa già nel tunnel)
-        DnsShield.sync(a, conf != null)
         if (conf == null) {
+            DnsShield.sync(a, false) // DNS cifrato: senza la VPN del fornitore fa lui
             if (KxVpn.active() || KxVpn.state == "on") KxVpn.stop()
             current = null
+            App.main.removeCallbacks(retryR)
             return
         }
-        if (KxVpn.active() && current == conf) return
-        if (!KxVpn.supported(App.I)) { KxVpn.fail("VPN non supportata su questo dispositivo"); return }
+        // DNS cifrato: solo senza la VPN del fornitore (con la VPN il DNS passa già nel tunnel). 3.5.0: conta lo stato REALE della
+        // VPN (su, in accensione, o che parte adesso), non il fatto che sia richiesta: con la VPN caduta o negata almeno il DNS cifrato resta
+        val up = KxVpn.state == "on" || KxVpn.state == "connecting"
+        if (KxVpn.active() && current == conf) { DnsShield.sync(a, true); return }
+        if (!KxVpn.supported(App.I)) { KxVpn.fail("VPN non supportata su questo dispositivo"); DnsShield.sync(a, false); return }
         val i = try { VpnService.prepare(App.I) } catch (_: Exception) { null }
         if (i == null) {
+            DnsShield.stop() // un solo servizio VPN alla volta: prima della WireGuard si chiude lo scudo DNS
             current = conf
             KxVpn.start(App.I, conf)
-        } else if (a != null && !asked && !refused) {
-            asked = true
-            pending = conf
-            KxVpn.waitingConsent()
-            ConsentIntro.show(a, { a.startActivityForResult(i, REQ) }) { asked = false; KxVpn.fail("VPN non disponibile su questo dispositivo") }
+        } else {
+            DnsShield.sync(a, up)
+            if (a != null && !asked && !refused) {
+                asked = true
+                pending = conf
+                KxVpn.waitingConsent()
+                ConsentIntro.show(a, { a.startActivityForResult(i, REQ) }) { asked = false; KxVpn.fail("VPN non disponibile su questo dispositivo") }
+            }
         }
     }
 
@@ -178,7 +220,7 @@ object Vpns {
         asked = false
         val c = pending ?: return
         pending = null
-        if (ok) { current = c; KxVpn.start(App.I, c) } else {
+        if (ok) { DnsShield.stop(); current = c; KxVpn.start(App.I, c) } else {
             refused = true
             if (Panel.state?.vpnMode == "allow") Store.vpnUser = false
             KxVpn.denied()

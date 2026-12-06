@@ -390,6 +390,7 @@ class HomeActivity : BaseActivity() {
         when {
             Sync.running && Sync.quiet -> sync.visibility = View.GONE // chiesto dal pannello: in silenzio
             Sync.running -> { sync.visibility = View.VISIBLE; sync.text = "Aggiornamento liste… ${Sync.pct}%" }
+            Sync.vpnWaiting -> { sync.visibility = View.VISIBLE; sync.text = VpnGate.BLOCKED_MSG } // 3.5.0: VPN «sempre attiva» non su
             Sync.error.isNotEmpty() -> { sync.visibility = View.VISIBLE; sync.text = "Liste non aggiornate" }
             else -> sync.visibility = View.GONE
         }

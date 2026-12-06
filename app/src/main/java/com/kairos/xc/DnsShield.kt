@@ -75,7 +75,12 @@ object DnsShield {
     /** nuova schermata: una richiesta rimasta senza risposta si può rifare */
     fun forgetAsk() { if (asked) { asked = false; if (state == "asking") state = "off" } }
 
-    internal fun report(s: String) { state = s }
+    internal fun report(s: String) {
+        val was = state
+        state = s
+        // 3.5.0: lo scudo è appena passato a «on»: le liste ferme per un errore DNS si riprovano subito (prima si aspettavano 30 min)
+        if (s == "on" && was != "on") ui { if (!App.isPlayer(App.top) && Panel.state?.active == true) Sync.force(quiet = true) }
+    }
 
     internal fun giveUp() { retryAt = System.currentTimeMillis() + 10 * 60_000L; state = "error" }
 

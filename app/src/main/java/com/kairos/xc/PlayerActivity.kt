@@ -35,19 +35,19 @@ object Play {
         // Dalla 1.0 era il contrario: con HLS il server rifà il canale a pezzi e sulle partite si bloccava di più.
         if (p.isXtream && sid.isNotEmpty()) return listOfNotNull(p.liveUrl(sid, "ts"), p.liveUrl(sid, "m3u8"))
         val u = r.s("url")
-        return if (u.isEmpty()) emptyList() else listOf(p.fix(u))
+        return if (u.isEmpty()) emptyList() else listOf(NetPolicy.fix(p.fix(u))) // 3.5.0: http → https salvo «allowHttp»
     }
 
     fun movieUrl(r: Db.Row): String? {
         val p = K.pl(r.s("pl")) ?: return null
         if (p.isXtream && r.s("sid").isNotEmpty()) return p.movieUrl(r.s("sid"), r.s("ext"))
-        return r.s("url").ifEmpty { null }?.let { p.fix(it) }
+        return r.s("url").ifEmpty { null }?.let { NetPolicy.fix(p.fix(it)) } // 3.5.0: http → https salvo «allowHttp»
     }
 
     fun vod(a: Activity, kind: String, id: String, title: String, sub: String, url: String, pos: Long, recent: JSONObject, queue: JSONArray?) {
         val target = if (Remote.engine(kind) == "vlc") VlcActivity::class.java else PlayerActivity::class.java
         val playlist = K.pl(recent.optString("pl"))
-        val resolvedUrl = playlist?.fix(url) ?: url
+        val resolvedUrl = NetPolicy.fix(playlist?.fix(url) ?: url) // 3.5.0: niente chiaro
         val i = Intent(a, target)
             .putExtra("kind", kind).putExtra("id", id).putExtra("title", title).putExtra("sub", sub)
             .putExtra("url", resolvedUrl).putExtra("pos", pos).putExtra("recent", recent.toString())
@@ -69,7 +69,7 @@ object Play {
         val sid = o.optString("sid")
         val stored = o.optString("url")
         val url = when {
-            stored.isNotEmpty() && !p.isXtream -> p.fix(stored)
+            stored.isNotEmpty() && !p.isXtream -> NetPolicy.fix(p.fix(stored))
             kind == "series" -> p.episodeUrl(sid, o.optString("ext"))
             else -> p.movieUrl(sid, o.optString("ext"))
         } ?: run { Ui.toast("Indirizzo non valido"); return }
@@ -134,6 +134,10 @@ class PlayerActivity : BaseActivity() {
     private var vodTitle = ""
     private var vodSub = ""
     private var vodUrl = ""
+    /** 3.5.0: indirizzo in chiaro già riprovato in https in questa visione */
+    private var clearUpgraded = false
+    /** 3.5.0: VPN «sempre attiva» non disponibile: nuovo tentativo tra 5 s (canale o contenuto) */
+    private val vpnRetryR = Runnable { if (!isFinishing && player != null && !kicked) { msg.visibility = View.GONE; if (live) tune(curId) else startVod() } }
     private var startPos = 0L
     private var recent: JSONObject? = null
     private var queue = JSONArray()
@@ -595,6 +599,24 @@ class PlayerActivity : BaseActivity() {
             val p = player ?: return
             val code = error.errorCode
             val name = error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.ROOT) + httpSuffix(error)
+            val cur = if (live) urls.getOrNull(urlIdx).orEmpty() else vodUrl
+            // 3.5.0: nome del server non trovato anche dal lettore → il DNS cifrato può servire (DnsShield.noteFail, prima solo dalle liste)
+            if (NetPolicy.dnsError(error)) DnsShield.noteFail(NetPolicy.hostOf(cur))
+            // 3.5.0: il sistema ha bloccato un flusso in chiaro (http): niente rimedi a vuoto, al cliente la frase chiara
+            if (NetPolicy.cleartextError(error)) {
+                if (NetPolicy.isClear(cur) && !NetPolicy.allowHttp && !clearUpgraded) {
+                    // si prova una volta lo stesso indirizzo in https (443): lo stesso motore dietro Caddy
+                    clearUpgraded = true
+                    if (live) urls = urls.map { NetPolicy.upgrade(it) } else vodUrl = NetPolicy.upgrade(vodUrl)
+                    startUrl(if (live) null else p.currentPosition)
+                    return
+                }
+                event("error", "flusso in chiaro rifiutato", "non risolto", name)
+                try { p.stop() } catch (_: Exception) {}
+                hideSpin()
+                showMsg(NetPolicy.CLEAR_MSG)
+                return
+            }
             if (code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 // rimasti fuori dalla finestra della diretta: si torna al bordo, al massimo 3 volte, poi l'altro formato
                 if (++behindLive <= 3) { seeking = true; p.seekToDefaultPosition(); p.prepare(); return }
@@ -1385,6 +1407,7 @@ class PlayerActivity : BaseActivity() {
         }
         val my = ++tuneSeq
         if (!variant) curId = id
+        if (!variant) clearUpgraded = false
         startCushionArmed = !variant
         simple = Remote.simple()
         sameTries = 0
@@ -1424,7 +1447,8 @@ class PlayerActivity : BaseActivity() {
                 if (st.byLine) Db.one("live", st.start.id)?.let { r = it; startReduced = true }
             }
             val list = Play.liveUrls(r)
-            Vpns.awaitForced()
+            // 3.5.0: VPN «sempre attiva» non su → niente flusso, messaggio e nuovo tentativo tra 5 s (la VPN si riaccende da sola)
+            if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
             val block = if (variant) null else Panel.stream("live", r0.s("name"))
             ui {
                 if (isFinishing || my != tuneSeq || player == null) return@ui
@@ -1581,7 +1605,7 @@ class PlayerActivity : BaseActivity() {
         val title = vodTitle
         showSpin()
         bg {
-            Vpns.awaitForced()
+            if (!Vpns.awaitForced()) { ui { if (!isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
             val block = Panel.stream(st, title)
             ui {
                 if (player == null || isFinishing) return@ui

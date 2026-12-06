@@ -121,7 +121,9 @@ object Sync {
     private fun run(pls: List<Playlist>) {
         val errors = ArrayList<String>()
         try {
-            Vpns.awaitForced() // VPN «sempre attiva»: le liste passano dalla VPN
+            // VPN «sempre attiva»: le liste passano dalla VPN. 3.5.0: se non è attiva (fail-closed) le liste NON si scaricano,
+            // in Home «Connessione protetta non disponibile · riprovo…» e nuovo tentativo tra 20 s
+            if (!Vpns.awaitForced()) { vpnBlocked = true; throw Exception(VpnGate.BLOCKED_MSG) }
             val active = K.active()
             // 23 novembre 2026 (il titolare: «all'avvio ci mette una vita per caricare la lista»): tolta la prova di tutti gli
             // indirizzi prima delle liste (una richiesta per indirizzo, una dopo l'altra, fino a 13 s l'una, e sempre allo stesso
@@ -249,8 +251,15 @@ object Sync {
         failKey = key
         val none = !Db.hasLive(ids)
         failWait = EmptyGuard.waitMs(none, failN)
-        if (none) { val w = failWait + 2_000L; ui { App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, w) } }
+        // VPN «sempre attiva» non disponibile (3.5.0): non è colpa delle liste, si riprova presto e da soli
+        if (vpnBlocked) { vpnBlocked = false; failWait = VPN_RETRY_MS; failN = 0 }
+        if (none || failWait == VPN_RETRY_MS) { val w = failWait + 2_000L; ui { App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, w) } }
     }
+    /** l'ultimo scaricamento non è partito perché la VPN «sempre attiva» non era su (vedi Vpns.awaitForced) */
+    @Volatile private var vpnBlocked = false
+    private const val VPN_RETRY_MS = 20_000L
+    /** la Home mostra questo al posto di «Liste non aggiornate» quando è la VPN a mancare */
+    val vpnWaiting: Boolean get() = error == VpnGate.BLOCKED_MSG
 
     /**
      * Niente scaricamenti pesanti (decine di MB) mentre un lettore è attivo, a schermo intero o nel riquadro:

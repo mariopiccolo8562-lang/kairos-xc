@@ -408,7 +408,8 @@ class LiveActivity : BaseActivity() {
                 QualityPolicy.previewQ(Quality.rank(r.s("name")), vs.map { it.q to it.hevc })?.let { q -> vs.firstOrNull { it.q == q && !it.hevc } }
             } catch (_: Exception) { null }
             val url = light?.let { Db.one("live", it.id) }?.let { Play.liveUrls(it).firstOrNull() } ?: full
-            Vpns.awaitForced() // VPN «sempre attiva»: anche l'anteprima passa dalla VPN
+            // VPN «sempre attiva»: anche l'anteprima passa dalla VPN. 3.5.0: senza VPN niente anteprima (si riaccende da sola)
+            if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; pspin.visibility = View.GONE; idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@net }
             if (my != videoSeq) return@net // nel frattempo si è passati a un altro canale
             // limite di visioni contemporanee del pannello: l'anteprima è una visione come le altre
             val block = Panel.stream("live", r.s("name"))
