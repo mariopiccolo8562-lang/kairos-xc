@@ -16,9 +16,14 @@ object Store {
         Vault.init(c)
         p = c.getSharedPreferences("lite", Context.MODE_PRIVATE)
         pos = c.getSharedPreferences("lite_pos", Context.MODE_PRIVATE)
-        if ((p.getString("code", "") ?: "").isEmpty() || (p.getString("secret", "") ?: "").isEmpty() && s(SECRET2).isEmpty()) newIdentity(c)
+        // Installazione nuova (nessun codice): identità subito. TV già collegata con il segreto nella cassaforte che non si apre: si
+        // rigenera SOLO se la cassaforte funziona (chiave diversa = portachiavi azzerato davvero); se in questo avvio la cassaforte
+        // è guasta (eccezione del portachiavi, può passare al riavvio) non si tocca niente, altrimenti un guasto passeggero
+        // scollegherebbe la TV per sempre (segreto nuovo → il pannello risponde «locked»)
+        val vaultOk = Vault.usable()
+        if ((p.getString("code", "") ?: "").isEmpty() || (p.getString("secret", "") ?: "").isEmpty() && s(SECRET2).isEmpty() && vaultOk) newIdentity(c)
         migrateVault()
-        if (!rekeyPending() && s(SECRET2).isEmpty()) prepareRekey() // app aggiornata dalla 3.4: segreto nuovo pronto, lo manda Panel.rekey
+        if (!rekeyPending() && s(SECRET2).isEmpty() && vaultOk) prepareRekey() // app aggiornata dalla 3.4: segreto nuovo pronto, lo manda Panel.rekey
     }
 
     /**

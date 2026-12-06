@@ -71,6 +71,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KAIROS_SERVER_URL: ${{ vars.KAIROS_SERVER_URL }}
+          KAIROS_SERVER_URL_OLD: ${{ vars.KAIROS_SERVER_URL_OLD }}  # indirizzi precedenti del pannello: riserva per le TV già installate (Panel.fallbacks)
+          KAIROS_PANEL_HOSTS: ${{ vars.KAIROS_PANEL_HOSTS }}        # domini verso cui il pannello può spostare le app con «serverUrl» (PanelHosts)
           KAIROS_DL_BASE: ${{ vars.KAIROS_DL_BASE }}   # indirizzo dei download (predefinito https://store-k.download)
           KAIROS_DL_BASE2: ${{ vars.KAIROS_DL_BASE2 }}  # secondo dominio dei download, di riserva (facoltativo)
           XC_APP_NAME: ${{ vars.XC_APP_NAME }}

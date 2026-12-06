@@ -75,6 +75,19 @@ tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della po
 **Prove JVM nuove**: `NetPolicyTest`, `UaTest`, `PanelHostsTest`, `FeedShaTest`, `RekeyTest`, `VpnGateTest`, `FixLadderTest`,
 `FmtPrefTest`, `EventQueueTest`, `StartGuardTest`, `EngineRegTest`, `PortalCandsTest` (+ `IspProbeTest` esteso).
 
+**Correzioni dopo le due revisioni (6 dicembre 2026, sera; ramo `sicurezza`, non pubblicate)**
+- La CI (`.github/workflows/build.yml`) passa a Gradle anche `KAIROS_SERVER_URL_OLD` e `KAIROS_PANEL_HOSTS`: prima le due variabili
+  del repository non arrivavano all'APK (`BuildConfig.SERVER_URL_OLD` vuoto, riserva per le TV installate assente).
+- VPN «Sempre attiva» rigida anche con VLC: `VlcActivity.play()` aspetta la VPN come il lettore normale (`Vpns.awaitForced`),
+  altrimenti «Connessione protetta non disponibile · riprovo…» e nuovo tentativo tra 5 s. Prima VLC apriva il flusso fuori dal tunnel.
+- VPN rigida caduta A VISIONE PARTITA: ExoPlayer e VLC si fermano entro un secondo (`checkVpn` nel tick), stessa frase, ripartono
+  da soli tra 5 s quando la VPN è tornata. Prima i segmenti successivi passavano dalla rete normale finché non si cambiava canale.
+- Loghi e locandine (`Img.kt`): l'indirizzo passa da `NetPolicy.fix` come le liste; senza, con il chiaro vietato la Home restava senza immagini.
+- Segreto del dispositivo: se la cassaforte Android è guasta solo in quell'avvio (eccezione del portachiavi) l'app NON rigenera il
+  segreto (`Vault.usable()` in `Store.init`); prima un guasto passeggero scollegava la TV per sempre («locked»).
+- Da sapere (non cambia il codice): reinstallando l'app o con «Svuota dati» il codice della TV resta ma il segreto è nuovo → il pannello
+  risponde `locked` finché il titolare non scollega la TV dalla sua scheda (nella 3.4 si ricollegava da sola).
+
 **Da fare prima di pubblicare**: Kairos Control deve avere la rotta `/api/player/rekey`, i campi `allowHttp` e `vpn.strict`
 (`CONTRATTO-STATO.md`) e il `sha256` nel file degli aggiornamenti; le variabili `KAIROS_SERVER_URL`, `KAIROS_SERVER_URL_OLD` e
 `KAIROS_PANEL_HOSTS` vanno impostate nel repository; le linee devono rispondere in https (443).

@@ -48,6 +48,10 @@ object Vault {
 
     fun isSealed(v: String?): Boolean = v != null && v.startsWith(PREFIX)
 
+    /** la cassaforte funziona in questo avvio (chiave dei dati disponibile): se no, chi dipende da lei (Store: segreto del
+        dispositivo) non rigenera niente e riprova al prossimo avvio */
+    fun usable(): Boolean = dataKey() != null
+
     /** testo cifrato, oppure null se la cassaforte non è disponibile (chi chiama salva allora il testo com'è) */
     fun seal(plain: String): String? {
         if (plain.isEmpty()) return plain

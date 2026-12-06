@@ -345,6 +345,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private val tickR = object : Runnable {
         override fun run() {
             updateTime()
+            checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
             checkStall()
             checkStuck()
             checkFreeze()
@@ -1880,6 +1881,21 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun showMsg(t: String) {
         msg.text = t
         msg.visibility = View.VISIBLE
+    }
+
+    /**
+     * VPN «sempre attiva» rigida (VpnGate) caduta DURANTE la visione: il flusso non deve continuare fuori dal tunnel (fail-closed, 3.5.0).
+     * Si ferma il lettore, compare la stessa frase di tune()/startVod() e si riprova tra 5 s (vpnRetryR → tune/startVod → Vpns.awaitForced).
+     * Con la VPN su, o senza «force» rigida, non fa niente.
+     */
+    private fun checkVpn() {
+        if (KxVpn.state == "on" || !Vpns.strict() || kicked) return
+        val p = player ?: return
+        if (p.playbackState == Player.STATE_IDLE) return // già fermo (anche da un giro precedente): si aspetta vpnRetryR
+        try { p.stop() } catch (_: Exception) {}
+        hideSpin()
+        showMsg(VpnGate.BLOCKED_MSG)
+        App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000)
     }
 
     private fun tracks(type: Int) {

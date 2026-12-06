@@ -72,6 +72,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     private val retryR = Runnable { if (!isFinishing && !released && url.isNotEmpty()) { showInfo(); play(url, resumePos()) } }
     private val tick = object : Runnable {
         override fun run() {
+            checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
             checkTimers()
             App.main.postDelayed(this, 1_000)
         }
@@ -317,6 +318,34 @@ class VlcActivity : BaseActivity(), Stoppable {
         if (value != url) { errTries = 0; giveUps = 0 }
         url = value
         spin.visibility = View.VISIBLE
+        vpnHalted = false
+        // VPN «sempre attiva» a prova di caduta (3.5.0), come PlayerActivity.tune()/startVod(): senza VPN niente flusso NEMMENO da VLC
+        // (che fa la rete da sé), messaggio e nuovo tentativo tra 5 s; la VPN intanto si riaccende da sola (Vpns.restart). L'attesa
+        // (fino a 8 s) sta su un thread di lavoro, poi si torna qui sul principale
+        bg {
+            if (!Vpns.awaitForced()) { ui { if (!isFinishing && !released && url == value) { spin.visibility = View.GONE; showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, 5_000) } }; return@bg }
+            ui { if (!isFinishing && !released && url == value) open(value, position) }
+        }
+    }
+
+    /** la VPN «sempre attiva» rigida è caduta durante la visione: il flusso non deve continuare fuori dal tunnel (fail-closed, 3.5.0) */
+    private var vpnHalted = false
+    private fun checkVpn() {
+        if (vpnHalted || url.isEmpty() || KxVpn.state == "on" || !Vpns.strict()) return
+        vpnHalted = true
+        if (::mp.isInitialized) io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
+        openingAt = 0L; bufferingSince = 0L
+        spin.visibility = View.GONE
+        showInfo(VpnGate.BLOCKED_MSG, 6_000)
+        App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, 5_000)
+    }
+
+    /** apre davvero [value] in libVLC, dopo i controlli di [play] (chiaro, VPN) */
+    private fun open(value: String, position: Long) {
+        // se checkVpn era scattato durante l'attesa della VPN (e la VPN è poi tornata), il suo nuovo tentativo non serve più:
+        // si apre adesso e il controllo riparte da zero
+        vpnHalted = false
+        App.main.removeCallbacks(retryR)
         openingAt = mono()
         bufferingSince = 0L
         playedOnce = false

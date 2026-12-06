@@ -44,6 +44,43 @@ Corretto il testo in `cf-src/cloudflare/src/worker.js:13333` («pochi secondi (6
 - Kairos Control: `npm test` → 1001 verdi, 4 rosse pre-esistenti d'ambiente (script del deploy, `stat` GNU), come prima.
   Motore: 141 verdi, 2 rosse note («HLS parallele», «kick e disable … blocco ISP»).
 
+## Correzioni dopo le due revisioni (integratore, 6 dicembre 2026, sera)
+Copia di sicurezza PRIMA delle correzioni: `/private/tmp/claude-501/s/927703171041/scratchpad/prima-corr-1/` (xc-src, cf-src, STATO-XC.md,
+build-yml-proposta.yml). Testo preso dalle patch dei revisori (`rev-sicurezza-1/correzioni.patch`, `rev-funzione-1/correzioni.diff`),
+riletto riga per riga nel codice unito. Percorsi relativi a `app/src/main/java/com/kairos/xc/` salvo dove scritto.
+
+| # | Difetto (revisore) | Correzione | Dove |
+|---|---|---|---|
+| 1 | CI non passava `KAIROS_SERVER_URL_OLD` e `KAIROS_PANEL_HOSTS` a Gradle (entrambi i revisori) | due righe `env` nel passo «Prove e compilazione APK» | `.github/workflows/build.yml:74-75`; `scratchpad/build-yml-proposta.yml:98-99` |
+| 2 | VLC apriva il flusso senza aspettare la VPN rigida (sicurezza) | `play()` → `bg { Vpns.awaitForced() … ui { open() } }`; l'apertura libVLC è in `open(value, position)` | `VlcActivity.kt:321-328` (play), `:344-354` (open) |
+| 3 | VPN rigida caduta a visione partita non fermava nessun lettore (sicurezza) | `checkVpn()` nel tick di VLC (`vpnHalted` una volta per apertura; `open()` lo azzera e toglie il `retryR` rimasto in coda) e nel `tickR` di ExoPlayer (`p.stop()` se non già IDLE, `showMsg(VpnGate.BLOCKED_MSG)`, `vpnRetryR` 5 s) | `VlcActivity.kt:75`, `:332-342`; `PlayerActivity.kt:348`, `:1891-1899` |
+| 4 | Loghi/locandine `http://…:8080` bloccati dal sistema → Home senza immagini (sicurezza) | `loadNow(v, NetPolicy.fix(url), …)` | `Img.kt:97-99` |
+| 5 | Guasto passeggero del portachiavi all'avvio → segreto rigenerato → TV `locked` per sempre (funzione) | `Vault.usable()` (chiave dei dati disponibile); in `Store.init` `newIdentity` e `prepareRekey` solo se `vaultOk` (installazione nuova senza codice: identità comunque) | `Vault.kt:51-53`, `Store.kt:19-26` |
+| 6 | Motore: `backup_restore` perdeva `settings.public_http` → porta 8080 riaperta al riavvio (sicurezza) | `replaceAll` tiene il valore in memoria; prova nuova; README: solo il MAIN, LB uno per uno | `cf-src/motore/motore.js:584-586`, `motore/test/porta-chiaro-ripristino.test.js`, `motore/README.md:52-56` |
+
+Da dire al titolare (in `STATO-XC.md`, capitolo 1): reinstallazione/«Svuota dati» → `locked`; finestra di rischio del rekey; «Chiudi la porta
+8080» solo MAIN; feed senza `sha256` ancora accettato.
+
+### Prove rifatte dopo le correzioni (script e registri in `scratchpad/corr-1-prove/`)
+- Gradle NON c'è sul Mac (`gradle`, `gradlew`, `~/.gradle` assenti; `JAVA_HOME` vuoto, `/usr/libexec/java_home` non trova nulla); Java c'è
+  (`/Applications/Android Studio.app/Contents/jbr`), SDK in `~/Library/Android/sdk` (android-37.0). Quindi `:app:testDebugUnitTest` e
+  `:app:assembleDebug` NON eseguiti, APK NON compilato. La CI su un ramo di prova (mai `main`) resta obbligatoria.
+- Compilazione di tutto `app/src/main` con kotlinc + `android.jar` (`kt-tutto.sh`): albero PRIMA delle correzioni **1099** errori
+  (`kt-all-base.log`), albero corretto **1103** (`kt-all-mod.log`). I 4 in più sono tutti sulle righe nuove e sono solo riferimenti alle
+  librerie assenti (`Player` +1, `playbackState` +1, `stop` +2 di ExoPlayer/libVLC); l'insieme dei messaggi, tolti i numeri di riga, è
+  altrimenti identico (`base-msgs.txt` / `mod-msgs.txt`). `Img.kt`, `Store.kt`, `Vault.kt`: stesso numero di errori di prima. Nessun
+  riferimento interno irrisolto. (I revisori contavano 1101/1105 con un conteggio leggermente diverso: la differenza +4 è la stessa.)
+- Banco «rete» (`jvm-rete.sh`, kotlinc + JUnit 4): **44 verdi, 0 rosse**. Banco «lettore» (`xc-lettore-prove/prove-integ.sh`): **OK (57 tests)**.
+- `build.yml` e `build-yml-proposta.yml`: YAML valido (ruby), il passo «Prove e compilazione APK» legge 10 variabili, comprese
+  `KAIROS_SERVER_URL_OLD` e `KAIROS_PANEL_HOSTS`.
+- Kairos Control `npm test`: **1001 verdi, 4 rosse pre-esistenti d'ambiente** (2 «script del deploy», 2 «aggiornamento Ponte»), le stesse di prima.
+- Motore `node --test --test-concurrency=2 motore/test/`: **142 verdi, 2 rosse note** («HLS parallele», «kick e disable … blocco ISP»),
+  4 saltate; la prova nuova `porta-chiaro-ripristino` è verde. Sulla copia PRIMA della correzione (`prima-corr-1/cf-src`) la stessa prova
+  è rossa («dopo il ripristino la porta deve risultare ancora chiusa: true !== false»). `node --check motore.js` ok.
+- Privacy: `git grep -i "mariopiccolo|piccolo8562|workers.dev"` sui file tracciati (escluso NOTE.md) → nulla.
+- Non provato: su una TV vera (staccare la VPN a visione partita: il lettore deve fermarsi con «Connessione protetta non disponibile ·
+  riprovo…» e ripartire da solo); compilazione Gradle.
+
 # ============================================================================
 # A) Note del lavoro «rete e sicurezza» (come lasciate dal collega)
 # ============================================================================

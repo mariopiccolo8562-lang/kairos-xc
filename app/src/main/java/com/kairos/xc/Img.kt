@@ -94,7 +94,9 @@ object Img {
         // 1 dicembre 2026 (XC 3.4.55, tre chiusure di fila nella Home): un'immagine arrivata quando Android aveva già chiuso la
         // schermata faceva chiudere l'app (Glide non carica su una schermata chiusa). Adesso si salta: niente immagine, niente chiusura.
         if (gone(v)) return
-        try { loadNow(v, url, w, h, kind) } catch (_: Exception) {}
+        // 3.5.0: niente chiaro anche per le immagini (loghi e locandine in http://server:8080/... del server della lista): stesso
+        // passaggio a https delle liste (NetPolicy.fix). Senza, il sistema blocca il chiaro e la Home resta senza immagini
+        try { loadNow(v, NetPolicy.fix(url), w, h, kind) } catch (_: Exception) {}
     }
 
     /** la schermata della vista è già chiusa (o si sta chiudendo): non si carica niente */
