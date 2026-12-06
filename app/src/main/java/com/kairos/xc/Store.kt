@@ -16,44 +16,62 @@ object Store {
         Vault.init(c)
         p = c.getSharedPreferences("lite", Context.MODE_PRIVATE)
         pos = c.getSharedPreferences("lite_pos", Context.MODE_PRIVATE)
-        if ((p.getString("code", "") ?: "").isEmpty() || (p.getString("secret", "") ?: "").isEmpty()) newIdentity(c)
+        if ((p.getString("code", "") ?: "").isEmpty() || (p.getString("secret", "") ?: "").isEmpty() && s(SECRET2).isEmpty()) newIdentity(c)
         migrateVault()
+        if (!rekeyPending() && s(SECRET2).isEmpty()) prepareRekey() // app aggiornata dalla 3.4: segreto nuovo pronto, lo manda Panel.rekey
     }
 
     /**
-     * Codice di attivazione (formato KXAB-7Q2M) + segreto legato al dispositivo.
-     * Si ricavano dall'identificativo Android del dispositivo (ANDROID_ID, che da Android 8 vale solo per le app
-     * firmate con la nostra chiave): anche disinstallando e reinstallando l'app il codice resta lo STESSO,
-     * così il cliente non va ricollegato dal pannello. Se l'identificativo manca si usa un codice casuale.
+     * Codice di attivazione (formato KXAB-7Q2M) + segreto del dispositivo.
+     * Il CODICE si ricava dall'identificativo Android (ANDROID_ID, che da Android 8 vale solo per le app firmate con la nostra
+     * chiave): anche disinstallando e reinstallando l'app resta lo STESSO, così il cliente non va ricollegato dal pannello. Se
+     * l'identificativo manca il codice è casuale.
+     * Il SEGRETO (3.5.0, dicembre 2026) è SEMPRE casuale (32 byte, SecureRandom) e sta nella cassaforte (Vault, AndroidKeyStore):
+     * prima si ricavava anche lui dall'identificativo con costanti scritte nel codice, e su Android 5-7 qualunque app lo
+     * ricalcolava. Le app già installate passano al segreto nuovo con [prepareRekey] + Panel.rekey, senza perdere il collegamento.
      */
     private fun newIdentity(c: Context) {
         val a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         val aid = try { android.provider.Settings.Secure.getString(c.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "" } catch (_: Exception) { "" }
         val stable = aid.length >= 8 && aid != "9774d56d682e549c" && aid.any { it != '0' } // 9774… = valore uguale per tutti su alcuni Android 2.x/box economici
         val code: String
-        val secret: String
         if (stable) {
             val md = java.security.MessageDigest.getInstance("SHA-256")
             val h = md.digest(("kairos-tv:code:" + c.packageName + ":" + aid).toByteArray())
             fun ch(i: Int) = a[(h[i].toInt() and 0xFF) % a.length]
             code = "KX" + ch(0) + ch(1) + "-" + ch(2) + ch(3) + ch(4) + ch(5)
-            val sb = java.security.MessageDigest.getInstance("SHA-256").digest(("kairos-tv:secret:" + c.packageName + ":" + aid + ":" + BuildConfig.APPLICATION_ID).toByteArray())
-            secret = Base64.encodeToString(sb, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
         } else {
             val r = SecureRandom()
             fun ch() = a[r.nextInt(a.length)]
             code = "KX" + ch() + ch() + "-" + ch() + ch() + ch() + ch()
-            val b = ByteArray(32).also { r.nextBytes(it) }
-            secret = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
         }
-        p.edit().putString("code", code).putString("secret", secret).apply()
+        p.edit().putString("code", code).remove("secret").remove(REKEY_AT).apply()
+        put(SECRET2, randomSecret()) // installazione nuova: subito il segreto casuale, niente da cambiare dopo
     }
 
-    val code: String get() = p.getString("code", "") ?: ""
-    val secret: String get() = p.getString("secret", "") ?: ""
+    private fun randomSecret(): String = Base64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) }, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
 
-    /** chiavi con DNS, utente o password delle linee (o la loro lista): sul disco cifrate, vedi Vault */
-    private fun vaulted(k: String) = k == "state" || k == "rc" || k.startsWith("plo_") || k.startsWith("ptl_") || k.startsWith("recent_")
+    val code: String get() = p.getString("code", "") ?: ""
+    /** segreto in uso col pannello: quello nuovo (cassaforte) se il cambio è fatto o l'installazione è nuova, altrimenti quello vecchio */
+    val secret: String get() = p.getString("secret", "")?.takeIf { it.isNotEmpty() } ?: s(SECRET2)
+
+    /* ---------------- cambio del segreto (3.5.0), vedi Rekey e Panel.rekey ---------------- */
+    private const val SECRET2 = "secret2"
+    private const val REKEY_AT = "rekeyAt"
+    /** c'è un segreto vecchio da sostituire (app aggiornata dalla 3.4) */
+    fun rekeyPending(): Boolean = (p.getString("secret", "") ?: "").isNotEmpty() && s(SECRET2).isNotEmpty()
+    /** segreto nuovo già generato e salvato (lo stesso a ogni tentativo), vuoto se non c'è */
+    fun rekeyNewSecret(): String = if (rekeyPending()) s(SECRET2) else ""
+    /** prossimo tentativo di cambio (0 = subito) */
+    var rekeyNextAt: Long
+        get() = p.getLong(REKEY_AT, 0L)
+        set(v) = p.edit().putLong(REKEY_AT, v).apply()
+    private fun prepareRekey() { if ((p.getString("secret", "") ?: "").isNotEmpty()) put(SECRET2, randomSecret()) }
+    /** il pannello ha accettato il segreto nuovo: da ora si usa solo quello, il vecchio sparisce dal disco */
+    fun commitRekey() { p.edit().remove("secret").remove(REKEY_AT).commit() }
+
+    /** chiavi con DNS, utente o password delle linee (o la loro lista) e il segreto del dispositivo: sul disco cifrate, vedi Vault */
+    private fun vaulted(k: String) = k == "state" || k == "rc" || k == SECRET2 || k.startsWith("plo_") || k.startsWith("ptl_") || k.startsWith("recent_")
     // valori della cassaforte già aperti: si legge spesso lo stesso (server delle playlist, stato del pannello)
     private val opened = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun s(k: String, d: String = ""): String {
@@ -148,9 +166,11 @@ object Store {
     val updCode: Int get() = p.getInt("updCode", 0)
     val updVer: String get() = s("updVer")
     val updUrl: String get() = s("updUrl")
-    fun saveUpd(code: Int, ver: String, url: String) {
-        if (code == updCode && ver == updVer && url == updUrl) return // niente da riscrivere (il controllo gira ogni ora)
-        p.edit().putInt("updCode", code).putString("updVer", ver).putString("updUrl", url).apply()
+    /** impronta SHA-256 dell'APK annunciata dal file degli aggiornamenti (3.5.0; vuota = file senza impronta) */
+    val updSha: String get() = s("updSha")
+    fun saveUpd(code: Int, ver: String, url: String, sha: String = "") {
+        if (code == updCode && ver == updVer && url == updUrl && sha == updSha) return // niente da riscrivere (il controllo gira ogni ora)
+        p.edit().putInt("updCode", code).putString("updVer", ver).putString("updUrl", url).putString("updSha", sha).apply()
     }
     /** aggiornamento senza conferma già tentato per questa versione (uno per versione: se non riesce resta la proposta di sempre) */
     var quietTried: Int

@@ -212,6 +212,7 @@ object Pulse {
         lastReg = SystemClock.elapsedRealtime()
         val s = try { Panel.register() } catch (_: Exception) { return }
         Vpns.warm() // libreria WireGuard caricata qui, non sul thread principale
+        try { Panel.rekey() } catch (_: Throwable) {} // 3.5.0: segreto nuovo al pannello, se c'è ancora quello vecchio (mai bloccante)
         ui { applyState(s) }
     }
 
@@ -222,7 +223,12 @@ object Pulse {
         App.lite = App.I.detectLite()
         App.max = Store.liteMode == "max"
         Vpns.apply(a)
-        if (!App.isPlayer(App.top)) Sync.start() // mai durante la visione
+        if (!App.isPlayer(App.top)) {
+            Sync.start() // mai durante la visione
+            // 3.5.0: controllo dei server di riserva fuori visione (Portals.probe, al massimo ogni 6 ore per playlist; prima non
+            // lo chiamava nessuno): la riserva è già scelta prima di un blocco. Su un thread suo, non frena le liste
+            net { try { if (!App.isPlayer(App.top) && Vpns.awaitForced()) Portals.probe(K.active()) } catch (_: Throwable) {} }
+        }
         a?.stateChanged()
         // profilo in uso tolto dal pannello: di nuovo «Chi guarda?» (durante la visione al ritorno nel menu, vedi BaseActivity)
         a?.checkProfile()
