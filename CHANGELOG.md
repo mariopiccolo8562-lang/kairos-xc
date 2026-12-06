@@ -5,6 +5,21 @@
 Il titolare ha deciso: app sicura e senza traffico in chiaro. Ordine di uscita: prima questa app nuova e il «passa a https» a
 tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della porta 8080.
 
+**TV reinstallata: si ricollega da sola (6 dicembre 2026, sera)**
+- Prova sulla TV del titolare: «xc 3.5.0 mi dice lista zero canali». Nel pannello: una fila di «Tentativo con codice già in uso». Causa:
+  l'app installata da zero (non come aggiornamento sopra la 3.4) aveva il codice di sempre ma un segreto casuale nuovo; il pannello
+  conosceva la TV con il segreto della 3.4 e rispondeva `locked`, quindi niente linea.
+- Ora un'installazione da zero si presenta prima con il segreto «di una volta» (`Identity.legacySecret`, lo stesso calcolo della 3.4),
+  il pannello la riconosce, e al primo battito passa da sola al segreto casuale (`Panel.rekey`). Una TV davvero nuova viene creata con
+  quello vecchio e cambiata subito dopo.
+- Se il pannello risponde `locked`, `Panel.register` prova UNA volta (per esecuzione) con l'altro segreto (`Store.altSecret`): il nuovo
+  della cassaforte se stavamo mandando il vecchio, quello di una volta se non c'era un vecchio. Se passa, da lì in avanti si usa quello
+  (`Store.adoptSecret`). Così si ricollegano anche le TV che hanno installato la 3.5.0 di prova di oggi.
+- Resta fuori (serve il pannello): TV che aveva già fatto il cambio del segreto e poi viene reinstallata. Il segreto casuale è perso con i
+  dati dell'app e il pannello non accetta un secondo cambio. Da aggiungere in Kairos Control un «Ricollega TV» nella scheda del
+  dispositivo (azzera il segreto, la prossima app che si presenta col codice si lega).
+- Prove: `IdentityTest` (5).
+
 **Aggiornamenti decisi dal fornitore (6 dicembre 2026)**
 - Il pannello dice all'app, dispositivo per dispositivo, come trattare gli aggiornamenti (campo `updMode` nello stato di register, `um` in
   ogni battito; salvato in `Store.updMode`, così vale anche offline; logica pura in `UpdGate.kt`, contratto in `CONTRATTO-UPD.md`):
@@ -93,8 +108,7 @@ tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della po
 - Loghi e locandine (`Img.kt`): l'indirizzo passa da `NetPolicy.fix` come le liste; senza, con il chiaro vietato la Home restava senza immagini.
 - Segreto del dispositivo: se la cassaforte Android è guasta solo in quell'avvio (eccezione del portachiavi) l'app NON rigenera il
   segreto (`Vault.usable()` in `Store.init`); prima un guasto passeggero scollegava la TV per sempre («locked»).
-- Da sapere (non cambia il codice): reinstallando l'app o con «Svuota dati» il codice della TV resta ma il segreto è nuovo → il pannello
-  risponde `locked` finché il titolare non scollega la TV dalla sua scheda (nella 3.4 si ricollegava da sola).
+- (Superato la sera del 6 dicembre, vedi sopra) reinstallando l'app o con «Svuota dati» il pannello rispondeva `locked`.
 
 **Da fare prima di pubblicare**: Kairos Control deve avere la rotta `/api/player/rekey`, i campi `allowHttp` e `vpn.strict`
 (`CONTRATTO-STATO.md`) e il `sha256` nel file degli aggiornamenti; le variabili `KAIROS_SERVER_URL`, `KAIROS_SERVER_URL_OLD` e

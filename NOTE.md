@@ -197,9 +197,11 @@ java -cp "kt-prova/out:$JUNIT:$KC/lib/kotlin-stdlib.jar" RunnerKt com.kairos.xc.
   solo se lo stato reale è `on`/`connecting`.
 
 ## Limiti e rischi noti (da dire al titolare)
-1. **Segreto nella cassaforte**: se il portachiavi Android perde la chiave (azzeramento del sistema), il segreto nuovo non si
-   legge più, l'app ne genera un altro e il pannello risponde `locked` finché il titolare non scollega la TV. Con il segreto derivato
-   non succedeva. Dettagli in `CONTRATTO-REKEY.md`.
+1. **Segreto nella cassaforte**: se il portachiavi Android perde la chiave (azzeramento del sistema), o l'app viene reinstallata
+   DOPO che il cambio del segreto è già avvenuto, il segreto casuale è perso: l'app prova quello di una volta (`Identity.legacySecret`)
+   ma il pannello ha già quello casuale e non accetta un secondo cambio → `locked` finché il titolare non scollega la TV. Serve in
+   Kairos Control un «Ricollega TV» (azzera `secret_hash` e `rekey_t`). Una TV reinstallata PRIMA del cambio invece si ricollega da
+   sola (6 dicembre 2026, sera). Dettagli in `CONTRATTO-REKEY.md`.
 2. **Dipendenze dal pannello**: senza la rotta `/api/player/rekey` le TV restano col segreto vecchio (funzionano, riprovano ogni
    giorno). Senza `sha256` nel feed gli aggiornamenti funzionano ma i «mirrors» non si ricordano più.
 3. **Linee che non rispondono in https**: con «solo https» quelle liste non si caricano (errore di rete, non il messaggio del chiaro,

@@ -21,6 +21,7 @@ object Store {
         // è guasta (eccezione del portachiavi, può passare al riavvio) non si tocca niente, altrimenti un guasto passeggero
         // scollegherebbe la TV per sempre (segreto nuovo → il pannello risponde «locked»)
         val vaultOk = Vault.usable()
+        legacy = legacySecretOf(c)
         if ((p.getString("code", "") ?: "").isEmpty() || (p.getString("secret", "") ?: "").isEmpty() && s(SECRET2).isEmpty() && vaultOk) newIdentity(c)
         migrateVault()
         if (!rekeyPending() && s(SECRET2).isEmpty() && vaultOk) prepareRekey() // app aggiornata dalla 3.4: segreto nuovo pronto, lo manda Panel.rekey
@@ -33,25 +34,52 @@ object Store {
      * l'identificativo manca il codice è casuale.
      * Il SEGRETO (3.5.0, dicembre 2026) è SEMPRE casuale (32 byte, SecureRandom) e sta nella cassaforte (Vault, AndroidKeyStore):
      * prima si ricavava anche lui dall'identificativo con costanti scritte nel codice, e su Android 5-7 qualunque app lo
-     * ricalcolava. Le app già installate passano al segreto nuovo con [prepareRekey] + Panel.rekey, senza perdere il collegamento.
+     * ricalcolava. Le app già installate passano al segreto nuovo con [prepareRekey] + Panel.rekey, senza perdere il collegamento;
+     * quelle installate da zero su una TV già collegata si presentano prima con il segreto di una volta ([Identity.legacySecret]).
      */
     private fun newIdentity(c: Context) {
-        val a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         val aid = try { android.provider.Settings.Secure.getString(c.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "" } catch (_: Exception) { "" }
-        val stable = aid.length >= 8 && aid != "9774d56d682e549c" && aid.any { it != '0' } // 9774… = valore uguale per tutti su alcuni Android 2.x/box economici
-        val code: String
-        if (stable) {
-            val md = java.security.MessageDigest.getInstance("SHA-256")
-            val h = md.digest(("kairos-tv:code:" + c.packageName + ":" + aid).toByteArray())
-            fun ch(i: Int) = a[(h[i].toInt() and 0xFF) % a.length]
-            code = "KX" + ch(0) + ch(1) + "-" + ch(2) + ch(3) + ch(4) + ch(5)
-        } else {
+        val stable = Identity.stable(aid)
+        val code = if (stable) Identity.code(c.packageName, aid) else {
+            val a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
             val r = SecureRandom()
             fun ch() = a[r.nextInt(a.length)]
-            code = "KX" + ch() + ch() + "-" + ch() + ch() + ch() + ch()
+            "KX" + ch() + ch() + "-" + ch() + ch() + ch() + ch()
         }
-        p.edit().putString("code", code).remove("secret").remove(REKEY_AT).apply()
-        put(SECRET2, randomSecret()) // installazione nuova: subito il segreto casuale, niente da cambiare dopo
+        // Installazione da zero di una TV che il pannello può già conoscere (reinstallazione, «Svuota dati»): ci si presenta con il
+        // segreto «di una volta» (Identity.legacySecret, quello che il pannello ha salvato per le TV della 3.4) e il segreto casuale
+        // nuovo è già pronto: Panel.rekey lo manda al primo battito. Se la TV è davvero nuova il pannello la crea con quello vecchio
+        // e il cambio avviene subito dopo. Senza questo passo la TV reinstallata riceveva «locked» (6 dicembre 2026).
+        // Senza identificativo buono (codice a caso) non c'è niente da riconoscere: subito e solo il segreto casuale.
+        p.edit().putString("code", code).putString("secret", if (stable) legacy else "").remove(REKEY_AT).apply()
+        put(SECRET2, randomSecret())
+    }
+
+    /** segreto «di una volta» di questa TV (vuoto se l'identificativo Android non è buono), vedi [Identity.legacySecret] */
+    private fun legacySecretOf(c: Context): String {
+        val aid = try { android.provider.Settings.Secure.getString(c.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "" } catch (_: Exception) { "" }
+        return if (Identity.stable(aid)) Identity.legacySecret(c.packageName, aid, BuildConfig.APPLICATION_ID) else ""
+    }
+    private var legacy = ""
+
+    /**
+     * Il pannello ha risposto «locked» al segreto in uso: l'altro segreto con cui provare UNA volta (Panel.register), vuoto se non c'è.
+     * - stiamo mandando quello vecchio (cambio in sospeso) → il nuovo della cassaforte: il pannello conosceva già quello (TV creata
+     *   da una 3.5 senza il passo del segreto vecchio, o cambio già fatto e risposta mai arrivata);
+     * - stiamo mandando quello nuovo e non c'è un vecchio → quello di una volta: TV collegata con la 3.4 e app reinstallata da una
+     *   3.5 che non lo mandava.
+     */
+    fun altSecret(): String = when {
+        rekeyPending() -> s(SECRET2)
+        (p.getString("secret", "") ?: "").isEmpty() && legacy.isNotEmpty() && legacy != s(SECRET2) -> legacy
+        else -> ""
+    }
+
+    /** il pannello ha accettato [alt] (da [altSecret]): da ora si usa quello */
+    fun adoptSecret(alt: String) {
+        if (alt.isEmpty()) return
+        if (alt == s(SECRET2)) commitRekey()                                   // il nuovo era già quello giusto: il vecchio sparisce
+        else if (alt == legacy) p.edit().putString("secret", legacy).remove(REKEY_AT).commit() // vecchio riconosciuto: il cambio al nuovo lo fa Panel.rekey
     }
 
     private fun randomSecret(): String = Base64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) }, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
