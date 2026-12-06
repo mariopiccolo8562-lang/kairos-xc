@@ -111,11 +111,16 @@ object Img {
         val rm = with(v)
         val low = low()
         val small = if (kind == LOGO) null else tmdb(url, kind, w)
+        // VPN rigida non su: loghi e locandine solo dalla cache, niente rete fuori dal tunnel (vale anche per la richiesta di riserva
+        // sull'indirizzo originale, altrimenti con la misura piccola assente dalla cache Glide andrebbe in rete per l'originale)
+        val cacheOnly = Vpns.gateClosed()
         var rq = rm.load(small ?: url).override(w, h).dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+        if (cacheOnly) rq = rq.onlyRetrieveFromCache(true)
         if (low) rq = rq.format(DecodeFormat.PREFER_RGB_565)
         if (small != null) {
             // la misura piccola non c'è o non risponde: l'indirizzo originale, decodificato alla stessa misura
             var err = rm.load(url).override(w, h).dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+            if (cacheOnly) err = err.onlyRetrieveFromCache(true)
             if (low) err = err.format(DecodeFormat.PREFER_RGB_565)
             // come fa Glide per la richiesta principale: il ritaglio segue lo scaleType della vista
             err = when (v.scaleType) {

@@ -77,9 +77,31 @@ Da dire al titolare (in `STATO-XC.md`, capitolo 1): reinstallazione/«Svuota dat
 - Motore `node --test --test-concurrency=2 motore/test/`: **142 verdi, 2 rosse note** («HLS parallele», «kick e disable … blocco ISP»),
   4 saltate; la prova nuova `porta-chiaro-ripristino` è verde. Sulla copia PRIMA della correzione (`prima-corr-1/cf-src`) la stessa prova
   è rossa («dopo il ripristino la porta deve risultare ancora chiusa: true !== false»). `node --check motore.js` ok.
-- Privacy: `git grep -i "mariopiccolo|piccolo8562|workers.dev"` sui file tracciati (escluso NOTE.md) → nulla.
+- Privacy: `git grep -i` sui file tracciati con il vecchio dominio del pannello, il nome dell'account GitHub del titolare e `workers.dev`
+  → nulla (le parole cercate non si scrivono qui: anche questo file è nel repository).
 - Non provato: su una TV vera (staccare la VPN a visione partita: il lettore deve fermarsi con «Connessione protetta non disponibile ·
   riprovo…» e ripartire da solo); compilazione Gradle.
+
+## Correzioni dopo le revisioni n. 2 (integratore, 6 dicembre 2026, notte) — commit locale sul ramo `sicurezza`, nessun push
+Percorso `app/src/main/java/com/kairos/xc/`. Copia PRIMA di queste correzioni: `scratchpad/prima-corr-2/`; registri: `scratchpad/corr-2-prove/`.
+- **VPN «sempre attiva» rigida davvero fail-closed verso il server della linea** (revisione sicurezza n. 2, difetto 3). Prima, con la VPN giù,
+  erano fermi liste e flussi ma uscivano fuori dal tunnel la guida xmltv (con utente e password), loghi/locandine e la sonda ISP.
+  `Vpn.kt:147` `Vpns.gateClosed() = strict() && KxVpn.state != "on"`; `Epg.kt:336` primo ramo di `deferMs()` → 20 s con la VPN giù (la guida
+  aspetta come le liste); `IspProbe.kt:63` `check()` esce subito; `Img.kt:114-122` Glide `onlyRetrieveFromCache(true)` sulla richiesta
+  principale E su quella di riserva (`err`, l'indirizzo originale: senza, con la misura piccola assente dalla cache Glide sarebbe andato in
+  rete per l'originale — aggiunta dell'integratore rispetto alla proposta del revisore).
+- **Film che ripartiva dal punto di partenza dopo la VPN caduta** (revisione funzione n. 2, difetto 1): `PlayerActivity.kt:1895-1897`
+  `checkVpn()` aggiorna `startPos` con `maxOf(p.currentPosition, lastGoodPos)` prima di fermare il lettore, così `vpnRetryR → startVod()`
+  riparte dal punto in cui si era (come fa `onStop`).
+- **Privacy** (revisione sicurezza n. 2, difetto 4): la riga della privacy qui sopra non contiene più i nomi cercati (questo file è tracciato).
+- Prove (`scratchpad/corr-2-prove/`): banco «rete» 44 verdi / 0 rosse; banco «lettore» OK (57 tests; stub `Vpns.gateClosed()=false` nel banco,
+  perché `IspProbe.kt` ora lo chiama); kotlinc + `android.jar` su tutto `app/src/main`: 1103 errori prima → 1104 dopo, l'unico in più è
+  `currentPosition` (ExoPlayer assente) sulla riga nuova; insieme dei messaggi altrimenti identico (`base-msgs.txt` / `mod-msgs.txt`).
+  Gradle sempre assente: le righe Kotlin NON sono compilate davvero (`onlyRetrieveFromCache` è API Glide 4 di `RequestBuilder`): CI su un
+  ramo di prova prima di unire.
+- Non corretto (solo documentato in `STATO-XC.md`): VLC e il chiaro dentro il flusso (libVLC non è fermato dal sistema: redirect https→http o
+  segmenti http in una playlist https passano finché la 8080 del MAIN è aperta); `Store.kt:124` indirizzo del pannello salvato non
+  ricontrollato (teorico); VLC due attese VPN sovrapposte in `play()`/`checkVpn()` (solo estetico, un attimo di nero).
 
 # ============================================================================
 # A) Note del lavoro «rete e sicurezza» (come lasciate dal collega)

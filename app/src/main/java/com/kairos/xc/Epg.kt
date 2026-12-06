@@ -332,6 +332,8 @@ object Epg {
     }
 
     private fun deferMs(): Long = when {
+        // VPN «sempre attiva» rigida non su: la guida (xmltv.php con utente e password del server della linea) aspetta la VPN come le liste
+        Vpns.gateClosed() -> 20_000L
         App.memTight -> 60_000L
         App.isPlayer(App.top) || Players.previewing || Sync.running -> 15_000L
         Net.type() == "none" -> 5 * 60_000L

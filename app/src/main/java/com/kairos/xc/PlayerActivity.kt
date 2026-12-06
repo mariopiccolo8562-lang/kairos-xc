@@ -1892,6 +1892,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (KxVpn.state == "on" || !Vpns.strict() || kicked) return
         val p = player ?: return
         if (p.playbackState == Player.STATE_IDLE) return // già fermo (anche da un giro precedente): si aspetta vpnRetryR
+        // film: vpnRetryR riparte da startVod(), che legge startPos: va aggiornato al punto in cui si era (come fa onStop),
+        // altrimenti dopo la VPN caduta il film ricomincerebbe dal punto di partenza della visione
+        if (!live) maxOf(p.currentPosition, lastGoodPos).takeIf { it > 0 }?.let { startPos = it }
         try { p.stop() } catch (_: Exception) {}
         hideSpin()
         showMsg(VpnGate.BLOCKED_MSG)

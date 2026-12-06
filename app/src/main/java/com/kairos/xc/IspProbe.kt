@@ -60,6 +60,7 @@ object IspProbe {
     } catch (_: Exception) { null }
 
     fun check(url: String, err: String, title: String, id: String, kind: String) {
+        if (Vpns.gateClosed()) return // VPN rigida non su: la sonda verso il server della linea uscirebbe fuori dal tunnel
         val origin = originOf(url)
         val now = System.currentTimeMillis()
         if (origin.isEmpty() || !looksNetwork(err) || !due(now, lastAt)) return

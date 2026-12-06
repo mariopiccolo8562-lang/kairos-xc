@@ -143,6 +143,8 @@ object Vpns {
 
     /** fail-closed in vigore: «force» e il pannello non ha messo vpn.strict=false (vedi [VpnGate]) */
     fun strict(): Boolean { val s = Panel.state ?: return false; return VpnGate.strict(s.vpnMode, s.vpnStrict) }
+    /** fail-closed in vigore E VPN non su: niente verso i server delle linee, nemmeno guida, loghi e sonde (revisione sicurezza 2) */
+    fun gateClosed(): Boolean = strict() && KxVpn.state != "on"
 
     /**
      * «Sempre attiva»: liste e visione aspettano la VPN (al massimo [VpnGate.WAIT_MS]). Da chiamare fuori dal thread principale.
