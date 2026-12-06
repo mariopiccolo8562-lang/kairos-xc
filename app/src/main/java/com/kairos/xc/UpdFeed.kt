@@ -82,4 +82,29 @@ object UpdFeed {
 
     /** file valido: versione riconosciuta e link dell'APK in https */
     fun valid(code: Int, url: String): Boolean = code > 0 && url.startsWith("https://")
+
+    /* ---- impronta dell'APK nel file degli aggiornamenti (3.5.0, dicembre 2026; formato in CONTRATTO-FEED.md) ---- */
+    private val SHA = Regex("^[0-9a-f]{64}$")
+
+    /** impronta SHA-256 come la scrive il file (64 cifre esadecimali, maiuscole o minuscole, «sha256:» davanti ammesso); vuota se manca o è rotta */
+    fun sha(v: String?): String {
+        val t = (v ?: "").trim().removePrefix("sha256:").removePrefix("SHA256:").lowercase()
+        return if (SHA.matches(t)) t else ""
+    }
+
+    /** byte → esadecimale minuscolo */
+    fun hex(b: ByteArray): String {
+        val sb = StringBuilder(b.size * 2)
+        for (x in b) sb.append(String.format("%02x", x.toInt() and 0xff))
+        return sb.toString()
+    }
+
+    /**
+     * L'APK scaricato va bene? [expected] = impronta del file degli aggiornamenti (vuota = file vecchio senza impronta: si
+     * accetta, restano i controlli di firma); [actual] = impronta calcolata sul file scaricato. Diversa → l'APK si rifiuta.
+     */
+    fun shaOk(expected: String, actual: String): Boolean = expected.isEmpty() || expected.equals(actual, ignoreCase = true)
+
+    /** i domini di riserva («mirrors») si accettano solo da un file che porta l'impronta */
+    fun mirrorsOk(sha: String): Boolean = sha.isNotEmpty()
 }

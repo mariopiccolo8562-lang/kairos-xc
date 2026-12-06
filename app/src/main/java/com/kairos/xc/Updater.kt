@@ -34,7 +34,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * il cliente esce dall'app (vedi [Quiet]); se non riesce, si torna alla proposta. L'aggiornamento obbligatorio resta.
  */
 object Updater {
-    class Upd(val code: Int, val ver: String, val url: String)
+    /** [sha] = impronta SHA-256 dell'APK annunciata dal file degli aggiornamenti (3.5.0; vuota = file senza impronta) */
+    class Upd(val code: Int, val ver: String, val url: String, val sha: String = "")
 
     private val busy = AtomicBoolean(false)
     private val checking = AtomicBoolean(false)
@@ -66,7 +67,7 @@ object Updater {
         if (code <= 0) return
         val url = Store.updUrl
         if (code <= BuildConfig.VERSION_CODE || !url.startsWith("https://")) { Store.saveUpd(0, "", ""); return } // già installata
-        val u = Upd(code, Store.updVer, url)
+        val u = Upd(code, Store.updVer, url, Store.updSha)
         pending = u
         val f = fileFor(u)
         if (!f.isFile || f.length() < 300_000) return
@@ -159,12 +160,13 @@ object Updater {
         val code = apk?.optInt("versionCode", 0) ?: 0
         val url = apk?.optString("url", "") ?: ""
         val ver = apk?.optString("version", "") ?: ""
+        val sha = UpdFeed.sha(apk?.optString("sha256", ""))
         if (code > BuildConfig.VERSION_CODE && url.startsWith("https://")) {
-            val u = Upd(code, ver, url)
+            val u = Upd(code, ver, url, sha)
             firstSeen(u)
-            if (pending?.code != code) { ready = null; prefetchFailed = 0 }
+            if (pending?.code != code || pending?.sha != sha) { ready = null; prefetchFailed = 0 }
             pending = u
-            Store.saveUpd(u.code, u.ver, u.url) // su disco: alla prossima apertura vale subito, anche senza rete
+            Store.saveUpd(u.code, u.ver, u.url, u.sha) // su disco: alla prossima apertura vale subito, anche senza rete
             staged(u)?.let { ready = it } // già scaricato in un'apertura precedente
             if (ready == null && manual == null && (Store.bgUpdate || force) && (force || !metered()) && prefetchFailed < 3) prefetch(u)
             ui { if (manual != null) prompt(manual, u) else offer(App.top) }
@@ -183,7 +185,7 @@ object Updater {
     private fun staged(u: Upd): File? {
         val f = fileFor(u)
         if (!f.exists()) return null
-        if (f.length() < 300_000 || ApkCheck.verify(App.I, f) != null) { f.delete(); return null }
+        if (f.length() < 300_000 || !UpdFeed.shaOk(u.sha, sha256(f)) || ApkCheck.verify(App.I, f) != null) { f.delete(); return null }
         return f
     }
 
@@ -204,7 +206,7 @@ object Updater {
         if (!busy.compareAndSet(false, true)) return
         try {
             val out = fileFor(u)
-            fetch(u.url, out, null) { watching() }
+            fetch(u.url, out, null, u.sha) { watching() }
             ready = out
             prefetchFailed = 0
             cleanOld(out)
@@ -235,14 +237,21 @@ object Updater {
      * [UpdFeed.apkUrls]. [progress] riceve 0-99; [pause] = vero se bisogna interrompere (visione iniziata): non è un errore,
      * si riprova più tardi senza passare alle altre basi.
      */
-    private fun fetch(url: String, out: File, progress: ((Int) -> Unit)?, pause: (() -> Boolean)? = null) =
+    private fun fetch(url: String, out: File, progress: ((Int) -> Unit)?, sha: String = "", pause: (() -> Boolean)? = null) =
         UpdFeed.firstOk(UpdFeed.apkUrls(url, BuildConfig.DL_BASE, "xc", Panel.dlExtra()), { it is Paused }) {
             if (pause?.invoke() == true) throw Paused() // visione iniziata: nessun altro tentativo adesso
-            fetchOne(it, out, progress, pause)
+            fetchOne(it, out, progress, pause, sha)
         }
 
-    /** scarica [url] in [out] e lo verifica (un solo indirizzo) */
-    private fun fetchOne(url: String, out: File, progress: ((Int) -> Unit)?, pause: (() -> Boolean)?) {
+    /** impronta SHA-256 di un file, esadecimale minuscolo (vuota se non si legge) */
+    fun sha256(f: File): String = try {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(f).use { s -> val b = ByteArray(64 * 1024); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        UpdFeed.hex(md.digest())
+    } catch (_: Exception) { "" }
+
+    /** scarica [url] in [out] e lo verifica (un solo indirizzo); [sha] = impronta attesa dal file degli aggiornamenti (3.5.0) */
+    private fun fetchOne(url: String, out: File, progress: ((Int) -> Unit)?, pause: (() -> Boolean)?, sha: String = "") {
         val c = Http.open(url, connectMs = 10_000, readMs = 30_000)
         try {
             if (c.responseCode != 200) throw Exception(if (c.responseCode == 404) "file non trovato (HTTP 404)" else "HTTP ${c.responseCode}")
@@ -270,6 +279,8 @@ object Updater {
         val head = ByteArray(2)
         FileInputStream(out).use { it.read(head) }
         if (out.length() < 300_000 || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte()) { out.delete(); throw Exception("il link non porta a un file APK") }
+        // 3.5.0: l'impronta annunciata dal file degli aggiornamenti deve coincidere (anche se l'APK arriva da una riserva)
+        if (!UpdFeed.shaOk(sha, sha256(out))) { out.delete(); throw Exception("il file scaricato non corrisponde a quello annunciato: aggiornamento rifiutato") }
         ApkCheck.verify(App.I, out)?.let { msg -> out.delete(); throw Exception(msg) }
     }
 
@@ -385,14 +396,15 @@ object Updater {
             val code = apk?.optInt("versionCode", 0) ?: 0
             val url = apk?.optString("url", "") ?: ""
             val ver = apk?.optString("version", "") ?: ""
+            val sha = UpdFeed.sha(apk?.optString("sha256", ""))
             ui {
                 if (a.isFinishing) return@ui
                 if (code > BuildConfig.VERSION_CODE && url.startsWith("https://")) {
-                    val u = Upd(code, ver, url)
+                    val u = Upd(code, ver, url, sha)
                     firstSeen(u)
-                    if (pending?.code != code) { ready = null; prefetchFailed = 0 }
+                    if (pending?.code != code || pending?.sha != sha) { ready = null; prefetchFailed = 0 }
                     pending = u
-                    Store.saveUpd(u.code, u.ver, u.url)
+                    Store.saveUpd(u.code, u.ver, u.url, u.sha)
                     staged(u)?.let { ready = it }
                     download(a, url)
                 } else Ui.toast(if (apk == null) "Non riesco a scaricare adesso: controlla la connessione e riprova" else "Hai già l'ultima versione: chiudi e riapri l'app")
@@ -426,7 +438,7 @@ object Updater {
         bg {
             try {
                 val out = if (u != null && u.url == url) fileFor(u) else File(dir(), "kairos-xc-update.apk")
-                fetch(url, out, { p -> ui { bar.progress = p; txt.text = "Scaricamento… $p%" } })
+                fetch(url, out, { p -> ui { bar.progress = p; txt.text = "Scaricamento… $p%" } }, if (u != null && u.url == url) u.sha else "")
                 if (u != null && u.url == url) ready = out
                 ui { try { d?.dismiss() } catch (_: Exception) {}; install(if (a.isFinishing) App.top ?: a else a, out) }
             } catch (e: Exception) {
@@ -493,7 +505,9 @@ object ApkCheck {
         if (newCode < myCode) return "La versione scaricata è più vecchia di quella installata"
         val mine = certs(installedInfo(pm, ctx.packageName))
         val theirs = certs(archiveInfo(pm, apk.absolutePath, sigFlags()))
-        if (mine.isNotEmpty() && theirs.isNotEmpty() && mine.intersect(theirs).isEmpty()) return "L'aggiornamento è firmato con una chiave diversa: disinstalla l'app e installala di nuovo dallo store"
+        // 3.5.0: certificati non leggibili = errore (prima il confronto si saltava e l'APK passava)
+        if (mine.isEmpty() || theirs.isEmpty()) return "Impossibile verificare la firma dell'aggiornamento: riprova più tardi"
+        if (mine.intersect(theirs).isEmpty()) return "L'aggiornamento è firmato con una chiave diversa: disinstalla l'app e installala di nuovo dallo store"
         return null
     }
 
