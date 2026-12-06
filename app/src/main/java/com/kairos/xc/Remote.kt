@@ -94,7 +94,8 @@ object Remote {
     /** «Modalità semplice (come MirkoTeam)», decisa dal titolare nel pannello (1 dicembre 2026): il canale si apre e si lascia
      *  andare; sui blocchi si riprova lo stesso indirizzo prima di cambiare versione, formato o DNS (linee con 1 connessione) */
     fun simple(): Boolean = player("o.simple", "off") == "on"
-    /** nome con cui l'app si presenta al server delle linee (vuoto = quello di sempre); solo caratteri ASCII stampabili */
+    /** nome con cui l'app si presenta al server delle linee, alle guide e allo speed test (voce «o.ua» del pannello; vuoto = quello
+     *  anonimo [Http.UA], dalla 3.5.0 anche per le liste scaricate con Http.open); solo caratteri ASCII stampabili */
     fun streamUa(): String {
         val r = rc()
         val v = if (r.isNull("o.ua")) "" else r.optJSONArray("o.ua")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: r.optString("o.ua", "")
@@ -364,7 +365,8 @@ object Remote {
         if (speedIds.size > 1) return
         thread(name = "kx-speed", isDaemon = true) {
             val out: Any = try {
-                Vpns.awaitForced() // VPN «sempre attiva»: si misura la strada che fanno i video
+                // VPN «sempre attiva»: si misura la strada che fanno i video; 3.5.0: senza VPN niente misura in chiaro
+                if (!Vpns.awaitForced()) throw Exception(VpnGate.BLOCKED_MSG)
                 SpeedTest.measure { playing() }
             } catch (t: Throwable) { t }
             ui { speedEnd(out) }

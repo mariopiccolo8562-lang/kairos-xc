@@ -9,26 +9,33 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.GZIPInputStream
 
-/** HTTP minimale con HttpURLConnection: nessuna libreria, redirect anche tra http e https, gzip */
+/**
+ * HTTP minimale con HttpURLConnection: nessuna libreria, gzip. Dalla 3.5.0 (dicembre 2026): niente chiaro (un indirizzo http
+ * si rifiuta subito con il messaggio [NetPolicy.CLEAR_MSG], salvo dove il pannello lo concede e il sistema lo permette), i
+ * redirect da https a http non si seguono, e il nome dell'app ([UA_PANEL]) va solo al pannello: verso liste, guide e speed test
+ * l'app si presenta come un browser qualunque ([UA], o il nome «o.ua» scelto dal pannello: Remote.streamUa).
+ */
 object Http {
-    val UA: String by lazy {
-        // solo caratteri ASCII: alcuni box hanno nomi di modello che l'intestazione HTTP rifiuta
-        val model = Build.MODEL.filter { it.code in 32..126 }.ifEmpty { "Android" }
-        "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; $model) KairosTV/${BuildConfig.VERSION_NAME} KairosXC/${BuildConfig.VERSION_NAME}"
-    }
+    /** nome anonimo, per tutto ciò che non è il pannello */
+    val UA: String by lazy { Ua.generic(Build.VERSION.RELEASE ?: "", Build.MODEL ?: "") }
+    /** nome con l'identità dell'app: SOLO per il pannello (in https), che riconosce l'app da «KairosXC/» */
+    val UA_PANEL: String by lazy { Ua.panel(Build.VERSION.RELEASE ?: "", Build.MODEL ?: "", BuildConfig.VERSION_NAME) }
 
     class Resp(val code: Int, val text: String)
 
-    fun open(url: String, method: String = "GET", body: String? = null, connectMs: Int = 15_000, readMs: Int = 30_000): HttpURLConnection {
+    /** [ua] = nome con cui presentarsi: di serie quello scelto dal pannello per le linee («o.ua») o quello anonimo; il pannello passa [UA_PANEL] */
+    fun open(url: String, method: String = "GET", body: String? = null, connectMs: Int = 15_000, readMs: Int = 30_000, ua: String? = null): HttpURLConnection {
+        if (NetPolicy.isClear(url) && !NetPolicy.clearPossible(NetPolicy.allowHttp, Build.VERSION.SDK_INT)) throw java.net.UnknownServiceException(NetPolicy.CLEAR_MSG)
         var target = URL(url)
         var hops = 0
+        val agent = ua ?: Remote.streamUa()
         while (true) {
             val c = target.openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = connectMs
             c.readTimeout = readMs
             c.useCaches = false
-            c.setRequestProperty("User-Agent", UA)
+            c.setRequestProperty("User-Agent", agent)
             c.setRequestProperty("Accept-Encoding", "gzip")
             c.requestMethod = method
             if (body != null) {
@@ -40,8 +47,11 @@ object Http {
             if (body == null && code in 300..399 && hops < 6) {
                 val loc = c.getHeaderField("Location")
                 if (loc != null) {
+                    val next = URL(target, loc)
+                    // da https a http non si scende: meglio un errore chiaro che le credenziali in chiaro
+                    if (!NetPolicy.redirectOk(target.toString(), next.toString())) { c.disconnect(); throw java.net.UnknownServiceException("Il server rimanda a un indirizzo in chiaro (http): rifiutato. " + NetPolicy.CLEAR_MSG) }
                     c.disconnect()
-                    target = URL(target, loc)
+                    target = next
                     hops++
                     continue
                 }
@@ -57,8 +67,8 @@ object Http {
         return if ("gzip".equals(c.contentEncoding, ignoreCase = true)) GZIPInputStream(raw, 32 * 1024) else raw
     }
 
-    fun text(url: String, method: String = "GET", body: String? = null, connectMs: Int = 15_000, readMs: Int = 30_000): Resp {
-        val c = open(url, method, body, connectMs, readMs)
+    fun text(url: String, method: String = "GET", body: String? = null, connectMs: Int = 15_000, readMs: Int = 30_000, ua: String? = null): Resp {
+        val c = open(url, method, body, connectMs, readMs, ua)
         try {
             val t = stream(c).bufferedReader(Charsets.UTF_8).use { it.readText() }
             return Resp(c.responseCode, t)

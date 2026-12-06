@@ -93,7 +93,7 @@ object SpeedTest {
             c.connectTimeout = timeout
             c.readTimeout = timeout
             c.useCaches = false
-            c.setRequestProperty("User-Agent", Http.UA)
+            c.setRequestProperty("User-Agent", Remote.streamUa()) // 3.5.0: nome anonimo (o «o.ua» del pannello), mai «KairosXC»
             c.setRequestProperty("Accept-Encoding", "identity")
             conns.add(c)
             if (halted) { release(c, true); throw IOException("annullato") }
