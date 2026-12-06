@@ -72,6 +72,8 @@ object Pulse {
             fgDue = false
             if (!left) gone()
             Updater.onBackground()
+            // 6 dicembre 2026 (EngineReg, dal Player): nessuna schermata visibile ⇒ tutti i motori video fermi, niente audio in sfondo
+            try { EngineReg.silence() } catch (_: Throwable) {}
         }
     }
 
@@ -126,6 +128,8 @@ object Pulse {
         hbPool.execute {
             var r: Pair<Int, JSONObject?> = 0 to null
             try { r = Panel.heartbeat(w, ack, vpnOn, screen, st2, vis = true) } catch (t: Throwable) { Log.w("KairosXC", "hb", t) } finally { busy.set(false) }
+            // 6 dicembre 2026: gli eventi del lettore partono a ogni battito (prima solo alla chiusura del lettore, massimo 20)
+            try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
             val (c, j) = r
             // dispositivo eliminato o non più riconosciuto (401/403): si rilegge subito lo stato
             if (c != 200 && Panel.hbDenied) { Panel.hbDenied = false; net { refresh() } }
@@ -164,6 +168,8 @@ object Pulse {
         val vpnOn = KxVpn.state == "on"
         hbPool.execute {
             try { Panel.heartbeat(null, ack, vpnOn, "", null, vis = false) } catch (t: Throwable) { Log.w("KairosXC", "hb", t) }
+            // app in sfondo: gli eventi rimasti in coda partono adesso
+            try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
         }
     }
 
