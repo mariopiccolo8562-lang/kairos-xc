@@ -9,9 +9,9 @@ Pacchetto `com.kairos.xc`: si installa **accanto** a Kairos Pro, Kairos TV e Kai
 
 | | MirkoTeam 7.0 | Kairos XC |
 |---|---|---|
-| Lettori video | 3 (VLC, FFmpeg, ExoPlayer) | 1 (ExoPlayer) |
+| Lettori video | 3 (VLC, FFmpeg, ExoPlayer) | 2: ExoPlayer, e VLC (libVLC) come riserva automatica o scelto dal pannello (`o.engLive` / `o.engMovie` / `o.engSeries`) |
 | VPN | OpenVPN (librerie native pesanti) | WireGuard dal pannello |
-| Dimensione APK | ~97 MB | circa 4-5 MB |
+| Dimensione APK | ~97 MB | circa 45 MB (libVLC e WireGuard pesano; senza VLC sarebbe 4-5 MB) |
 | Avvio | attese fisse di 2-5 secondi | nessuna attesa: logo immediato, Home già pronta |
 | Liste | in memoria | su disco (SQLite), letta solo la parte visibile |
 
@@ -32,7 +32,7 @@ Pacchetto `com.kairos.xc`: si installa **accanto** a Kairos Pro, Kairos TV e Kai
 - **Film e Serie TV** come MirkoTeam: categorie a sinistra e locandine a griglia (con Preferiti e «Continua a guardare»), schede, stagioni ed episodi, ricerca, profili (anche bambini).
 - Dal pannello: attivazione e scadenza, portali/playlist, cambio DNS, *Disconnetti*, visioni contemporanee, permessi, profili, collegamento di altre TV, messaggi (MSG), VPN, errori. In *Utenti online* la versione compare come `xc …`.
 - **Controllo remoto → Comandi**: riavvia, svuota cache e riavvia, aggiorna le liste, apri le impostazioni, aggiorna l'app, speed test (Cloudflare: il risultato torna al pannello), permesso per gli aggiornamenti, reimposta PIN, chiudi. Sono invisibili al cliente: nessun avviso che citi il fornitore o il pannello (dopo «Reimposta PIN» l'app chiede subito un PIN nuovo, come al primo avvio); durante la visione liste, permesso, speed test e scelta del PIN aspettano la chiusura del lettore.
-- **Aggiornamenti automatici** dalle release di questo repository.
+- **Aggiornamenti automatici** dal dominio dei download (`https://store-k.download/get/xc.json`, poi le riserve): niente pannello né GitHub (vedi `UpdFeed.kt`). Dalla 3.5.0 il file porta l'impronta SHA-256 dell'APK e l'app rifiuta un APK diverso (`CONTRATTO-FEED.md`).
 
 ## Qualità dell'immagine (versioni dello stesso canale 4K / FHD / HD / SD)
 
@@ -47,7 +47,7 @@ Con la linea buona la qualità non si tocca, **anche sulle chiavette da 1 GB** (
 - Il dispositivo debole tiene solo i buffer più piccoli (memoria); i flussi HLS a più qualità seguono la linea, non la chiavetta.
 - Anteprima nella lista canali: i canali FHD e 4K in HD se la playlist ce l'ha (prima l'SD).
 
-Non ci sono, di proposito: radio, catch up, multischermo, sveglia, registrazioni, guida TV a griglia, VLC, speed test nei menu (c'è solo quello chiesto dal pannello), anteprima video nella lista canali.
+Non ci sono, di proposito: radio, catch up, multischermo, sveglia, registrazioni, guida TV a griglia, speed test nei menu (c'è solo quello chiesto dal pannello). VLC c'è (`VlcActivity`), ma solo come riserva quando ExoPlayer non ce la fa o se il pannello lo impone; l'anteprima nel riquadro della lista canali c'è (primo OK).
 
 ## Adulti fuori dalla Home
 
@@ -115,10 +115,10 @@ Il titolare: «nonostante ci sta la lista, XC e Smarters risultano zero canali, 
 
 ## Messa in funzione (una volta sola)
 
-1. Crea su GitHub il repository **`kairos-xc`** (pubblico, altrimenti Downloader e l'aggiornamento automatico non scaricano l'APK) e carica questi file.
+1. Crea su GitHub il repository **`kairos-xc`** e carica questi file (può anche essere privato: le app installate scaricano gli aggiornamenti dal dominio dei download, non da GitHub).
 2. **Chiave di firma**: in *Settings → Secrets and variables → Actions* crea `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`. Puoi riusare gli stessi valori di Kairos TV, oppure crearne di nuovi con *Actions → Prepara segreti → Run workflow*.
    > ⚠️ Se perdi la chiave di firma non potrai più aggiornare l'app sui dispositivi dei clienti.
-3. Facoltativo, in *Variables*: `XC_APP_NAME` (nome sotto l'icona, predefinito «Kairos XC»), `KAIROS_SERVER_URL` (indirizzo del pannello), `KAIROS_DL_BASE` (indirizzo dei download e degli aggiornamenti; predefinito `https://store-k.download`).
+3. In *Variables*: `KAIROS_SERVER_URL` (indirizzo del pannello per le app: predefinito `https://api.store-k.download`, il dominio «per le app» del Worker; **mettere qui l'indirizzo vero**), `KAIROS_SERVER_URL_OLD` (indirizzi precedenti del pannello, separati da virgola: le TV già installate li provano se quello nuovo non risponde; vuoto di serie), `KAIROS_PANEL_HOSTS` (domini verso cui il pannello può spostare le app con «serverUrl», sottodomini compresi; di serie i domini degli indirizzi qui sopra). Facoltativi: `XC_APP_NAME` (nome sotto l'icona, predefinito «Kairos XC»), `KAIROS_DL_BASE` (indirizzo dei download e degli aggiornamenti; predefinito `https://store-k.download`), `KAIROS_DL_BASE2` (riserva). Nel codice non c'è nessun nome di persona né indirizzo personale: stanno tutti nelle variabili.
 
 ## Pubblicare una versione
 
@@ -126,13 +126,12 @@ Il titolare: «nonostante ci sta la lista, XC e Smarters risultano zero canali, 
 
 **A mano, come prima:** *Releases → Draft a new release* → tag `v1.0.0` (poi `v1.0.1`, `v1.1.0`…) → *Publish*. Dopo pochi minuti alla release sono allegati `kairos-xc.apk` e `kairos-xc.json`.
 
-- Link fisso per **Downloader** e per lo store:
-  `https://github.com/mariopiccolo8562-lang/kairos-xc/releases/latest/download/kairos-xc.apk`
-- Le app installate chiedono gli aggiornamenti a `https://store-k.download/get/xc.json` (indirizzo dei download `DL_BASE` in `app/build.gradle.kts`, variabile `KAIROS_DL_BASE`), poi al pannello `https://panel-kairos.com/get/xc.json`; scaricano l'APK dal link che c'è dentro (se non riesce, dalle basi successive) e propongono l'aggiornamento da sole. Solo se nessuno dei due risponde leggono `kairos-xc.json` dell'ultima release (riserva finché il repository è pubblico).
+- Link fisso per **Downloader** e per lo store: `https://github.com/<utente>/kairos-xc/releases/latest/download/kairos-xc.apk` (o, meglio, il link dello Store sul dominio dei download).
+- Le app installate chiedono gli aggiornamenti SOLO a `https://store-k.download/get/xc.json` (indirizzo dei download `DL_BASE` in `app/build.gradle.kts`, variabile `KAIROS_DL_BASE`) e poi alle riserve (`KAIROS_DL_BASE2` e i «mirrors» annunciati dal file, che valgono solo se il file porta l'impronta `sha256`); scaricano l'APK dal link che c'è dentro (se non riesce, dalle basi successive), ne controllano impronta, pacchetto, versione e firma, e propongono l'aggiornamento da sole (Android 12+: si installa da sola all'uscita). Né il pannello né GitHub sono più nella catena degli aggiornamenti (`UpdFeed.kt`, `UpdFeedTest`). Il `kairos-xc.json` della release è la copia da pubblicare sul dominio dei download; dalla 3.5.0 contiene `sha256` e `size` (`CONTRATTO-FEED.md`).
 
 ## Pannello
 
-Per ora l'app si presenta al pannello come Kairos TV (stesse funzioni) e si distingue in *Utenti online* dalla versione `xc …`. Gli aggiornamenti arrivano comunque da questo repository.
+L'app si presenta al pannello (solo lì, in https) con il nome `KairosTV/… KairosXC/…` e il campo `ver` = `xc …`: il pannello la riconosce da quelli. Verso le linee, le guide e lo speed test, dalla 3.5.0, si presenta come un browser qualunque (`Ua.kt`). Gli aggiornamenti arrivano dal dominio dei download, non da questo repository.
 
 ## Struttura
 

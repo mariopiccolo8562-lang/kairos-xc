@@ -1,0 +1,60 @@
+# Novità di Kairos XC
+
+## 3.5.0 — rete e sicurezza (dicembre 2026, in lavorazione sul ramo «sicurezza»: NON pubblicata, `versione.txt` non toccato)
+
+Il titolare ha deciso: app sicura e senza traffico in chiaro. Ordine di uscita: prima questa app nuova e il «passa a https» a
+tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della porta 8080.
+
+**Niente chiaro**
+- Il sistema non permette più l'http (`network_security_config.xml`, Manifest `usesCleartextTraffic=false`).
+- Un indirizzo di lista senza schema (`dominio:8080`) o in `http://` diventa `https://dominio` (la porta del chiaro si toglie: lo
+  stesso motore risponde sulla 443). Vale per liste Xtream e M3U, server di riserva, indirizzi salvati, guida esterna (`NetPolicy.kt`).
+- Il pannello può concedere il chiaro a un singolo dispositivo (campo facoltativo `allowHttp`, di serie spento = «solo https»):
+  l'indirizzo resta http e, dove il sistema lo blocca (Android 6+), il cliente legge «Questa lista è in chiaro (http): chiedi al
+  fornitore l'indirizzo https.» invece di un errore muto. Solo su Android 5.1 il chiaro passa davvero.
+- I redirect da https a http non si seguono più (liste, EPG, ExoPlayer). VLC fa la rete da sé: l'app gli dà solo indirizzi https
+  e rifiuta quelli http con la stessa frase.
+- La guida TV di riserva `epgitalia.tv` si chiede in https.
+
+**Nome anonimo**
+- Verso linee, guide, flussi e speed test l'app si presenta come un browser qualunque (`Ua.kt`), o con il nome «o.ua» scelto dal
+  pannello, che ora vale anche per le liste scaricate (prima solo per il lettore). L'identità `KairosXC/…` va SOLO al pannello,
+  in https, insieme al campo `ver` (ora anche all'apertura).
+
+**Segreto vero del dispositivo**
+- Il segreto è casuale (32 byte) e sta nella cassaforte (Vault / AndroidKeyStore); prima si ricavava dall'identificativo Android
+  con costanti nel codice ed era in chiaro su disco. Il codice visibile della TV non cambia.
+- Le TV già installate passano al segreto nuovo da sole: `POST /api/player/rekey {code, secret, newSecret}` dopo la prima apertura
+  riuscita; solo con «ok» l'app cambia. Con un pannello vecchio (rotta assente) resta tutto com'è e si riprova il giorno dopo
+  (`Rekey.kt`, `CONTRATTO-REKEY.md`).
+
+**VPN «Sempre attiva» a prova di caduta**
+- Con `vpn.mode = force` e VPN non attiva NON si aprono liste né flussi: «Connessione protetta non disponibile · riprovo…» e
+  nuovo tentativo da soli (liste dopo 20 s, canale dopo 5 s). Prima, dopo 6 s di attesa, tutto partiva in chiaro.
+- La VPN caduta si riaccende da sola: dopo 5 s, poi 15, poi ogni 30.
+- Lo scudo DNS riceve lo stato REALE della VPN: con la VPN caduta o negata resta almeno il DNS cifrato.
+- Il pannello può tornare al comportamento di prima con `vpn.strict = false` (`VpnGate.kt`).
+
+**DNS cifrato**
+- Il «nome del server non trovato» dal lettore (ExoPlayer) conta come dalle liste: può far partire la richiesta del DNS cifrato.
+- Quando lo scudo passa a «on» le liste ferme si riprovano subito (prima si aspettavano 30 minuti).
+- Il controllo dei server di riserva (`Portals.probe`, ogni 6 ore per playlist) ora gira davvero, nei menu e fuori visione.
+
+**Aggiornamenti sicuri**
+- Il file degli aggiornamenti porta `sha256` dell'APK: un APK diverso si rifiuta, anche se arriva da una riserva. I «mirrors» si
+  accettano solo da un file con l'impronta. Certificati non leggibili = errore (prima il controllo di firma si saltava).
+- `build.yml` scrive `sha256` e `size` nel `kairos-xc.json` (`CONTRATTO-FEED.md`).
+
+**Pannello spostabile solo verso domini conosciuti**
+- Un nuovo `serverUrl` dal pannello si accetta solo se il dominio è nella lista compilata (`KAIROS_PANEL_HOSTS` + domini di
+  `KAIROS_SERVER_URL` e `KAIROS_SERVER_URL_OLD`), sottodomini compresi (`PanelHosts.kt`).
+
+**Privacy nel codice**
+- L'indirizzo predefinito del pannello non contiene più nomi di persone: `https://api.store-k.download` (dominio «per le app» del
+  Worker), con `KAIROS_SERVER_URL` che lo sostituisce e `KAIROS_SERVER_URL_OLD` come riserva per le TV già installate.
+
+**Prove JVM nuove**: `NetPolicyTest`, `UaTest`, `PanelHostsTest`, `FeedShaTest`, `RekeyTest`, `VpnGateTest`.
+
+**Da fare prima di pubblicare**: Kairos Control deve avere la rotta `/api/player/rekey`, i campi `allowHttp` e `vpn.strict`
+(`CONTRATTO-STATO.md`) e il `sha256` nel file degli aggiornamenti; le variabili `KAIROS_SERVER_URL`, `KAIROS_SERVER_URL_OLD` e
+`KAIROS_PANEL_HOSTS` vanno impostate nel repository; le linee devono rispondere in https (443).
