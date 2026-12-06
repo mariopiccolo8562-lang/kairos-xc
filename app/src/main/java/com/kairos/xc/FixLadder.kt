@@ -1,0 +1,93 @@
+package com.kairos.xc
+
+/**
+ * Scala dei rimedi del lettore (6 dicembre 2026): solo le regole, senza Android, provate in FixLadderTest.
+ *
+ * Prima la scala stava dentro PlayerActivity.recover e sotto un blocco dell'operatore il passo «server» (dominio o IP di
+ * riserva) arrivava tardi: 2º posto dopo una ricarica (8 s di timeout + 1,2 s + altri 8 s), 5º posto in modalità semplice
+ * (oltre un minuto di schermo nero), e mai con il Wi-Fi debole (RSSI fra -120 e -76, dove stanno molte TV di casa).
+ *
+ * Ora si distingue l'ERRORE DI RETE PURA (la connessione non si apre, cade o resta muta: codici ExoPlayer 2000/2001/2002/2007,
+ * nome non risolto) e l'AVVIO LENTO (il canale non parte) dalla risposta del server (HTTP 403/404/5xx) e dal decoder (4xxx):
+ *  - errore di rete o avvio lento ⇒ «server» al primo o al secondo posto, anche in modalità semplice;
+ *  - con quegli errori il Wi-Fi debole non ferma il cambio server (è la rete che non arriva al server, non la banda);
+ *  - VLC non è un rimedio per un errore di rete pura: un altro lettore non aggira un blocco dell'operatore.
+ * Obiettivo: sotto blocco, cambio server entro 10-12 s (timeout di connessione 8 s, o StartGuard a 12 s).
+ */
+object FixLadder {
+    /** errori di ExoPlayer che sono rete pura: 2000 I/O generico (connessione caduta), 2001 connessione non riuscita,
+     *  2002 timeout, 2007 traffico in chiaro vietato. Non 2003-2006 (il server ha risposto), non 4xxx (decoder) */
+    fun netCode(code: Int): Boolean = code == 2000 || code == 2001 || code == 2002 || code == 2007
+
+    /** la connessione non si è proprio aperta (rifiutata, timeout, chiaro vietato): tipico di un blocco, server di riserva subito */
+    fun connectCode(code: Int): Boolean = code == 2001 || code == 2002 || code == 2007
+
+    /** l'errore di rete nel nome dell'errore del lettore (per i rimedi chiamati senza codice) */
+    fun netName(err: String): Boolean {
+        val e = err.lowercase()
+        return e.startsWith("io_network_") || e.startsWith("io_unspecified") || e.startsWith("io_cleartext") || e.startsWith("dns")
+    }
+
+    const val SLOW_START = "avvio lento"
+
+    /**
+     * I passi da provare, in ordine. [problem] = stall / freeze / error; [err] = descrizione; [longStall] = blocco lungo (non una
+     * serie di blocchi brevi); [device] = classe del dispositivo (Line.device); [netErr] = errore di rete pura (vedi [netCode]);
+     * [connect] = la connessione non si è aperta (vedi [connectCode]); [started] = il video era andato almeno 10 s prima dell'errore.
+     * In diretta, salvo per i blocchi brevi, l'ultimo passo è «other» (un'altra versione dello stesso canale, VariantPick).
+     */
+    fun ladder(live: Boolean, simple: Boolean, problem: String, err: String, longStall: Boolean, device: String,
+               netErr: Boolean, connect: Boolean, started: Boolean): List<String> {
+        val slow = problem == "stall" && longStall && err == SLOW_START
+        val base = if (live && simple && problem != "freeze") when (problem) {
+            // modalità semplice: prima lo stesso indirizzo, con la connessione di prima chiusa (linee con 1 sola connessione), poi il resto.
+            // Ma se il canale non parte o la rete non arriva al server, il server di riserva viene prima
+            "stall" -> when {
+                !longStall -> emptyList()
+                slow -> listOf("server", "alt", "same", "lighter")
+                else -> listOf("same", "same", "alt", "lighter", "server")
+            }
+            else -> when {
+                netErr && connect -> listOf("server", "same", "alt", "soft", "lighter")
+                netErr -> listOf("same", "server", "alt", "soft", "lighter")
+                else -> listOf("same", "same", "same", "alt", "server", "soft", "lighter")
+            }
+        } else if (live) when (problem) {
+            // video nero con l'audio (23 novembre 2026, il titolare: «con video nero… il secondo DNS entra?»): dopo il riavvio il DNS di riserva
+            "freeze" -> when {
+                err == "video nero" -> listOf("reload", "server", "soft", "alt", "lighter")
+                device == "D" || err == "immagine a scatti" -> listOf("reload", "lighter", "alt", "soft")
+                else -> listOf("reload", "soft", "alt", "lighter")
+            }
+            "stall" -> when {
+                slow -> listOf("server", "alt", "reload", "lighter") // canale che non parte: prima il server di riserva
+                longStall -> listOf("alt", "lighter", "reload", "server")
+                else -> listOf("lighter", "alt", "cushion")
+            }
+            else -> when {
+                // la connessione non si apre, o cade prima che il video sia mai partito: server di riserva per primo
+                netErr && (connect || !started) -> listOf("server", "reload", "alt", "soft", "lighter")
+                else -> listOf("reload", "server", "alt", "soft", "lighter")
+            }
+        } else when (problem) {
+            "stall" -> if (longStall) listOf("reload", "server", "reload") else listOf("cushion", "cushion")
+            else -> if (netErr && connect) listOf("server", "reload", "soft") else listOf("reload", "server", "soft")
+        }
+        return if (live && !(problem == "stall" && !longStall)) base + "other" else base
+    }
+
+    /**
+     * Il passo «server» si può fare? Serve una playlist in modo auto/rot con almeno 2 server, niente errori del decoder e una
+     * rete presente. Il Wi-Fi debole (RSSI -120..-76) lo ferma SOLO quando il problema è di banda: con un errore di rete pura o
+     * un avvio lento ([netErr]) si cambia server lo stesso.
+     */
+    fun serverAllowed(mode: String, cands: Int, decoderProblem: Boolean, netType: String, rssi: Int, netErr: Boolean): Boolean {
+        if (mode != "auto" && mode != "rot") return false
+        if (cands < 2 || decoderProblem || netType == "none") return false
+        if (!netErr && netType == "wifi" && rssi in -120..-76) return false
+        return true
+    }
+
+    /** VLC come ultimo rimedio: mai per un errore di rete pura (non aggira un blocco), sì per immagine ferma, decoder, avvio lento */
+    fun vlcAllowed(netErr: Boolean): Boolean = !netErr
+}
