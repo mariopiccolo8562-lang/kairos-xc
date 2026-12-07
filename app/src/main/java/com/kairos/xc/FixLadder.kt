@@ -36,6 +36,9 @@ object FixLadder {
      * [connect] = la connessione non si è aperta (vedi [connectCode]); [started] = il video era andato almeno 10 s prima dell'errore.
      * In diretta, salvo per i blocchi brevi, l'ultimo passo è «other» (un'altra versione dello stesso canale, VariantPick).
      */
+    /** errore dei quadretti verdi (Garbage): così arriva anche al pannello */
+    const val GREEN = "quadretti verdi"
+
     fun ladder(live: Boolean, simple: Boolean, problem: String, err: String, longStall: Boolean, device: String,
                netErr: Boolean, connect: Boolean, started: Boolean): List<String> {
         val slow = problem == "stall" && longStall && err == SLOW_START
@@ -55,6 +58,9 @@ object FixLadder {
         } else if (live) when (problem) {
             // video nero con l'audio (23 novembre 2026, il titolare: «con video nero… il secondo DNS entra?»): dopo il riavvio il DNS di riserva
             "freeze" -> when {
+                // quadretti verdi (7 dicembre 2026): il decoder sbaglia con questa versione del canale. Prima un'altra versione dello
+                // stesso canale (H.264, HD), poi l'altro formato; la decodifica software solo dove la CPU ce la fa (non sulle 1 GB)
+                err == GREEN -> if (device == "D") listOf("other", "alt", "reload") else listOf("soft", "other", "alt", "reload")
                 err == "video nero" -> listOf("reload", "server", "soft", "alt", "lighter")
                 device == "D" || err == "immagine a scatti" -> listOf("reload", "lighter", "alt", "soft")
                 else -> listOf("reload", "soft", "alt", "lighter")
@@ -71,7 +77,11 @@ object FixLadder {
             }
         } else when (problem) {
             "stall" -> if (longStall) listOf("reload", "server", "reload") else listOf("cushion", "cushion")
-            else -> if (netErr && connect) listOf("server", "reload", "soft") else listOf("reload", "server", "soft")
+            else -> when {
+                err == GREEN -> listOf("soft", "reload")
+                netErr && connect -> listOf("server", "reload", "soft")
+                else -> listOf("reload", "server", "soft")
+            }
         }
         return if (live && !(problem == "stall" && !longStall)) base + "other" else base
     }
