@@ -213,6 +213,10 @@ object Store {
         get() = p.getInt("quietTried", 0)
         set(v) = p.edit().putInt("quietTried", v).apply()
     /** versione per cui l'app è già passata da sola alla schermata «Installa» di Android (UpdDirect, 7 dicembre 2026) */
+    /** formato della diretta per linea (LineFmt), come testo */
+    var lineFmt: String
+        get() = p.getString("lineFmt", "") ?: ""
+        set(v) = p.edit().putString("lineFmt", v).apply()
     var directTried: Int
         get() = p.getInt("directTried", 0)
         set(v) = p.edit().putInt("directTried", v).apply()

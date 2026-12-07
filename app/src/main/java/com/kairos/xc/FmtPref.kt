@@ -47,6 +47,9 @@ object FmtPref {
         trim(now)
     }
 
+    /** formato buono di recente per il canale [key], o null (LineFmt vale solo per i canali senza un formato loro) */
+    @Synchronized fun goodIdx(key: String, now: Long): Int? { trim(now); return good[key]?.first }
+
     @Synchronized fun isTried(key: String, idx: Int, now: Long): Boolean {
         trim(now)
         return tried.containsKey("$key#$idx")

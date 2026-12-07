@@ -1078,6 +1078,12 @@ class PlayerActivity : BaseActivity(), Stoppable {
         // 6 dicembre 2026: l'ordine dei passi è in FixLadder (regole pure, provate a tavolino): con un errore di rete o un avvio
         // lento il server di riserva è al primo o al secondo posto, anche in modalità semplice; in diretta, quando il canale è
         // proprio fermo, l'ultimo passo è provare le altre versioni dello stesso canale (VariantPick)
+        // 7 dicembre 2026 (LineFmt): canale fermo e su questa linea l'altro formato funziona → si prova subito quello, prima delle
+        // riaperture dello stesso indirizzo della «Modalità semplice» (prima ci volevano circa 30 s)
+        if (fresh && live && urls.size == 2 && (kind == "stall" || kind == "freeze")) {
+            val lp = LineFmt.preferred(lineKey(), System.currentTimeMillis())
+            if (lp != null && lp != urlIdx && applyFix("alt")) { fixAt = mono(); return }
+        }
         val ladder = FixLadder.ladder(live, simple, problem, problemErr, longStall, Line.device(), netErr, connectErr, errStarted)
         // stesso problema tornato dopo l'ultima soluzione possibile: si ricomincia (una volta) dal primo passo
         if (fresh && step >= ladder.size) step = 0
@@ -1186,6 +1192,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             val now = mono()
             val key = fmtKey()
             FmtPref.tried(key, urlIdx, now)
+            if (urls.size == 2) LineFmt.bad(lineKey(), urlIdx, System.currentTimeMillis())
             val nx = FmtPref.nextAlt(key, urlIdx, now, urls.size)
             if (nx == null) false else {
                 lastAction = "formato alternativo"
@@ -1288,6 +1295,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun eventId(): String = if (live) (baseRow ?: row)?.s("k") ?: "" else vodId
     /** chiave del canale per il formato (FmtPref): playlist + canale, uguale per tutte le versioni */
     private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey()
+    /** la linea (playlist) del canale: LineFmt ricorda il formato per linea */
+    private fun lineKey(): String = row?.s("pl").orEmpty()
     /** voci del pannello «o.startAlt» / «o.startNa» (secondi; 0 = mai), assenti = 6 e 12 come nel Player */
     private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF))
     private fun startNaSec(): Int = StartGuard.naSec(Remote.rc().optInt("o.startNa", StartGuard.NA_DEF))
@@ -1329,6 +1338,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (now - playStartAt < FmtPref.SETTLE_MS || lastStallAt >= playStartAt) return
         fmtSaved = true
         FmtPref.good(fmtKey(), urlIdx, now)
+        if (urls.size == 2) LineFmt.good(lineKey(), urlIdx, System.currentTimeMillis())
     }
 
     /** versione più leggera dello stesso canale (mai una HEVC come ripiego di un canale che non lo è) */
@@ -1641,6 +1651,11 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 urls = list
                 // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
                 urlIdx = FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                // 7 dicembre 2026 (LineFmt): canale senza un formato suo → quello che su questa linea funziona (ricordato 7 giorni)
+                if (list.size == 2 && FmtPref.goodIdx(fmtKey(), mono()) == null) {
+                    val lp = LineFmt.preferred(lineKey(), System.currentTimeMillis())
+                    if (lp != null && lp != urlIdx && !FmtPref.isTried(fmtKey(), lp, mono())) urlIdx = lp
+                }
                 if (!variant) startAltDone = false
                 altTried = 0
                 forceHls = false

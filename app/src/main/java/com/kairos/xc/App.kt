@@ -30,6 +30,7 @@ class App : Application() {
         if (trailerProcess) return
         I = this
         Store.init(this)
+        LineFmt.io = ({ Store.lineFmt } to { v: String -> Store.lineFmt = v }) // formato per linea, ricordato 7 giorni (7 dicembre 2026)
         Db.init(this)
         lite = detectLite()
         max = Store.liteMode == "max"
