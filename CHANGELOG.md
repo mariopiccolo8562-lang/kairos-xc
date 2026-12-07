@@ -1,6 +1,12 @@
 # Novità di Kairos XC
 
-## 3.5.0 — rete e sicurezza (dicembre 2026, in lavorazione sul ramo «sicurezza»: NON pubblicata, `versione.txt` non toccato)
+## 3.5.0 — rete e sicurezza (pubblicata il 7 dicembre 2026 con l'ok del titolare)
+
+**Revisione di sicurezza del 7 dicembre**
+- Riserve del pannello anche quando all'indirizzo c'è una pagina d'errore (come la 404 di Cloudflare di workers.dev del 4 dicembre),
+  una pagina non JSON o un errore 5xx; una riserva vale solo se risponde da pannello (`PanelReply`).
+- Spostamento del pannello solo se `/api/player/ping` risponde `{"service":"kairos"}`.
+- Risposte lette in memoria fermate oltre 24 MB (`Http.Capped`) invece di chiudere l'app.
 
 Il titolare ha deciso: app sicura e senza traffico in chiaro. Ordine di uscita: prima questa app nuova e il «passa a https» a
 tutti dal pannello, poi il contatore delle app vecchie, poi la chiusura della porta 8080.
