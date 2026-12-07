@@ -212,6 +212,14 @@ object Store {
     var quietTried: Int
         get() = p.getInt("quietTried", 0)
         set(v) = p.edit().putInt("quietTried", v).apply()
+    /** versione per cui l'app è già passata da sola alla schermata «Installa» di Android (UpdDirect, 7 dicembre 2026) */
+    var directTried: Int
+        get() = p.getInt("directTried", 0)
+        set(v) = p.edit().putInt("directTried", v).apply()
+    /** quando l'app ha fatto partire l'installazione della versione nuova (0 = no): la versione nuova si riapre da sola (Reopen) */
+    var selfInstallAt: Long
+        get() = p.getLong("selfInstallAt", 0L)
+        set(v) = p.edit().putLong("selfInstallAt", v).commit().let { }
     /** ultimo aggiornamento senza conferma non riuscito: versione ed esito di Android (2 = bloccato, es. «Blocco automatico») */
     val quietFailCode: Int get() = p.getInt("quietFailCode", 0)
     val quietFailSt: Int get() = p.getInt("quietFailSt", 0)

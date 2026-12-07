@@ -352,6 +352,15 @@ object Updater {
         if (askedCode == u.code || busy.get()) return
         askedCode = u.code
         afterLater = null
+        // 7 dicembre 2026 (UpdDirect): versione già pronta sotto Android 12 → dritti alla schermata «Installa» di Android, una
+        // volta per versione (se il cliente la chiude, la prossima volta c'è la finestra di sempre con «Più tardi»)
+        val r = ready
+        if (r != null && UpdDirect.go(Build.VERSION.SDK_INT, r.exists(), Store.directTried, u.code)) {
+            Store.directTried = u.code
+            Ui.toast("Aggiornamento ${u.ver} pronto: premi «Installa». L'app si riapre da sola")
+            install(a, r)
+            return
+        }
         prompt(a, u)
     }
 
@@ -490,6 +499,7 @@ object Updater {
 
     private fun install(a: Activity, apk: File) {
         installWhenReady = false
+        try { Store.selfInstallAt = System.currentTimeMillis() } catch (_: Exception) {} // la versione nuova si riapre da sola (Reopen)
         if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
             if (ViaStore.start(a, apk)) return // lo Store ha già il permesso: il cliente non deve accenderlo per questa app
             // senza il permesso Android non installa: lo si dice chiaramente, si apre la sua schermata e al ritorno si riparte da soli
