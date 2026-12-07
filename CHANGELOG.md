@@ -1,5 +1,13 @@
 # Novità di Kairos XC
 
+## 3.5.1 — quadretti verdi e aggiornamento a un tocco (pubblicata il 7 dicembre 2026 con l'ok del titolare)
+
+- **Quadretti verdi** (`Garbage`, `PlayerActivity.checkGarbage`): sulle chiavette deboli, nel primo minuto di ogni canale, ogni 3 s
+  un ritaglio 160×90 dal centro del video (PixelCopy). Due ritagli di fila a mosaico verde → guasto del decoder: altra versione del
+  canale, altro formato, ricarica, poi VLC; l'errore «quadretti verdi» arriva al pannello. Soglie stimate (non provate su una TV vera).
+- **Aggiornamento a un tocco** (`UpdDirect`, `Reopen`): sotto Android 12, con la versione già scaricata, dritti alla schermata
+  «Installa» di Android (una volta per versione) e, fino ad Android 9, l'app si riapre da sola dopo l'installazione.
+
 ## 3.5.0 — rete e sicurezza (pubblicata il 7 dicembre 2026 con l'ok del titolare)
 
 **Revisione di sicurezza del 7 dicembre**
