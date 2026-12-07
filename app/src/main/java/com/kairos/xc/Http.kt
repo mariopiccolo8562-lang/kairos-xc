@@ -182,10 +182,14 @@ object Http {
         return if ("gzip".equals(c.contentEncoding, ignoreCase = true)) GZIPInputStream(raw, 32 * 1024) else raw
     }
 
-    fun text(url: String, method: String = "GET", body: String? = null, connectMs: Int = 15_000, readMs: Int = 30_000, ua: String? = null, strict: Boolean = false): Resp {
+    /** risposte lette tutte in memoria (pannello, schede dei film, controllo della linea): oltre questo limite si rinuncia invece
+        di chiudere l'app per memoria esaurita (7 dicembre 2026). Le liste grandi (canali, film, guida) si leggono a flusso, non da qui */
+    const val MAX_TEXT_BYTES = 24L * 1024 * 1024
+
+    fun text(url: String, method: String = "GET", body: String? = null, connectMs: Int = 15_000, readMs: Int = 30_000, ua: String? = null, strict: Boolean = false, maxBytes: Long = MAX_TEXT_BYTES): Resp {
         val c = open(url, method, body, connectMs, readMs, ua, strict)
         try {
-            val t = stream(c).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val t = Capped(stream(c), maxBytes).bufferedReader(Charsets.UTF_8).use { it.readText() }
             return Resp(c.responseCode, t)
         } finally {
             c.disconnect()
@@ -225,4 +229,14 @@ object Net {
             else -> ""
         }
     } catch (_: Exception) { "" }
+}
+
+/** flusso che si ferma con un errore oltre [max] byte (dopo la decompressione gzip): una risposta enorme o infinita non esaurisce la memoria */
+class Capped(private val inner: InputStream, private val max: Long) : InputStream() {
+    private var n = 0L
+    private fun count(k: Int): Int { if (k > 0) { n += k; if (n > max) throw java.io.IOException("Risposta troppo grande (oltre ${max / (1024 * 1024)} MB)") }; return k }
+    override fun read(): Int { val b = inner.read(); if (b >= 0) count(1); return b }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = count(inner.read(b, off, len))
+    override fun available(): Int = inner.available()
+    override fun close() = inner.close()
 }

@@ -253,16 +253,20 @@ object Panel {
     private fun post(path: String, body: JSONObject, connectMs: Int = 12_000, readMs: Int = 20_000): Pair<Int, JSONObject?> {
         if (base.isEmpty()) throw Err("Server non configurato")
         // verso il pannello l'app si presenta con il suo nome (UA_PANEL): è così che il pannello la riconosce. Mai verso le linee
-        val r = try { Http.text(base + path, "POST", body.toString(), connectMs, readMs, ua = Http.UA_PANEL, strict = true) } catch (e: Exception) {
-            // il pannello aveva indicato un indirizzo nuovo che non risponde (o l'indirizzo compilato è cambiato con l'aggiornamento):
-            // si riprova con quello dell'app e poi con quelli precedenti
+        fun send(at: String): Http.Resp? = try { Http.text(at + path, "POST", body.toString(), connectMs, readMs, ua = Http.UA_PANEL, strict = true) } catch (_: Exception) { null }
+        val r = send(base)
+        val j = r?.let { PanelReply.json(it.text) }
+        // il pannello non risponde, oppure a questo indirizzo c'è una pagina d'errore (4 dicembre 2026: workers.dev spento dava la
+        // pagina 404 di Cloudflare) o un errore del server: si riprova con l'indirizzo dell'app e poi con quelli precedenti.
+        // Una riserva si accetta solo se risponde da pannello (PanelReply.usable), mai con un'altra pagina d'errore
+        if (r == null || PanelReply.broken(r.code, j)) {
             for (home in fallbacks(base)) {
-                val r2 = try { Http.text(home + path, "POST", body.toString(), connectMs, readMs, ua = Http.UA_PANEL, strict = true) } catch (_: Exception) { null }
-                if (r2 != null && r2.code < 500) { Store.server = home; return r2.code to (try { JSONObject(r2.text) } catch (_: Exception) { null }) }
+                val r2 = send(home) ?: continue
+                val j2 = PanelReply.json(r2.text)
+                if (PanelReply.usable(r2.code, j2)) { Store.server = home; return r2.code to j2 }
             }
-            throw Err("Impossibile raggiungere il server")
+            if (r == null) throw Err("Impossibile raggiungere il server")
         }
-        val j = try { JSONObject(r.text) } catch (_: Exception) { null }
         return r.code to j
     }
 
@@ -308,7 +312,8 @@ object Panel {
         val mv = s.setting("serverUrl").trimEnd('/')
         if (mv.startsWith("https://") && mv != base && PanelHosts.allowed(mv, BuildConfig.PANEL_HOSTS)) {
             // si passa al nuovo indirizzo solo se risponde davvero (un errore di battitura non blocca tutte le TV)
-            val ok = try { Http.text("$mv/api/player/ping", connectMs = 8_000, readMs = 8_000, ua = Http.UA_PANEL, strict = true).code == 200 } catch (_: Exception) { false }
+            // e che a rispondere sia proprio il pannello Kairos ({"service":"kairos"}), non una pagina qualunque con «200»
+            val ok = try { Http.text("$mv/api/player/ping", connectMs = 8_000, readMs = 8_000, ua = Http.UA_PANEL, strict = true).let { PanelReply.isKairosPing(it.code, it.text) } } catch (_: Exception) { false }
             if (ok) Store.server = mv
         }
         // nella copia salvata resta solo la modalità VPN, mai la configurazione (solo in memoria)
