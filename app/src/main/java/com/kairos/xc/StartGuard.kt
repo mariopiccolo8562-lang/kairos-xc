@@ -18,6 +18,9 @@ object StartGuard {
     /** 3.5.2: prima di 10 s dall'apertura non si interviene mai, qualunque cosa dica il pannello (come nella 3.4.59) */
     const val MIN_SEC = 10
 
+    /** 3.5.3: «avvio lento» con la scorta «Come MirkoTeam» (Players.mtBuf, 8 s prima di partire): almeno 20 s */
+    fun mtNa(sec: Int): Int = maxOf(sec, 20)
+
     /** secondi per l'altro formato dal valore del pannello: 0 o meno = mai, altrimenti fra 10 e 30 */
     fun altSec(v: Int): Int = if (v <= 0) 0 else v.coerceIn(MIN_SEC, 30)
 

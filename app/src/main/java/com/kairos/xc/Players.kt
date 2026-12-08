@@ -33,7 +33,31 @@ object Players {
     /** buffer per classe (KAIROS_ADAPTIVE §2): min / max / avvio / ripresa in ms, tetto in MB, back buffer in ms */
     class Buf(val min: Int, val max: Int, val start: Int, val rebuffer: Int, val mb: Int, val back: Int)
 
-    fun buf(live: Boolean, cls: Int, mode: String = Remote.player("p.buffer", "balanced")): Buf {
+    /**
+     * 3.5.3 (8 dicembre 2026, il titolare: «mi dicono tutti che MirkoTeam va meglio»): «Come MirkoTeam» = scorta grande prima
+     * di partire e dopo un blocco (8 s), invece di 0,8-1,5 s e 3-6 s. MirkoTeam (app OTTRun) è impostato con 10 s di scorta di
+     * ExoPlayer: parte qualche secondo dopo ma non si ferma a ogni calo del Wi-Fi. Con la scorta corta un canale su una rete al
+     * limite si bloccava «ogni 5 secondi» (riparte con 3 s, finisce, si ferma). Vale anche con la modalità semplice ([simple]).
+     */
+    const val MT_START_MS = 8_000
+
+    fun mtBuf(live: Boolean, cls: Int): Buf = if (live) when (cls) {
+        Line.WEAK -> Buf(20_000, 40_000, MT_START_MS, MT_START_MS, 16, 0)
+        else -> Buf(20_000, 60_000, MT_START_MS, MT_START_MS, 32, 0)
+    } else when (cls) {
+        Line.WEAK -> Buf(25_000, 50_000, 6_000, 6_000, 32, 6_000)
+        else -> Buf(25_000, 90_000, 6_000, 6_000, 64, 12_000)
+    }
+
+    /** la scorta «Come MirkoTeam» è in uso (voce p.buffer = «mt», oppure la modalità semplice) */
+    fun mtMode(mode: String = Remote.player("p.buffer", "balanced"), simple: Boolean = Remote.simple()): Boolean = mode == "mt" || simple
+
+    fun buf(live: Boolean, cls: Int, mode: String = Remote.player("p.buffer", "balanced"), simple: Boolean = Remote.simple()): Buf {
+        if (mtMode(mode, simple)) {
+            val b = mtBuf(live, cls)
+            val mb = (b.mb * (if (App.tiny) 0.75 else 1.0)).toInt().coerceAtLeast(12) // 1 GB: 12 MB bastano per 8 s anche in FHD
+            return Buf(b.min, b.max, b.start, b.rebuffer, mb, if (App.tiny) 0 else b.back)
+        }
         val b = (if (live) when (cls) {
         Line.WEAK -> Buf(12_000, 30_000, 1_500, 6_000, 16, 0)
         Line.GOOD -> Buf(15_000, 60_000, 800, 3_000, 32, 0)
@@ -133,8 +157,8 @@ object Players {
         else {
             val b = buf(live, cls)
             DefaultLoadControl.Builder()
-                // modalità semplice: dopo un blocco si riparte con 1 s di video, come MirkoTeam (di solito 3 - 6 s)
-                .setBufferDurationsMs(b.min, b.max, b.start, if (live && Remote.simple()) minOf(1_000, b.rebuffer) else b.rebuffer)
+                // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
+                .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)
                 .setTargetBufferBytes(b.mb shl 20)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .setBackBuffer(b.back, false)

@@ -11,7 +11,12 @@
 - https: il ponte apre solo il tunnel (certificati e cifratura restano tra app e server). http: una richiesta per collegamento.
 - Se il DNS su HTTPS non risponde si usa il DNS normale, come prima. Il pannello Kairos non passa dal ponte.
 - La VPN interna di Android (DnsShieldService) resta solo come riserva se il ponte non parte.
-- Prove: `DnsInAppTest` (risposte DNS, memoria, «non esiste», ripiego, ponte http e tunnel https con server finti).
+- **Scorta «Come MirkoTeam»** (voce «Buffer di rete» = `mt`, nuova): 8 s di video prima di partire e dopo un blocco (prima
+  0,8-1,5 s e 3-6 s). MirkoTeam ha 10 s: parte qualche secondo dopo ma non si ferma a ogni calo del Wi-Fi («si blocca ogni 5
+  secondi» con la scorta corta). L'«avvio lento» con questa scorta scatta solo dopo 20 s (`StartGuard.mtNa`).
+- **Modalità semplice (come MirkoTeam)** corretta: dopo un blocco ripartiva con 1 s di video (il contrario di MirkoTeam); ora usa
+  la stessa scorta grande. Resta «apri il canale e lascialo andare» senza interventi sui blocchi brevi.
+- Prove: `DnsInAppTest`, `MtBufferTest` (risposte DNS, memoria, «non esiste», ripiego, ponte http e tunnel https con server finti).
 - Da provare sulla TV: canali live (ExoPlayer e VLC), film, liste, loghi, cambio canale, con e senza VPN Kairos.
 
 ## 3.5.2 — stabilità (pubblicata l'8 dicembre 2026 con l'ok del titolare)
