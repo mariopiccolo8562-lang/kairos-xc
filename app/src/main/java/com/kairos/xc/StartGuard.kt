@@ -4,21 +4,25 @@ package com.kairos.xc
  * Canale in diretta che non parte — portato da Kairos Pro 2.8.19 (StartGuard del Player) il 6 dicembre 2026.
  *
  * Finché il canale non ha mai mostrato l'immagine né è arrivato a «pronto»:
- *  1. dopo [altSec] secondi (di serie 6) dall'apertura si prova lo STESSO canale nell'altro formato (TS ↔ HLS), una volta;
- *  2. dopo [naSec] secondi (di serie 12) dall'apertura il canale è «avvio lento»: in XC parte la scala dei rimedi (FixLadder),
- *     che per l'avvio lento mette il server di riserva al primo posto (sotto blocco, cambio server entro 12 s).
+ *  1. dopo [altSec] secondi (di serie MAI, 3.5.2) dall'apertura si prova lo STESSO canale nell'altro formato (TS ↔ HLS), una volta;
+ *  2. dopo [naSec] secondi (di serie 10) dall'apertura il canale è «avvio lento»: in XC parte la scala dei rimedi (FixLadder),
+ *     che per l'avvio lento prova prima l'altro formato e poi il server di riserva.
+ * 3.5.2 (8 dicembre 2026): tempi della 3.4.59, nessun intervento prima di 10 s. Nella 3.5.0/3.5.1 l'altro formato partiva a 6 s
+ * e il cambio server a 12 s: un canale solo lento (tipico dei FHD e delle TV lente) veniva interrotto e spostato di server.
  * Mai a metà visione (solo prima della prima immagine) e mai per le radio (arrivano a «pronto» senza immagine). Voci del
  * pannello «o.startAlt» e «o.startNa» (0 = mai). Qui solo le regole, senza Android (provate in StartGuardTest).
  */
 object StartGuard {
-    const val ALT_DEF = 6
-    const val NA_DEF = 12
+    const val ALT_DEF = 0
+    const val NA_DEF = 10
+    /** 3.5.2: prima di 10 s dall'apertura non si interviene mai, qualunque cosa dica il pannello (come nella 3.4.59) */
+    const val MIN_SEC = 10
 
-    /** secondi per l'altro formato dal valore del pannello: 0 o meno = mai, altrimenti fra 3 e 30 */
-    fun altSec(v: Int): Int = if (v <= 0) 0 else v.coerceIn(3, 30)
+    /** secondi per l'altro formato dal valore del pannello: 0 o meno = mai, altrimenti fra 10 e 30 */
+    fun altSec(v: Int): Int = if (v <= 0) 0 else v.coerceIn(MIN_SEC, 30)
 
-    /** secondi per «avvio lento»: 0 o meno = mai, altrimenti fra 6 e 60 */
-    fun naSec(v: Int): Int = if (v <= 0) 0 else v.coerceIn(6, 60)
+    /** secondi per «avvio lento»: 0 o meno = mai, altrimenti fra 10 e 60 */
+    fun naSec(v: Int): Int = if (v <= 0) 0 else v.coerceIn(MIN_SEC, 60)
 
     /**
      * Cosa fare adesso: "" niente, "alt" altro formato, "na" canale che non parte.
@@ -31,4 +35,11 @@ object StartGuard {
         if (altSec > 0 && !altDone && canAlt && elapsedMs >= altSec * 1000L) return "alt"
         return ""
     }
+
+    /**
+     * 3.5.2: il passo «alt» segna il formato «già provato» (FmtPref, 10 minuti) solo per un guasto vero. Per un canale solo
+     * lento a partire ([problem] vuoto = l'altro formato chiesto da StartGuard, oppure l'errore «avvio lento») no: la volta dopo
+     * il canale può ripartire dal suo formato di sempre.
+     */
+    fun altMarksTried(problem: String, err: String): Boolean = problem.isNotEmpty() && err != FixLadder.SLOW_START
 }

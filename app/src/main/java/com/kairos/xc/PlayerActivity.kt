@@ -1142,10 +1142,11 @@ class PlayerActivity : BaseActivity(), Stoppable {
             true
         }
         "alt" -> if (!live || urls.size < 2) false else {
-            // il formato in uso non è andato: per questo canale non ci si torna per 10 minuti (niente ping-pong TS ↔ HLS, FmtPref)
+            // il formato in uso non è andato: per questo canale non ci si torna per 10 minuti (niente ping-pong TS ↔ HLS, FmtPref).
+            // 3.5.2: non per un canale solo lento a partire (StartGuard.altMarksTried)
             val now = mono()
             val key = fmtKey()
-            FmtPref.tried(key, urlIdx, now)
+            if (StartGuard.altMarksTried(problem, problemErr)) FmtPref.tried(key, urlIdx, now)
             val nx = FmtPref.nextAlt(key, urlIdx, now, urls.size)
             if (nx == null) false else {
                 lastAction = "formato alternativo"
@@ -1248,15 +1249,15 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun eventId(): String = if (live) (baseRow ?: row)?.s("k") ?: "" else vodId
     /** chiave del canale per il formato (FmtPref): playlist + canale, uguale per tutte le versioni */
     private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey()
-    /** voci del pannello «o.startAlt» / «o.startNa» (secondi; 0 = mai), assenti = 6 e 12 come nel Player */
+    /** voci del pannello «o.startAlt» / «o.startNa» (secondi; 0 = mai). 3.5.2: assenti = mai e 10, mai sotto i 10 s (come la 3.4.59) */
     private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF))
     private fun startNaSec(): Int = StartGuard.naSec(Remote.rc().optInt("o.startNa", StartGuard.NA_DEF))
 
     /**
      * Canale che non parte (StartGuard, portato dal Player il 6 dicembre 2026): finché non c'è né «pronto» né un'immagine,
-     * a 6 s si prova l'altro formato (una volta per canale, senza riazzerare il conteggio), a 12 s è «avvio lento» e parte la
-     * scala dei rimedi, che per l'avvio lento mette il server di riserva al primo posto. I secondi si contano da ogni apertura
-     * (startUrl): ogni passo della scala ha i suoi 12 s. Mai per le radio (arrivano a «pronto» senza immagine).
+     * 3.5.2: niente prima di 10 s (come la 3.4.59); a 10 s è «avvio lento» e parte la scala dei rimedi (prima l'altro formato,
+     * poi il server di riserva). I secondi si contano da ogni apertura (startUrl): ogni passo della scala ha i suoi 10 s. Mai per
+     * le radio (arrivano a «pronto» senza immagine). Se il flusso era stato portato in https, prima di tutto si torna all'http.
      */
     private fun checkStartGuard() {
         val p = player ?: return
@@ -1265,7 +1266,18 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (st == Player.STATE_IDLE || st == Player.STATE_ENDED) return
         val now = mono()
         val canAlt = problem.isEmpty() && urls.size > 1 && FmtPref.nextAlt(fmtKey(), urlIdx, now, urls.size) != null
-        when (StartGuard.decide(now - chanStartAt, firstReady, chanShown, startAltSec(), startNaSec(), startAltDone, canAlt)) {
+        val what = StartGuard.decide(now - chanStartAt, firstReady, chanShown, startAltSec(), startNaSec(), startAltDone, canAlt)
+        if (what.isEmpty()) return
+        // 3.5.2: il flusso andava al gemello https e non parte: subito l'http del pannello (Http.tryClear, come su onPlayerError),
+        // con i suoi 10 s, prima di cambiare formato o server. Una volta sola: durante la prova Http.httpsUsed è falso
+        val cur = curUrl()
+        if (Http.httpsUsed(cur)) {
+            Http.tryClear(cur)
+            event("stall", "https del server non va: provo l'http del pannello", "applicato", "avvio oltre ${(now - chanStartAt) / 1000} s")
+            startUrl()
+            return
+        }
+        when (what) {
             "alt" -> {
                 startAltDone = true
                 keepGuardClock = true

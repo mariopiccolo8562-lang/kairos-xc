@@ -1,26 +1,39 @@
 package com.kairos.xc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Canale che non parte (portato dal Player): le regole di [StartGuard] */
+/** Canale che non parte (portato dal Player): le regole di [StartGuard]. 3.5.2: tempi della 3.4.59, niente prima di 10 s */
 class StartGuardTest {
-    private fun d(sec: Double, ready: Boolean = false, shown: Boolean = false, alt: Int = 6, na: Int = 12, altDone: Boolean = false, canAlt: Boolean = true) =
+    private fun d(sec: Double, ready: Boolean = false, shown: Boolean = false, alt: Int = StartGuard.altSec(StartGuard.ALT_DEF),
+                  na: Int = StartGuard.naSec(StartGuard.NA_DEF), altDone: Boolean = false, canAlt: Boolean = true) =
         StartGuard.decide((sec * 1000).toLong(), ready, shown, alt, na, altDone, canAlt)
 
     @Test fun vociDelPannello() {
-        assertEquals(6, StartGuard.altSec(6)); assertEquals(4, StartGuard.altSec(4)); assertEquals(10, StartGuard.altSec(10))
+        assertEquals("di serie l'altro formato a parte non c'è", 0, StartGuard.altSec(StartGuard.ALT_DEF))
+        assertEquals(10, StartGuard.naSec(StartGuard.NA_DEF))
+        assertEquals(10, StartGuard.altSec(10)); assertEquals(20, StartGuard.altSec(20))
         assertEquals("0 = mai", 0, StartGuard.altSec(0)); assertEquals(0, StartGuard.altSec(-1))
-        assertEquals("minimo 3", 3, StartGuard.altSec(1)); assertEquals("massimo 30", 30, StartGuard.altSec(99))
+        assertEquals("minimo 10 anche se il pannello dice 6", 10, StartGuard.altSec(6)); assertEquals("massimo 30", 30, StartGuard.altSec(99))
         assertEquals(12, StartGuard.naSec(12)); assertEquals(20, StartGuard.naSec(20))
-        assertEquals("0 = mai", 0, StartGuard.naSec(0)); assertEquals("minimo 6", 6, StartGuard.naSec(2)); assertEquals("massimo 60", 60, StartGuard.naSec(300))
+        assertEquals("0 = mai", 0, StartGuard.naSec(0)); assertEquals("minimo 10", 10, StartGuard.naSec(2)); assertEquals("minimo 10", 10, StartGuard.naSec(6))
+        assertEquals("massimo 60", 60, StartGuard.naSec(300))
     }
 
-    @Test fun diSerie6e12() {
-        assertEquals("", d(0.0)); assertEquals("", d(5.9))
-        assertEquals("alt", d(6.0)); assertEquals("alt", d(8.0))
-        assertEquals("già provato: si aspetta", "", d(8.0, altDone = true))
-        assertEquals("na", d(12.0, altDone = true)); assertEquals("na", d(30.0, altDone = true))
+    @Test fun diSerieNienteFinoA10Secondi() {
+        for (t in listOf(0.0, 5.9, 6.0, 8.0, 9.9)) assertEquals("a $t s", "", d(t))
+        assertEquals("na", d(10.0)); assertEquals("na", d(30.0))
+    }
+
+    @Test fun vecchieVociDelPannelloNonAnticipano() {
+        // un pannello che manda ancora 6 e 12 (3.5.1): niente a 6 s, l'altro formato a 10 s, l'avvio lento a 12 s
+        val alt = StartGuard.altSec(6); val na = StartGuard.naSec(12)
+        assertEquals("", d(6.0, alt = alt, na = na)); assertEquals("", d(9.9, alt = alt, na = na))
+        assertEquals("alt", d(10.0, alt = alt, na = na))
+        assertEquals("già provato: si aspetta", "", d(11.0, alt = alt, na = na, altDone = true))
+        assertEquals("na", d(12.0, alt = alt, na = na, altDone = true))
     }
 
     @Test fun canaleGiaPartito() {
@@ -29,18 +42,24 @@ class StartGuardTest {
     }
 
     @Test fun senzaAltroFormato() {
-        assertEquals("", d(8.0, canAlt = false))
-        assertEquals("na", d(12.0, canAlt = false))
+        assertEquals("", d(8.0, alt = 10, canAlt = false))
+        assertEquals("na", d(12.0, alt = 10, canAlt = false))
     }
 
     @Test fun voceMai() {
-        assertEquals("altro formato mai", "", d(8.0, alt = 0))
+        assertEquals("altro formato mai", "", d(9.0, alt = 0, na = 0))
         assertEquals("avvio lento mai", "", d(60.0, na = 0, altDone = true))
         assertEquals("tutti e due mai", "", d(120.0, alt = 0, na = 0))
     }
 
     @Test fun avvioLentoPrimaDelCambio() {
-        // pannello con l'avvio lento più presto del cambio di formato: vince l'avvio lento (server di riserva)
         assertEquals("na", d(10.0, alt = 15, na = 10))
+    }
+
+    @Test fun formatoGiaProvatoSoloPerUnGuastoVero() {
+        assertFalse("altro formato chiesto da StartGuard", StartGuard.altMarksTried("", ""))
+        assertFalse("avvio solo lento", StartGuard.altMarksTried("stall", FixLadder.SLOW_START))
+        assertTrue(StartGuard.altMarksTried("error", "io_bad_http_status · HTTP 404"))
+        assertTrue(StartGuard.altMarksTried("stall", "rotellina per oltre 10 s"))
     }
 }
