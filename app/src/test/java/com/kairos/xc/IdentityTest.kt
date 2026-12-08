@@ -48,6 +48,8 @@ class IdentityTest {
         assertEquals("rete", "retry", Identity.altOutcome(-1, false))
         assertEquals("troppe richieste", "retry", Identity.altOutcome(429, true))
         assertEquals("pagina non leggibile", "retry", Identity.altOutcome(502, false))
+        assertEquals("pannello sovraccarico con JSON", "retry", Identity.altOutcome(503, true))
+        assertEquals("retry", Identity.altOutcome(500, true))
         assertEquals("il pannello dice di no", "done", Identity.altOutcome(403, true))
         assertEquals("done", Identity.altOutcome(400, true))
     }

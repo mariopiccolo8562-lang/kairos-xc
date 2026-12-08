@@ -54,6 +54,16 @@ class PortalRotationTest {
         )
     }
 
+    /** 3.5.2: avvio lento → server di riserva solo per quel canale: si spostano i due formati, il percorso resta */
+    @Test
+    fun rebaseUrlMovesBothLiveFormatsOfOneChannel() {
+        val urls = listOf("http://main.example:8080/live/u/p/1.ts", "http://main.example:8080/live/u/p/1.m3u8")
+        assertEquals(
+            listOf("http://backup.example:8080/live/u/p/1.ts", "http://backup.example:8080/live/u/p/1.m3u8"),
+            urls.map { Portals.rebaseUrl(it, "http://main.example:8080", "http://backup.example:8080") },
+        )
+    }
+
     @Test
     fun playlistRebaseOriginDoesNotRewriteAnAlreadyExtendedOrigin() {
         assertEquals(

@@ -102,7 +102,11 @@ object Portals {
             .firstOrNull { !bad(it) }
     }
 
-    /** [mark] = segnare giù per 30 minuti il server lasciato (3.5.2: no per un avvio lento, vedi FixLadder.serverMarksBad) */
+    /**
+     * [mark] = segnare giù per 30 minuti il server lasciato E salvare il nuovo come scelta della playlist (Store.setPortalChoice).
+     * 3.5.2: per un avvio lento (vedi FixLadder.serverMarksBad) né l'uno né l'altro: il cambio vale solo per QUEL canale (il
+     * lettore sposta i suoi indirizzi con [rebaseUrl]); gli altri canali, il pannello e le liste restano sul server di prima.
+     */
     fun next(p: Playlist, playing: String = host(p), mark: Boolean = true): Pair<String, String>? {
         if (p.mode != "auto" && p.mode != "rot") return null
         val candidates = if (p.mode == "rot") PortalRotation.order(cands(p), Store.code) else cands(p)
@@ -110,7 +114,7 @@ object Portals {
         val old = candidates.firstOrNull { hostKey(it) == hostKey(playing) } ?: return null
         if (mark) markBad(playing, BAD_MS)
         val next = nextCandidate(candidates, playing, ::isBad) ?: return null
-        Store.setPortalChoice(p.id, next)
+        if (mark) Store.setPortalChoice(p.id, next)
         return old to next
     }
 

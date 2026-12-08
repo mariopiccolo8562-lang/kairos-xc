@@ -28,4 +28,12 @@ class VlcBackTest {
         VlcBack.failed("live:pl:1", 500_000L)
         assertTrue(VlcBack.allowed("live:pl:1", 1_000L))
     }
+
+    /** niente giro senza fine ExoPlayer → VLC → ExoPlayer durante i tentativi automatici, anche dopo 3 minuti */
+    @Test fun tentativiAutomaticiMaiDiNuovoVlc() {
+        VlcBack.failed("live:pl:1", 10_000L)
+        assertFalse(VlcBack.allowed("live:pl:1", 10_000L + VlcBack.FAIL_MS + 60_000L, autoRetry = true))
+        assertTrue("canale senza ritorni falliti", VlcBack.allowed("live:pl:2", 20_000L, autoRetry = true))
+        assertTrue("dopo OK del cliente (niente autoRetry) e 3 minuti sì", VlcBack.allowed("live:pl:1", 10_000L + VlcBack.FAIL_MS))
+    }
 }

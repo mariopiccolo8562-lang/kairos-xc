@@ -26,7 +26,8 @@ object Http {
     /** nome con l'identità dell'app: SOLO per il pannello (in https), che riconosce l'app da «KairosXC/» */
     val UA_PANEL: String by lazy { Ua.panel(Build.VERSION.RELEASE ?: "", Build.MODEL ?: "", BuildConfig.VERSION_NAME) }
 
-    /** connessione (e, 3.5.2, lettura) corta per la prima prova https di un server: chi non ha la 443 non fa aspettare */
+    /** connessione corta per la prima prova https di un server: chi non ha la 443 non fa aspettare (la lettura corta solo nelle
+     *  prove della radice, [probe]: in [open] la connessione restituita serve a leggere il corpo, guida e liste comprese) */
     private const val PROBE_CONNECT_MS = 4_000
 
     /** esiti delle prove https dei server delle linee (24 h valido, 6 h no), salvati in Store */
@@ -122,16 +123,19 @@ object Http {
             if (known != false) {
                 val first = known == null
                 var c: HttpURLConnection? = null
-                var tls = false // l'https non ha risposto per niente (TLS, certificato, porta chiusa, tempo scaduto)
+                var tls = false // l'https non ha risposto per niente (TLS, certificato, porta chiusa, connessione scaduta)
+                var t0 = 0L
                 try {
-                    // 3.5.2: alla prima prova anche la lettura è corta (prima restava quella di chi chiama, fino a 30 s)
-                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs,
-                        if (first) minOf(readMs, PROBE_CONNECT_MS) else readMs, ua, clearOk)
+                    // 3.5.2 (rifinitura): la lettura resta quella di chi chiama. Con 4 s anche in lettura una guida o una lista che il
+                    // server prepara con calma andava in errore a metà corpo, o si rifaceva in http con «https no» per 6 h
+                    t0 = android.os.SystemClock.elapsedRealtime()
+                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, readMs, ua, clearOk)
                     if (NetPolicy.lineAnswer(url, c.responseCode, c.contentType)) { if (first) book.put(url, true); return c }
                 } catch (e: Exception) {
                     try { c?.disconnect() } catch (_: Exception) {}
                     c = null
-                    tls = NetPolicy.httpsError(e) == false // nome non trovato: niente da ricordare, l'http dirà lo stesso
+                    // nome non trovato o server solo lento a rispondere (lettura scaduta): niente da ricordare (NetPolicy.probeNo)
+                    tls = NetPolicy.probeNo(e, android.os.SystemClock.elapsedRealtime() - t0, readMs)
                 }
                 // Dopo le revisioni (6 dicembre 2026, sera): l'https non va o risponde male (400 del certificato cliente, 404, 5xx,
                 // pagina web, anche se era ricordato valido). Stessa richiesta nell'http del pannello; il «no» si ricorda solo se

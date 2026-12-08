@@ -7,6 +7,9 @@ package com.kairos.xc
  * normale da VLC o dopo che VLC era tornato indietro per 3 errori): un canale che va SOLO in VLC restava nero per sempre.
  * Ora si ricorda solo l'ultimo ritorno da VLC fallito, per [FAIL_MS]: in quel tempo ExoPlayer non rimanda a VLC (niente
  * ping-pong fra i due lettori), dopo sì. Un'uscita normale da VLC non blocca niente.
+ * Durante i nuovi tentativi AUTOMATICI dopo un ritorno da VLC fallito (GiveUp) VLC non si riapre mai, neanche dopo [FAIL_MS]:
+ * altrimenti ExoPlayer → VLC → ExoPlayer girava per sempre e il messaggio chiaro non arrivava. Si torna a VLC solo dopo una
+ * scelta del cliente (OK, cambio canale) o se il canale è partito.
  * Gli istanti sono di un orologio monotono (SystemClock.elapsedRealtime): un valore nel futuro vuol dire orologio ripartito.
  */
 object VlcBack {
@@ -14,9 +17,10 @@ object VlcBack {
     private const val MAX = 200
     private val failedAt = LinkedHashMap<String, Long>()
 
-    /** si può passare a VLC per [key] adesso? */
-    @Synchronized fun allowed(key: String, now: Long): Boolean {
+    /** si può passare a VLC per [key] adesso? [autoRetry] = siamo in un tentativo automatico dopo un ritorno da VLC fallito */
+    @Synchronized fun allowed(key: String, now: Long, autoRetry: Boolean = false): Boolean {
         val t = failedAt[key] ?: return true
+        if (autoRetry) return false
         if (t > now || now - t >= FAIL_MS) { failedAt.remove(key); return true }
         return false
     }

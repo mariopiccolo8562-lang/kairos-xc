@@ -36,13 +36,14 @@ object Identity {
 
     /**
      * 3.5.2: esito della prova di register con l'altro segreto dopo «locked» (Panel.register). "ok" = il pannello lo riconosce;
-     * "retry" = la prova è caduta per rete (codice <= 0), 429 (troppe richieste) o risposta non leggibile: si riprova più tardi
+     * "retry" = la prova è caduta per rete (codice <= 0), 429 (troppe richieste), errore del pannello (5xx, anche con un JSON
+     * leggibile: pannello sovraccarico) o risposta non leggibile: si riprova più tardi
      * ([altDelayMs]); "done" = il pannello ha risposto davvero di no: non si insiste. Nella 3.5.0/3.5.1 la prova si faceva UNA
      * volta per processo: se cadeva per rete la TV restava su «codice già usato» fino al riavvio dell'app.
      */
     fun altOutcome(code: Int, readable: Boolean): String = when {
         code in 200..299 && readable -> "ok"
-        code <= 0 || code == 429 || !readable -> "retry"
+        code <= 0 || code == 429 || code >= 500 || !readable -> "retry"
         else -> "done"
     }
 

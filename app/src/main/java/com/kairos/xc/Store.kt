@@ -63,7 +63,8 @@ object Store {
     private var legacy = ""
 
     /**
-     * Il pannello ha risposto «locked» al segreto in uso: l'altro segreto con cui provare UNA volta (Panel.register), vuoto se non c'è.
+     * Il pannello ha risposto «locked» al segreto in uso: l'altro segreto con cui provare (Panel.register), vuoto se non c'è.
+     * 3.5.2: si prova dopo «locked»; se la prova cade per rete, 429 o 5xx si riprova con attesa crescente (Identity.altDelayMs).
      * - stiamo mandando quello vecchio (cambio in sospeso) → il nuovo della cassaforte: il pannello conosceva già quello (TV creata
      *   da una 3.5 senza il passo del segreto vecchio, o cambio già fatto e risposta mai arrivata);
      * - stiamo mandando quello nuovo e non c'è un vecchio → quello di una volta: TV collegata con la 3.4 e app reinstallata da una

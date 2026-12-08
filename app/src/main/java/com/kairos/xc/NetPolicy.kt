@@ -155,6 +155,23 @@ object NetPolicy {
      */
     fun httpsError(t: Throwable?): Boolean? = if (dnsError(t)) null else false
 
+    /**
+     * 3.5.2: la prima prova https di Http.open è fallita con [t] dopo [elapsedMs]; [readMs] = tempo di lettura di chi chiama.
+     * true = si ricorda «https no» (6 h). Non per un nome non trovato ([httpsError] null) e non per un tempo di LETTURA scaduto
+     * (connessione aperta, server solo lento a rispondere: EPG, liste grandi): lì l'https c'è, l'http farebbe lo stesso.
+     * Un tempo di CONNESSIONE scaduto (443 muta, corta: 4 s) arriva prima di [readMs] e resta «no».
+     */
+    fun probeNo(t: Throwable?, elapsedMs: Long, readMs: Int): Boolean {
+        if (httpsError(t) != false) return false
+        var e = t
+        var n = 0
+        while (e != null && n++ < 8) {
+            if (e is java.net.SocketTimeoutException) return elapsedMs < readMs
+            e = e.cause
+        }
+        return true
+    }
+
     /** l'errore viene dal blocco del chiaro («CLEARTEXT communication … not permitted», o il rifiuto di «solo https») */
     fun cleartextError(t: Throwable?): Boolean {
         var e = t

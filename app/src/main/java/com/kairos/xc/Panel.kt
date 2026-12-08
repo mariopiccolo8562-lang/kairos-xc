@@ -293,7 +293,7 @@ object Panel {
         val now = android.os.SystemClock.elapsedRealtime()
         if (code == 403 && j?.optString("status") == "locked" && !altDone && now >= altNextAt) {
             // 6 dicembre 2026: il pannello conosce la TV con l'altro segreto (vedi Store.altSecret): si prova con quello.
-            // 3.5.2: se la prova cade per rete o 429 si riprova più tardi con attesa crescente (prima una volta sola per processo)
+            // 3.5.2: se la prova cade per rete, 429 o 5xx si riprova più tardi con attesa crescente (prima una volta sola per processo)
             val alt = Store.altSecret()
             if (alt.isEmpty()) altDone = true
             else {

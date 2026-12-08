@@ -208,7 +208,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var chanShown = false
     private var startAltDone = false
     private var guardNaDone = false
-    /** l'altro formato chiesto da StartGuard non riparte il conteggio: i 12 s si contano dall'apertura del canale */
+    /** l'altro formato chiesto da StartGuard non riparte il conteggio: i 10 s (3.5.2) si contano dall'apertura del canale */
     private var keepGuardClock = false
     /** il formato in uso è già stato salvato come buono per questo canale (FmtPref) */
     private var fmtSaved = false
@@ -216,6 +216,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var waitMs = -1L
     /** VLC non ce l'ha fatta: al ritorno qui si aspetta e si riprova ogni 30 s, al massimo 3 volte (GiveUp; non si chiude) */
     private var vlcFailed = false
+    /** 3.5.2: tentativi automatici dopo un ritorno da VLC fallito: niente nuovo rimando a VLC (VlcBack.allowed autoRetry) finché
+     *  il cliente non preme OK o il canale non parte */
+    private var vlcRetry = false
 
     // «cuscinetto crescente»: dopo un blocco breve si riparte solo con un po' più di buffer (nessun riavvio)
     private var cushioning = false
@@ -454,6 +457,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             if (vlcFailed) {
                 // tornati da VLC che non ce l'ha fatta: come dopo «provato tutto», messaggio e nuovi tentativi ogni 30 s (GiveUp)
                 vlcFailed = false
+                vlcRetry = true
                 gaveUp = true
                 giveUps = 0
                 hideSpin()
@@ -613,6 +617,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     firstReady = true
                     reconnects = 0
                     giveUps = 0
+                    vlcRetry = false
                     bufferingSince = 0L
                     // il formato si salva come buono solo dopo 30 s di visione senza blocchi (checkFmtGood), non a ogni «pronto»
                 }
@@ -828,7 +833,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             return
         }
         playSec = 0
-        // 6 dicembre 2026: prima del primo «pronto» ci pensa StartGuard (altro formato a 6 s, «avvio lento» a 12 s, vedi
+        // 6 dicembre 2026: prima del primo «pronto» ci pensa StartGuard (3.5.2: «avvio lento» a 10 s, mai prima; vedi
         // checkStartGuard); qui si contano solo le rotelline a visione partita
         if (!firstReady) { stuckSec = 0; return }
         // 21 novembre 2026: 10 s, e per 20 s dopo un cambio di fonte non si conta (come Kairos Pro 2.8.18 e KAIROS HEAVY 1.0.13).
@@ -1087,7 +1092,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (Remote.engine(if (live) "live" else kind) != "auto") return false
         val itemKey = if (live) "live:${row?.s("pl").orEmpty()}:$curId" else "$kind:${recent?.optString("pl").orEmpty()}:$vodId"
         // 3.5.2: bloccato solo per poco dopo un ritorno da VLC fallito, non per tutta la sessione (VlcBack)
-        if (!VlcBack.allowed(itemKey, mono())) return false
+        // e mai durante i tentativi automatici dopo un ritorno da VLC fallito (niente giro senza fine ExoPlayer → VLC → ExoPlayer)
+        if (!VlcBack.allowed(itemKey, mono(), autoRetry = vlcRetry)) return false
         vlcKey = itemKey
         val i = Intent(this, VlcActivity::class.java).putExtra("fromExo", true) // dopo 3 fallimenti VLC torna qui (RESULT_FAILED)
         val fallbackUrl = recent?.optString("pl")?.let { K.pl(it)?.fix(vodUrl) } ?: vodUrl
@@ -1154,7 +1160,10 @@ class PlayerActivity : BaseActivity(), Stoppable {
             setSoft(true, if (live) null else player?.currentPosition, restart = true)
             true
         }
-        "alt" -> if (!live || urls.size < 2) false else {
+        // 3.5.2: nella scala (problem non vuoto), avvio lento con l'altro formato già chiesto in questa apertura: niente ritorno
+        // al formato di partenza dopo 2 s (ping-pong), si passa al server (StartGuard.altInLadder). La richiesta di StartGuard
+        // stesso (problem vuoto) passa sempre
+        "alt" -> if (!live || urls.size < 2 || (problem.isNotEmpty() && !StartGuard.altInLadder(problemErr, startAltDone))) false else {
             // il formato in uso non è andato: per questo canale non ci si torna per 10 minuti (niente ping-pong TS ↔ HLS, FmtPref).
             // 3.5.2: non per un canale solo lento a partire (StartGuard.altMarksTried)
             val now = mono()
@@ -1180,11 +1189,13 @@ class PlayerActivity : BaseActivity(), Stoppable {
             else {
                 val playingUrl = if (live) urls.getOrNull(urlIdx).orEmpty() else vodUrl
                 val oldOrigin = Portals.playingOrigin(p, playingUrl)
-                val switched = if (oldOrigin.isNotEmpty()) Portals.next(p, oldOrigin, FixLadder.serverMarksBad(problemErr)) else null
+                val mark = FixLadder.serverMarksBad(problemErr)
+                val switched = if (oldOrigin.isNotEmpty()) Portals.next(p, oldOrigin, mark) else null
                 if (switched == null) false
                 else {
                     if (live) {
-                        urls = Play.liveUrls(r!!)
+                        // 3.5.2: per un avvio lento la scelta non si salva (Portals.next): si spostano solo gli indirizzi di QUESTO canale
+                        urls = if (mark) Play.liveUrls(r!!) else urls.map { Portals.rebaseUrl(it, switched.first, switched.second) }
                         urlIdx = urlIdx.coerceIn(0, (urls.size - 1).coerceAtLeast(0))
                     } else {
                         vodUrl = switched.second + vodUrl.substring(switched.first.length)
@@ -1665,7 +1676,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         bufferingSince = startAt // il tempo di avvio si conta da qui (il lettore può restare in caricamento)
         firstReady = false
         gaveUp = false
-        // StartGuard: ogni apertura ha i suoi 6/12 s, salvo l'altro formato chiesto da StartGuard stesso (conteggio che continua)
+        // StartGuard: ogni apertura ha i suoi 10 s (3.5.2), salvo l'altro formato chiesto da StartGuard stesso (conteggio che continua)
         if (!keepGuardClock || chanStartAt == 0L) chanStartAt = startAt
         keepGuardClock = false
         chanShown = false
@@ -1857,7 +1868,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun togglePlay() {
         val p = player ?: return
         if (cushioning) { stopCushion(); return } // il cliente vuole ripartire subito
-        if (!p.isPlaying && p.playbackState == Player.STATE_IDLE) { msg.visibility = View.GONE; App.main.removeCallbacks(giveUpR); giveUps = 0; startUrl(); return }
+        if (!p.isPlaying && p.playbackState == Player.STATE_IDLE) { msg.visibility = View.GONE; App.main.removeCallbacks(giveUpR); giveUps = 0; vlcRetry = false; startUrl(); return }
         p.playWhenReady = !p.playWhenReady
     }
 

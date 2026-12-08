@@ -27,6 +27,14 @@ Percorso `app/src/main/java/com/kairos/xc/`; un commit per punto.
     `TrailerActivity.shouldOverrideUrlLoading`; `IspProbe.probe` verifica il nome (HostnameVerifier di serie).
 Prove JVM aggiornate o nuove: FixLadderTest, StartGuardTest, PortalCandsTest, NetPolicyTest, VlcBackTest, VpnGateTest, IdentityTest,
 GiveUpTest, TrailersTest, IspProbeTest. Da provare sulla TV: vedi le note della pre-release «prova-3.5.2».
+Rifinitura dopo la verifica avversaria (stesso ramo):
+- L1 `VlcBack.allowed(key, now, autoRetry)` + `PlayerActivity.vlcRetry` (acceso al ritorno da VLC fallito, spento da OK o dal primo
+  «pronto»): durante i tentativi automatici nessun rimando a VLC → finiti i 3 tentativi resta `GiveUp.FINAL_*`.
+- L2 `StartGuard.altInLadder(err, startAltDone)`: avvio lento con l'altro formato già chiesto → il passo «alt» si salta.
+- L3 `Http.open`: alla prima prova solo la connessione è corta (lettura di chi chiama); `NetPolicy.probeNo` non ricorda «no» per
+  una lettura scaduta (tempo >= readMs).
+- L4 `Portals.next(mark=false)` non salva `setPortalChoice`; il lettore sposta solo gli URL del canale (`Portals.rebaseUrl`).
+- L5/R2 commenti 10 s e `Store.altSecret`; R1 `Identity.altOutcome`: 5xx = "retry".
 
 ## https quando il server lo ha (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
 Problema provato sulla TV del titolare: con il chiaro vietato dal sistema molti clienti avevano «lista non aggiornata» e zero canali, perché

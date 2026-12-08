@@ -168,6 +168,15 @@ class NetPolicyTest {
         assertNull(NetPolicy.httpsError(UnknownHostException("linea.example"))) // nome non trovato: niente da ricordare
     }
 
+    /** 3.5.2: la prima prova https di Http.open scrive «no» se la 443 rifiuta o resta muta, non se il server è solo lento */
+    @Test fun provaHttpsQuandoRicordareNo() {
+        assertTrue("443 chiusa", NetPolicy.probeNo(ConnectException("443 chiusa"), 50L, 20_000))
+        assertTrue("connessione scaduta (4 s)", NetPolicy.probeNo(java.net.SocketTimeoutException("connect timed out"), 4_000L, 20_000))
+        assertFalse("lettura scaduta: server lento", NetPolicy.probeNo(java.net.SocketTimeoutException("timeout"), 20_000L, 20_000))
+        assertFalse("nome non trovato", NetPolicy.probeNo(UnknownHostException("linea.example"), 10L, 20_000))
+        assertTrue("certificato", NetPolicy.probeNo(SSLHandshakeException("autofirmato"), 300L, 20_000))
+    }
+
     @Test fun chiaveDellaMemoriaEOrigineHttps() {
         assertEquals("https://linea.example", NetPolicy.httpsKey("http://linea.example:8080/live/u/p/1.ts"))
         assertEquals("https://linea.example", NetPolicy.httpsKey("http://LINEA.example/get.php?x=1"))

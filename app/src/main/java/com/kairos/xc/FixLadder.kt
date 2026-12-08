@@ -96,8 +96,9 @@ object FixLadder {
     }
 
     /**
-     * 3.5.2: il passo «server» segna giù per 30 minuti il server lasciato SOLO per un errore vero. Per un avvio lento (UN canale
-     * che non parte) no: il server principale resta buono per gli altri canali (nella 3.5.1 un solo canale lo segnava giù).
+     * 3.5.2: il passo «server» segna giù per 30 minuti il server lasciato, e salva il nuovo come scelta della playlist, SOLO per
+     * un errore vero. Per un avvio lento (UN canale che non parte) né l'uno né l'altro: il cambio vale solo per quel canale e gli
+     * altri canali restano sul server principale (nella 3.5.1 un solo canale spostava tutto, vedi Portals.next).
      */
     fun serverMarksBad(err: String): Boolean = err != SLOW_START
 

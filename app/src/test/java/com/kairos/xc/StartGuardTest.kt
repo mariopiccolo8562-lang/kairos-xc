@@ -62,4 +62,11 @@ class StartGuardTest {
         assertTrue(StartGuard.altMarksTried("error", "io_bad_http_status · HTTP 404"))
         assertTrue(StartGuard.altMarksTried("stall", "rotellina per oltre 10 s"))
     }
+
+    /** voci vecchie 6/12: StartGuard cambia formato a 10 s, l'avvio lento a 12 s non ci torna dopo 2 s ma passa al server */
+    @Test fun avvioLentoNienteSecondoCambioDiFormato() {
+        assertFalse("formato già cambiato in questa apertura", StartGuard.altInLadder(FixLadder.SLOW_START, true))
+        assertTrue("prima volta: si prova l'altro formato", StartGuard.altInLadder(FixLadder.SLOW_START, false))
+        assertTrue("guasto vero: il passo resta", StartGuard.altInLadder("io_bad_http_status · HTTP 404", true))
+    }
 }
