@@ -93,7 +93,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
         private const val VLC_REQ = 781
         /** fotogrammi al secondo «standard»: una misura che dista meno di 1,5 si arrotonda a questi */
         private val FPS_STD = intArrayOf(24, 25, 30, 48, 50, 60, 100, 120)
-        private val vlcFallbacks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     }
 
     private lateinit var pv: PlayerView
@@ -181,6 +180,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var decoderProblem = false
     private var gaveUp = false
     private var vlcHandoff = false
+    /** contenuto passato a VLC (VlcBack) */
+    private var vlcKey = ""
     private var seeking = false
     /** il problema in cura è un blocco lungo (scala con la ricarica per prima) e non una serie di blocchi brevi */
     private var longStall = false
@@ -314,7 +315,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
             step = 0; lastKind = ""
             msg.visibility = View.GONE
             showSpin()
-            startUrl()
+            // 3.5.2: dopo il ritorno da VLC l'indirizzo può mancare (schermata ricreata): si riparte dal canale o dal film
+            if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
         }
     }
     /** rotellina ritardata: i caricamenti brevi (zapping, piccoli vuoti di rete) non la fanno comparire */
@@ -433,6 +435,15 @@ class PlayerActivity : BaseActivity(), Stoppable {
     override fun onStart() {
         super.onStart()
         if (vlcHandoff) return
+        startPlayback()
+    }
+
+    /**
+     * Lettore e visione all'apertura e al ritorno nell'app. 3.5.2: chiamato anche da [onActivityResult] quando VLC torna indietro
+     * fallito: su Android 12 e successivi il risultato arriva DOPO onStart, che con vlcHandoff ancora acceso non faceva niente
+     * (schermo nero muto, nessun messaggio, nessun nuovo tentativo).
+     */
+    private fun startPlayback() {
         // memoria delle immagini liberata prima del lettore: il buffer video ha spazio. Le schermate già ferme sotto lasciano
         // andare sfondi e locandine (quella da cui si è partiti lo fa nel suo onStop); al ritorno si ricaricano dal disco
         Img.playerOn()
@@ -441,7 +452,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             newPlayer()
             Pulse.stats = { stats() }
             if (vlcFailed) {
-                // tornati da VLC che non ce l'ha fatta: come dopo «provato tutto», nuovo tentativo ogni 30 s (al massimo 10)
+                // tornati da VLC che non ce l'ha fatta: come dopo «provato tutto», messaggio e nuovi tentativi ogni 30 s (GiveUp)
                 vlcFailed = false
                 gaveUp = true
                 giveUps = 0
@@ -516,10 +527,14 @@ class PlayerActivity : BaseActivity(), Stoppable {
             vlcHandoff = false
             // 6 dicembre 2026: VLC ha fallito 3 volte e torna qui: si resta su ExoPlayer con «Riprovo tra poco» (vedi onStart)
             if (resultCode == VlcActivity.RESULT_FAILED) {
+                VlcBack.failed(vlcKey, mono()) // per 3 minuti niente rimando a VLC, poi sì (VlcBack)
                 vlcFailed = true
                 event("error", "VLC non parte: torno a ExoPlayer", "non risolto", data?.getStringExtra("err") ?: "vlc")
+                // 3.5.2: schermata già visibile (Android 12+: onStart è già passato) → messaggio e nuovi tentativi adesso
+                if (!stopped && player == null) startPlayback()
                 return
             }
+            VlcBack.ok(vlcKey)
             setResult(resultCode, data)
             finish()
         }
@@ -1075,7 +1090,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun fallbackToVlc(): Boolean {
         if (Remote.engine(if (live) "live" else kind) != "auto") return false
         val itemKey = if (live) "live:${row?.s("pl").orEmpty()}:$curId" else "$kind:${recent?.optString("pl").orEmpty()}:$vodId"
-        if (!vlcFallbacks.add(itemKey)) return false
+        // 3.5.2: bloccato solo per poco dopo un ritorno da VLC fallito, non per tutta la sessione (VlcBack)
+        if (!VlcBack.allowed(itemKey, mono())) return false
+        vlcKey = itemKey
         val i = Intent(this, VlcActivity::class.java).putExtra("fromExo", true) // dopo 3 fallimenti VLC torna qui (RESULT_FAILED)
         val fallbackUrl = recent?.optString("pl")?.let { K.pl(it)?.fix(vodUrl) } ?: vodUrl
         if (live) i.putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId)
