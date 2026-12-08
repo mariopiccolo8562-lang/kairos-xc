@@ -125,6 +125,10 @@ object IspProbe {
                 s = ssl
                 ssl.soTimeout = READ_MS
                 ssl.startHandshake()
+                // 3.5.2: il certificato deve essere intestato a QUESTO server (prima si controllava solo la catena): un certificato
+                // di un altro nome è un errore TLS, come per Http
+                if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.session))
+                    throw javax.net.ssl.SSLPeerUnverifiedException("certificato di un altro nome")
                 ssl
             } else raw
             val req = "GET / HTTP/1.0\r\nHost: $host\r\nUser-Agent: ${Remote.streamUa()}\r\nConnection: close\r\n\r\n"

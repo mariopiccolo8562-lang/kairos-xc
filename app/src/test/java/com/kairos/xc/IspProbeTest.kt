@@ -65,4 +65,10 @@ class IspProbeTest {
         assertEquals(null, IspProbe.twinToProbe("https://server.example"))
         assertEquals(null, IspProbe.twinToProbe("http://server.example:2095"))
     }
+
+    /** 3.5.2: la prova https controlla il nome nel certificato; un nome sbagliato a connessione aperta conta come dati tagliati */
+    @Test fun certificatoDiUnAltroNome() {
+        assertEquals(IspWhy.CUT, IspWhy.classify(javax.net.ssl.SSLPeerUnverifiedException("certificato di un altro nome"), connected = true))
+        assertEquals(false, IspWhy.reach(IspWhy.CUT))
+    }
 }
