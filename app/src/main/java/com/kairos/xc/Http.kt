@@ -124,24 +124,28 @@ object Http {
             // 3.5.2: esito non ancora noto e prima prova già caduta per lettura scaduta da poco: subito l'http (Book.firstDue)
             if (known == true || (known == null && book.firstDue(url))) {
                 val first = known == null
+                val probeRead = NetPolicy.firstReadMs(first, readMs)
                 var c: HttpURLConnection? = null
                 var tls = false // l'https non ha risposto per niente (TLS, certificato, porta chiusa, connessione scaduta)
                 var t0 = 0L
                 try {
-                    // 3.5.2 (rifinitura): la lettura resta quella di chi chiama. Con 4 s anche in lettura una guida o una lista che il
-                    // server prepara con calma andava in errore a metà corpo, o si rifaceva in http con «https no» per 6 h
+                    // 3.5.2 (terza rifinitura): alla prima prova la lettura è corta (NetPolicy.firstReadMs) solo fino al codice di
+                    // risposta: una 443 muta non tiene più ferme le liste 90-120 s. Il corpo si legge col tempo di chi chiama, così
+                    // una guida o una lista grande non va in errore a metà
                     t0 = android.os.SystemClock.elapsedRealtime()
-                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, readMs, ua, clearOk)
-                    if (NetPolicy.lineAnswer(url, c.responseCode, c.contentType)) { if (first) book.put(url, true); return c }
+                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, probeRead, ua, clearOk)
+                    val ok = NetPolicy.lineAnswer(url, c.responseCode, c.contentType)
+                    c.readTimeout = readMs
+                    if (ok) { if (first) book.put(url, true); return c }
                 } catch (e: Exception) {
                     try { c?.disconnect() } catch (_: Exception) {}
                     c = null
                     // nome non trovato o server solo lento a rispondere (lettura scaduta): niente da ricordare (NetPolicy.probeNo)
                     val el = android.os.SystemClock.elapsedRealtime() - t0
-                    tls = NetPolicy.probeNo(e, el, readMs)
+                    tls = NetPolicy.probeNo(e, el, probeRead)
                     // 3.5.2: 443 muta nella stretta di mano TLS (lettura scaduta): niente nuova attesa lunga a ogni richiesta;
                     // la prova della radice (lettura corta, esecutore suo) scrive «no» se l'https davvero non risponde
-                    if (first && NetPolicy.probeSlow(e, el, readMs)) { book.firstSlow(url); probeLater(url) }
+                    if (first && NetPolicy.probeSlow(e, el, probeRead)) { book.firstSlow(url); probeLater(url) }
                 }
                 // Dopo le revisioni (6 dicembre 2026, sera): l'https non va o risponde male (400 del certificato cliente, 404, 5xx,
                 // pagina web, anche se era ricordato valido). Stessa richiesta nell'http del pannello; il «no» si ricorda solo se

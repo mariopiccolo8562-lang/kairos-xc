@@ -64,6 +64,28 @@ class PortalRotationTest {
         )
     }
 
+    /** 3.5.2: dopo il passo «server» non salvato, le versioni dello stesso canale restano sul server scelto */
+    @Test
+    fun rebaseAllKeepsTheChannelOnTheChosenServer() {
+        val cands = listOf("http://main.example:8080", "http://backup.example:8080")
+        val lighter = listOf("http://main.example:8080/live/u/p/2.ts", "http://main.example:8080/live/u/p/2.m3u8")
+        assertEquals(
+            listOf("http://backup.example:8080/live/u/p/2.ts", "http://backup.example:8080/live/u/p/2.m3u8"),
+            Portals.rebaseAll(lighter, cands, "http://backup.example:8080"),
+        )
+        // nessuna scelta per il canale: la lista resta quella del server principale
+        assertEquals(lighter, Portals.rebaseAll(lighter, cands, ""))
+        // già sul server scelto: invariata
+        val onBackup = listOf("http://backup.example:8080/live/u/p/2.ts")
+        assertEquals(onBackup, Portals.rebaseAll(onBackup, cands, "http://backup.example:8080"))
+        // indirizzo di un server che non è fra i candidati: non si tocca
+        val other = listOf("http://altro.example:8080/live/u/p/2.ts")
+        assertEquals(other, Portals.rebaseAll(other, cands, "http://backup.example:8080"))
+        // un host che comincia come un candidato non è quel candidato
+        val lookalike = listOf("http://main.example:80800/live/u/p/2.ts")
+        assertEquals(lookalike, Portals.rebaseAll(lookalike, cands, "http://backup.example:8080"))
+    }
+
     @Test
     fun playlistRebaseOriginDoesNotRewriteAnAlreadyExtendedOrigin() {
         assertEquals(

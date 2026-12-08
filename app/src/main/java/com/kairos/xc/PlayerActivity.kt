@@ -160,6 +160,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var step = 0
     private var lastAction = ""
     private var lastSrv = ""
+    /** 3.5.2: server scelto dal passo «server» per il canale [chanOriginId] (non salvato): le sue versioni restano lì */
+    private var chanOrigin = ""
+    private var chanOriginId = 0L
     private var fixAt = 0L
     private var firstReady = false
     private val stalls = ArrayList<Long>()
@@ -1221,6 +1224,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     } else {
                         vodUrl = switched.second + vodUrl.substring(switched.first.length)
                     }
+                    if (live) { chanOrigin = switched.second; chanOriginId = curId }
                     lastSrv = switched.first
                     lastAction = "server di riserva"
                     notice("Passo a un altro server…")
@@ -1591,7 +1595,12 @@ class PlayerActivity : BaseActivity(), Stoppable {
             reconnects = 0
             cushionExtra = 0
             fullFails = 0
+            chanOrigin = ""
+            chanOriginId = 0L
         }
+        // 3.5.2: canale scelto di nuovo dal cliente (anche lo stesso): VLC torna possibile come ripiego (VlcBack, 3 minuti dopo
+        // un fallimento). Subito e non nel blocco ui: un ritorno da VLC fallito dopo onStart (onActivityResult) lo rimette a true
+        if (GiveUp.resetsCount(variant, retry)) vlcRetry = false
         val my = ++tuneSeq
         if (!variant) curId = id
         if (!variant) clearUpgraded = false
@@ -1614,6 +1623,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         val heavyCap = Line.heavyCap()
         val lineQ = QualityPolicy.lineQ(Line.net() == Line.WEAK, Line.bw, Line.bwFresh())
         val keepVariants = variants
+        // 3.5.2: versione dello stesso canale dopo il passo «server»: resta sul server scelto, non torna su quello principale lento
+        val keepOrigin = if (variant && chanOriginId == curId) chanOrigin else ""
         bg {
             val r0 = Db.one("live", id) ?: run {
                 // le liste sono state aggiornate e questo numero non esiste più: si rilegge l'elenco dei canali
@@ -1633,7 +1644,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 r = full
                 if (st.byLine) Db.one("live", st.start.id)?.let { r = it; startReduced = true }
             }
-            val list = Play.liveUrls(r)
+            val list = Play.liveUrls(r).let { l -> if (keepOrigin.isEmpty()) l else K.pl(r.s("pl"))?.let { Portals.keepOrigin(it, l, keepOrigin) } ?: l }
             // attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello): misurata e mandata al pannello («wait»)
             val w0 = mono()
             // 3.5.0: VPN «sempre attiva» non su → niente flusso, messaggio e nuovo tentativo tra 5 s (la VPN si riaccende da sola)

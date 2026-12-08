@@ -177,6 +177,15 @@ class NetPolicyTest {
         assertTrue("certificato", NetPolicy.probeNo(SSLHandshakeException("autofirmato"), 300L, 20_000))
     }
 
+    /** 3.5.2 (terza rifinitura): la lettura corta vale solo alla prima prova; mai più lunga di quella di chi chiama */
+    @Test fun letturaCortaSoloAllaPrimaProva() {
+        assertEquals(NetPolicy.FIRST_READ_MS, NetPolicy.firstReadMs(true, 90_000))
+        assertEquals(NetPolicy.FIRST_READ_MS, NetPolicy.firstReadMs(true, 120_000))
+        assertEquals(3_000, NetPolicy.firstReadMs(true, 3_000))
+        assertEquals(90_000, NetPolicy.firstReadMs(false, 90_000))
+        assertTrue("più della connessione corta (4 s): connessione e lettura scadute restano distinte", NetPolicy.FIRST_READ_MS > 4_000)
+    }
+
     /** 3.5.2: lettura scaduta alla prima prova (443 muta nella stretta di mano TLS): niente «no», ma prova della radice dovuta */
     @Test fun provaHttpsLetturaScadutaProvaDellaRadice() {
         assertTrue("lettura scaduta dopo tutto readMs", NetPolicy.probeSlow(java.net.SocketTimeoutException("Read timed out"), 120_000L, 120_000))
@@ -185,6 +194,12 @@ class NetPolicyTest {
         assertFalse("443 chiusa", NetPolicy.probeSlow(ConnectException("443 chiusa"), 50L, 20_000))
         assertFalse("nome non trovato", NetPolicy.probeSlow(UnknownHostException("linea.example"), 30_000L, 20_000))
         assertFalse("certificato", NetPolicy.probeSlow(SSLHandshakeException("autofirmato"), 30_000L, 20_000))
+        // 3.5.2 (terza rifinitura): prima prova con la lettura corta (6 s) anche se chi chiama aspetta 90-120 s
+        val rd = NetPolicy.firstReadMs(true, 120_000)
+        assertTrue("443 muta nel TLS: prova della radice dopo 6 s, non 120", NetPolicy.probeSlow(java.net.SocketTimeoutException("Read timed out"), 6_100L, rd))
+        assertFalse(NetPolicy.probeNo(java.net.SocketTimeoutException("Read timed out"), 6_100L, rd))
+        assertTrue("connessione scaduta (4 s) resta «no»", NetPolicy.probeNo(java.net.SocketTimeoutException("connect timed out"), 4_050L, rd))
+        assertFalse(NetPolicy.probeSlow(java.net.SocketTimeoutException("connect timed out"), 4_050L, rd))
         // mai tutte e due: o si ricorda «no», o si passa alla prova della radice
         for (el in listOf(50L, 4_000L, 19_999L, 20_000L, 90_000L)) {
             val e = java.net.SocketTimeoutException("t")

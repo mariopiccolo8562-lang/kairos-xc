@@ -93,6 +93,18 @@ object Portals {
         return current + url.substring(old.length)
     }
 
+    /**
+     * 3.5.2: server scelto per QUESTO canale dal passo «server» non salvato (avvio lento). Le versioni dello stesso canale
+     * (passi «lighter»/«other», tune con variant) escono da Play.liveUrls col server principale: qui si riportano su [to].
+     * Indirizzi non di un server candidato, o [to] vuoto, restano come sono.
+     */
+    fun keepOrigin(p: Playlist, urls: List<String>, to: String): List<String> = if (to.isEmpty()) urls else rebaseAll(urls, cands(p), to)
+
+    internal fun rebaseAll(urls: List<String>, candidates: List<String>, to: String): List<String> {
+        if (to.isEmpty()) return urls
+        return urls.map { u -> val o = playingOrigin(candidates, u); if (o.isEmpty()) u else rebaseUrl(u, o, to) }
+    }
+
     internal fun nextCandidate(candidates: List<String>, playing: String, bad: (String) -> Boolean): String? {
         if (candidates.size < 2) return null
         val current = candidates.indexOfFirst { hostKey(it) == hostKey(playing) }
