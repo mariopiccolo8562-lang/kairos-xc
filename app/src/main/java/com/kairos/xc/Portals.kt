@@ -97,12 +97,13 @@ object Portals {
             .firstOrNull { !bad(it) }
     }
 
-    fun next(p: Playlist, playing: String = host(p)): Pair<String, String>? {
+    /** [mark] = segnare giù per 30 minuti il server lasciato (3.5.2: no per un avvio lento, vedi FixLadder.serverMarksBad) */
+    fun next(p: Playlist, playing: String = host(p), mark: Boolean = true): Pair<String, String>? {
         if (p.mode != "auto" && p.mode != "rot") return null
         val candidates = if (p.mode == "rot") PortalRotation.order(cands(p), Store.code) else cands(p)
         if (candidates.size < 2) return null
         val old = candidates.firstOrNull { hostKey(it) == hostKey(playing) } ?: return null
-        markBad(playing, BAD_MS)
+        if (mark) markBad(playing, BAD_MS)
         val next = nextCandidate(candidates, playing, ::isBad) ?: return null
         Store.setPortalChoice(p.id, next)
         return old to next

@@ -39,8 +39,10 @@ class FixLadderTest {
         assertEquals(listOf("reload", "server", "alt", "soft", "lighter", "other"), live("error", "io_bad_http_status · HTTP 404"))
     }
 
-    @Test fun avvioLentoServerPrimo() {
-        assertEquals(listOf("server", "alt", "reload", "lighter", "other"), live("stall", FixLadder.SLOW_START, longStall = true))
+    @Test fun avvioLentoComeNella3459() {
+        // 3.5.2: prima l'altro formato, poi il server di riserva (nella 3.5.1 il server era il primo passo)
+        assertEquals(listOf("alt", "server", "reload", "lighter", "other"), live("stall", FixLadder.SLOW_START, longStall = true))
+        assertEquals(1, serverPos(live("stall", FixLadder.SLOW_START, longStall = true)))
         // rotellina a visione partita: la linea, non il blocco: come prima
         assertEquals(listOf("alt", "lighter", "reload", "server", "other"), live("stall", "rotellina per oltre 10 s", longStall = true))
         assertEquals(listOf("lighter", "alt", "cushion"), live("stall", "3 blocchi in 90 s"))
@@ -50,7 +52,8 @@ class FixLadderTest {
         // prima: same, same, same, alt, server (5º posto, oltre un minuto di schermo nero)
         assertEquals(0, serverPos(live("error", simple = true, netErr = true, connect = true)))
         assertEquals(1, serverPos(live("error", simple = true, netErr = true, connect = false)))
-        assertEquals(0, serverPos(live("stall", FixLadder.SLOW_START, longStall = true, simple = true)))
+        // 3.5.2: avvio lento in modalità semplice come nella 3.4.59, il server in fondo
+        assertEquals(listOf("same", "same", "alt", "lighter", "server", "other"), live("stall", FixLadder.SLOW_START, longStall = true, simple = true))
         // risposta del server in modalità semplice: come prima, lo stesso indirizzo tre volte
         assertEquals(listOf("same", "same", "same", "alt", "server", "soft", "lighter", "other"), live("error", simple = true))
         assertEquals(listOf("same", "same", "alt", "lighter", "server", "other"), live("stall", "rotellina", longStall = true, simple = true))
@@ -83,6 +86,17 @@ class FixLadderTest {
         assertFalse("modo main: il pannello non vuole cambi", FixLadder.serverAllowed("main", 3, false, "eth", 0, netErr = true))
         assertFalse("errore del decoder", FixLadder.serverAllowed("auto", 2, true, "eth", 0, netErr = true))
         assertFalse("rete assente", FixLadder.serverAllowed("auto", 2, false, "none", 0, netErr = true))
+    }
+
+    @Test fun avvioLentoNonSegnaGiuIlServer() {
+        assertFalse("un canale lento non segna giù il server principale", FixLadder.serverMarksBad(FixLadder.SLOW_START))
+        assertTrue(FixLadder.serverMarksBad("io_network_connection_failed"))
+        assertTrue(FixLadder.serverMarksBad("video nero"))
+    }
+
+    @Test fun avvioLentoColWiFiDeboleNienteCambioServer() {
+        // 3.5.2, come nella 3.4.59: l'avvio lento non è un errore di rete, il Wi-Fi debole ferma il cambio server
+        assertFalse(FixLadder.serverAllowed("auto", 2, false, "wifi", -80, netErr = false))
     }
 
     @Test fun vlcSempreComeUltimoRimedio() {

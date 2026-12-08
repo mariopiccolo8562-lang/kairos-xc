@@ -9,10 +9,12 @@ package com.kairos.xc
  *
  * Ora si distingue l'ERRORE DI RETE PURA (la connessione non si apre, cade o resta muta: codici ExoPlayer 2000/2001/2002/2007,
  * nome non risolto) e l'AVVIO LENTO (il canale non parte) dalla risposta del server (HTTP 403/404/5xx) e dal decoder (4xxx):
- *  - errore di rete o avvio lento ⇒ «server» al primo o al secondo posto, anche in modalità semplice;
+ *  - errore di rete ⇒ «server» al primo o al secondo posto, anche in modalità semplice;
  *  - con quegli errori il Wi-Fi debole non ferma il cambio server (è la rete che non arriva al server, non la banda);
+ *  - 3.5.2 (8 dicembre 2026): l'AVVIO LENTO torna come nella 3.4.59: prima l'altro formato e poi il server (in modalità semplice
+ *    il server in fondo), con il veto del Wi-Fi debole; un canale lento non segna giù il server principale (Portals.next).
  *  - VLC non è un rimedio per un errore di rete pura: un altro lettore non aggira un blocco dell'operatore.
- * Obiettivo: sotto blocco, cambio server entro 10-12 s (timeout di connessione 8 s, o StartGuard a 12 s).
+ * Obiettivo: sotto blocco, cambio server entro 10-12 s dal primo errore di rete (timeout di connessione 8 s).
  */
 object FixLadder {
     /** errori di ExoPlayer che sono rete pura: 2000 I/O generico (connessione caduta), 2001 connessione non riuscita,
@@ -44,7 +46,7 @@ object FixLadder {
             // Ma se il canale non parte o la rete non arriva al server, il server di riserva viene prima
             "stall" -> when {
                 !longStall -> emptyList()
-                slow -> listOf("server", "alt", "same", "lighter")
+                // 3.5.2: anche l'avvio lento come nella 3.4.59 (il server di riserva in fondo, non al primo posto)
                 else -> listOf("same", "same", "alt", "lighter", "server")
             }
             else -> when {
@@ -60,7 +62,9 @@ object FixLadder {
                 else -> listOf("reload", "soft", "alt", "lighter")
             }
             "stall" -> when {
-                slow -> listOf("server", "alt", "reload", "lighter") // canale che non parte: prima il server di riserva
+                // 3.5.2: canale che non parte, come nella 3.4.59: prima l'altro formato, poi il server di riserva (secondo posto).
+                // Nella 3.5.0/3.5.1 il server era al primo posto: un solo canale lento spostava tutto su un altro server
+                slow -> listOf("alt", "server", "reload", "lighter")
                 longStall -> listOf("alt", "lighter", "reload", "server")
                 else -> listOf("lighter", "alt", "cushion")
             }
@@ -81,8 +85,8 @@ object FixLadder {
 
     /**
      * Il passo «server» si può fare? Serve una playlist in modo auto/rot con almeno 2 server, niente errori del decoder e una
-     * rete presente. Il Wi-Fi debole (RSSI -120..-76) lo ferma SOLO quando il problema è di banda: con un errore di rete pura o
-     * un avvio lento ([netErr]) si cambia server lo stesso.
+     * rete presente. Il Wi-Fi debole (RSSI -120..-76) lo ferma SOLO quando il problema è di banda: con un errore di rete pura
+     * ([netErr]) si cambia server lo stesso. 3.5.2: l'avvio lento NON è un errore di rete (veto del Wi-Fi debole, come nella 3.4.59).
      */
     fun serverAllowed(mode: String, cands: Int, decoderProblem: Boolean, netType: String, rssi: Int, netErr: Boolean): Boolean {
         if (mode != "auto" && mode != "rot") return false
@@ -90,6 +94,12 @@ object FixLadder {
         if (!netErr && netType == "wifi" && rssi in -120..-76) return false
         return true
     }
+
+    /**
+     * 3.5.2: il passo «server» segna giù per 30 minuti il server lasciato SOLO per un errore vero. Per un avvio lento (UN canale
+     * che non parte) no: il server principale resta buono per gli altri canali (nella 3.5.1 un solo canale lo segnava giù).
+     */
+    fun serverMarksBad(err: String): Boolean = err != SLOW_START
 
     /**
      * VLC come ultimo rimedio, SEMPRE, come nella 3.4.59 (6 dicembre 2026, sera). Prima della correzione VLC non si provava per gli

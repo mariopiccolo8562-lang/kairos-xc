@@ -1160,13 +1160,13 @@ class PlayerActivity : BaseActivity(), Stoppable {
             val r = if (live) row else null
             val p = if (live) r?.let { K.pl(it.s("pl")) } else vodPlaylist(vodUrl, recent)
             val net = Net.type()
-            // Wi-Fi debole: ferma il cambio server solo per i problemi di banda, non per un errore di rete o un canale che non parte
-            val netProblem = netErr || problemErr == FixLadder.SLOW_START
-            if (p == null || (live && r == null) || !FixLadder.serverAllowed(p.mode, Portals.cands(p).size, decoderProblem, net, Net.rssi(), netProblem)) false
+            // Wi-Fi debole: ferma il cambio server per i problemi di banda e (3.5.2, come nella 3.4.59) per un canale che non parte;
+            // non per un errore di rete pura
+            if (p == null || (live && r == null) || !FixLadder.serverAllowed(p.mode, Portals.cands(p).size, decoderProblem, net, Net.rssi(), netErr)) false
             else {
                 val playingUrl = if (live) urls.getOrNull(urlIdx).orEmpty() else vodUrl
                 val oldOrigin = Portals.playingOrigin(p, playingUrl)
-                val switched = if (oldOrigin.isNotEmpty()) Portals.next(p, oldOrigin) else null
+                val switched = if (oldOrigin.isNotEmpty()) Portals.next(p, oldOrigin, FixLadder.serverMarksBad(problemErr)) else null
                 if (switched == null) false
                 else {
                     if (live) {
