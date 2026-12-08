@@ -178,10 +178,10 @@ class State(
      */
     val httpsOnly: Boolean = false,
     /**
-     * 3.5.0: VPN «Sempre attiva» a prova di caduta (`vpn.strict`, facoltativo: assente = true). Con false si torna al comportamento
-     * di prima (dopo l'attesa si va avanti anche senza VPN). Vedi [VpnGate].
+     * VPN «Sempre attiva» a prova di caduta (`vpn.strict`). 3.5.2: rigida SOLO con `vpn.strict: true` esplicito dal pannello;
+     * assente o false = come prima della 3.5.0 (dopo l'attesa si va avanti anche senza VPN). Vedi [VpnGate].
      */
-    val vpnStrict: Boolean = true,
+    val vpnStrict: Boolean = false,
     /**
      * 3.5.0 (6 dicembre 2026): «Aggiornamenti app» decisi dal pannello per QUESTO dispositivo: "auto" (di serie) | "block" | "ask".
      * Vuoto = pannello che non lo manda = auto, come oggi. Vedi [UpdGate] e CONTRATTO-UPD.md.
@@ -219,7 +219,7 @@ class State(
                 updLock = j.optJSONObject("updLock")?.optString("version", "").orEmpty(),
                 allowHttp = j.optBoolean("allowHttp", false),
                 httpsOnly = j.optBoolean("httpsOnly", false),
-                vpnStrict = vpn?.optBoolean("strict", true) ?: true,
+                vpnStrict = vpn?.optBoolean("strict", false) == true, // 3.5.2: assente = non rigida
                 updMode = j.optString("updMode", ""),
             )
         }
@@ -319,7 +319,8 @@ object Panel {
         // nella copia salvata resta solo la modalità VPN, mai la configurazione (solo in memoria)
         val cache = JSONObject(j.toString())
         cache.remove("vpn")
-        cache.put("vpn", JSONObject().put("mode", s.vpnMode).put("shield", s.vpnShield))
+        // 3.5.2: anche «strict» (prima mancava: la copia salvata si rileggeva sempre come rigida)
+        cache.put("vpn", JSONObject().put("mode", s.vpnMode).put("shield", s.vpnShield).put("strict", s.vpnStrict))
         // manutenzione: resta l'ultimo stato buono, l'abbonamento non è cambiato
         if (s.status != "maintenance") Store.stateJson = if (s.active) cache.toString() else ""
         state = s

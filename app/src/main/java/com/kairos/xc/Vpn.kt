@@ -141,7 +141,7 @@ object Vpns {
         }
     }
 
-    /** fail-closed in vigore: «force» e il pannello non ha messo vpn.strict=false (vedi [VpnGate]) */
+    /** fail-closed in vigore: «force» e il pannello ha messo vpn.strict=true esplicito (vedi [VpnGate]) */
     fun strict(): Boolean { val s = Panel.state ?: return false; return VpnGate.strict(s.vpnMode, s.vpnStrict) }
     /** fail-closed in vigore E VPN non su: niente verso i server delle linee, nemmeno guida, loghi e sonde (revisione sicurezza 2) */
     fun gateClosed(): Boolean = strict() && KxVpn.state != "on"
@@ -153,7 +153,8 @@ object Vpns {
      */
     fun awaitForced(): Boolean {
         if (Panel.state?.vpnMode != "force") return true
-        // configurazione non disponibile (app aperta senza pannello): con fail-closed non si parte, senza non si aspetta a vuoto
+        // configurazione non disponibile (app aperta senza pannello, la copia salvata non ha mai la configurazione): si blocca SOLO
+        // con strict=true esplicito; altrimenti (3.5.2) liste e canali partono subito, senza aspettare a vuoto
         if (wanted() == null) return !strict()
         val strict = strict()
         if (strict && VpnGate.needsRestart(true, KxVpn.state)) restart(0L) // caduta o mai partita: si riaccende subito

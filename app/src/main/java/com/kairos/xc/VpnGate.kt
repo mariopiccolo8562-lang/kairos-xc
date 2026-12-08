@@ -4,7 +4,7 @@ package com.kairos.xc
  * VPN «Sempre attiva» a prova di caduta (3.5.0, dicembre 2026). Decisioni pure (VpnGateTest), le applica [Vpns].
  *
  * Prima: con vpn.mode «force» liste e video aspettavano la VPN al massimo 6 s e poi partivano COMUNQUE in chiaro (nessun
- * kill-switch). Ora, se il pannello non dice il contrario (`vpn.strict: false` nello stato, vedi CONTRATTO-STATO.md):
+ * kill-switch). Con `vpn.strict: true` ESPLICITO nello stato (3.5.2: assente = non rigida, vedi CONTRATTO-STATO.md):
  * - con «force» e VPN non attiva NON si aprono liste né flussi: schermata «Connessione protetta non disponibile · riprovo…»
  *   e nuovo tentativo da soli;
  * - la VPN caduta si riaccende da sola: dopo 5 s, poi 15, poi 30 (e ogni 30 finché non torna).
@@ -15,8 +15,8 @@ object VpnGate {
     const val WAIT_MS = 8_000L
     private val BACKOFF = longArrayOf(5_000L, 15_000L, 30_000L)
 
-    /** fail-closed attivo: modalità «force» e il pannello non ha messo strict=false */
-    fun strict(mode: String, strictFlag: Boolean?): Boolean = mode == "force" && strictFlag != false
+    /** fail-closed attivo: modalità «force» e il pannello ha messo strict=true (3.5.2: assente = non rigida) */
+    fun strict(mode: String, strictFlag: Boolean?): Boolean = mode == "force" && strictFlag == true
 
     /**
      * Si può andare avanti? [state] = stato della VPN (off | connecting | on | error | denied). Con [strict] solo «on»; senza,

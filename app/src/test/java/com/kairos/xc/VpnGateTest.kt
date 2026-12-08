@@ -5,10 +5,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 3.5.0: VPN «Sempre attiva» a prova di caduta (fail-closed), salvo vpn.strict=false dal pannello */
+/** VPN «Sempre attiva» a prova di caduta (fail-closed): dalla 3.5.2 solo con vpn.strict=true esplicito dal pannello */
 class VpnGateTest {
-    @Test fun failClosedSoloConForceESenzaStrictFalse() {
-        assertTrue(VpnGate.strict("force", null))
+    @Test fun failClosedSoloConForceEStrictTrueEsplicito() {
+        // 3.5.2: assente = non rigida (prima era rigida e bloccava liste e canali senza configurazione o senza pannello)
+        assertFalse("strict assente", VpnGate.strict("force", null))
         assertTrue(VpnGate.strict("force", true))
         assertFalse("il pannello ha chiesto il comportamento di prima", VpnGate.strict("force", false))
         assertFalse(VpnGate.strict("allow", true))
@@ -51,5 +52,14 @@ class VpnGateTest {
     @Test fun ilMessaggioAlCliente() {
         assertEquals("Connessione protetta non disponibile · riprovo…", VpnGate.BLOCKED_MSG)
         assertTrue(VpnGate.WAIT_MS >= 6_000L)
+    }
+
+    /** 3.5.2: lo stato del pannello (anche la copia salvata) senza «strict» non è rigido */
+    @Test fun statoDelPannello() {
+        fun st(vpn: String) = State.parse(org.json.JSONObject("{\"status\":\"active\",\"vpn\":$vpn}"))
+        assertFalse(st("{\"mode\":\"force\"}").vpnStrict)
+        assertFalse(st("{\"mode\":\"force\",\"strict\":false}").vpnStrict)
+        assertTrue(st("{\"mode\":\"force\",\"strict\":true}").vpnStrict)
+        assertFalse(State.parse(org.json.JSONObject("{\"status\":\"active\"}")).vpnStrict)
     }
 }
