@@ -23,7 +23,7 @@ import org.videolan.libvlc.util.VLCVideoLayout
  *  - errore del lettore, caricamento di oltre 12 s a visione partita o apertura di oltre 20 s ⇒ si riapre lo stesso indirizzo
  *    dopo 2 - 3 - 4 s (3 volte);
  *  - dopo 3 fallimenti: se si è arrivati da ExoPlayer si torna lì (RESULT_FAILED, PlayerActivity riprova ogni 30 s), altrimenti
- *    «Riprovo tra poco» con un nuovo tentativo ogni 30 s (al massimo 10);
+ *    «Riprovo tra poco» con un nuovo tentativo ogni 30 s (al massimo 3, GiveUp; 3.5.2), poi il messaggio chiaro;
  *  - schermo acceso (keepScreenOn), motore fermato con l'app in sfondo (EngineReg), eventi al pannello (Telemetry) come da ExoPlayer.
  */
 class VlcActivity : BaseActivity(), Stoppable {
@@ -240,7 +240,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     /**
      * Un fallimento (errore, flusso chiuso, timer): si riapre lo stesso indirizzo dopo 2 - 3 - 4 s, al massimo 3 volte; poi si torna
-     * a ExoPlayer (se si è arrivati da lì) oppure «Riprovo tra poco» ogni 30 s (al massimo 10).
+     * a ExoPlayer (se si è arrivati da lì) oppure «Riprovo tra poco» ogni 30 s (al massimo 3, GiveUp), poi il messaggio chiaro.
      */
     private fun fail(why: String) {
         if (isFinishing || released) return
@@ -272,8 +272,9 @@ class VlcActivity : BaseActivity(), Stoppable {
             return
         }
         spin.visibility = View.GONE
-        vev("error", if (giveUps < 10) "riprovo tra 30 s" else "nessuna", "non risolto", why)
-        if (giveUps >= 10) { showInfo("Il contenuto non si apre"); return }
+        vev("error", if (GiveUp.more(giveUps)) "riprovo tra 30 s" else "nessuna", "non risolto", why)
+        // 3.5.2: il messaggio chiaro resta (in VLC «OK» non riprova: si cambia canale o si torna indietro)
+        if (!GiveUp.more(giveUps)) { showInfo(if (live) "Il canale non risponde in questo momento.\nCambia canale oppure torna indietro." else "Il contenuto non si apre in questo momento.\nTorna indietro e riprova più tardi.", 60 * 60_000L); return }
         giveUps++
         showInfo(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure cambia canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco.", RETRY_MS)
         App.main.postDelayed(retryR, RETRY_MS)

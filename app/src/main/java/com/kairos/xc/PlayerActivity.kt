@@ -214,7 +214,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var fmtSaved = false
     /** attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello), ms; -1 = non misurata */
     private var waitMs = -1L
-    /** VLC non ce l'ha fatta: al ritorno qui si aspetta e si riprova ogni 30 s (non si chiude) */
+    /** VLC non ce l'ha fatta: al ritorno qui si aspetta e si riprova ogni 30 s, al massimo 3 volte (GiveUp; non si chiude) */
     private var vlcFailed = false
 
     // «cuscinetto crescente»: dopo un blocco breve si riparte solo con un po' più di buffer (nessun riavvio)
@@ -307,10 +307,10 @@ class PlayerActivity : BaseActivity(), Stoppable {
             startUrl()
         }
     }
-    /** dopo «non risponde»: nuovo tentativo automatico ogni 30 s (al massimo 10 volte) */
+    /** dopo «non risponde»: nuovo tentativo automatico ogni 30 s, al massimo 3 (GiveUp), poi il messaggio chiaro */
     private var giveUps = 0
     private val giveUpR = Runnable {
-        if (!isFinishing && !blocked && gaveUp && player != null && giveUps < 10) {
+        if (!isFinishing && !blocked && gaveUp && player != null && GiveUp.more(giveUps)) {
             giveUps++
             step = 0; lastKind = ""
             msg.visibility = View.GONE
@@ -459,7 +459,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 hideSpin()
                 showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco, oppure premi OK.")
                 App.main.removeCallbacks(giveUpR)
-                App.main.postDelayed(giveUpR, 30_000)
+                App.main.postDelayed(giveUpR, GiveUp.DELAY_MS)
                 if (live) loadIds()
             } else if (live) {
                 tune(curId)
@@ -1072,7 +1072,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         // VLC sempre come ultimo rimedio, come nella 3.4.59 (6 dicembre 2026, sera: senza, i FHD restavano neri)
         IspProbe.check(curUrl(), problemErr, eventTitle(), eventId(), if (live) "live" else kind)
         if (FixLadder.vlcAllowed(netErr) && fallbackToVlc()) return
-        // provato tutto: ci si ferma, con nuovi tentativi automatici ogni 30 s (al massimo 10)
+        // provato tutto: ci si ferma, con nuovi tentativi automatici ogni 30 s (al massimo 3, GiveUp), poi il messaggio chiaro
         event(problem, lastAction.ifEmpty { "nessuna" }, "non risolto", problemErr)
         problem = ""
         fixAt = 0L
@@ -1082,9 +1082,11 @@ class PlayerActivity : BaseActivity(), Stoppable {
         hideSpin()
         App.main.removeCallbacks(retryR)
         try { p.stop() } catch (_: Exception) {}
-        showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre ($err).\nRiprovo da solo tra poco, oppure premi OK.")
         App.main.removeCallbacks(giveUpR)
-        if (giveUps < 10) App.main.postDelayed(giveUpR, 30_000)
+        if (GiveUp.more(giveUps)) {
+            showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre ($err).\nRiprovo da solo tra poco, oppure premi OK.")
+            App.main.postDelayed(giveUpR, GiveUp.DELAY_MS)
+        } else showMsg(if (live) GiveUp.FINAL_LIVE else GiveUp.FINAL_VOD)
     }
 
     private fun fallbackToVlc(): Boolean {
