@@ -22,4 +22,21 @@ object Yt {
             ?: if (host == "youtu.be") uri.path.orEmpty().trim('/').takeIf { '/' !in it } else null
         return (queryId ?: pathId)?.takeIf(idPattern::matches)
     }
+
+    /** domini dove la pagina del trailer può andare (3.5.2): confronto ESATTO o sottodominio «.dominio», mai endsWith nudo */
+    private val NAV_HOSTS = listOf("youtube.com", "youtube-nocookie.com", "ytimg.com", "googlevideo.com")
+
+    /**
+     * 3.5.2: la pagina del trailer (TrailerActivity, WebView con JavaScript) può navigare solo verso YouTube e i suoi server
+     * di immagini e video, in https. Prima non c'era nessun controllo: un link nella pagina poteva aprire qualunque sito.
+     * «about:blank» (cornice vuota) va bene.
+     */
+    fun navOk(url: String?): Boolean {
+        val raw = url?.trim().orEmpty()
+        if (raw == "about:blank") return true
+        val uri = try { URI(raw) } catch (_: Exception) { return false }
+        if (!"https".equals(uri.scheme, ignoreCase = true)) return false
+        val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+        return NAV_HOSTS.any { host == it || host.endsWith(".$it") }
+    }
 }

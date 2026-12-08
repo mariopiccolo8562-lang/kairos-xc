@@ -64,6 +64,11 @@ class TrailerActivity : Activity() {
             settings.domStorageEnabled = true
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
+                // 3.5.2: navigazione solo verso youtube.com, youtube-nocookie.com, ytimg.com, googlevideo.com (Yt.navOk)
+                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+                    !Yt.navOk(request.url?.toString())
+                @Deprecated("Android 6 e precedenti")
+                override fun shouldOverrideUrlLoading(view: WebView, url: String?): Boolean = !Yt.navOk(url)
                 override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                     dead = true
                     try { (view.parent as? android.view.ViewGroup)?.removeView(view); view.destroy() } catch (_: Throwable) {}

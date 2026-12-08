@@ -27,4 +27,24 @@ class TrailersTest {
         assertNull(Trailers.parse("""{"url":"http://video.example/a.m4v","yt":"non valido"}""", "x"))
         assertNull(Trailers.parse("non è json", "x"))
     }
+
+    /** 3.5.2: la pagina del trailer naviga solo verso YouTube (confronto esatto o «.dominio») */
+    @Test
+    fun navigazioneSoloVersoYoutube() {
+        org.junit.Assert.assertTrue(Yt.navOk("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        org.junit.Assert.assertTrue(Yt.navOk("https://youtube.com/"))
+        org.junit.Assert.assertTrue(Yt.navOk("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"))
+        org.junit.Assert.assertTrue(Yt.navOk("https://i.ytimg.com/vi/x/hq.jpg"))
+        org.junit.Assert.assertTrue(Yt.navOk("https://rr1---sn-abc.googlevideo.com/videoplayback"))
+        org.junit.Assert.assertTrue(Yt.navOk("about:blank"))
+        org.junit.Assert.assertFalse("endsWith nudo", Yt.navOk("https://evilyoutube.com/"))
+        org.junit.Assert.assertFalse(Yt.navOk("https://notytimg.com/"))
+        org.junit.Assert.assertFalse(Yt.navOk("https://youtube.com.example.org/"))
+        org.junit.Assert.assertFalse("solo https", Yt.navOk("http://www.youtube.com/"))
+        org.junit.Assert.assertFalse(Yt.navOk("javascript:alert(1)"))
+        org.junit.Assert.assertFalse(Yt.navOk("intent://x#Intent;end"))
+        org.junit.Assert.assertFalse(Yt.navOk("https://example.com/"))
+        org.junit.Assert.assertFalse(Yt.navOk(null))
+        org.junit.Assert.assertFalse(Yt.navOk(""))
+    }
 }
