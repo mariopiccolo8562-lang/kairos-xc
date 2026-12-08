@@ -350,7 +350,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
             checkStuck()
             checkFreeze()
             checkSlow()
-            checkGarbage()
             checkResolved()
             checkReduced()
             checkDrain()
@@ -876,45 +875,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
             frozen = 0
             recover("freeze", if (n <= 0) "video nero" else "immagine ferma") // 23 novembre 2026: nessun fotogramma = video nero con l'audio
         }
-    }
-
-    /* «Quadretti verdi» (7 dicembre 2026, Garbage): il decoder sbaglia e l'immagine diventa un mosaico verde mentre i fotogrammi
-       avanzano (né checkFreeze né checkSlow lo vedono). Si copia un ritaglio di 160×90 pixel dal centro del video (PixelCopy, da
-       Android 7) ogni 3 s, solo nel primo minuto del canale e solo sulle chiavette deboli (classe D: è lì che succede, e così un
-       prato inquadrato da vicino durante una partita non può far cambiare versione a metà). Due ritagli di fila «a mosaico» =
-       guasto del decoder → la scala di FixLadder per i quadretti verdi (altra versione del canale, altro formato, ricarica, poi
-       VLC) e l'errore «quadretti verdi» va al pannello */
-    private var greenHits = 0
-    private var greenNext = 0L
-    @Volatile private var greenBusy = false
-    private var greenBmp: android.graphics.Bitmap? = null
-    private fun checkGarbage() {
-        if (android.os.Build.VERSION.SDK_INT < 24 || greenBusy || blocked || Line.device() != "D") return
-        val p = player ?: return
-        val f = p.videoFormat
-        val now = mono()
-        if (p.playbackState != Player.STATE_READY || !p.playWhenReady || f == null || playStartAt == 0L || cushioning || seeking) { greenHits = 0; return }
-        val since = now - playStartAt
-        if (since < 4_000L || since > 60_000L || now < greenNext) return
-        greenNext = now + 3_000L
-        val sv = pv.videoSurfaceView as? android.view.SurfaceView ?: return
-        val fr = try { sv.holder.surfaceFrame } catch (_: Exception) { null } ?: return
-        if (fr.width() < 320 || fr.height() < 180 || !sv.holder.surface.isValid) return
-        val w = 160; val h = 90
-        val src = android.graphics.Rect(fr.centerX() - w / 2, fr.centerY() - h / 2, fr.centerX() + w / 2, fr.centerY() + h / 2)
-        val bmp = greenBmp ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { greenBmp = it }
-        val started = playStartAt
-        greenBusy = true
-        try {
-            android.view.PixelCopy.request(sv, src, bmp, { res ->
-                greenBusy = false
-                if (res != android.view.PixelCopy.SUCCESS || player !== p || playStartAt != started || isFinishing) return@request
-                val px = IntArray(w * h)
-                bmp.getPixels(px, 0, w, 0, 0, w, h)
-                greenHits = if (Garbage.isGarbage(Garbage.score(px, w, h))) greenHits + 1 else 0
-                if (greenHits >= 2) { greenHits = 0; recover("freeze", FixLadder.GREEN, decoderError = true) }
-            }, App.main)
-        } catch (_: Throwable) { greenBusy = false }
     }
 
     /**

@@ -206,15 +206,26 @@ object Players {
 object SurfaceFix {
     private val MODELS = setOf("AFTSSS", "AFTSS", "AFTMM")
     private const val KEY = "surfaceFixLearned"
+    private const val RESET_KEY = "surfaceFixReset352"
     @Volatile private var learned: Boolean? = null
     fun needed(ctx: Context): Boolean {
         if (MODELS.contains(android.os.Build.MODEL)) return true
-        return learned ?: ctx.applicationContext.getSharedPreferences("lite", Context.MODE_PRIVATE).getBoolean(KEY, false).also { learned = it }
+        return learned ?: read(ctx).also { learned = it }
+    }
+    /** 3.5.2: i «quadretti verdi» della 3.5.1 (tolti) potevano accendere per sempre il rimedio imparato con un falso allarme:
+     *  alla prima apertura della 3.5.2 il valore imparato si azzera UNA volta (i modelli fissi in [MODELS] restano) */
+    private fun read(ctx: Context): Boolean {
+        val sp = ctx.applicationContext.getSharedPreferences("lite", Context.MODE_PRIVATE)
+        if (!sp.getBoolean(RESET_KEY, false)) {
+            try { sp.edit().remove(KEY).putBoolean(RESET_KEY, true).apply() } catch (_: Exception) {}
+            return false
+        }
+        return sp.getBoolean(KEY, false)
     }
     fun learn(ctx: Context) {
         if (learned == true) return
         learned = true
-        try { ctx.applicationContext.getSharedPreferences("lite", Context.MODE_PRIVATE).edit().putBoolean(KEY, true).apply() } catch (_: Exception) {}
+        try { ctx.applicationContext.getSharedPreferences("lite", Context.MODE_PRIVATE).edit().putBoolean(KEY, true).putBoolean(RESET_KEY, true).apply() } catch (_: Exception) {}
     }
 }
 
