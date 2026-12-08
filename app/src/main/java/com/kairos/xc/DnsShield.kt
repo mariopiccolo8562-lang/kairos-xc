@@ -87,7 +87,10 @@ object DnsShield {
     /** da [Vpns.apply]. vpn = la VPN del fornitore è richiesta: il DNS passa già nel tunnel */
     fun sync(a: Activity?, vpn: Boolean) {
         if (!wanted() || vpn) { stop(); return }
-        if (state == "on") return
+        // 3.5.3: DNS cifrato DENTRO l'app (DnsInApp): nessun permesso di Android, nessuna finestra, per tutti. La VPN interna
+        // di prima (sotto) resta solo come riserva se il ponte locale non parte
+        if (state == "on" && (DnsInApp.on || legacyOn)) return
+        if (DnsInApp.start(skipHosts())) { legacyStop(); report("on"); return }
         if (refused || System.currentTimeMillis() < retryAt) return
         // 2 dicembre 2026: «c'è un'altra VPN?» e il permesso della VPN si chiedono ad Android in sottofondo (dalla schermata una
         // TV lenta a rispondere la fermava 8 s: «Bloccata 8s … IConnectivityManager»), poi si continua sulla schermata
@@ -105,7 +108,9 @@ object DnsShield {
                     failed -> state = "error"
                     state == "on" || !wanted() -> {}
                     i == null -> start()
-                    !DnsAsk.due(Store.dnsNeed, byUser) -> { if (state != "asking") state = "off" } // mai dato il permesso e non serve: niente finestra al cliente
+                    // 3.5.4 (il titolare: «l'app non deve chiedere l'accesso o il consenso»): la finestra di Android non compare MAI
+                    // da sola; solo se il cliente tocca lui la voce nelle Impostazioni (e solo se il ponte interno non è partito)
+                    !byUser -> { if (state != "asking") state = "off" }
                     a != null && !asked && !a.isFinishing -> {
                         asked = true; byUser = false; state = "asking"
                         ConsentIntro.show(a, { a.startActivityForResult(i, REQ) }) { asked = false; state = "error" }
@@ -123,13 +128,29 @@ object DnsShield {
         if (wanted()) start() else state = "off"
     }
 
+    /** la VPN interna (fino alla 3.5.2) è accesa: solo come riserva del ponte locale */
+    @Volatile private var legacyOn = false
+
     private fun start() {
-        try { App.I.startService(Intent(App.I, DnsShieldService::class.java)) } catch (_: Exception) { state = "error" }
+        legacyOn = true
+        try { App.I.startService(Intent(App.I, DnsShieldService::class.java)) } catch (_: Exception) { legacyOn = false; state = "error" }
+    }
+
+    private fun legacyStop() {
+        if (legacyOn) try { App.I.startService(Intent(App.I, DnsShieldService::class.java).setAction(DnsShieldService.STOP)) } catch (_: Exception) {}
+        legacyOn = false
     }
 
     fun stop() {
-        if (state == "on") try { App.I.startService(Intent(App.I, DnsShieldService::class.java).setAction(DnsShieldService.STOP)) } catch (_: Exception) {}
+        legacyStop()
+        if (DnsInApp.on) DnsInApp.stop()
         state = "off"
+    }
+
+    /** nomi che non passano dal ponte locale: il pannello (quello in uso e quelli compilati nell'app) */
+    private fun skipHosts(): List<String> {
+        val cur = try { java.net.URI(Panel.base).host ?: "" } catch (_: Exception) { "" }
+        return (PanelHosts.parse(BuildConfig.PANEL_HOSTS) + cur.lowercase()).filter { it.isNotEmpty() }.distinct()
     }
 
     /** un'altra VPN già attiva sul dispositivo: accendere la nostra la spegnerebbe */
@@ -159,7 +180,7 @@ object Doh {
     private fun post(u: String, q: ByteArray): ByteArray? {
         var c: HttpsURLConnection? = null
         return try {
-            c = URL(u).openConnection() as HttpsURLConnection
+            c = URL(u).openConnection(java.net.Proxy.NO_PROXY) as HttpsURLConnection // 3.5.3: mai dal ponte locale (DnsInApp)
             c.connectTimeout = 2500; c.readTimeout = 2500
             c.requestMethod = "POST"; c.doOutput = true
             c.setRequestProperty("Content-Type", "application/dns-message")
@@ -230,9 +251,9 @@ class DnsShieldService : VpnService() {
         pool = null
     }
 
-    override fun onRevoke() { close(); DnsShield.report("off"); super.onRevoke() }
+    override fun onRevoke() { close(); if (!DnsInApp.on) DnsShield.report("off"); super.onRevoke() } // 3.5.3: spenta perché è partito il ponte locale (DnsInApp): resta «on»
 
-    override fun onDestroy() { close(); if (DnsShield.state == "on") DnsShield.report("off"); super.onDestroy() }
+    override fun onDestroy() { close(); if (DnsShield.state == "on" && !DnsInApp.on) DnsShield.report("off"); super.onDestroy() }
 
     companion object {
         const val STOP = "kx.dns.stop"
