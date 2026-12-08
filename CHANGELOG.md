@@ -1,5 +1,19 @@
 # Novità di Kairos XC
 
+## 3.5.3 — DNS cifrato dentro l'app (prova per il titolare, 8 dicembre 2026: NON pubblicata)
+
+- **Blocchi dell'operatore sul nome del server** (il titolare: «app XC non va, MirkoTeam sì»): molti operatori rispondono al nome
+  del server della linea con un indirizzo finto. La 3.5.2 chiedeva il permesso per il DNS cifrato solo se il nome «non esisteva»,
+  quindi su 98 TV XC su 269 il DNS cifrato restava spento e la XC girava a vuoto.
+- Ora il DNS cifrato è **dentro l'app** (`DnsInApp.kt`): un ponte locale su 127.0.0.1 a cui passano liste, guida, lettore,
+  immagini, aggiornamenti e VLC (`:http-proxy`). Gli indirizzi si chiedono a 1.1.1.1 / 8.8.8.8 / 9.9.9.9 con DNS su HTTPS.
+  **Nessun permesso di Android, nessuna finestra**, vale per tutte le TV con la voce «DNS cifrato» accesa dal pannello.
+- https: il ponte apre solo il tunnel (certificati e cifratura restano tra app e server). http: una richiesta per collegamento.
+- Se il DNS su HTTPS non risponde si usa il DNS normale, come prima. Il pannello Kairos non passa dal ponte.
+- La VPN interna di Android (DnsShieldService) resta solo come riserva se il ponte non parte.
+- Prove: `DnsInAppTest` (risposte DNS, memoria, «non esiste», ripiego, ponte http e tunnel https con server finti).
+- Da provare sulla TV: canali live (ExoPlayer e VLC), film, liste, loghi, cambio canale, con e senza VPN Kairos.
+
 ## 3.5.2 — stabilità (pubblicata l'8 dicembre 2026 con l'ok del titolare)
 
 Solo stabilità, nessuna funzione nuova. Dove la 3.5 aveva peggiorato si torna al comportamento della 3.4.59.

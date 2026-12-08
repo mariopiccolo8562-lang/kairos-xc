@@ -374,6 +374,8 @@ class VlcActivity : BaseActivity(), Stoppable {
                 if (position > 0) media.addOption(":start-time=${position / 1000.0}")
                 // il nome con cui l'app si presenta al server (voce del pannello), come nel lettore normale
                 if (simple || Remote.streamUa() != Http.UA) media.addOption(":http-user-agent=${Remote.streamUa()}")
+                // 3.5.3: DNS cifrato dentro l'app: anche VLC passa dal ponte locale (DnsInApp), che chiede gli indirizzi cifrati
+                DnsInApp.port.takeIf { it > 0 }?.let { media.addOption(":http-proxy=127.0.0.1:$it") }
                 mp.media = media
                 media.release()
                 mp.play()
