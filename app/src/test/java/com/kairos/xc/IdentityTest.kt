@@ -41,4 +41,24 @@ class IdentityTest {
         assertEquals("Pg", Identity.b64url(byteArrayOf(62)))
         assertEquals("", Identity.b64url(ByteArray(0)))
     }
+
+    /** 3.5.2: dopo «locked» la prova con l'altro segreto si ripete se è caduta per rete o 429 */
+    @Test fun provaConLAltroSegreto() {
+        assertEquals("ok", Identity.altOutcome(200, true))
+        assertEquals("rete", "retry", Identity.altOutcome(-1, false))
+        assertEquals("troppe richieste", "retry", Identity.altOutcome(429, true))
+        assertEquals("pagina non leggibile", "retry", Identity.altOutcome(502, false))
+        assertEquals("il pannello dice di no", "done", Identity.altOutcome(403, true))
+        assertEquals("done", Identity.altOutcome(400, true))
+    }
+
+    @Test fun attesaCrescente() {
+        assertEquals(30_000L, Identity.altDelayMs(1))
+        assertEquals(60_000L, Identity.altDelayMs(2))
+        assertEquals(120_000L, Identity.altDelayMs(3))
+        assertEquals(480_000L, Identity.altDelayMs(5))
+        assertEquals("al massimo 15 minuti", 15 * 60_000L, Identity.altDelayMs(6))
+        assertEquals(15 * 60_000L, Identity.altDelayMs(50))
+        assertEquals(30_000L, Identity.altDelayMs(0))
+    }
 }

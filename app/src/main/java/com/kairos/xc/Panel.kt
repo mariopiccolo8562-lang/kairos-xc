@@ -278,8 +278,11 @@ object Panel {
         return try { State.parse(JSONObject(t)).also { state = it; NetPolicy.allowHttp = it.allowHttp; NetPolicy.httpsOnly = it.httpsOnly } } catch (_: Exception) { null }
     }
 
-    /** «locked» già ricevuto in questa esecuzione e l'altro segreto già provato: non si insiste (il pannello limita le richieste) */
-    @Volatile private var altTried = false
+    /** l'altro segreto ha avuto un «no» vero dal pannello in questa esecuzione: non si insiste (il pannello limita le richieste) */
+    @Volatile private var altDone = false
+    /** 3.5.2: prove con l'altro segreto cadute per rete o 429, e quando si può riprovare (attesa crescente, Identity.altDelayMs) */
+    @Volatile private var altFails = 0
+    @Volatile private var altNextAt = 0L
 
     private fun registerOnce(secret: String): Pair<Int, JSONObject?> =
         // «ver» anche all'apertura (3.5.0): il pannello riconosce l'app anche dal campo, non solo dal nome (User-Agent)
@@ -287,18 +290,24 @@ object Panel {
 
     fun register(): State {
         var (code, j) = registerOnce(Store.secret)
-        if (code == 403 && j?.optString("status") == "locked" && !altTried) {
-            // 6 dicembre 2026: il pannello conosce la TV con l'altro segreto (vedi Store.altSecret): si prova una volta con quello
-            altTried = true
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (code == 403 && j?.optString("status") == "locked" && !altDone && now >= altNextAt) {
+            // 6 dicembre 2026: il pannello conosce la TV con l'altro segreto (vedi Store.altSecret): si prova con quello.
+            // 3.5.2: se la prova cade per rete o 429 si riprova più tardi con attesa crescente (prima una volta sola per processo)
             val alt = Store.altSecret()
-            if (alt.isNotEmpty()) {
-                val (c2, j2) = registerOnce(alt)
-                if (c2 in 200..299 && j2 != null) { Store.adoptSecret(alt); code = c2; j = j2 }
+            if (alt.isEmpty()) altDone = true
+            else {
+                val (c2, j2) = try { registerOnce(alt) } catch (_: Exception) { -1 to null }
+                when (Identity.altOutcome(c2, j2 != null)) {
+                    "ok" -> { Store.adoptSecret(alt); code = c2; j = j2; altFails = 0; altNextAt = 0L }
+                    "retry" -> { altFails++; altNextAt = now + Identity.altDelayMs(altFails) }
+                    else -> altDone = true
+                }
             }
         }
         if (j == null) throw Err("Il server ha risposto con una pagina non valida (HTTP $code)")
         if (code == 403 && j.optString("status") == "locked") return State.locked().also { state = it; Store.stateJson = "" }
-        altTried = false
+        altDone = false; altFails = 0; altNextAt = 0L
         if (code == 429) throw Err("Troppe richieste: riprovo tra poco")
         if (code >= 400) throw Err(j.optString("error").ifEmpty { "Errore del server (HTTP $code)" })
         val s = State.parse(j)

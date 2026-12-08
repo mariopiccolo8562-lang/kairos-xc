@@ -34,6 +34,21 @@ object Identity {
         return b64url(h)
     }
 
+    /**
+     * 3.5.2: esito della prova di register con l'altro segreto dopo «locked» (Panel.register). "ok" = il pannello lo riconosce;
+     * "retry" = la prova è caduta per rete (codice <= 0), 429 (troppe richieste) o risposta non leggibile: si riprova più tardi
+     * ([altDelayMs]); "done" = il pannello ha risposto davvero di no: non si insiste. Nella 3.5.0/3.5.1 la prova si faceva UNA
+     * volta per processo: se cadeva per rete la TV restava su «codice già usato» fino al riavvio dell'app.
+     */
+    fun altOutcome(code: Int, readable: Boolean): String = when {
+        code in 200..299 && readable -> "ok"
+        code <= 0 || code == 429 || !readable -> "retry"
+        else -> "done"
+    }
+
+    /** attesa prima della prova successiva dopo [fails] prove cadute (1 = la prima): 30 s, 1, 2, 4, 8 minuti, poi 15 al massimo */
+    fun altDelayMs(fails: Int): Long = minOf(30_000L shl (fails - 1).coerceIn(0, 5), 15 * 60_000L)
+
     /** Base64 url-safe senza «=» (come il pannello: `^[A-Za-z0-9_-]{32,100}$`). Scritto a mano: niente android.util.Base64 (così si
      *  prova sulla JVM) e niente java.util.Base64 (c'è solo da Android 8) */
     fun b64url(b: ByteArray): String {
