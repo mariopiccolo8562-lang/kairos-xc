@@ -11,8 +11,13 @@ package com.kairos.xc
  */
 object VpnGate {
     const val BLOCKED_MSG = "Connessione protetta non disponibile · riprovo…"
-    /** quanto aspettare la VPN prima di dire «non disponibile» */
+    /** quanto aspettare la VPN prima di dire «non disponibile» (solo con strict) */
     const val WAIT_MS = 8_000L
+    /** 3.5.2: senza strict al massimo 6 s, poi si parte comunque (come nella 3.4.59) */
+    const val SOFT_WAIT_MS = 6_000L
+
+    /** attesa massima della VPN prima di liste e flussi */
+    fun waitMs(strict: Boolean): Long = if (strict) WAIT_MS else SOFT_WAIT_MS
     private val BACKOFF = longArrayOf(5_000L, 15_000L, 30_000L)
 
     /** fail-closed attivo: modalità «force» e il pannello ha messo strict=true (3.5.2: assente = non rigida) */

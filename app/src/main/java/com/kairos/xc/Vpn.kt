@@ -147,7 +147,7 @@ object Vpns {
     fun gateClosed(): Boolean = strict() && KxVpn.state != "on"
 
     /**
-     * «Sempre attiva»: liste e visione aspettano la VPN (al massimo [VpnGate.WAIT_MS]). Da chiamare fuori dal thread principale.
+     * «Sempre attiva»: liste e visione aspettano la VPN (al massimo [VpnGate.waitMs]: 8 s rigida, 6 s no). Da chiamare fuori dal thread principale.
      * true = si può andare avanti; false (3.5.0, solo con fail-closed) = VPN non attiva: NIENTE liste né flussi, chi chiama mostra
      * [VpnGate.BLOCKED_MSG] e riprova; la VPN intanto si riaccende da sola ([restart]). Senza fail-closed come prima: sempre true.
      */
@@ -158,7 +158,7 @@ object Vpns {
         if (wanted() == null) return !strict()
         val strict = strict()
         if (strict && VpnGate.needsRestart(true, KxVpn.state)) restart(0L) // caduta o mai partita: si riaccende subito
-        val end = System.currentTimeMillis() + VpnGate.WAIT_MS
+        val end = System.currentTimeMillis() + VpnGate.waitMs(strict)
         while (System.currentTimeMillis() < end) {
             if (VpnGate.waitOver(strict, KxVpn.state, refused)) break
             try { Thread.sleep(200) } catch (_: InterruptedException) { break }

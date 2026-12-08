@@ -19,4 +19,16 @@ class GiveUpTest {
         assertFalse(GiveUp.FINAL_VOD.contains("Riprovo da solo"))
         assertTrue(GiveUp.FINAL_LIVE.contains("OK"))
     }
+
+    /** una versione più leggera o un'altra copia del canale (scala dei rimedi) e il tentativo automatico non azzerano il conteggio */
+    @Test fun unaVarianteNonAzzeraITentativi() {
+        assertTrue("canale scelto dal cliente", GiveUp.resetsCount(variant = false, retry = false))
+        assertFalse("versione più leggera / altra copia", GiveUp.resetsCount(variant = true, retry = false))
+        assertFalse("tentativo automatico che riapre il canale", GiveUp.resetsCount(variant = false, retry = true))
+        assertFalse(GiveUp.resetsCount(variant = true, retry = true))
+        // giro completo: 3 tentativi, ognuno con la scala che passa a una variante, poi il messaggio chiaro
+        var n = 0
+        while (GiveUp.more(n)) { n++; if (GiveUp.resetsCount(variant = true, retry = false)) n = 0 }
+        assertEquals(3, n)
+    }
 }

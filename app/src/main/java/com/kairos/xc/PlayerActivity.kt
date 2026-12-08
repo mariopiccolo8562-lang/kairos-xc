@@ -208,8 +208,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var chanShown = false
     private var startAltDone = false
     private var guardNaDone = false
-    /** l'altro formato chiesto da StartGuard non riparte il conteggio: i 10 s (3.5.2) si contano dall'apertura del canale */
-    private var keepGuardClock = false
     /** il formato in uso è già stato salvato come buono per questo canale (FmtPref) */
     private var fmtSaved = false
     /** attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello), ms; -1 = non misurata */
@@ -319,7 +317,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
             msg.visibility = View.GONE
             showSpin()
             // 3.5.2: dopo il ritorno da VLC l'indirizzo può mancare (schermata ricreata): si riparte dal canale o dal film
-            if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
+            // 3.5.2: tune con retry = true non azzera il conteggio (GiveUp.resetsCount): dopo 3 tentativi resta il messaggio chiaro
+            if (live && urls.isEmpty()) tune(curId, retry = true) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
         }
     }
     /** rotellina ritardata: i caricamenti brevi (zapping, piccoli vuoti di rete) non la fanno comparire */
@@ -371,6 +370,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 3.5.2: schermata ricreata mentre VLC era aperto: la chiave del contenuto serve al ritorno (VlcBack, blocco di 3 minuti)
+        vlcKey = savedInstanceState?.getString("vlcKey").orEmpty()
         // aggiornamento obbligatorio scaduto: nessuna visione, si torna al menu dove compare il blocco
         if (Updater.must()) { finish(); return }
         setContentView(R.layout.activity_player)
@@ -491,9 +492,22 @@ class PlayerActivity : BaseActivity(), Stoppable {
             App.main.removeCallbacks(r)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("vlcKey", vlcKey)
+    }
+
     override fun onStop() {
         super.onStop()
         stopTimers()
+        // 3.5.2: i timer che avrebbero nascosto avviso, barra, rotellina e numero digitato sono appena stati tolti: si nasconde
+        // tutto adesso, altrimenti al ritorno restavano a schermo sopra il video
+        if (::notice.isInitialized) {
+            notice.visibility = View.GONE
+            zapBuf = ""; zap.visibility = View.GONE
+            hideOverlay()
+            hideSpin()
+        }
         tuneSeq++ // 3.5.2: un canale ancora in preparazione in sottofondo non parte più a schermata ferma
         drainSamples.clear()
         if (!live) {
@@ -526,10 +540,17 @@ class PlayerActivity : BaseActivity(), Stoppable {
             // 6 dicembre 2026: VLC ha fallito 3 volte e torna qui: si resta su ExoPlayer con «Riprovo tra poco» (vedi onStart)
             if (resultCode == VlcActivity.RESULT_FAILED) {
                 VlcBack.failed(vlcKey, mono()) // per 3 minuti niente rimando a VLC, poi sì (VlcBack)
-                vlcFailed = true
                 event("error", "VLC non parte: torno a ExoPlayer", "non risolto", data?.getStringExtra("err") ?: "vlc")
+                if (player != null) {
+                    // 3.5.2: schermata ricreata mentre VLC era aperto (poca memoria): onStart ha già riaperto il contenuto. Nessun
+                    // segno «VLC fallito» da usare dopo (un ritorno successivo mostrava «non risponde» senza aprire niente):
+                    // solo niente nuovo rimando a VLC durante questo tentativo
+                    vlcRetry = true
+                    return
+                }
+                vlcFailed = true
                 // 3.5.2: schermata già visibile (Android 12+: onStart è già passato) → messaggio e nuovi tentativi adesso
-                if (!stopped && player == null) startPlayback()
+                if (!stopped) startPlayback()
                 return
             }
             VlcBack.ok(vlcKey)
@@ -1303,9 +1324,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
         }
         when (what) {
             "alt" -> {
+                // 3.5.2: il conteggio riparte con il formato nuovo (startUrl), che ha anche lui i suoi secondi prima del server
                 startAltDone = true
-                keepGuardClock = true
-                if (applyFix("alt")) event("stall", "formato alternativo", "applicato", "avvio oltre ${startAltSec()} s") else keepGuardClock = false
+                if (applyFix("alt")) event("stall", "formato alternativo", "applicato", "avvio oltre ${startAltSec()} s")
             }
             "na" -> {
                 guardNaDone = true
@@ -1550,8 +1571,11 @@ class PlayerActivity : BaseActivity(), Stoppable {
         }
     }
 
-    /** [variant] = un'altra versione dello stesso canale (qualità adattiva), non un cambio canale */
-    private fun tune(id: Long, variant: Boolean = false) {
+    /**
+     * [variant]: un'altra versione dello stesso canale (scala dei rimedi, qualità); [retry]: nuovo tentativo automatico dopo
+     * «non risponde» (giveUpR). In tutti e due i casi il conteggio dei tentativi non si azzera (GiveUp.resetsCount, 3.5.2).
+     */
+    private fun tune(id: Long, variant: Boolean = false, retry: Boolean = false) {
         if (id <= 0 || kicked) return
         // cambio canale con l'aggiornamento obbligatorio ormai scaduto: si esce, nel menu c'è il blocco
         if (!variant && Updater.must()) { leave(); return }
@@ -1641,8 +1665,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 altTried = 0
                 forceHls = false
                 behindLive = 0
-                giveUps = 0
-                App.main.removeCallbacks(giveUpR)
+                if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR) }
                 Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
@@ -1676,9 +1699,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         bufferingSince = startAt // il tempo di avvio si conta da qui (il lettore può restare in caricamento)
         firstReady = false
         gaveUp = false
-        // StartGuard: ogni apertura ha i suoi 10 s (3.5.2), salvo l'altro formato chiesto da StartGuard stesso (conteggio che continua)
-        if (!keepGuardClock || chanStartAt == 0L) chanStartAt = startAt
-        keepGuardClock = false
+        // StartGuard: ogni apertura ha i suoi 10 s (3.5.2), anche l'altro formato chiesto da StartGuard stesso
+        chanStartAt = startAt
         chanShown = false
         guardNaDone = false
         fmtSaved = false
@@ -1868,8 +1890,19 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun togglePlay() {
         val p = player ?: return
         if (cushioning) { stopCushion(); return } // il cliente vuole ripartire subito
-        if (!p.isPlaying && p.playbackState == Player.STATE_IDLE) { msg.visibility = View.GONE; App.main.removeCallbacks(giveUpR); giveUps = 0; vlcRetry = false; startUrl(); return }
+        if (!p.isPlaying && p.playbackState == Player.STATE_IDLE) { retryByHand(); return }
         p.playWhenReady = !p.playWhenReady
+    }
+
+    /** il cliente preme OK dopo «non risponde»: si riprova subito, con il conteggio dei tentativi da capo (anche VLC di nuovo) */
+    private fun retryByHand() {
+        msg.visibility = View.GONE
+        App.main.removeCallbacks(giveUpR)
+        giveUps = 0
+        vlcRetry = false
+        step = 0; lastKind = ""
+        showSpin()
+        if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
     }
 
     /* ---------------- comandi a schermo ---------------- */
@@ -2031,6 +2064,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
             KeyEvent.KEYCODE_DPAD_LEFT -> { if (live) showOverlay() else { seekBy(-10_000); showOverlay() }; return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> { if (live) showOverlay() else { seekBy(10_000); showOverlay() }; return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                // 3.5.2: in diretta OK riprova se c'è il messaggio «non risponde» (GiveUp.FINAL_LIVE dice «premi OK per riprovare»)
+                if (live && gaveUp && !blocked && player != null && msg.visibility == View.VISIBLE) { retryByHand(); return true }
                 if (!live) togglePlay()
                 showOverlay()
                 return true

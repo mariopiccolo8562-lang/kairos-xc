@@ -28,11 +28,12 @@ class StartGuardTest {
     }
 
     @Test fun vecchieVociDelPannelloNonAnticipano() {
-        // un pannello che manda ancora 6 e 12 (3.5.1): niente a 6 s, l'altro formato a 10 s, l'avvio lento a 12 s
+        // un pannello che manda ancora 6 e 12 (3.5.1): niente a 6 s, l'altro formato a 10 s. Poi il conteggio RIPARTE con il
+        // formato nuovo (PlayerActivity.startUrl): l'avvio lento arriva 12 s dopo, non 2 s dopo (cambio server a 22 s, non a 12)
         val alt = StartGuard.altSec(6); val na = StartGuard.naSec(12)
         assertEquals("", d(6.0, alt = alt, na = na)); assertEquals("", d(9.9, alt = alt, na = na))
         assertEquals("alt", d(10.0, alt = alt, na = na))
-        assertEquals("già provato: si aspetta", "", d(11.0, alt = alt, na = na, altDone = true))
+        for (t in listOf(0.0, 2.0, 9.9, 11.9)) assertEquals("formato nuovo da $t s: si aspetta", "", d(t, alt = alt, na = na, altDone = true))
         assertEquals("na", d(12.0, alt = alt, na = na, altDone = true))
     }
 
@@ -63,7 +64,7 @@ class StartGuardTest {
         assertTrue(StartGuard.altMarksTried("stall", "rotellina per oltre 10 s"))
     }
 
-    /** voci vecchie 6/12: StartGuard cambia formato a 10 s, l'avvio lento a 12 s non ci torna dopo 2 s ma passa al server */
+    /** formato già cambiato da StartGuard: l'avvio lento non torna al formato di prima (ping-pong) ma passa al server */
     @Test fun avvioLentoNienteSecondoCambioDiFormato() {
         assertFalse("formato già cambiato in questa apertura", StartGuard.altInLadder(FixLadder.SLOW_START, true))
         assertTrue("prima volta: si prova l'altro formato", StartGuard.altInLadder(FixLadder.SLOW_START, false))

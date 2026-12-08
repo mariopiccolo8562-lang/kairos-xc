@@ -35,11 +35,12 @@ object Http {
     /**
      * 3.5.2: le prove della radice hanno un esecutore LORO (2 thread, in sottofondo): prima andavano sul pool App.io da 3 thread,
      * che serve anche liste e guida, e con tanti server lenti a rispondere sulla 443 lo tenevano occupato fino a 8 s per prova.
+     * Due thread fissi che si chiudono da soli dopo 30 s senza lavoro: con «core 0» e coda senza limite il secondo non nasceva mai.
      */
     private val probePool: java.util.concurrent.ExecutorService by lazy {
-        java.util.concurrent.ThreadPoolExecutor(0, 2, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) { r ->
+        java.util.concurrent.ThreadPoolExecutor(2, 2, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) { r ->
             Thread(r, "kx-https").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
-        }
+        }.apply { allowCoreThreadTimeOut(true) }
     }
     /** server con una prova in sottofondo già partita (una sola alla volta per server) */
     private val probing: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>()) // newKeySet solo da Android 7
@@ -120,7 +121,8 @@ object Http {
         // vera fa da prova, con la connessione corta; se l'https non va si va in http, come le altre app
         if (clearOk && NetPolicy.isClear(url) && body == null && method == "GET") {
             val known = book.get(url)
-            if (known != false) {
+            // 3.5.2: esito non ancora noto e prima prova già caduta per lettura scaduta da poco: subito l'http (Book.firstDue)
+            if (known == true || (known == null && book.firstDue(url))) {
                 val first = known == null
                 var c: HttpURLConnection? = null
                 var tls = false // l'https non ha risposto per niente (TLS, certificato, porta chiusa, connessione scaduta)
@@ -135,7 +137,11 @@ object Http {
                     try { c?.disconnect() } catch (_: Exception) {}
                     c = null
                     // nome non trovato o server solo lento a rispondere (lettura scaduta): niente da ricordare (NetPolicy.probeNo)
-                    tls = NetPolicy.probeNo(e, android.os.SystemClock.elapsedRealtime() - t0, readMs)
+                    val el = android.os.SystemClock.elapsedRealtime() - t0
+                    tls = NetPolicy.probeNo(e, el, readMs)
+                    // 3.5.2: 443 muta nella stretta di mano TLS (lettura scaduta): niente nuova attesa lunga a ogni richiesta;
+                    // la prova della radice (lettura corta, esecutore suo) scrive «no» se l'https davvero non risponde
+                    if (first && NetPolicy.probeSlow(e, el, readMs)) { book.firstSlow(url); probeLater(url) }
                 }
                 // Dopo le revisioni (6 dicembre 2026, sera): l'https non va o risponde male (400 del certificato cliente, 404, 5xx,
                 // pagina web, anche se era ricordato valido). Stessa richiesta nell'http del pannello; il «no» si ricorda solo se

@@ -131,6 +131,26 @@ class HttpsMemoTest {
         assertFalse(book.rootDue("rtmp://morto.example/a"))
     }
 
+    /** 3.5.2: prima prova https caduta per lettura scaduta: per 30 minuti le richieste vanno subito in http, senza nuova attesa */
+    @Test fun primaProvaLentaNonSiRipeteSubito() {
+        var adesso = ora
+        val book = HttpsMemo.Book(clock = { adesso })
+        val lista = "http://linea.example:8080/player_api.php?username=u&password=p"
+        assertTrue(book.firstDue(lista))
+        book.firstSlow(lista)
+        assertFalse("stesso server, altra richiesta", book.firstDue("http://linea.example:8080/xmltv.php"))
+        assertTrue("altro server", book.firstDue("http://altro.example:8080/xmltv.php"))
+        assertNull("nessun «no» ricordato", book.get(lista))
+        adesso += HttpsMemo.ROOT_RETRY_MS - 1
+        assertFalse(book.firstDue(lista))
+        adesso += 1
+        assertTrue("dopo 30 minuti si riprova", book.firstDue(lista))
+        book.firstSlow(lista)
+        adesso -= 10 * 60_000L // orologio tornato indietro: si riprova
+        assertTrue(book.firstDue(lista))
+        assertFalse(book.firstDue("rtmp://linea.example/a"))
+    }
+
     @Test fun flussoHttpsRottoSiProvaLHttpSenzaRicordare() {
         var adesso = ora
         val book = HttpsMemo.Book(clock = { adesso })

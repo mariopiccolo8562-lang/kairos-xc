@@ -17,7 +17,8 @@ Percorso `app/src/main/java/com/kairos/xc/`; un commit per punto.
    `Portals.next(p, playing, mark)`; nel passo «server» il veto Wi-Fi debole vale anche per l'avvio lento (solo `netErr` lo salta).
 4. `PortalCands.complete(given, cleartextOk)`: in «auto» niente gemelli; `staleTwin` + `Portals.choice` scartano la scelta gemello.
    Tolti `Portals.twinOk`, `Http.twinUseful`.
-5. `Http.probePool` (2 thread «kx-https»), lettura corta alla prima prova di `open`, `NetPolicy.rootError` false per rifiutata/timeout.
+5. `Http.probePool` (2 thread «kx-https»), connessione corta alla prima prova di `open` (lettura di chi chiama, vedi L3 e S2),
+   `NetPolicy.probeNo`, `NetPolicy.rootError` false per rifiutata/timeout.
 6. `PlayerActivity.startPlayback` chiamato anche da `onActivityResult` (RESULT_FAILED) se la schermata è già avviata; `VlcBack`
    (blocco 3 minuti dopo un ritorno fallito, `ok` su uscita normale) al posto di `vlcFallbacks`; `giveUpR` ritunes se mancano gli URL.
 7. `State.vpnStrict` assente = false, salvato nella copia di Store; `VpnGate.strict` solo con true.
@@ -35,6 +36,17 @@ Rifinitura dopo la verifica avversaria (stesso ramo):
   una lettura scaduta (tempo >= readMs).
 - L4 `Portals.next(mark=false)` non salva `setPortalChoice`; il lettore sposta solo gli URL del canale (`Portals.rebaseUrl`).
 - L5/R2 commenti 10 s e `Store.altSecret`; R1 `Identity.altOutcome`: 5xx = "retry".
+Seconda rifinitura (stesso ramo, dopo la seconda verifica):
+- S1 `GiveUp.resetsCount(variant, retry)`: `tune(..., variant = true)` (scala: versione più leggera, altra copia) e
+  `tune(curId, retry = true)` da `giveUpR` non azzerano `giveUps` → dopo 3 tentativi resta davvero `GiveUp.FINAL_*`.
+- S2 `Http.open`: prima prova https caduta per lettura scaduta (`NetPolicy.probeSlow`, 443 muta nella stretta di mano TLS) →
+  `HttpsMemo.Book.firstSlow` (per 30 minuti `firstDue` falso: richieste subito in http) + `probeLater` (lettura corta, scrive «no»).
+- S3 StartGuard: tolto `keepGuardClock`, anche l'altro formato chiesto da StartGuard ha il suo conteggio (voci 6/12: server a 22 s).
+- S4 `onActivityResult` RESULT_FAILED con lettore già aperto (schermata ricreata): niente `vlcFailed`, solo `vlcRetry`;
+  `vlcKey` salvato in `onSaveInstanceState`.
+- S5 `onStop`: dopo `stopTimers` si nascondono subito avviso, barra, rotellina e numero digitato.
+- S6 OK in diretta con «non risponde» a schermo riprova (`retryByHand`, usato anche da `togglePlay`).
+- S7 `probePool` 2 thread veri (core 2 + `allowCoreThreadTimeOut`). S8 `VpnGate.waitMs`: 6 s senza strict (3.4.59), 8 s con strict.
 
 ## https quando il server lo ha (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
 Problema provato sulla TV del titolare: con il chiaro vietato dal sistema molti clienti avevano «lista non aggiornata» e zero canali, perché

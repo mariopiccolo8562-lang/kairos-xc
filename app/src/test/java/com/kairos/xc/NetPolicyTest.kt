@@ -177,6 +177,21 @@ class NetPolicyTest {
         assertTrue("certificato", NetPolicy.probeNo(SSLHandshakeException("autofirmato"), 300L, 20_000))
     }
 
+    /** 3.5.2: lettura scaduta alla prima prova (443 muta nella stretta di mano TLS): niente «no», ma prova della radice dovuta */
+    @Test fun provaHttpsLetturaScadutaProvaDellaRadice() {
+        assertTrue("lettura scaduta dopo tutto readMs", NetPolicy.probeSlow(java.net.SocketTimeoutException("Read timed out"), 120_000L, 120_000))
+        assertTrue(NetPolicy.probeSlow(IOException("x", java.net.SocketTimeoutException("timeout")), 20_500L, 20_000))
+        assertFalse("connessione scaduta (4 s): è già «no»", NetPolicy.probeSlow(java.net.SocketTimeoutException("connect timed out"), 4_000L, 20_000))
+        assertFalse("443 chiusa", NetPolicy.probeSlow(ConnectException("443 chiusa"), 50L, 20_000))
+        assertFalse("nome non trovato", NetPolicy.probeSlow(UnknownHostException("linea.example"), 30_000L, 20_000))
+        assertFalse("certificato", NetPolicy.probeSlow(SSLHandshakeException("autofirmato"), 30_000L, 20_000))
+        // mai tutte e due: o si ricorda «no», o si passa alla prova della radice
+        for (el in listOf(50L, 4_000L, 19_999L, 20_000L, 90_000L)) {
+            val e = java.net.SocketTimeoutException("t")
+            assertFalse(NetPolicy.probeNo(e, el, 20_000) && NetPolicy.probeSlow(e, el, 20_000))
+        }
+    }
+
     @Test fun chiaveDellaMemoriaEOrigineHttps() {
         assertEquals("https://linea.example", NetPolicy.httpsKey("http://linea.example:8080/live/u/p/1.ts"))
         assertEquals("https://linea.example", NetPolicy.httpsKey("http://LINEA.example/get.php?x=1"))

@@ -54,6 +54,12 @@ class VpnGateTest {
         assertTrue(VpnGate.WAIT_MS >= 6_000L)
     }
 
+    /** 3.5.2: senza strict si aspetta la VPN al massimo 6 s come nella 3.4.59; 8 s solo con strict=true */
+    @Test fun attesaMassima() {
+        assertEquals(6_000L, VpnGate.waitMs(strict = false))
+        assertEquals(8_000L, VpnGate.waitMs(strict = true))
+    }
+
     /** 3.5.2: lo stato del pannello (anche la copia salvata) senza «strict» non è rigido */
     @Test fun statoDelPannello() {
         fun st(vpn: String) = State.parse(org.json.JSONObject("{\"status\":\"active\",\"vpn\":$vpn}"))

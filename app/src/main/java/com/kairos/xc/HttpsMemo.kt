@@ -57,6 +57,8 @@ object HttpsMemo {
         private val tries = ConcurrentHashMap<String, Pair<String, Long>>()
         /** prove della radice senza esito: origine → quando */
         private val roots = ConcurrentHashMap<String, Long>()
+        /** 3.5.2: prima prova https di Http.open caduta per lettura scaduta (443 muta nella stretta di mano TLS): origine → quando */
+        private val slows = ConcurrentHashMap<String, Long>()
 
         private fun stored(k: String): String = mem[k] ?: (try { load(k) } catch (_: Exception) { "" }).also { mem[k] = it }
 
@@ -135,6 +137,26 @@ object HttpsMemo {
             if (k.isEmpty()) return false
             val at = roots[k] ?: return true
             return clock() - at >= ROOT_RETRY_MS
+        }
+
+        /**
+         * 3.5.2: la prima prova https di Http.open per il server di [url] si può fare? No per [ROOT_RETRY_MS] dopo una prova caduta
+         * per lettura scaduta ([firstSlow]): altrimenti ogni lista, giorno di guida e sync aspettava di nuovo tutto il tempo di
+         * lettura di chi chiama (fino a 120 s). Intanto la prova della radice (lettura corta) decide e scrive l'esito.
+         */
+        fun firstDue(url: String): Boolean {
+            val k = NetPolicy.httpsKey(url)
+            if (k.isEmpty()) return false
+            val at = slows[k] ?: return true
+            val now = clock()
+            if (at > now || now - at >= ROOT_RETRY_MS) { slows.remove(k, at); return true }
+            return false
+        }
+
+        /** la prima prova https di Http.open per il server di [url] è caduta adesso per lettura scaduta (vedi [firstDue]) */
+        fun firstSlow(url: String) {
+            val k = NetPolicy.httpsKey(url)
+            if (k.isNotEmpty()) slows[k] = clock()
         }
 
         /** la prova della radice per il server di [url] è partita adesso */

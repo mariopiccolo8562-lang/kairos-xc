@@ -46,7 +46,7 @@ object StartGuard {
     /**
      * 3.5.2: il passo «alt» della scala si fa? Per un avvio lento ([err] = «avvio lento») no, se l'altro formato è già stato
      * chiesto in questa apertura ([altDone], da StartGuard o dalla scala): il formato di prima non è segnato «già provato»
-     * (vedi [altMarksTried]) e la scala ci tornerebbe dopo appena 2 s (voci del pannello vecchie, 6/12 → 10/12). Si passa al server.
+     * (vedi [altMarksTried]) e la scala ci tornerebbe (ping-pong del formato). Si passa al server.
      */
     fun altInLadder(err: String, altDone: Boolean): Boolean = !(err == FixLadder.SLOW_START && altDone)
 }

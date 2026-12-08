@@ -172,6 +172,22 @@ object NetPolicy {
         return true
     }
 
+    /**
+     * 3.5.2: la prima prova https di Http.open è caduta per tempo di LETTURA scaduto ([elapsedMs] >= [readMs]): connessione TCP
+     * aperta ma nessuna risposta (anche la stretta di mano TLS appesa). Non si ricorda «no» ([probeNo]) ma il server non rifà la
+     * prima prova per 30 minuti (HttpsMemo.Book.firstDue) e parte la prova della radice, con lettura corta, che scrive l'esito.
+     */
+    fun probeSlow(t: Throwable?, elapsedMs: Long, readMs: Int): Boolean {
+        if (httpsError(t) != false) return false
+        var e = t
+        var n = 0
+        while (e != null && n++ < 8) {
+            if (e is java.net.SocketTimeoutException) return elapsedMs >= readMs
+            e = e.cause
+        }
+        return false
+    }
+
     /** l'errore viene dal blocco del chiaro («CLEARTEXT communication … not permitted», o il rifiuto di «solo https») */
     fun cleartextError(t: Throwable?): Boolean {
         var e = t

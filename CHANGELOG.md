@@ -7,21 +7,25 @@ Solo stabilità, nessuna funzione nuova. Dove la 3.5 aveva peggiorato si torna a
   dei rimedi. Il rimedio del decoder imparato (`SurfaceFix`) si azzera una volta alla prima apertura: un falso allarme poteva averlo
   acceso per sempre (i modelli Fire TV fissi restano).
 - **Avvio dei canali come nella 3.4.59**: nessun intervento prima di 10 s; un canale solo lento non segna il formato come «già provato»,
-  e se l'altro formato è già stato provato in quella apertura la scala non ci torna dopo 2 s ma passa al server.
+  ogni passo (anche l'altro formato) ha i suoi secondi prima del successivo, e se l'altro formato è già stato provato in quella
+  apertura la scala non ci torna ma passa al server.
 - **Cambio server**: per un canale lento il server di riserva torna al secondo posto (prima l'altro formato), il Wi-Fi debole lo ferma
   di nuovo, e UN canale lento non segna più giù per 30 minuti il server principale né lo cambia per gli altri canali: il server di
   riserva vale solo per quel canale.
 - **https**: il gemello https dello stesso server non è più un server di riserva (e se era stato salvato come scelta si scarta);
   prove https su un esecutore loro, connessione corta alla prima prova (la lettura resta quella normale: guida e liste grandi non si
-  interrompono a metà), «no» ricordato se la 443 rifiuta o non risponde (non se il server è solo lento); se il canale
+  interrompono a metà), «no» ricordato se la 443 rifiuta o non risponde (non se il server è solo lento); se la 443 resta muta
+  durante la stretta di mano le richieste vanno subito in http per 30 minuti, senza una nuova attesa lunga ognuna; se il canale
   in https non parte si torna subito all'http anche quando scatta il controllo dell'avvio.
 - **Ritorno da VLC fallito**: niente più schermo nero muto (Android 12+), compare il messaggio e si riprova; un canale che va solo in
   VLC può tornarci (prima bloccato per tutta la sessione). Durante i nuovi tentativi automatici VLC non si riapre: niente giro senza
   fine ExoPlayer → VLC → ExoPlayer, alla fine resta il messaggio chiaro.
-- **VPN «Sempre attiva»** rigida solo con `vpn.strict: true` esplicito dal pannello (assente = non rigida, anche nella copia salvata).
+- **VPN «Sempre attiva»** rigida solo con `vpn.strict: true` esplicito dal pannello (assente = non rigida, anche nella copia salvata);
+  senza strict si aspetta la VPN al massimo 6 s come nella 3.4.59.
 - **«Codice già usato»**: la prova con l'altro segreto si ripete con attesa crescente se è caduta per rete, 429 o errore del pannello (5xx).
-- **Tentativi** dopo «non risponde»: al massimo 3, uno ogni 30 s, poi resta un messaggio chiaro.
-- **Piccole cose sicure**: un solo punto che ferma tutti i timer del lettore; la pulizia automatica non chiude più le altre app (tolto
+- **Tentativi** dopo «non risponde»: al massimo 3, uno ogni 30 s, poi resta un messaggio chiaro (anche quando la scala passa a
+  un'altra versione del canale); in diretta OK riprova subito.
+- **Piccole cose sicure**: un solo punto che ferma tutti i timer del lettore (e uscendo dall'app avvisi e barra non restano a schermo); la pulizia automatica non chiude più le altre app (tolto
   il permesso KILL_BACKGROUND_PROCESSES); la pagina dei trailer naviga solo verso YouTube; la sonda dell'operatore controlla il nome
   nel certificato https.
 

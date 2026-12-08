@@ -15,4 +15,11 @@ object GiveUp {
 
     /** dopo [done] tentativi automatici già fatti, se ne fa un altro? */
     fun more(done: Int): Boolean = done < MAX
+
+    /**
+     * Aprire un canale azzera il conteggio dei tentativi? Solo un canale scelto dal cliente. Mai un'altra versione dello stesso
+     * canale ([variant]: scala dei rimedi, qualità ridotta) né il nuovo tentativo automatico stesso ([retry]): altrimenti la scala
+     * che passa a una versione più leggera rimetteva il conteggio a zero e «Riprovo da solo» non finiva mai.
+     */
+    fun resetsCount(variant: Boolean, retry: Boolean): Boolean = !variant && !retry
 }
