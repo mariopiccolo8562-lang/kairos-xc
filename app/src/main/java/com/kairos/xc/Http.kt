@@ -128,15 +128,25 @@ object Http {
                 var c: HttpURLConnection? = null
                 var tls = false // l'https non ha risposto per niente (TLS, certificato, porta chiusa, connessione scaduta)
                 var t0 = 0L
+                var reopen = false // prima prova https buona da rifare col tempo di lettura pieno (vedi sotto)
                 try {
-                    // 3.5.2 (terza rifinitura): alla prima prova la lettura è corta (NetPolicy.firstReadMs) solo fino al codice di
-                    // risposta: una 443 muta non tiene più ferme le liste 90-120 s. Il corpo si legge col tempo di chi chiama, così
-                    // una guida o una lista grande non va in errore a metà
+                    // 3.5.2 (terza rifinitura): alla prima prova la lettura è corta (NetPolicy.firstReadMs): una 443 muta non tiene
+                    // più ferme le liste 90-120 s
                     t0 = android.os.SystemClock.elapsedRealtime()
                     c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, probeRead, ua, clearOk)
-                    val ok = NetPolicy.lineAnswer(url, c.responseCode, c.contentType)
-                    c.readTimeout = readMs
-                    if (ok) { if (first) book.put(url, true); return c }
+                    if (NetPolicy.lineAnswer(url, c.responseCode, c.contentType)) {
+                        if (!first) return c
+                        book.put(url, true)
+                        if (!NetPolicy.reopenFull(first, probeRead, readMs)) return c
+                        reopen = true
+                    }
+                    // 3.5.2 (quarta rifinitura): prima prova https buona. Il tempo di lettura corto resta su tutta questa connessione
+                    // (su Android HttpURLConnection è OkHttp: cambiare readTimeout dopo il codice di risposta non vale sul socket
+                    // già aperto) e il corpo di get.php o xmltv.php che arriva a pezzi lenti cadrebbe a metà. L'esito «sì» è già
+                    // ricordato: si chiude e si rifà la stessa richiesta (solo GET senza corpo, ripetibile) in https col tempo
+                    // pieno di chi chiama, solo questa volta per il server. Se la seconda apertura non va è un errore normale:
+                    // l'https appena provato buono non si segna «no» e non si passa all'http
+                    if (reopen) { try { c.disconnect() } catch (_: Exception) {}; c = null }
                 } catch (e: Exception) {
                     try { c?.disconnect() } catch (_: Exception) {}
                     c = null
@@ -147,6 +157,7 @@ object Http {
                     // la prova della radice (lettura corta, esecutore suo) scrive «no» se l'https davvero non risponde
                     if (first && NetPolicy.probeSlow(e, el, probeRead)) { book.firstSlow(url); probeLater(url) }
                 }
+                if (reopen) return connect(NetPolicy.upgrade(url), method, null, connectMs, readMs, ua, clearOk)
                 // Dopo le revisioni (6 dicembre 2026, sera): l'https non va o risponde male (400 del certificato cliente, 404, 5xx,
                 // pagina web, anche se era ricordato valido). Stessa richiesta nell'http del pannello; il «no» si ricorda solo se
                 // l'http risponde davvero (server spento = niente da ricordare). Se anche l'http risponde male vale la risposta https.

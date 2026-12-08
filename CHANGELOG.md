@@ -13,8 +13,8 @@ Solo stabilità, nessuna funzione nuova. Dove la 3.5 aveva peggiorato si torna a
   di nuovo, e UN canale lento non segna più giù per 30 minuti il server principale né lo cambia per gli altri canali: il server di
   riserva vale solo per quel canale.
 - **https**: il gemello https dello stesso server non è più un server di riserva (e se era stato salvato come scelta si scarta);
-  prove https su un esecutore loro, connessione corta alla prima prova (la lettura resta quella normale: guida e liste grandi non si
-  interrompono a metà), «no» ricordato se la 443 rifiuta o non risponde (non se il server è solo lento); se la 443 resta muta
+  prove https su un esecutore loro, connessione e lettura corte alla prima prova (se l'https risponde bene la richiesta si rifà subito
+  col tempo normale: guida e liste grandi non si interrompono a metà), «no» ricordato se la 443 rifiuta o non risponde (non se il server è solo lento); se la 443 resta muta
   durante la stretta di mano le richieste vanno subito in http per 30 minuti, senza una nuova attesa lunga ognuna; se il canale
   in https non parte si torna subito all'http anche quando scatta il controllo dell'avvio.
 - **Ritorno da VLC fallito**: niente più schermo nero muto (Android 12+), compare il messaggio e si riprova; un canale che va solo in

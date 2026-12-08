@@ -156,14 +156,23 @@ object NetPolicy {
     fun httpsError(t: Throwable?): Boolean? = if (dnsError(t)) null else false
 
     /**
-     * 3.5.2: tempo di lettura della PRIMA prova https di Http.open, fino al codice di risposta (poi si torna a [readMs] di chi
-     * chiama per il corpo). Senza, una 443 muta nella stretta di mano TLS teneva le liste ferme 90-120 s prima di passare
+     * 3.5.2: tempo di lettura della PRIMA prova https di Http.open. Vale per tutta quella connessione (su Android
+     * HttpURLConnection è OkHttp: cambiare readTimeout dopo il codice di risposta non tocca il socket già aperto), per questo
+     * una prima prova riuscita si chiude e la richiesta si rifà col tempo pieno di chi chiama ([reopenFull]). Senza, una 443 muta nella stretta di mano TLS teneva le liste ferme 90-120 s prima di passare
      * all'http. Un po' più della connessione corta (4 s): così [probeNo]/[probeSlow], che confrontano il tempo passato con
      * questo valore, distinguono ancora una connessione scaduta («no») da una lettura scaduta (prova della radice).
      */
     const val FIRST_READ_MS = 6_000
 
     fun firstReadMs(first: Boolean, readMs: Int): Int = if (first) minOf(readMs, FIRST_READ_MS) else readMs
+
+    /**
+     * 3.5.2: la prima prova https ([first]) ha risposto bene con la lettura corta [probeReadMs]; true = quella connessione si
+     * chiude e la stessa richiesta (solo GET senza corpo, ripetibile) si rifà in https col tempo di lettura [readMs] di chi chiama,
+     * così il corpo di una lista o di una guida che arriva a pezzi lenti non cade a metà. Solo la prima volta per quel server:
+     * poi l'esito è ricordato e la lettura è già piena. Se la lettura corta è già quella di chi chiama non serve rifarla.
+     */
+    fun reopenFull(first: Boolean, probeReadMs: Int, readMs: Int): Boolean = first && probeReadMs < readMs
 
     /**
      * 3.5.2: la prima prova https di Http.open è fallita con [t] dopo [elapsedMs]; [readMs] = tempo di lettura di chi chiama.

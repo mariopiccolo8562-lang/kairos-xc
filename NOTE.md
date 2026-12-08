@@ -17,7 +17,7 @@ Percorso `app/src/main/java/com/kairos/xc/`; un commit per punto.
    `Portals.next(p, playing, mark)`; nel passo «server» il veto Wi-Fi debole vale anche per l'avvio lento (solo `netErr` lo salta).
 4. `PortalCands.complete(given, cleartextOk)`: in «auto» niente gemelli; `staleTwin` + `Portals.choice` scartano la scelta gemello.
    Tolti `Portals.twinOk`, `Http.twinUseful`.
-5. `Http.probePool` (2 thread «kx-https»), connessione corta alla prima prova di `open` (lettura di chi chiama, vedi L3 e S2),
+5. `Http.probePool` (2 thread «kx-https»), connessione e lettura corte alla prima prova di `open` (vedi L3, S2 e Q1),
    `NetPolicy.probeNo`, `NetPolicy.rootError` false per rifiutata/timeout.
 6. `PlayerActivity.startPlayback` chiamato anche da `onActivityResult` (RESULT_FAILED) se la schermata è già avviata; `VlcBack`
    (blocco 3 minuti dopo un ritorno fallito, `ok` su uscita normale) al posto di `vlcFallbacks`; `giveUpR` ritunes se mancano gli URL.
@@ -32,8 +32,8 @@ Rifinitura dopo la verifica avversaria (stesso ramo):
 - L1 `VlcBack.allowed(key, now, autoRetry)` + `PlayerActivity.vlcRetry` (acceso al ritorno da VLC fallito, spento da OK o dal primo
   «pronto»): durante i tentativi automatici nessun rimando a VLC → finiti i 3 tentativi resta `GiveUp.FINAL_*`.
 - L2 `StartGuard.altInLadder(err, startAltDone)`: avvio lento con l'altro formato già chiesto → il passo «alt» si salta.
-- L3 `Http.open`: alla prima prova solo la connessione è corta (lettura di chi chiama); `NetPolicy.probeNo` non ricorda «no» per
-  una lettura scaduta (tempo >= readMs).
+- L3 `Http.open`: alla prima prova solo la connessione è corta (lettura di chi chiama; dalla terza rifinitura anche la lettura,
+  vedi Q1); `NetPolicy.probeNo` non ricorda «no» per una lettura scaduta (tempo >= readMs).
 - L4 `Portals.next(mark=false)` non salva `setPortalChoice`; il lettore sposta solo gli URL del canale (`Portals.rebaseUrl`).
 - L5/R2 commenti 10 s e `Store.altSecret`; R1 `Identity.altOutcome`: 5xx = "retry".
 Seconda rifinitura (stesso ramo, dopo la seconda verifica):
@@ -47,6 +47,12 @@ Seconda rifinitura (stesso ramo, dopo la seconda verifica):
 - S5 `onStop`: dopo `stopTimers` si nascondono subito avviso, barra, rotellina e numero digitato.
 - S6 OK in diretta con «non risponde» a schermo riprova (`retryByHand`, usato anche da `togglePlay`).
 - S7 `probePool` 2 thread veri (core 2 + `allowCoreThreadTimeOut`). S8 `VpnGate.waitMs`: 6 s senza strict (3.4.59), 8 s con strict.
+Quarta rifinitura (stesso ramo):
+- Q1 `Http.open`: la prima prova https ha la lettura corta (`NetPolicy.firstReadMs`, 6 s) su tutta la connessione: su Android
+  HttpURLConnection è OkHttp e `readTimeout` cambiato dopo `responseCode` non vale sul socket già aperto (la terza rifinitura lo
+  faceva: corpo di get.php/xmltv.php a pezzi lenti caduto a metà). Ora con prova buona `book.put(url, true)`, chiusura e stessa
+  richiesta (solo GET senza corpo) di nuovo in https col tempo pieno (`NetPolicy.reopenFull`), solo la prima volta per il server.
+  Se la seconda apertura fallisce è un errore normale: niente «no» sull'https, niente http.
 
 ## https quando il server lo ha (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
 Problema provato sulla TV del titolare: con il chiaro vietato dal sistema molti clienti avevano «lista non aggiornata» e zero canali, perché

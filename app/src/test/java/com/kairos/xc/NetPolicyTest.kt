@@ -186,6 +186,16 @@ class NetPolicyTest {
         assertTrue("più della connessione corta (4 s): connessione e lettura scadute restano distinte", NetPolicy.FIRST_READ_MS > 4_000)
     }
 
+    /** 3.5.2 (quarta rifinitura): prima prova https buona con la lettura corta → si rifà col tempo pieno, solo la prima volta */
+    @Test fun primaProvaBuonaSiRifaColTempoPieno() {
+        for (rd in listOf(30_000, 90_000, 120_000)) {
+            assertTrue("prima prova con lettura corta: corpo col tempo pieno", NetPolicy.reopenFull(true, NetPolicy.firstReadMs(true, rd), rd))
+            assertFalse("esito già ricordato: la lettura è già piena", NetPolicy.reopenFull(false, NetPolicy.firstReadMs(false, rd), rd))
+        }
+        assertFalse("chi chiama ha già una lettura corta: niente seconda richiesta", NetPolicy.reopenFull(true, NetPolicy.firstReadMs(true, 3_000), 3_000))
+        assertFalse(NetPolicy.reopenFull(true, NetPolicy.FIRST_READ_MS, NetPolicy.FIRST_READ_MS))
+    }
+
     /** 3.5.2: lettura scaduta alla prima prova (443 muta nella stretta di mano TLS): niente «no», ma prova della radice dovuta */
     @Test fun provaHttpsLetturaScadutaProvaDellaRadice() {
         assertTrue("lettura scaduta dopo tutto readMs", NetPolicy.probeSlow(java.net.SocketTimeoutException("Read timed out"), 120_000L, 120_000))
