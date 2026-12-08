@@ -1,17 +1,15 @@
 package com.kairos.xc
 
-import android.app.ActivityManager
 import android.content.Context
-import android.content.pm.ApplicationInfo
 
 /**
  * «Pulizia automatica» (19 novembre 2026). Il titolare: «dammi la possibilità su ogni applicazione di attivare con un bottone
  * lo svuotamento della RAM in automatico, con opzione di tot giorni, così da tenere sempre pulita la RAM del dispositivo».
  * Voce del pannello «clean» = ogni quanti giorni (1, 3, 7, 15, 30); spenta di serie (nessun valore = mai).
  * Quando è il momento, al primo battito del pannello in cui il cliente NON sta guardando:
- *  - chiude i processi in sottofondo delle altre app installate (come «Libera memoria» del Kairos Store; permesso
- *    KILL_BACKGROUND_PROCESSES). Le app di sistema non si toccano; quella in primo piano e i servizi attivi Android li lascia;
- *  - svuota la cache delle immagini (locandine e loghi: si riscaricano quando servono) e quella in memoria.
+ *  - svuota la cache delle immagini DELL'APP (locandine e loghi: si riscaricano quando servono) e quella in memoria.
+ * 3.5.2 (8 dicembre 2026): non chiude più i processi delle altre app (tolti killBackgroundProcesses e il permesso
+ * KILL_BACKGROUND_PROCESSES): l'app pulisce solo le cose sue.
  * Le liste dei canali, i preferiti e le impostazioni NON si toccano: l'app non ricarica niente.
  * Il giorno dell'ultima pulizia sta in un file suo («autoclean»), separato dal resto: «svuota cache» non lo azzera.
  */
@@ -36,22 +34,9 @@ object AutoClean {
         running = true
         try {
             p.edit().putLong("at", now).apply() // segnata subito: se qualcosa va storto non si riprova a ogni battito
-            killBackground(ctx)
             try { Img.glide().clearDiskCache() } catch (_: Throwable) {}
             ui { try { Img.glide().clearMemory() } catch (_: Throwable) {} }
         } catch (_: Throwable) {
         } finally { running = false }
-    }
-
-    private fun killBackground(ctx: Context) {
-        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
-        val me = ctx.packageName
-        val apps = try { ctx.packageManager.getInstalledApplications(0) } catch (_: Throwable) { return }
-        for (ai in apps) {
-            val n = ai.packageName ?: continue
-            if (n == me) continue
-            if ((ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0 && (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) continue
-            try { am.killBackgroundProcesses(n) } catch (_: Throwable) {}
-        }
     }
 }
