@@ -478,15 +478,19 @@ class PlayerActivity : BaseActivity(), Stoppable {
         try { player?.stop() } catch (_: Exception) {}
     }
 
+    /**
+     * 3.5.2: UN solo punto che ferma tutti i timer della schermata (onStop e onDestroy). Prima le due liste erano diverse e
+     * ne mancava qualcuno (vpnRetryR, spinR…): un timer rimasto poteva riaprire un flusso con l'app in sottofondo.
+     */
+    private fun stopTimers() {
+        for (r in arrayOf(tickR, slotR, retryR, netWaitR, giveUpR, cushionR, tuneR, vpnRetryR, hideR, zapR, spinR, noticeR, resR))
+            App.main.removeCallbacks(r)
+    }
+
     override fun onStop() {
         super.onStop()
-        App.main.removeCallbacks(tickR)
-        App.main.removeCallbacks(slotR)
-        App.main.removeCallbacks(retryR)
-        App.main.removeCallbacks(netWaitR)
-        App.main.removeCallbacks(giveUpR)
-        App.main.removeCallbacks(cushionR)
-        App.main.removeCallbacks(tuneR)
+        stopTimers()
+        tuneSeq++ // 3.5.2: un canale ancora in preparazione in sottofondo non parte più a schermata ferma
         drainSamples.clear()
         if (!live) {
             savePos(true)
@@ -505,17 +509,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     override fun onDestroy() {
         super.onDestroy()
-        App.main.removeCallbacks(hideR)
-        App.main.removeCallbacks(slotR)
-        App.main.removeCallbacks(tuneR)
-        App.main.removeCallbacks(zapR)
-        App.main.removeCallbacks(retryR)
-        App.main.removeCallbacks(netWaitR)
-        App.main.removeCallbacks(giveUpR)
-        App.main.removeCallbacks(cushionR)
-        App.main.removeCallbacks(spinR)
-        App.main.removeCallbacks(noticeR)
-        App.main.removeCallbacks(resR)
+        stopTimers()
         EngineReg.remove(this)
         sendEvents()
     }
