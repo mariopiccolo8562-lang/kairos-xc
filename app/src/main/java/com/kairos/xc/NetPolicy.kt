@@ -132,14 +132,18 @@ object NetPolicy {
     }
 
     /**
-     * Errore della prova della radice: false solo per un errore TLS (certificato autofirmato, intestato a un altro nome, 443 che
-     * chiede un certificato cliente); porta chiusa, tempo scaduto, nome non trovato, rete assente = null (non si sa).
+     * Errore della prova della radice: false per un errore TLS (certificato autofirmato, intestato a un altro nome, 443 che
+     * chiede un certificato cliente) e, dalla 3.5.2, anche per la 443 che rifiuta la connessione o non risponde in tempo: così
+     * si ricorda «no» e il server resta in http senza riprovare a ogni logo. Nome non trovato o rete assente = null (non si sa).
      */
     fun rootError(t: Throwable?): Boolean? {
         var e = t
         var n = 0
         while (e != null && n++ < 8) {
             if (e is javax.net.ssl.SSLException) return false
+            if (e is java.net.UnknownHostException || e is java.net.NoRouteToHostException) return null
+            if (e is java.net.ConnectException) return if ((e.message ?: "").contains("unreachable", ignoreCase = true)) null else false
+            if (e is java.net.SocketTimeoutException) return false
             e = e.cause
         }
         return null

@@ -147,12 +147,18 @@ class NetPolicyTest {
         assertEquals(false, NetPolicy.rootAnswer(496, "text/html"))
         assertEquals(false, NetPolicy.rootAnswer(400, "text/html", "<center>No required SSL certificate was sent</center>"))
         assertNull(NetPolicy.rootAnswer(400, "text/html", "Bad Request"))
-        // errori: solo il TLS dice «no»; porta chiusa, tempo scaduto, nome non trovato = non si sa
+        // errori: il TLS dice «no»
         assertEquals(false, NetPolicy.rootError(SSLHandshakeException("autofirmato")))
         assertEquals(false, NetPolicy.rootError(IOException("x", SSLHandshakeException("altro nome"))))
-        assertNull(NetPolicy.rootError(ConnectException("443 chiusa")))
-        assertNull(NetPolicy.rootError(java.net.SocketTimeoutException("lenta")))
+        // 3.5.2: la 443 che rifiuta o non risponde si ricorda «no»
+        assertEquals(false, NetPolicy.rootError(ConnectException("443 chiusa")))
+        assertEquals(false, NetPolicy.rootError(java.net.SocketTimeoutException("lenta")))
+        assertEquals(false, NetPolicy.rootError(IOException("x", ConnectException("Connection refused"))))
+        // nome non trovato o rete assente: non si sa
         assertNull(NetPolicy.rootError(UnknownHostException("linea.example")))
+        assertNull(NetPolicy.rootError(ConnectException("Network is unreachable")))
+        assertNull(NetPolicy.rootError(java.net.NoRouteToHostException("nessuna strada")))
+        assertNull(NetPolicy.rootError(IOException("altro")))
     }
 
     @Test fun erroreDellaProvaHttps() {

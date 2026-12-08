@@ -26,11 +26,20 @@ object Http {
     /** nome con l'identità dell'app: SOLO per il pannello (in https), che riconosce l'app da «KairosXC/» */
     val UA_PANEL: String by lazy { Ua.panel(Build.VERSION.RELEASE ?: "", Build.MODEL ?: "", BuildConfig.VERSION_NAME) }
 
-    /** connessione corta per la prima prova https di un server: chi non ha la 443 non fa aspettare */
+    /** connessione (e, 3.5.2, lettura) corta per la prima prova https di un server: chi non ha la 443 non fa aspettare */
     private const val PROBE_CONNECT_MS = 4_000
 
     /** esiti delle prove https dei server delle linee (24 h valido, 6 h no), salvati in Store */
     private val book by lazy { HttpsMemo.Book(Store::httpsMemo, Store::setHttpsMemo) }
+    /**
+     * 3.5.2: le prove della radice hanno un esecutore LORO (2 thread, in sottofondo): prima andavano sul pool App.io da 3 thread,
+     * che serve anche liste e guida, e con tanti server lenti a rispondere sulla 443 lo tenevano occupato fino a 8 s per prova.
+     */
+    private val probePool: java.util.concurrent.ExecutorService by lazy {
+        java.util.concurrent.ThreadPoolExecutor(0, 2, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) { r ->
+            Thread(r, "kx-https").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+        }
+    }
     /** server con una prova in sottofondo già partita (una sola alla volta per server) */
     private val probing: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>()) // newKeySet solo da Android 7
 
@@ -69,7 +78,9 @@ object Http {
         val k = NetPolicy.httpsKey(url)
         if (k.isEmpty() || !probing.add(k)) return
         book.rootTried(url)
-        bg { try { probe(url)?.let { book.putIfUnknown(url, it) } } finally { probing.remove(k) } }
+        try {
+            probePool.execute { try { probe(url)?.let { book.putIfUnknown(url, it) } } catch (_: Throwable) {} finally { probing.remove(k) } }
+        } catch (_: Throwable) { probing.remove(k) }
     }
 
     /**
@@ -113,7 +124,9 @@ object Http {
                 var c: HttpURLConnection? = null
                 var tls = false // l'https non ha risposto per niente (TLS, certificato, porta chiusa, tempo scaduto)
                 try {
-                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, readMs, ua, clearOk)
+                    // 3.5.2: alla prima prova anche la lettura è corta (prima restava quella di chi chiama, fino a 30 s)
+                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs,
+                        if (first) minOf(readMs, PROBE_CONNECT_MS) else readMs, ua, clearOk)
                     if (NetPolicy.lineAnswer(url, c.responseCode, c.contentType)) { if (first) book.put(url, true); return c }
                 } catch (e: Exception) {
                     try { c?.disconnect() } catch (_: Exception) {}
