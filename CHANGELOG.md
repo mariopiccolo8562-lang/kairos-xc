@@ -1,6 +1,6 @@
 # Novità di Kairos XC
 
-## 3.5.2 — stabilità (prova per il titolare, 8 dicembre 2026: NON pubblicata)
+## 3.5.2 — stabilità (pubblicata l'8 dicembre 2026 con l'ok del titolare)
 
 Solo stabilità, nessuna funzione nuova. Dove la 3.5 aveva peggiorato si torna al comportamento della 3.4.59.
 - **Quadretti verdi tolti del tutto** (decisione del titolare): via `Garbage`, `checkGarbage` e il ramo «quadretti verdi» della scala
