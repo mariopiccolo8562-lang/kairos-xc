@@ -61,13 +61,6 @@ object Http {
     /** [url] è partito (lettori, a ogni avvio riuscito): vedi [tryClear]. true = l'https del server si ricorda «no» */
     fun clearWorked(url: String): Boolean = NetPolicy.isClear(url) && book.clearWorked(url)
 
-    /**
-     * Gemello https di un server http da tenere fra i candidati (Portals): solo se non si sa ancora niente dell'https di quel server.
-     * Se la prova lo sa rotto, il gemello porterebbe il gradino «server» su un indirizzo che non va (e segnerebbe giù per 30 minuti
-     * l'http che funziona); se lo sa valido, le richieste all'http vanno già in https e il gemello sarebbe un doppione.
-     */
-    fun twinUseful(twin: String): Boolean = book.line(twin) == null
-
     private fun probeLater(url: String) {
         // VPN rigida non su: nessuna prova fuori dal tunnel (come IspProbe e le immagini, vedi Vpns.gateClosed)
         if (try { Vpns.gateClosed() } catch (_: Throwable) { true }) return
