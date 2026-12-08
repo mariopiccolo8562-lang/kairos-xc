@@ -1,5 +1,14 @@
 # Novità di Kairos XC
 
+## 3.5.3 — come MirkoTeam (9 dicembre 2026)
+
+- **Scorta come MirkoTeam, di serie**: 8 s di video prima di partire e dopo un blocco (prima 0,8-1,5 s e 3-6 s). MirkoTeam (app
+  OTTRun) ha 10 s: parte qualche secondo dopo ma non si ferma a ogni calo. La sera dell'8 dicembre la XC 3.5.2 aveva 4-29 clienti
+  bloccati ogni 10 minuti (di solito 0,5). Vale quando il pannello non sceglie un altro «Buffer di rete» (voce p.buffer: «mt»).
+- L'«avvio lento» e l'altro formato con questa scorta scattano solo dopo 20 s (non mentre la scorta si riempie).
+- Modalità semplice corretta: dopo un blocco ripartiva con 1 s di video; ora usa la stessa scorta grande.
+- Prove: `MtBufferTest`.
+
 ## 3.5.2 — stabilità (pubblicata l'8 dicembre 2026 con l'ok del titolare)
 
 Solo stabilità, nessuna funzione nuova. Dove la 3.5 aveva peggiorato si torna al comportamento della 3.4.59.

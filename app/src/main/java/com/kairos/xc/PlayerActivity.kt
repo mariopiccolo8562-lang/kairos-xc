@@ -827,7 +827,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun startCushion() {
         val p = player ?: return
         if (!live || cushioning || blocked || kicked || simple) return
-        if (Remote.player("p.buffer", "balanced") == "fast") return
+        if (Remote.player("p.buffer", "mt") == "fast") return
         val want = StartCushion.want(mono())
         if (want <= 0L || p.totalBufferedDuration >= want) return
         cushionTarget = want
@@ -1299,8 +1299,10 @@ class PlayerActivity : BaseActivity(), Stoppable {
     /** chiave del canale per il formato (FmtPref): playlist + canale, uguale per tutte le versioni */
     private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey()
     /** voci del pannello «o.startAlt» / «o.startNa» (secondi; 0 = mai). 3.5.2: assenti = mai e 10, mai sotto i 10 s (come la 3.4.59) */
-    private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF))
-    private fun startNaSec(): Int = StartGuard.naSec(Remote.rc().optInt("o.startNa", StartGuard.NA_DEF))
+    private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF)).let { if (it > 0 && Players.mtMode()) StartGuard.mtNa(it) else it }
+    // 3.5.3: con la scorta «Come MirkoTeam» il canale parte dopo ~8 s di video: l'«avvio lento» non deve scattare mentre la
+    // scorta si riempie (altrimenti cambierebbe formato o server a un canale che sta per partire)
+    private fun startNaSec(): Int = StartGuard.naSec(Remote.rc().optInt("o.startNa", StartGuard.NA_DEF)).let { if (it > 0 && Players.mtMode()) StartGuard.mtNa(it) else it }
 
     /**
      * Canale che non parte (StartGuard, portato dal Player il 6 dicembre 2026): finché non c'è né «pronto» né un'immagine,

@@ -137,7 +137,7 @@ class SettingsActivity : BaseActivity() {
         playerSetting("o.adaptQ", "Qualità adattiva", "true", listOf("true", "false"))
         playerSetting("o.drainQ", "Discesa anticipata", "true", listOf("true", "false"))
         playerSetting("p.quality", "Qualità video", "auto", listOf("auto", "max", "1080", "720", "480"))
-        playerSetting("p.buffer", "Buffer", "balanced", listOf("fast", "balanced", "stable"))
+        playerSetting("p.buffer", "Buffer", "mt", listOf("fast", "balanced", "stable", "mt"))
         // bloccata anche senza il permesso «lite» del cliente: la decide il fornitore (quella imposta, altrimenti automatica)
         val liteFixed = Remote.imposed("lite") || !K.liteAllowed()
         val liteVal = when (Store.liteMode) { "on" -> "Sempre"; "max" -> "Leggerissima"; "off" -> "Mai"; else -> "Automatica" } + (if (liteFixed) " · fornitore" else "")
@@ -190,7 +190,7 @@ class SettingsActivity : BaseActivity() {
             "o.hw" -> mapOf("auto" to "Automatica", "on" to "Hardware", "off" to "Software")
             "o.adaptQ", "o.drainQ" -> mapOf("true" to "Sì", "false" to "No")
             "p.quality" -> mapOf("auto" to "Automatica", "max" to "Massima", "1080" to "1080p", "720" to "720p", "480" to "480p")
-            else -> mapOf("fast" to "Piccolo (veloce)", "balanced" to "Normale", "stable" to "Grande (stabile)")
+            else -> mapOf("fast" to "Piccolo (veloce)", "balanced" to "Normale", "stable" to "Grande (stabile)", "mt" to "Come MirkoTeam")
         }
         val allowed = Remote.allow(key)?.filter { it in options } ?: options
         val shown = labels[value] ?: value

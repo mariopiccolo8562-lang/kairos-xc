@@ -46,7 +46,7 @@ object Remote {
         "o.adaptQ" to listOf("true", "false"),
         "o.drainQ" to listOf("true", "false"),
         "p.quality" to listOf("auto", "max", "1080", "720", "480"),
-        "p.buffer" to listOf("fast", "balanced", "stable"),
+        "p.buffer" to listOf("fast", "balanced", "stable", "mt"), // 3.5.3: «mt» = Come MirkoTeam (Players.mtBuf)
     )
     @Volatile private var cache: JSONObject? = null
     @Volatile private var cacheRaw: String? = null
@@ -152,7 +152,7 @@ object Remote {
         .put("o.adaptQ", player("o.adaptQ", "true"))
         .put("o.drainQ", player("o.drainQ", "true"))
         .put("p.quality", player("p.quality", "auto"))
-        .put("p.buffer", player("p.buffer", "balanced"))
+        .put("p.buffer", player("p.buffer", "mt"))
         .put("inst", if (canInstall()) "on" else "off")
 
     /* ---------------- comandi ---------------- */

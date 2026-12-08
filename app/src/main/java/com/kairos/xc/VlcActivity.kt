@@ -366,7 +366,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             try {
                 val media = Media(lib, Uri.parse(value))
                 media.setHWDecoderEnabled(Remote.player("o.hw", "auto") != "off", false)
-                val buffer = Remote.player("p.buffer", "balanced")
+                val buffer = Remote.player("p.buffer", "mt")
                 val cache = if (live) when (buffer) { "fast" -> 1000; "stable" -> 3000; else -> 1500 } else when (buffer) { "fast" -> 1000; "stable" -> 5000; else -> 2500 }
                 media.addOption(":network-caching=$cache")
                 media.addOption(if (live) ":live-caching=$cache" else ":file-caching=$cache")
