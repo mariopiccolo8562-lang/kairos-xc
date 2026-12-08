@@ -502,7 +502,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         stopTimers()
         // 3.5.2: i timer che avrebbero nascosto avviso, barra, rotellina e numero digitato sono appena stati tolti: si nasconde
         // tutto adesso, altrimenti al ritorno restavano a schermo sopra il video
-        if (::notice.isInitialized) {
+        if (::res.isInitialized) { // «res» è l'ultima vista letta in onCreate
             notice.visibility = View.GONE
             zapBuf = ""; zap.visibility = View.GONE
             hideOverlay()
