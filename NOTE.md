@@ -6,6 +6,28 @@ sullo stesso punto di partenza: «rete e sicurezza» (sezione A sotto) e «letto
 `lettore/sicurezza` = copia `xc-lettore`). Lo stato per il titolare, con l'ordine delle cose da fare, è in
 `/private/tmp/claude-501/s/927703171041/scratchpad/STATO-XC.md`.
 
+## 3.5.2 stabilità (8 dicembre 2026) — ramo `claude/xc-352-stabilita` dal tag v3.5.1, solo pre-release «prova-3.5.2»
+Nessun cambio a `versione.txt`, a main o ai tag v*. APK di prova: `workflow_dispatch` con `prova=3.5.2` (versionCode 30502, stessa firma).
+Percorso `app/src/main/java/com/kairos/xc/`; un commit per punto.
+1. Quadretti verdi tolti: via `Garbage.kt`/`GarbageTest.kt`, `checkGarbage`, `FixLadder.GREEN`. `SurfaceFix` (Players.kt): chiave
+   `surfaceFixReset352` in «lite», alla prima lettura cancella `surfaceFixLearned` una volta.
+2. `StartGuard`: `ALT_DEF=0`, `NA_DEF=10`, minimo 10 s (`MIN_SEC`); `altMarksTried` (FmtPref.tried solo per guasti veri).
+   `checkStartGuard`: se `Http.httpsUsed` → `Http.tryClear` e si riapre prima di tutto.
+3. `FixLadder`: avvio lento `alt, server, reload, lighter` (semplice: `same, same, alt, lighter, server`), `serverMarksBad`;
+   `Portals.next(p, playing, mark)`; nel passo «server» il veto Wi-Fi debole vale anche per l'avvio lento (solo `netErr` lo salta).
+4. `PortalCands.complete(given, cleartextOk)`: in «auto» niente gemelli; `staleTwin` + `Portals.choice` scartano la scelta gemello.
+   Tolti `Portals.twinOk`, `Http.twinUseful`.
+5. `Http.probePool` (2 thread «kx-https»), lettura corta alla prima prova di `open`, `NetPolicy.rootError` false per rifiutata/timeout.
+6. `PlayerActivity.startPlayback` chiamato anche da `onActivityResult` (RESULT_FAILED) se la schermata è già avviata; `VlcBack`
+   (blocco 3 minuti dopo un ritorno fallito, `ok` su uscita normale) al posto di `vlcFallbacks`; `giveUpR` ritunes se mancano gli URL.
+7. `State.vpnStrict` assente = false, salvato nella copia di Store; `VpnGate.strict` solo con true.
+8. `Panel.register`: `altDone`/`altFails`/`altNextAt`, `Identity.altOutcome` + `altDelayMs` (30 s → 15 min).
+9. `GiveUp` (MAX 3, 30 s, messaggi finali) in PlayerActivity e VlcActivity.
+10. `PlayerActivity.stopTimers` + `tuneSeq++` in onStop; `AutoClean` senza killBackground e permesso tolto; `Yt.navOk` in
+    `TrailerActivity.shouldOverrideUrlLoading`; `IspProbe.probe` verifica il nome (HostnameVerifier di serie).
+Prove JVM aggiornate o nuove: FixLadderTest, StartGuardTest, PortalCandsTest, NetPolicyTest, VlcBackTest, VpnGateTest, IdentityTest,
+GiveUpTest, TrailersTest, IspProbeTest. Da provare sulla TV: vedi le note della pre-release «prova-3.5.2».
+
 ## https quando il server lo ha (6 dicembre 2026, sera) — commit locale sul ramo `sicurezza`, nessun push
 Problema provato sulla TV del titolare: con il chiaro vietato dal sistema molti clienti avevano «lista non aggiornata» e zero canali, perché
 tanti server delle linee (fornitori terzi) non hanno un https valido sulla 443. Decisione: come le altre app Kairos (http e https), ma https

@@ -1,10 +1,31 @@
 # Novità di Kairos XC
 
+## 3.5.2 — stabilità (prova per il titolare, 8 dicembre 2026: NON pubblicata)
+
+Solo stabilità, nessuna funzione nuova. Dove la 3.5 aveva peggiorato si torna al comportamento della 3.4.59.
+- **Quadretti verdi tolti del tutto** (decisione del titolare): via `Garbage`, `checkGarbage` e il ramo «quadretti verdi» della scala
+  dei rimedi. Il rimedio del decoder imparato (`SurfaceFix`) si azzera una volta alla prima apertura: un falso allarme poteva averlo
+  acceso per sempre (i modelli Fire TV fissi restano).
+- **Avvio dei canali come nella 3.4.59**: nessun intervento prima di 10 s; un canale solo lento non segna il formato come «già provato».
+- **Cambio server**: per un canale lento il server di riserva torna al secondo posto (prima l'altro formato), il Wi-Fi debole lo ferma
+  di nuovo, e UN canale lento non segna più giù per 30 minuti il server principale.
+- **https**: il gemello https dello stesso server non è più un server di riserva (e se era stato salvato come scelta si scarta);
+  prove https su un esecutore loro, lettura corta alla prima prova, «no» ricordato se la 443 rifiuta o non risponde; se il canale
+  in https non parte si torna subito all'http anche quando scatta il controllo dell'avvio.
+- **Ritorno da VLC fallito**: niente più schermo nero muto (Android 12+), compare il messaggio e si riprova; un canale che va solo in
+  VLC può tornarci (prima bloccato per tutta la sessione).
+- **VPN «Sempre attiva»** rigida solo con `vpn.strict: true` esplicito dal pannello (assente = non rigida, anche nella copia salvata).
+- **«Codice già usato»**: la prova con l'altro segreto si ripete con attesa crescente se è caduta per rete o 429.
+- **Tentativi** dopo «non risponde»: al massimo 3, uno ogni 30 s, poi resta un messaggio chiaro.
+- **Piccole cose sicure**: un solo punto che ferma tutti i timer del lettore; la pulizia automatica non chiude più le altre app (tolto
+  il permesso KILL_BACKGROUND_PROCESSES); la pagina dei trailer naviga solo verso YouTube; la sonda dell'operatore controlla il nome
+  nel certificato https.
+
 ## 3.5.1 — quadretti verdi e aggiornamento a un tocco (pubblicata il 7 dicembre 2026 con l'ok del titolare)
 
 - **Quadretti verdi** (`Garbage`, `PlayerActivity.checkGarbage`): sulle chiavette deboli, nel primo minuto di ogni canale, ogni 3 s
   un ritaglio 160×90 dal centro del video (PixelCopy). Due ritagli di fila a mosaico verde → guasto del decoder: altra versione del
-  canale, altro formato, ricarica, poi VLC; l'errore «quadretti verdi» arriva al pannello. Soglie stimate (non provate su una TV vera).
+  canale, altro formato, ricarica, poi VLC; l'errore «quadretti verdi» arriva al pannello. Soglie stimate (non provate su una TV vera). **Tolti del tutto nella 3.5.2.**
 - **Aggiornamento a un tocco** (`UpdDirect`, `Reopen`): sotto Android 12, con la versione già scaricata, dritti alla schermata
   «Installa» di Android (una volta per versione) e, fino ad Android 9, l'app si riapre da sola dopo l'installazione.
 
