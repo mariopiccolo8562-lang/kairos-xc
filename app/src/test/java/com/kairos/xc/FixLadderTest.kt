@@ -61,10 +61,10 @@ class FixLadderTest {
     }
 
     @Test fun immagineFermaComePrima() {
-        assertEquals(listOf("reload", "server", "soft", "alt", "lighter", "other"), live("freeze", "video nero"))
-        assertEquals(listOf("reload", "lighter", "alt", "soft", "other"), live("freeze", "immagine a scatti"))
-        assertEquals(listOf("reload", "lighter", "alt", "soft", "other"), live("freeze", "immagine ferma", device = "D"))
-        assertEquals(listOf("reload", "soft", "alt", "lighter", "other"), live("freeze", "immagine ferma"))
+        assertEquals(listOf("reload", "vlc", "server", "soft", "alt", "lighter", "other"), live("freeze", "video nero"))
+        assertEquals(listOf("reload", "lighter", "vlc", "alt", "soft", "other"), live("freeze", "immagine a scatti"))
+        assertEquals(listOf("reload", "lighter", "vlc", "alt", "soft", "other"), live("freeze", "immagine ferma", device = "D"))
+        assertEquals(listOf("reload", "vlc", "soft", "alt", "lighter", "other"), live("freeze", "immagine ferma"))
         // la modalità semplice non cambia l'immagine ferma
         assertEquals(live("freeze", "video nero"), live("freeze", "video nero", simple = true))
     }

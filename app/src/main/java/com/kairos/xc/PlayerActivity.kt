@@ -1158,6 +1158,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     private fun applyFix(a: String): Boolean = when (a) {
         "other" -> switchOther()
+        "vlc" -> fallbackToVlc() // 3.5.4: immagine ferma/nera/a scatti → VLC subito dopo la ricarica (FixLadder)
         // stesso indirizzo: il flusso di prima si chiude subito (il fornitore la libera), poi si riapre dopo 2 - 3 - 4 s
         "same" -> {
             sameTries++

@@ -56,10 +56,14 @@ object FixLadder {
             }
         } else if (live) when (problem) {
             // video nero con l'audio (23 novembre 2026, il titolare: «con video nero… il secondo DNS entra?»): dopo il riavvio il DNS di riserva
+            // 3.5.4 (9 dicembre 2026, il titolare: «mettere in automatico che passa a VLC»): immagine ferma, nera o a scatti con
+            // l'audio che va = è il decoder di ExoPlayer. Dopo la ricarica si passa SUBITO a VLC (passo «vlc»), che legge i flussi
+            // imperfetti meglio; prima VLC arrivava solo in fondo, dopo 4-5 rimedi da ~10 s l'uno. Se VLC non si può usare
+            // (lettore scelto dal pannello, appena fallito su quel canale) il passo si salta e restano i rimedi di prima
             "freeze" -> when {
-                err == "video nero" -> listOf("reload", "server", "soft", "alt", "lighter")
-                device == "D" || err == "immagine a scatti" -> listOf("reload", "lighter", "alt", "soft")
-                else -> listOf("reload", "soft", "alt", "lighter")
+                err == "video nero" -> listOf("reload", "vlc", "server", "soft", "alt", "lighter")
+                device == "D" || err == "immagine a scatti" -> listOf("reload", "lighter", "vlc", "alt", "soft")
+                else -> listOf("reload", "vlc", "soft", "alt", "lighter")
             }
             "stall" -> when {
                 // 3.5.2: canale che non parte, come nella 3.4.59: prima l'altro formato, poi il server di riserva (secondo posto).

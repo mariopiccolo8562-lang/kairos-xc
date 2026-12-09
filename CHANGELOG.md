@@ -12,6 +12,8 @@
 - Mai peggio di prima: se il DNS su HTTPS non risponde si usa il DNS normale. Il pannello Kairos non passa dal ponte: la voce
   «DNS cifrato» del pannello resta l'interruttore (spenta = tutto come nella 3.5.3, entro un minuto).
 - VLC non passa dal ponte (resta com'era): da provare a parte.
+- **Passaggio automatico a VLC**: con immagine ferma, nera o a scatti (audio che va) la XC, dopo la ricarica, passa subito a VLC
+  (prima solo in fondo, dopo 4-5 altri rimedi). Se VLC non si può usare, restano i rimedi di prima.
 - Prove: `DnsInAppTest`.
 
 ## 3.5.3 — come MirkoTeam (9 dicembre 2026)
