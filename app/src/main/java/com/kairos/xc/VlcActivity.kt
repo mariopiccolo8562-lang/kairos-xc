@@ -242,6 +242,10 @@ class VlcActivity : BaseActivity(), Stoppable {
      * Un fallimento (errore, flusso chiuso, timer): si riapre lo stesso indirizzo dopo 2 - 3 - 4 s, al massimo 3 volte; poi si torna
      * a ExoPlayer (se si è arrivati da lì) oppure «Riprovo tra poco» ogni 30 s (al massimo 3, GiveUp), poi il messaggio chiaro.
      */
+    /** 9 dicembre 2026: VLC ha aperto attraverso il ponte del DNS cifrato / il ponte è stato tolto dopo un errore */
+    @Volatile private var vlcProxied = false
+    @Volatile private var vlcNoProxy = false
+
     private fun fail(why: String) {
         if (isFinishing || released) return
         errors++
@@ -254,6 +258,13 @@ class VlcActivity : BaseActivity(), Stoppable {
         if (!playedOnce && url.isNotEmpty() && Http.httpsUsed(url)) {
             Http.tryClear(url)
             vev("error", "https del server non va: provo l'http del pannello", "applicato", why)
+            spin.visibility = View.VISIBLE
+            App.main.postDelayed(retryR, 300)
+            return
+        }
+        if (!playedOnce && vlcProxied && !vlcNoProxy && url.isNotEmpty()) {
+            vlcNoProxy = true
+            vev("error", "VLC senza il ponte del DNS cifrato", "applicato", why)
             spin.visibility = View.VISIBLE
             App.main.postDelayed(retryR, 300)
             return
@@ -374,6 +385,10 @@ class VlcActivity : BaseActivity(), Stoppable {
                 if (position > 0) media.addOption(":start-time=${position / 1000.0}")
                 // il nome con cui l'app si presenta al server (voce del pannello), come nel lettore normale
                 if (simple || Remote.streamUa() != Http.UA) media.addOption(":http-user-agent=${Remote.streamUa()}")
+                // 9 dicembre 2026: anche VLC chiede gli indirizzi dei server al DNS cifrato (ponte DnsInApp). Se il canale non parte così,
+                // fail() lo riapre subito SENZA ponte (vlcNoProxy): mai peggio di prima
+                vlcProxied = false
+                if (!vlcNoProxy) DnsInApp.port.takeIf { it > 0 }?.let { media.addOption(":http-proxy=127.0.0.1:$it"); vlcProxied = true }
                 mp.media = media
                 media.release()
                 mp.play()

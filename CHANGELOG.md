@@ -1,5 +1,10 @@
 # Novità di Kairos XC
 
+## 3.5.8 — anche VLC col DNS cifrato (9 dicembre 2026)
+
+- VLC apre i canali attraverso il ponte del DNS cifrato (`:http-proxy`), così anche lui non chiede più il nome del server
+  all'operatore. Se un canale non parte così, VLC lo riapre subito senza ponte, come prima: mai peggio di prima.
+
 ## 3.5.7 — liste sempre (9 dicembre 2026)
 
 - Se una lista (o guida, o film) non arriva attraverso il ponte del DNS cifrato, la stessa richiesta si rifà subito diretta:
