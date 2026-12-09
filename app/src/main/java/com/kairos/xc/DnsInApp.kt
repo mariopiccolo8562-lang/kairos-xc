@@ -135,6 +135,10 @@ object DohResolver {
 class LocalDnsProxy(
     private val resolve: (String) -> List<InetAddress> = { DohResolver.lookup(it) },
     private val connectMs: Int = 4_000,
+    /** il DNS normale del sistema: riparo automatico se gli indirizzi del DNS cifrato non rispondono */
+    private val system: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+    /** il ponte si è fermato da solo (errore imprevisto): chi lo usa torna al collegamento diretto */
+    private val onDead: () -> Unit = {},
 ) {
     @Volatile private var server: ServerSocket? = null
     private var pool: ExecutorService? = null
@@ -151,13 +155,17 @@ class LocalDnsProxy(
                 val c = try { s.accept() } catch (_: Exception) { break }
                 try { p.execute { serve(c) } } catch (_: Exception) { close(c) }
             }
+            // 9 dicembre 2026, riparo automatico: se il ponte si ferma da solo (non con stop()), l'app torna subito al
+            // collegamento diretto invece di restare senza rete
+            if (server === s) try { onDead() } catch (_: Throwable) {}
         }, "kx-dns-accept").apply { isDaemon = true }.start()
         return s.localPort
     }
 
     @Synchronized fun stop() {
-        try { server?.close() } catch (_: Exception) {}
-        server = null
+        val s = server
+        server = null // prima di chiudere: così il filo che accetta sa che è uno stop voluto (nessun onDead)
+        try { s?.close() } catch (_: Exception) {}
         pool?.shutdownNow(); pool = null
     }
 
@@ -210,13 +218,27 @@ class LocalDnsProxy(
         }
     }
 
+    /**
+     * Collegamento al server. 9 dicembre 2026 (il titolare: «fai una cosa risolutiva, non un interruttore da usare a mano»):
+     * RIPARO AUTOMATICO. Prima gli indirizzi del DNS cifrato; se nessuno risponde (o il DNS cifrato non sa il nome), si provano
+     * da soli quelli del DNS normale, come faceva l'app prima. Così il DNS cifrato non può mai rendere irraggiungibile un server
+     * che senza si raggiungerebbe: nel caso peggiore si torna al comportamento di prima, per quel collegamento, senza toccare
+     * niente nel pannello.
+     */
     private fun connect(hp: HostPort): Socket? {
-        val addrs = try { resolve(hp.host) } catch (_: Exception) { return null }
-        for (a in addrs.take(4)) {
-            val s = Socket()
-            try { s.tcpNoDelay = true; s.connect(InetSocketAddress(a, hp.port), connectMs); return s } catch (_: Exception) { close(s) }
+        val tried = HashSet<String>()
+        fun attempt(list: List<InetAddress>): Socket? {
+            for (a in list.take(4)) {
+                if (!tried.add(a.hostAddress ?: continue)) continue
+                val s = Socket()
+                try { s.tcpNoDelay = true; s.connect(InetSocketAddress(a, hp.port), connectMs); return s } catch (_: Exception) { close(s) }
+            }
+            return null
         }
-        return null
+        val cifrato = try { resolve(hp.host) } catch (_: Exception) { emptyList() }
+        attempt(cifrato)?.let { return it }
+        val normale = try { system(hp.host) } catch (_: Exception) { emptyList() }
+        return attempt(normale)
     }
 
     data class HostPort(val host: String, val port: Int) {
@@ -296,7 +318,7 @@ object DnsInApp {
      *  pannello). VLC NON passa dal ponte (3.5.4): resta com'era, finché non è provato su una TV */
     @Synchronized fun start(skip: List<String>): Boolean {
         return try {
-            val p = proxy ?: LocalDnsProxy().also { proxy = it }
+            val p = proxy ?: LocalDnsProxy(onDead = { stop() }).also { proxy = it }
             val port = p.start()
             System.setProperty("http.proxyHost", "127.0.0.1"); System.setProperty("http.proxyPort", port.toString())
             System.setProperty("https.proxyHost", "127.0.0.1"); System.setProperty("https.proxyPort", port.toString())

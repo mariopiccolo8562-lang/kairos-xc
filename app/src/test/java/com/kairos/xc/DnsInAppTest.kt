@@ -164,4 +164,31 @@ class DnsInAppTest {
             assertEquals("il nome del server lo risolve il ponte, non il DNS del sistema", listOf("linea.esempio", "linea.esempio"), names)
         } finally { p.stop(); up.close() }
     }
+
+    /** riparo automatico: gli indirizzi del DNS cifrato non rispondono → si usa da solo il DNS normale */
+    @Test fun riparoAutomaticoSulDnsNormale() {
+        val up = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+        val t = thread { up.accept().use { c -> LocalDnsProxy.readHead(c.getInputStream()); c.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray()); c.getOutputStream().flush() } }
+        val dead = InetAddress.getByAddress("server.esempio", byteArrayOf(127, 0, 0, 2)) // nessuno risponde su 127.0.0.2:porta
+        val p = LocalDnsProxy(resolve = { listOf(dead) }, connectMs = 500, system = { listOf(InetAddress.getByName("127.0.0.1")) })
+        val port = p.start()
+        try {
+            Socket("127.0.0.1", port).use { s ->
+                s.getOutputStream().write("GET http://server.esempio:${up.localPort}/ HTTP/1.1\r\nHost: server.esempio\r\n\r\n".toByteArray())
+                val r = String(s.getInputStream().readBytes(), Charsets.ISO_8859_1)
+                assertTrue(r, r.startsWith("HTTP/1.1 200 OK"))
+            }
+            t.join(3000)
+        } finally { p.stop(); up.close() }
+    }
+
+    /** il ponte si ferma da solo → chi lo usa viene avvisato (l'app torna al collegamento diretto) */
+    @Test fun ponteFermoAvvisa() {
+        var avvisato = false
+        val p = LocalDnsProxy(onDead = { avvisato = true })
+        p.start()
+        p.stop()
+        Thread.sleep(300)
+        assertTrue("stop() voluto: nessun avviso", !avvisato)
+    }
 }

@@ -1,5 +1,11 @@
 # Novità di Kairos XC
 
+## 3.5.6 — riparo automatico del DNS cifrato (9 dicembre 2026)
+
+- Se gli indirizzi dati dal DNS cifrato non rispondono, l'app prova da sola quelli del DNS normale, collegamento per
+  collegamento: il DNS cifrato non può mai rendere irraggiungibile un server. Se il ponte interno si ferma, l'app torna subito
+  al collegamento diretto. Niente da accendere o spegnere a mano.
+
 ## 3.5.5 — la RAM vera decide (9 dicembre 2026)
 
 - Il titolare: «riconosci da sola la RAM: con almeno 1,3 GB un'impostazione, con 1 GB un'altra». La XC ora manda al pannello la
