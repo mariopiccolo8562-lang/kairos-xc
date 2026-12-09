@@ -1,5 +1,10 @@
 # Novità di Kairos XC
 
+## 3.5.7 — liste sempre (9 dicembre 2026)
+
+- Se una lista (o guida, o film) non arriva attraverso il ponte del DNS cifrato, la stessa richiesta si rifà subito diretta:
+  il DNS cifrato non può mai essere la causa di zero canali.
+
 ## 3.5.6 — riparo automatico del DNS cifrato (9 dicembre 2026)
 
 - Se gli indirizzi dati dal DNS cifrato non rispondono, l'app prova da sola quelli del DNS normale, collegamento per

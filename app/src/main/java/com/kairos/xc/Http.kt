@@ -174,9 +174,10 @@ object Http {
     private fun connect(url: String, method: String, body: String?, connectMs: Int, readMs: Int, ua: String?, clearOk: Boolean): HttpURLConnection {
         var target = URL(url)
         var hops = 0
+        var direct = false // 9 dicembre 2026: secondo tentativo senza il ponte del DNS cifrato (DnsInApp)
         val agent = ua ?: Remote.streamUa()
         while (true) {
-            val c = target.openConnection() as HttpURLConnection
+            val c = (if (direct) target.openConnection(java.net.Proxy.NO_PROXY) else target.openConnection()) as HttpURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = connectMs
             c.readTimeout = readMs
@@ -189,7 +190,13 @@ object Http {
                 c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
-            val code = c.responseCode
+            // 9 dicembre 2026 (il titolare: «non voglio app che non caricano la lista o con zero canali»): se la richiesta non
+            // arriva attraverso il ponte del DNS cifrato, la STESSA richiesta si rifà subito diretta, una volta. Così il DNS cifrato
+            // non può mai essere la causa di una lista che non arriva. Solo senza corpo (liste, guida, film): mai una richiesta doppia
+            val code = try { c.responseCode } catch (e: java.io.IOException) {
+                if (!direct && body == null && DnsInApp.on && e !is java.net.UnknownServiceException) { try { c.disconnect() } catch (_: Exception) {}; direct = true; continue }
+                throw e
+            }
             if (body == null && code in 300..399 && hops < 6) {
                 val loc = c.getHeaderField("Location")
                 if (loc != null) {
