@@ -136,7 +136,12 @@ object Players {
             }
             if (spec.isFlagSet(DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)) spec.buildUpon().setFlags(spec.flags or DataSpec.FLAG_MIGHT_NOT_USE_FULL_NETWORK_SPEED).build() else spec
         }
+        // 3.6.2 (9 dicembre 2026, il titolare: «MaxPlayer con lo stesso TS sulla chiavetta da 1 GB va alla grande, la XC si blocca»):
+        // sulle chiavette da 1 GB (Line.device() == "D") il TS si legge come ExoPlayer di serie, senza le due opzioni speciali
+        // (fotogrammi non IDR come punto di partenza, ricerca dei confini dei fotogrammi): sui decoder MediaTek possono lasciare
+        // l'immagine ferma con l'audio. Sugli altri dispositivi resta come prima (alcuni canali ne hanno bisogno per partire)
         val extractors = DefaultExtractorsFactory()
+        if (Line.device() != "D") extractors
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
         // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
         // spento, tutto come prima (DefaultHttpDataSource)
