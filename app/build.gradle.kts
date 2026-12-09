@@ -88,6 +88,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+    // 3.6.1: video diretto al server con il DNS cifrato (DirectDoh), senza passare dal ponte locale: OkHttp con il suo Dns
+    implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
     implementation("org.videolan.android:libvlc-all:3.6.0")
     implementation("com.github.bumptech.glide:glide:4.16.0")
     // avvio più rapido: Android compila subito le parti usate all'apertura (regole in src/main/baseline-prof.txt)

@@ -138,7 +138,11 @@ object Players {
         }
         val extractors = DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
-        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(http, resolver)), extractors)
+        // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
+        // spento, tutto come prima (DefaultHttpDataSource)
+        val upstream: androidx.media3.datasource.DataSource.Factory = if (DnsInApp.on)
+            DirectDoh.factory(Remote.streamUa(), 8_000L, if (Remote.simple()) 8_000L else 20_000L, !httpsOnly) else http
+        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream, resolver)), extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         if (live && !preview) {
             when (cls) {
