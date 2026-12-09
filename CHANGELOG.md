@@ -1,5 +1,12 @@
 # Novità di Kairos XC
 
+## 3.5.5 — la RAM vera decide (9 dicembre 2026)
+
+- Il titolare: «riconosci da sola la RAM: con almeno 1,3 GB un'impostazione, con 1 GB un'altra». La XC ora manda al pannello la
+  memoria vera (campo «ram» dell'apertura) e il pannello mette il profilo Piano (720p, leggera) solo fino a 1,3 GB. Prima la XC
+  non la mandava e il pannello decideva dal nome del modello: una chiavetta da 2 GB con un nome «da 1 GB» (AFTSS) finiva su Piano.
+- Anche nell'app la classe «debole» viene dalla memoria vera; l'elenco dei modelli vale solo se Android non la dice.
+
 ## 3.5.4 — DNS cifrato dentro l'app, senza consenso (9 dicembre 2026)
 
 - Il titolare: «il DNS nelle app è in chiaro e lo bloccano? app sicure, e l'app non deve chiedere il consenso». Fino alla 3.5.3 il

@@ -40,13 +40,22 @@ object Line {
         return d
     }
 
+    /** memoria totale del dispositivo in MB (0 = non si sa): la si manda al pannello, che decide il profilo Piano da qui */
+    fun ramMb(): Int = try {
+        val am = App.I.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+        (mi.totalMem shr 20).toInt().coerceIn(0, 65536)
+    } catch (_: Exception) { 0 }
+
     private fun detectDevice(): String {
         val am = App.I.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)
         val mem = mi.totalMem
         return when {
-            am.isLowRamDevice || mem in 1L..1_200_000_000L || LOW_MODELS.contains(Build.MODEL) || Build.VERSION.SDK_INT < 24 -> "D"
+            // 3.5.5 (9 dicembre 2026, il titolare: «riconosci da sola la RAM»): conta la memoria vera; l'elenco dei modelli vale solo
+            // se Android non la dice. Prima una chiavetta da 2 GB con un nome «da 1 GB» (AFTSS) finiva tra le deboli
+            am.isLowRamDevice || mem in 1L..1_200_000_000L || (mem <= 0L && LOW_MODELS.contains(Build.MODEL)) || Build.VERSION.SDK_INT < 24 -> "D"
             // i dispositivi «da 2 GB» ne dichiarano circa 1,8-1,9 miliardi di byte
             mem >= 1_800_000_000L && Build.VERSION.SDK_INT >= 28 -> "O"
             else -> "N"

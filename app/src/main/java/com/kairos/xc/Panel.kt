@@ -286,7 +286,7 @@ object Panel {
 
     private fun registerOnce(secret: String): Pair<Int, JSONObject?> =
         // «ver» anche all'apertura (3.5.0): il pannello riconosce l'app anche dal campo, non solo dal nome (User-Agent)
-        post("/api/player/register", JSONObject().put("code", Store.code).put("secret", secret).put("model", model).put("ver", ver))
+        post("/api/player/register", JSONObject().put("code", Store.code).put("secret", secret).put("model", model).put("ver", ver).put("ram", Line.ramMb())) // 3.5.5: memoria vera (profilo Piano solo fino a 1,3 GB)
 
     fun register(): State {
         var (code, j) = registerOnce(Store.secret)
