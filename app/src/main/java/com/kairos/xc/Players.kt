@@ -136,8 +136,10 @@ object Players {
             }
             if (spec.isFlagSet(DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)) spec.buildUpon().setFlags(spec.flags or DataSpec.FLAG_MIGHT_NOT_USE_FULL_NETWORK_SPEED).build() else spec
         }
+        // PROVA 3.6.2 (9 dicembre 2026, il titolare: «MaxPlayer con lo stesso TS sulla chiavetta da 1 GB va alla grande»): il TS
+        // letto come i lettori semplici, senza le due opzioni speciali (fotogrammi non IDR come punto di partenza, ricerca dei
+        // confini dei fotogrammi). Sui decoder MediaTek delle chiavette da 1 GB possono lasciare l'immagine ferma con l'audio
         val extractors = DefaultExtractorsFactory()
-            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
         // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
         // spento, tutto come prima (DefaultHttpDataSource)
         val upstream: androidx.media3.datasource.DataSource.Factory = if (DnsInApp.on)
