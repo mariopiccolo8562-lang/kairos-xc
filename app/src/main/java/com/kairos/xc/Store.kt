@@ -138,6 +138,8 @@ object Store {
     }
     fun playerOption(k: String, default: String): String = s("player_$k", default)
     fun setPlayerOption(k: String, value: String) = put("player_$k", value)
+    /** la scelta del cliente, null se non ha mai scelto (3.6.0: così vale il valore di serie del pannello) */
+    fun playerChosen(k: String): String? = s("player_$k").ifEmpty { null }
     // impronta del server (non il suo nome) nella chiave «server in pausa»
     private fun portalKey(origin: String) = Vault.hash(origin.trim().replace(Regex("^https?://", RegexOption.IGNORE_CASE), "").trimEnd('/').lowercase())
 
