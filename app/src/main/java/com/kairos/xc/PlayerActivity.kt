@@ -306,7 +306,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             if (isFinishing || blocked || player == null) return
             if (Net.type() == "none") { App.main.postDelayed(this, 3_000); return }
             msg.visibility = View.GONE
-            notice("Connessione tornata, riprendo…")
+            // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
             gaveUp = false
             startUrl()
         }
@@ -1129,7 +1129,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         event(problem, "passato a VLC", "risolto", problemErr)
         problem = ""
         sendEvents()
-        Ui.toast("Provo con VLC…")
+        // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
         vlcHandoff = true
         @Suppress("DEPRECATION")
         startActivityForResult(i, VLC_REQ)
@@ -1171,7 +1171,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         }
         "reload" -> {
             lastAction = "ricaricato"
-            notice("Ricarico…")
+            // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
             App.main.removeCallbacks(retryR)
             App.main.postDelayed(retryR, 1_200)
             true
@@ -1181,7 +1181,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         "soft" -> if (soft || Remote.player("o.hw", "auto") == "on" || (problem == "error" && !decoderProblem) ||
             (Line.device() == "D" && (player?.videoFormat?.height ?: 0).let { it == 0 || it > 576 })) false else {
             lastAction = "decodifica software"
-            notice("Provo la decodifica software…")
+            // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
             setSoft(true, if (live) null else player?.currentPosition, restart = true)
             true
         }
@@ -1197,7 +1197,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             val nx = FmtPref.nextAlt(key, urlIdx, now, urls.size)
             if (nx == null) false else {
                 lastAction = "formato alternativo"
-                notice("Provo il formato alternativo…")
+                // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
                 urlIdx = nx
                 startAltDone = true
                 startUrl()
@@ -1228,7 +1228,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     if (live) { chanOrigin = switched.second; chanOriginId = curId }
                     lastSrv = switched.first
                     lastAction = "server di riserva"
-                    notice("Passo a un altro server…")
+                    // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
                     startUrl(if (live) null else player?.currentPosition)
                     true
                 }
@@ -1253,7 +1253,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (!lower) return false
         hlsCap = (br * 0.7).toInt()
         lastAction = "qualità più bassa"
-        if (byLine) notice("Qualità ridotta per la tua connessione", 5_000)
+        // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
         seeking = true
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoBitrate(hlsCap).build()
         return true
@@ -1369,7 +1369,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         val next = VariantPick.other(variants.map { VariantPick.V(it.id, it.q, it.hevc) }, cur, r.l("q").toInt(), r.l("hevc") == 1L, badVariants) ?: return false
         lastAction = "altra versione del canale"
         stayReduced = true // quella di prima è guasta: non ci si torna da soli
-        notice("Passo a un'altra versione del canale", 5_000)
+        // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
         tune(next, variant = true)
         return true
     }
@@ -1396,7 +1396,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         reducedByLine = byLine
         if (!byLine) stayReduced = true // versione piena guasta o pesante per il decoder: non si riprova
         else if (carry) lighterUntil = now + QualityPolicy.CARRY_MS
-        notice(if (byLine) "Qualità ridotta per la tua connessione" else "Passo a un'altra versione del canale", 5_000)
+        // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
         tune(v.id, variant = true)
         return true
     }
@@ -1415,7 +1415,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         tryingFull = true
         tryFullAt = now
         reduced = false
-        notice("Riprovo la qualità piena…", 3_000)
+        // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
         tune(target, variant = true)
     }
 
@@ -1669,7 +1669,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     stalls.clear()
                     progs = emptyList()
                     // l'avviso si dà una volta sola, non a ogni cambio canale
-                    if (startReduced && !reducedNoticed) { reducedNoticed = true; notice("Qualità ridotta per la tua connessione", 4_000) }
+                    if (startReduced && !reducedNoticed) { reducedNoticed = true } // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
                 }
                 row = r
                 urls = list

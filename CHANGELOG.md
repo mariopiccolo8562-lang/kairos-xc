@@ -1,5 +1,13 @@
 # Novità di Kairos XC
 
+## 3.5.9 — niente messaggi dei rimedi sullo schermo (9 dicembre 2026)
+
+- Il titolare: «sta fermo così, togli solo i messaggi che vede il cliente». Solo questo, nient'altro cambia. Non compaiono più:
+  «Qualità ridotta per la tua connessione», «Passo a un'altra versione del canale», «Riprovo la qualità piena…», «Ricarico…»,
+  «Provo la decodifica software…», «Provo il formato alternativo…», «Passo a un altro server…», «Provo con VLC…»,
+  «Connessione tornata, riprendo…». I rimedi restano uguali e finiscono nel registro del pannello. Restano i messaggi che
+  servono al cliente (canale non trovato, contenuto non più in playlist, canale che non risponde, audio non supportato).
+
 ## 3.5.8 — anche VLC col DNS cifrato (9 dicembre 2026)
 
 - VLC apre i canali attraverso il ponte del DNS cifrato (`:http-proxy`), così anche lui non chiede più il nome del server
