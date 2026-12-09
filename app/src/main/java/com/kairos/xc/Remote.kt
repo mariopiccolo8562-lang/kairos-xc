@@ -76,31 +76,21 @@ object Remote {
     /** «Blocca contenuti per adulti» deciso dal pannello (voce «o.lockAdult»: true/false), null = decide il cliente (vedi [Parental.on]) */
     val lockAdult: Boolean? get() = when (str("o.lockAdult")?.lowercase()) { "true", "yes", "on" -> true; "false", "no", "off" -> false; else -> null }
     fun imposed(k: String): Boolean = str(k) != null
-    /** 3.6.0: voci che il pannello manda solo come valore di serie (elenco «_def»): il cliente le vede e le può cambiare */
-    private fun suggested(k: String): Boolean = rc().optJSONArray("_def")?.let { a -> (0 until a.length()).any { a.optString(it) == k } } ?: false
     fun value(k: String): String? {
         val values = playerValues[k] ?: return null
-        if (suggested(k)) return null
         return rc().opt(k)?.toString()?.takeIf { it in values }
     }
-    /** il valore di serie mandato dal pannello per una voce che decide il cliente (null = nessuno) */
-    fun suggestedValue(k: String): String? {
-        val values = playerValues[k] ?: return null
-        if (!suggested(k)) return null
-        return rc().opt(k)?.toString()?.takeIf { it in values }
-    }
-    /** la voce si mostra nelle Impostazioni solo se la decide il cliente (vedi [PlayerChoice.visible]) */
-    fun clientChooses(k: String): Boolean = PlayerChoice.visible(value(k), allow(k))
     fun allow(k: String): List<String>? {
         val values = playerValues[k] ?: return null
         val a = rc().optJSONArray("$k:allow") ?: return null
         return (0 until a.length()).mapNotNull { a.opt(it)?.toString()?.takeIf { v -> v in values } }.distinct().takeIf { it.isNotEmpty() }
     }
     fun eff(k: String, stored: String?, default: String): String {
-        val values = playerValues[k] ?: return stored ?: default
-        return PlayerChoice.eff(values, value(k), allow(k), stored, suggestedValue(k), default)
+        value(k)?.let { return it }
+        val allowed = allow(k) ?: return stored?.takeIf { it in (playerValues[k] ?: emptyList()) } ?: default
+        return stored?.takeIf { it in allowed } ?: default.takeIf { it in allowed } ?: allowed.first()
     }
-    fun player(k: String, default: String): String = eff(k, Store.playerChosen(k), default)
+    fun player(k: String, default: String): String = eff(k, Store.playerOption(k, default), default)
     fun engineKey(kind: String): String = when (kind) { "live" -> "o.engLive"; "series" -> "o.engSeries"; else -> "o.engMovie" }
     fun engine(kind: String): String = player(engineKey(kind), "auto")
     /** «Modalità semplice (come MirkoTeam)», decisa dal titolare nel pannello (1 dicembre 2026): il canale si apre e si lascia

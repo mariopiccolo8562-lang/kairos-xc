@@ -83,12 +83,14 @@ class SettingsActivity : BaseActivity() {
             row(R.drawable.ic_layers, "Portale", "Scegli il server da usare", subtitle) { choosePl() }
         }
         // DNS cifrato: lo decide il fornitore dal pannello; qui si vede lo stato e, se non è partito, si riprova
-        // 3.6.0 (il titolare: «le voci che gestisce il fornitore rendile invisibili»): il DNS cifrato non ha più una riga; se non è
-        // partito si riprova da solo all'apertura delle Impostazioni, come prima toccando la riga
-        if (Remote.sdns && DnsShield.state != "on" && KxVpn.state != "on") DnsShield.retry()
+        if (Remote.sdns) row(R.drawable.ic_shield, "DNS cifrato", "Scelto dal tuo fornitore", if (KxVpn.state == "on") "Protetto dalla VPN" else DnsShield.message) {
+            if (DnsShield.state != "on" && KxVpn.state != "on") { DnsShield.retry(); Vpns.apply(this); App.main.postDelayed({ if (!isFinishing) build() }, 1500) }
+        }
         if (s.vpnMode != "off" && s.vpnConf.isNotEmpty()) {
-            // VPN imposta dal fornitore: nessuna riga (3.6.0); spenta per un permesso negato o un errore, si riprova da sola
-            if (s.vpnMode == "force") { if (KxVpn.state != "on") { Vpns.retry(); Vpns.apply(this) } }
+            if (s.vpnMode == "force") row(R.drawable.ic_shield, "VPN", KxVpn.message.ifEmpty { "Attivata dal tuo fornitore" }, "Sempre attiva") {
+                // spenta per un permesso negato o un errore: si riprova
+                if (KxVpn.state != "on") { Vpns.retry(); Vpns.apply(this); App.main.postDelayed({ if (!isFinishing) build() }, 1500) }
+            }
             else if (s.perm("vpn")) row(R.drawable.ic_shield, "VPN", KxVpn.message.ifEmpty { "Protegge la connessione dell'app" }, if (Store.vpnUser) "Attiva" else "Spenta") {
                 Store.vpnUser = !Store.vpnUser
                 if (Store.vpnUser) Vpns.retry()
@@ -127,10 +129,7 @@ class SettingsActivity : BaseActivity() {
             setTextColor(androidx.core.content.ContextCompat.getColor(this@SettingsActivity, R.color.text2))
             setPadding(Ui.dp(this@SettingsActivity, 8), Ui.dp(this@SettingsActivity, 16), 0, Ui.dp(this@SettingsActivity, 4))
         }
-        // 3.6.0: il titolo «Lettore» c'è solo se sotto resta almeno una voce che sceglie il cliente
-        val readerKeys = listOf("o.engLive", "o.engMovie", "o.engSeries", "o.hw", "o.adaptQ", "o.drainQ", "p.quality", "p.buffer")
-        val liteFixed = Remote.imposed("lite") || !K.liteAllowed()
-        if (readerKeys.any { Remote.clientChooses(it) } || !liteFixed) rows.addView(section)
+        rows.addView(section)
         playerSetting("o.engLive", "Lettore TV in diretta", "auto", listOf("auto", "exo", "vlc"))
         playerSetting("o.engMovie", "Lettore film", "auto", listOf("auto", "exo", "vlc"))
         playerSetting("o.engSeries", "Lettore serie", "auto", listOf("auto", "exo", "vlc"))
@@ -140,15 +139,15 @@ class SettingsActivity : BaseActivity() {
         playerSetting("p.quality", "Qualità video", "auto", listOf("auto", "max", "1080", "720", "480"))
         playerSetting("p.buffer", "Buffer", "mt", listOf("fast", "balanced", "stable", "mt"))
         // bloccata anche senza il permesso «lite» del cliente: la decide il fornitore (quella imposta, altrimenti automatica)
-        // 3.6.0: le voci decise dal fornitore non si vedono più (prima: «· fornitore» e «Impostazione scelta dal tuo fornitore»)
-        val liteVal = when (Store.liteMode) { "on" -> "Sempre"; "max" -> "Leggerissima"; "off" -> "Mai"; else -> "Automatica" }
-        if (!liteFixed) row(R.drawable.ic_bolt, "Modalità leggera", "Per chiavette e TV vecchie: niente animazioni, immagini e memoria ridotte", liteVal) { chooseLite() }
-        if (Remote.lockAdult == null) row(R.drawable.ic_shield, "Controllo genitori", "Le categorie per adulti chiedono il PIN", if (Parental.on()) "Attivo" else "Spento") {
+        val liteFixed = Remote.imposed("lite") || !K.liteAllowed()
+        val liteVal = when (Store.liteMode) { "on" -> "Sempre"; "max" -> "Leggerissima"; "off" -> "Mai"; else -> "Automatica" } + (if (liteFixed) " · fornitore" else "")
+        row(R.drawable.ic_bolt, "Modalità leggera", "Per chiavette e TV vecchie: niente animazioni, immagini e memoria ridotte", liteVal) { if (liteFixed) Ui.toast("Impostazione scelta dal tuo fornitore") else chooseLite() }
+        row(R.drawable.ic_shield, "Controllo genitori", "Le categorie per adulti chiedono il PIN", (if (Parental.on()) "Attivo" else "Spento") + (if ((Remote.lockAdult != null)) " · fornitore" else "")) {
+            if ((Remote.lockAdult != null)) { Ui.toast("Impostazione scelta dal tuo fornitore"); return@row }
             if (Parental.on()) Parental.ask(this, "PIN per disattivare") { Store.parental = false; Parental.unlocked = false; build() }
             else { Store.parental = true; Parental.unlocked = false; build(); if (Parental.pinIsDefault()) Parental.choose(this) { build() } }
         }
-        // il PIN serve finché gli adulti chiedono il PIN (anche se è il fornitore ad averlo acceso); con il controllo spento dal fornitore no
-        if (Remote.lockAdult != false) row(R.drawable.ic_shield, "PIN del controllo genitori", if (Parental.pinIsDefault()) "Ora è 0000: scegline uno tuo" else "Cambia il PIN", if (Parental.pinIsDefault()) "0000" else "••••") {
+        row(R.drawable.ic_shield, "PIN del controllo genitori", if (Parental.pinIsDefault()) "Ora è 0000: scegline uno tuo" else "Cambia il PIN", if (Parental.pinIsDefault()) "0000" else "••••") {
             if (Parental.pinIsDefault()) Parental.choose(this) { build() }
             else Parental.ask(this, "PIN attuale") { Parental.choose(this) { build() } }
         }
@@ -156,15 +155,15 @@ class SettingsActivity : BaseActivity() {
         // «Aggiornamenti app» decisi dal pannello (UpdGate, 6 dicembre 2026): con «Bloccati» o «Solo con il mio via» niente controllo
         // manuale, si legge «Aggiornamenti gestiti dal fornitore»; una versione già arrivata col via del fornitore si installa come sempre
         val updMode = Store.updMode
-        // aggiornamenti gestiti dal fornitore e niente di pronto: la riga non serve al cliente
-        if (upd != null || UpdGate.manualCheck(updMode)) row(R.drawable.ic_refresh, "Aggiornamenti dell'app", if (upd != null) "Versione installata " + BuildConfig.VERSION_NAME + (if (Updater.ready != null) " · scaricata la " else " · pronta la ") + upd.ver else UpdGate.settingsHint(updMode, BuildConfig.VERSION_NAME), if (upd != null) (if (Updater.ready != null) "Installa" else "Aggiorna") else "") {
+        row(R.drawable.ic_refresh, "Aggiornamenti dell'app", if (upd != null) "Versione installata " + BuildConfig.VERSION_NAME + (if (Updater.ready != null) " · scaricata la " else " · pronta la ") + upd.ver else UpdGate.settingsHint(updMode, BuildConfig.VERSION_NAME), if (upd != null) (if (Updater.ready != null) "Installa" else "Aggiorna") else "") {
             if (upd != null) Updater.download(this, upd.url)
             else if (!UpdGate.manualCheck(updMode)) Ui.toast(UpdGate.MANAGED)
             else { Ui.toast("Controllo…"); bg { Updater.check(this) } }
         }
-        val bgVal = if (Store.bgUpdate) "Sì" else "No"
-        if (!Remote.imposed("bgupd")) row(R.drawable.ic_refresh, "Aggiornamenti in background", "La versione nuova si scarica da sola su Wi-Fi o cavo: a te resta solo «Installa»", bgVal) {
-            run { Store.bgUpdate = !Store.bgUpdate; Ui.toast(if (Store.bgUpdate) "La versione nuova si scaricherà da sola" else "Scaricheremo la versione nuova solo quando accetti"); build() }
+        val bgVal = (if (Store.bgUpdate) "Sì" else "No") + (if (Remote.imposed("bgupd")) " · fornitore" else "")
+        row(R.drawable.ic_refresh, "Aggiornamenti in background", "La versione nuova si scarica da sola su Wi-Fi o cavo: a te resta solo «Installa»", bgVal) {
+            if (Remote.imposed("bgupd")) Ui.toast("Impostazione scelta dal tuo fornitore")
+            else { Store.bgUpdate = !Store.bgUpdate; Ui.toast(if (Store.bgUpdate) "La versione nuova si scaricherà da sola" else "Scaricheremo la versione nuova solo quando accetti"); build() }
         }
         row(R.drawable.ic_info, "Privacy e condizioni", "Informativa del tuo fornitore", "") {
             bg { val t = Panel.privacyText(); ui { Ui.dialog(this, "Privacy e condizioni", t.ifEmpty { "Nessuna informativa disponibile." }) } }
@@ -184,9 +183,8 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun playerSetting(key: String, title: String, default: String, options: List<String>) {
-        // 3.6.0: voce decisa dal fornitore (imposta, o una sola possibilità) = non si vede
-        if (!Remote.clientChooses(key)) return
         val value = Remote.player(key, default)
+        val imposed = Remote.value(key) != null
         val labels = when (key) {
             "o.engLive", "o.engMovie", "o.engSeries" -> mapOf("auto" to "Automatico (ExoPlayer, poi VLC)", "exo" to "ExoPlayer", "vlc" to "VLC")
             "o.hw" -> mapOf("auto" to "Automatica", "on" to "Hardware", "off" to "Software")
@@ -196,11 +194,14 @@ class SettingsActivity : BaseActivity() {
         }
         val allowed = Remote.allow(key)?.filter { it in options } ?: options
         val shown = labels[value] ?: value
-        row(R.drawable.ic_tv, title, "", shown) {
-            val choices = allowed.ifEmpty { options }
-            Ui.choose(this, title, choices.map { labels[it] ?: it }.toTypedArray(), choices.indexOf(value).coerceAtLeast(0)) { i ->
-                Store.setPlayerOption(key, choices[i])
-                build()
+        row(R.drawable.ic_tv, title, "", shown + if (imposed) " · fornitore" else "") {
+            if (imposed) Ui.toast("Impostazione scelta dal tuo fornitore")
+            else {
+                val choices = allowed.ifEmpty { options }
+                Ui.choose(this, title, choices.map { labels[it] ?: it }.toTypedArray(), choices.indexOf(value).coerceAtLeast(0)) { i ->
+                    Store.setPlayerOption(key, choices[i])
+                    build()
+                }
             }
         }
     }
