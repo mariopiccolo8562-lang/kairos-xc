@@ -7,7 +7,8 @@ val mod = rootProject.file("ext/media/libraries/decoder_ffmpeg")
 android {
     namespace = "androidx.media3.decoder.ffmpeg"
     compileSdk = 35
-    System.getenv("FFMPEG_NDK")?.let { ndkPath = it }
+    // stesso NDK usato per compilare FFmpeg (cartella …/ndk/<versione>)
+    System.getenv("FFMPEG_NDK")?.let { ndkPath = it; ndkVersion = File(it).name }
     defaultConfig {
         minSdk = 22
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
