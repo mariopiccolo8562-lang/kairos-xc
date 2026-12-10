@@ -8,3 +8,6 @@ build/
 app/build/
 local.properties
 .DS_Store
+# 3.6.4: sorgenti di Media3 e FFmpeg scaricati dalla compilazione
+ext/
+ffmpeg/build/

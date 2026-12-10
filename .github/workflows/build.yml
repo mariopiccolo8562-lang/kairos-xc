@@ -50,6 +50,12 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      # 3.6.4: FFmpeg per l'audio (solo i decoder audio, LGPL). Si prepara prima della compilazione dell'app
+      - name: FFmpeg (decoder audio)
+        run: |
+          echo "FFMPEG_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME" bash .github/scripts/ffmpeg.sh
+
       - name: Chiave di firma
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}

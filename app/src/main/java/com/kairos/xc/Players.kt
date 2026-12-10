@@ -175,7 +175,8 @@ object Players {
         }
         val renderers = KxRenderersFactory(ctx)
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            // 3.6.4: FFmpeg solo dove il decoder della chiavetta non c'è (AC-3, MP2, DTS…): prima quello della chiavetta, poi FFmpeg
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         if (hw == "on") renderers.setMediaCodecSelector { mime, secure, tunneling ->
             MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).filterNot { it.softwareOnly }
         } else if (hw == "off" || soft) renderers.setMediaCodecSelector { mime, secure, tunneling ->

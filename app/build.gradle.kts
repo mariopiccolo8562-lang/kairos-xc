@@ -82,6 +82,8 @@ android {
 }
 
 dependencies {
+    // 3.6.4: FFmpeg per l'audio che la chiavetta non sa leggere (vedi settings.gradle.kts)
+    if (rootProject.findProject(":ffmpeg") != null) implementation(project(":ffmpeg"))
     // poche librerie, tutte compatibili con Android 5.1
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
