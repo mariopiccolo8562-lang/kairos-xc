@@ -33,7 +33,11 @@ object Play {
         val sid = r.s("sid")
         // 1 dicembre 2026: prima TS (il canale arriva in un flusso solo, come nella Pro e nelle altre app Xtream), HLS di riserva.
         // Dalla 1.0 era il contrario: con HLS il server rifà il canale a pezzi e sulle partite si bloccava di più.
-        if (p.isXtream && sid.isNotEmpty()) return listOfNotNull(p.liveUrl(sid, "ts"), p.liveUrl(sid, "m3u8"))
+        // 10 dicembre 2026: con «Formato TV in diretta» su HLS prima l'HLS e il TS di scorta (Remote.liveFmt)
+        if (p.isXtream && sid.isNotEmpty()) {
+            val ts = p.liveUrl(sid, "ts"); val hls = p.liveUrl(sid, "m3u8")
+            return if (Remote.liveFmt() == "hls") listOfNotNull(hls, ts) else listOfNotNull(ts, hls)
+        }
         val u = r.s("url")
         return if (u.isEmpty()) emptyList() else listOf(NetPolicy.fix(p.fix(u))) // 3.5.0: https con «solo https»; in «auto» la scelta la fa il lettore (Http.lineUrl)
     }
@@ -1297,8 +1301,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun curUrl(): String = if (live) urls.getOrNull(urlIdx).orEmpty() else vodUrl
     private fun eventTitle(): String = if (live) (baseRow ?: row)?.s("name") ?: "" else vodTitle
     private fun eventId(): String = if (live) (baseRow ?: row)?.s("k") ?: "" else vodId
-    /** chiave del canale per il formato (FmtPref): playlist + canale, uguale per tutte le versioni */
-    private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey()
+    /** chiave del canale per il formato (FmtPref): playlist + canale, uguale per tutte le versioni. Con «Formato TV in diretta»
+     *  su HLS gli indirizzi sono al contrario (0 = m3u8): chiave a parte, così i ricordi di «Automatico» non si mescolano */
+    private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey() + (if (Remote.liveFmt() == "hls") "|hls" else "")
     /** voci del pannello «o.startAlt» / «o.startNa» (secondi; 0 = mai). 3.5.2: assenti = mai e 10, mai sotto i 10 s (come la 3.4.59) */
     private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF)).let { if (it > 0 && Players.mtMode()) StartGuard.mtNa(it) else it }
     // 3.5.3: con la scorta «Come MirkoTeam» il canale parte dopo ~8 s di video: l'«avvio lento» non deve scattare mentre la
@@ -1674,7 +1679,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 row = r
                 urls = list
                 // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
-                urlIdx = FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                // 10 dicembre 2026: con «Formato TV in diretta» su TS o HLS si parte sempre dal formato scelto (il primo)
+                urlIdx = if (Remote.liveFmt() != "auto") 0 else FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
                 if (!variant) startAltDone = false
                 altTried = 0
                 forceHls = false

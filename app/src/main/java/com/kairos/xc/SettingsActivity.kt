@@ -131,6 +131,7 @@ class SettingsActivity : BaseActivity() {
         }
         rows.addView(section)
         playerSetting("o.engLive", "Lettore TV in diretta", "auto", listOf("auto", "exo", "vlc"))
+        playerSetting("o.liveFmt", "Formato TV in diretta", "auto", listOf("ts", "hls", "auto"))
         playerSetting("o.engMovie", "Lettore film", "auto", listOf("auto", "exo", "vlc"))
         playerSetting("o.engSeries", "Lettore serie", "auto", listOf("auto", "exo", "vlc"))
         playerSetting("o.hw", "Decodifica", "auto", listOf("auto", "on", "off"))
@@ -188,6 +189,7 @@ class SettingsActivity : BaseActivity() {
         val labels = when (key) {
             "o.engLive", "o.engMovie", "o.engSeries" -> mapOf("auto" to "Automatico (ExoPlayer, poi VLC)", "exo" to "ExoPlayer", "vlc" to "VLC")
             "o.hw" -> mapOf("auto" to "Automatica", "on" to "Hardware", "off" to "Software")
+            "o.liveFmt" -> mapOf("ts" to "TS", "hls" to "HLS", "auto" to "Automatico")
             "o.adaptQ", "o.drainQ" -> mapOf("true" to "Sì", "false" to "No")
             "p.quality" -> mapOf("auto" to "Automatica", "max" to "Massima", "1080" to "1080p", "720" to "720p", "480" to "480p")
             else -> mapOf("fast" to "Piccolo (veloce)", "balanced" to "Normale", "stable" to "Grande (stabile)", "mt" to "Come MirkoTeam")

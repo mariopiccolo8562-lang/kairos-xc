@@ -31,6 +31,8 @@ import kotlin.system.exitProcess
  *   I comandi sono invisibili al cliente: nessun avviso, nessun messaggio che citi il fornitore o il pannello. Si vede solo
  *   ciò che per natura si vede: riavvio, chiusura, impostazioni aperte, schermata del permesso di Android (con una riga
  *   neutra), proposta di aggiornamento e, dopo «Reimposta PIN», la scelta del PIN nuovo (il blocco non resta a 0000 in silenzio).
+ *   Dal 10 dicembre 2026 anche «ask» (domanda del fornitore con 2-3 risposte, a video per natura) e «diag» (riga di
+ *   diagnostica, invisibile): vedi [Assist]. Gli argomenti dei comandi arrivano nel campo «a».
  * - L'app riporta le sue impostazioni attuali (cfg) e la versione della configurazione applicata (rcv).
  */
 object Remote {
@@ -47,6 +49,9 @@ object Remote {
         "o.drainQ" to listOf("true", "false"),
         "p.quality" to listOf("auto", "max", "1080", "720", "480"),
         "p.buffer" to listOf("fast", "balanced", "stable", "mt"), // 3.5.3: «mt» = Come MirkoTeam (Players.mtBuf)
+        // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
+        // il formato che ha funzionato sul canale, FmtPref); ts / hls = si parte sempre da quel formato, l'altro resta la scorta
+        "o.liveFmt" to listOf("ts", "hls", "auto"),
     )
     @Volatile private var cache: JSONObject? = null
     @Volatile private var cacheRaw: String? = null
@@ -96,6 +101,8 @@ object Remote {
     /** «Modalità semplice (come MirkoTeam)», decisa dal titolare nel pannello (1 dicembre 2026): il canale si apre e si lascia
      *  andare; sui blocchi si riprova lo stesso indirizzo prima di cambiare versione, formato o DNS (linee con 1 connessione) */
     fun simple(): Boolean = player("o.simple", "off") == "on"
+    /** «Formato TV in diretta»: ts | hls | auto (di serie, il comportamento di sempre) */
+    fun liveFmt(): String = player("o.liveFmt", "auto")
     /** nome con cui l'app si presenta al server delle linee, alle guide e allo speed test (voce «o.ua» del pannello; vuoto = quello
      *  anonimo [Http.UA], dalla 3.5.0 anche per le liste scaricate con Http.open); solo caratteri ASCII stampabili */
     fun streamUa(): String {
@@ -153,6 +160,7 @@ object Remote {
         .put("o.drainQ", player("o.drainQ", "true"))
         .put("p.quality", player("p.quality", "auto"))
         .put("p.buffer", player("p.buffer", "mt"))
+        .put("o.liveFmt", liveFmt())
         .put("inst", if (canInstall()) "on" else "off")
 
     /* ---------------- comandi ---------------- */
@@ -168,6 +176,10 @@ object Remote {
     private var closing = false
     /** PIN reimpostato fuori dai menu (durante la visione): la scelta del PIN nuovo compare alla chiusura del lettore */
     private var pinAsk = false
+    /** argomenti dei comandi non ancora conclusi (solo thread principale): id → «a» del pannello, al massimo 20 */
+    private val args = object : LinkedHashMap<Long, JSONObject>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, JSONObject>?): Boolean = size > 20
+    }
     /** comandi «speed» che aspettano la misura in corso (una sola alla volta) */
     private val speedIds = ArrayList<Long>()
 
@@ -182,10 +194,21 @@ object Remote {
         val upd = j.optLong("upd", 0)
         if (upd > 0 && upd != Store.updSeen) { Store.updSeen = upd; Updater.fromPanel() }
         val cmds = j.optJSONArray("cmds") ?: return
-        val list = ArrayList<Pair<Long, String>>()
-        for (i in 0 until cmds.length()) { val c = cmds.optJSONObject(i) ?: continue; list.add(c.optLong("id") to c.optString("c")) }
-        if (list.isNotEmpty()) ui { for ((id, c) in list) arrive(id, c) }
+        val list = ArrayList<Triple<Long, String, JSONObject?>>()
+        for (i in 0 until cmds.length()) { val c = cmds.optJSONObject(i) ?: continue; list.add(Triple(c.optLong("id"), c.optString("c"), cmdArgs(c))) }
+        if (list.isNotEmpty()) ui {
+            for ((id, c, a) in list) {
+                // argomenti del comando («a», es. la domanda di «ask»): tenuti per id finché il comando non è concluso
+                if (a != null && book.doneOf(id) == null) args[id] = a
+                arrive(id, c)
+            }
+        }
     }
+
+    /** argomenti «a» di un comando: oggetto JSON (o testo JSON), altrimenti null */
+    private fun cmdArgs(c: JSONObject): JSONObject? = try {
+        c.optJSONObject("a") ?: c.optString("a", "").trim().takeIf { it.startsWith("{") }?.let { JSONObject(it) }
+    } catch (_: Exception) { null }
 
     private fun arrive(id: Long, c: String) {
         if (closing) return
@@ -214,6 +237,8 @@ object Remote {
         "sync" -> !menuOn()
         "perm" -> !canInstall() && !menuOn()
         "speed" -> !menuOn() || Players.previewing
+        // la domanda va su una schermata qualsiasi, anche il lettore: solo nel passaggio tra due schermate si aspetta
+        "ask" -> App.top.let { it == null || it.isFinishing }
         else -> false
     }
 
@@ -255,6 +280,10 @@ object Remote {
                 }
                 "pin" -> pin(id)
                 "speed" -> speed(id)
+                // domanda del fornitore con 2-3 risposte, anche sopra il lettore; mai mostrata due volte (vedi Assist)
+                "ask" -> Assist.ask(id, args[id]) { ok, info -> done(id, ok, info) }
+                // diagnostica: una riga con memoria, video in corso e rete (vedi Assist e DiagLine)
+                "diag" -> Assist.diag { ok, info -> done(id, ok, info) }
                 else -> done(id, false, "comando non supportato")
             }
         } catch (t: Throwable) {
@@ -266,6 +295,7 @@ object Remote {
 
     /** esito di [id]: registrato (sul disco gli ultimi 30) e confermato al pannello */
     private fun done(id: Long, ok: Boolean, info: String) {
+        args.remove(id)
         val d = book.finish(id, ok, info)
         Store.saveCmdDone(book.save())
         send(d)
