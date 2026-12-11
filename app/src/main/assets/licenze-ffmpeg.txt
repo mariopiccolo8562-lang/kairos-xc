@@ -1,0 +1,5 @@
+Kairos XC usa FFmpeg (https://ffmpeg.org) per decodificare alcuni formati audio (AC-3, E-AC-3, DTS, MP2 e altri).
+FFmpeg è distribuito con licenza GNU Lesser General Public License versione 2.1 (LGPL 2.1):
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+Versione usata: FFmpeg release/6.0, compilata senza parti GPL, con il modulo decoder_ffmpeg di AndroidX Media3 1.4.1
+(Apache License 2.0). Sorgenti: https://git.ffmpeg.org/ffmpeg.git (ramo release/6.0) e https://github.com/androidx/media (tag 1.4.1).
