@@ -52,8 +52,6 @@ object Remote {
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
         // il formato che ha funzionato sul canale, FmtPref); ts / hls = si parte sempre da quel formato, l'altro resta la scorta
         "o.liveFmt" to listOf("ts", "hls", "auto"),
-        // 3.6.5 (13 dicembre 2026): «Modalità pulita» (vedi [Plain]): spenta di serie, cioè tutto come nella 3.6.4
-        "o.plain" to listOf("off", "on"),
     )
     @Volatile private var cache: JSONObject? = null
     @Volatile private var cacheRaw: String? = null
@@ -103,9 +101,6 @@ object Remote {
     /** «Modalità semplice (come MirkoTeam)», decisa dal titolare nel pannello (1 dicembre 2026): il canale si apre e si lascia
      *  andare; sui blocchi si riprova lo stesso indirizzo prima di cambiare versione, formato o DNS (linee con 1 connessione) */
     fun simple(): Boolean = player("o.simple", "off") == "on"
-    /** 3.6.5: «Modalità pulita» decisa dal pannello (voce «o.plain»: on | off). Voce assente = spenta: l'app fa come la 3.6.4.
-     *  A visione partita il canale in diretta aspetta sulla stessa connessione, come un lettore ExoPlayer di serie (vedi [Plain]) */
-    fun plain(): Boolean = player("o.plain", "off") == "on"
     /** «Formato TV in diretta»: ts | hls | auto (di serie, il comportamento di sempre) */
     fun liveFmt(): String = player("o.liveFmt", "auto")
     /** nome con cui l'app si presenta al server delle linee, alle guide e allo speed test (voce «o.ua» del pannello; vuoto = quello
@@ -166,7 +161,6 @@ object Remote {
         .put("p.quality", player("p.quality", "auto"))
         .put("p.buffer", player("p.buffer", "mt"))
         .put("o.liveFmt", liveFmt())
-        .put("o.plain", if (plain()) "on" else "off") // 3.6.5: il pannello vede se la modalità pulita è davvero in uso
         .put("inst", if (canInstall()) "on" else "off")
 
     /* ---------------- comandi ---------------- */
@@ -239,12 +233,7 @@ object Remote {
      * Il comando [c] deve aspettare: liste e permesso finché c'è il lettore, lo speed test anche durante l'anteprima nella
      * lista canali. Nel passaggio tra due schermate (nessuna in primo piano) si aspetta l'aggancio successivo.
      */
-    private fun blocked(c: String): Boolean = if (CmdBook.closesApp(c)) {
-        // 3.6.5 (13 dicembre 2026): riavvio, svuota cache e impostazioni di base chiudono l'app: mai mentre un lettore è a
-        // video (schermo intero o anteprima). Restano in attesa, senza conferma, e partono alla chiusura della visione ([idle])
-        // o al battito dopo. Prima «Risolvi» dal pannello mandava «cache» e la visione del cliente si chiudeva di colpo
-        playing()
-    } else when (c) {
+    private fun blocked(c: String): Boolean = when (c) {
         "sync" -> !menuOn()
         "perm" -> !canInstall() && !menuOn()
         "speed" -> !menuOn() || Players.previewing

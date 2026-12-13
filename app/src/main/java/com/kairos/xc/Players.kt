@@ -52,16 +52,11 @@ object Players {
     /** la scorta «Come MirkoTeam» è in uso (voce p.buffer = «mt», oppure la modalità semplice) */
     fun mtMode(mode: String = Remote.player("p.buffer", "mt"), simple: Boolean = Remote.simple()): Boolean = mode == "mt" || simple
 
-    /**
-     * 3.6.5 (13 dicembre 2026): con la «modalità pulita» ([plain], voce o.plain) in diretta il video riparte dopo un blocco con
-     * 4 s di scorta invece di 8 (Plain.REBUFFER_MS): la scorta prima di partire e quella minima restano uguali. Con 8 s il video
-     * restava fermo ~8 s a ogni vuoto e i controlli della rotellina (10 s) lo chiudevano mentre stava per ripartire.
-     */
-    fun buf(live: Boolean, cls: Int, mode: String = Remote.player("p.buffer", "mt"), simple: Boolean = Remote.simple(), plain: Boolean = Remote.plain()): Buf {
+    fun buf(live: Boolean, cls: Int, mode: String = Remote.player("p.buffer", "mt"), simple: Boolean = Remote.simple()): Buf {
         if (mtMode(mode, simple)) {
             val b = mtBuf(live, cls)
             val mb = (b.mb * (if (App.tiny) 0.75 else 1.0)).toInt().coerceAtLeast(12) // 1 GB: 12 MB bastano per 8 s anche in FHD
-            return Buf(b.min, b.max, b.start, Plain.rebufferMs(plain, live, b.rebuffer, b.max), mb, if (App.tiny) 0 else b.back)
+            return Buf(b.min, b.max, b.start, b.rebuffer, mb, if (App.tiny) 0 else b.back)
         }
         val b = (if (live) when (cls) {
         Line.WEAK -> Buf(12_000, 30_000, 1_500, 6_000, 16, 0)
@@ -77,7 +72,7 @@ object Players {
         val max = (b.max * scale).toInt().coerceAtLeast(min)
         val mb = (b.mb * scale * (if (App.tiny) 0.75 else 1.0)).toInt().coerceAtLeast(4) // 1 GB: il video lascia memoria all'interfaccia
         val back = if (App.tiny) 0 else (b.back * scale).toInt().coerceAtLeast(0)
-        return Buf(min, max, (b.start * scale).toInt().coerceIn(1, min), Plain.rebufferMs(plain, live, (b.rebuffer * scale).toInt().coerceIn(1, max), max), mb, back)
+        return Buf(min, max, (b.start * scale).toInt().coerceIn(1, min), (b.rebuffer * scale).toInt().coerceIn(1, max), mb, back)
     }
 
     /** tetto di bitrate dell'ABR per classe della LINEA (§4, Line.net): sotto il tetto l'ABR resta attivo */

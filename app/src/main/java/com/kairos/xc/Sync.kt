@@ -56,19 +56,6 @@ object Sync {
     private class EmptyOnce : Exception()
 
     /**
-     * 3.6.5 (13 dicembre 2026): il cliente ha aperto un canale (o l'anteprima) mentre una parte delle liste si stava
-     * scaricando. Prima la parte in corso finiva lo stesso (decine di MB insieme al video: nei primi minuti dopo l'apertura
-     * dell'app il canale si bloccava); l'attesa c'era solo FRA una parte e l'altra. Ora la parte si interrompe (la transazione
-     * non si chiude: restano le liste di prima), si aspetta la fine della visione e si rifà, come fa già Updater con l'APK.
-     * Al massimo [PAUSE_MAX] volte per parte, poi si finisce comunque; mai per i canali del primo caricamento (servono subito).
-     */
-    private class PlayerOpened : Exception()
-    private const val PAUSE_MAX = 2
-    /** la parte in corso si può interrompere se si apre un lettore (lo decide run() per ogni parte) */
-    @Volatile private var pausable = false
-    private fun playerOn(): Boolean = App.isPlayer(App.top) || Players.previewing
-
-    /**
      * true = da scaricare, false = liste pronte, null = da controllare sul disco (una volta per portale: start() si chiama a ogni
      * schermata). Qui solo le impostazioni: l'archivio non si apre mai sul thread principale.
      */
@@ -176,14 +163,11 @@ object Sync {
                 val step = { v: Int -> setPct(from + v * span / 100) }
                 var tries = 0
                 var emptyTries = 0
-                var pauses = 0 // 3.6.5: volte in cui questa parte si è fermata perché si è aperto un lettore (PlayerOpened)
                 val who = if (pls.size > 1) p.name + ": " else ""
                 while (true) {
                 var retry = false
                 var pause = false
-                var waitPlayer = false
                 var soft = ""
-                    pausable = (part != "live" || !firstLoad) && pauses < PAUSE_MAX
                     db.beginTransactionNonExclusive()
                     try {
                         // prima di cancellare le liste vecchie: la linea risponde davvero? (pagina d'errore, linea scaduta…)
@@ -211,25 +195,17 @@ object Sync {
                         if (!p.isXtream) Store.setPlOrigin(p.id, try { Playlist.origin(URL(Playlist.fixUrl(p.url))) } catch (_: Exception) { "" })
                     } catch (t: Throwable) {
                         if (t is EmptyOnce) { retry = true; pause = true }
-                        // 3.6.5: lettore aperto a metà scaricamento: non è un errore, la parte si rifà a visione finita
-                        else if (t is PlayerOpened) { retry = true; waitPlayer = true }
                         // il server non risponde: una volta sola si passa a un indirizzo di riserva e si rifà la parte
                         else if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p) } catch (_: Throwable) { false })) retry = true else {
                             failed.add(p.id)
                             errors.add(who + (t.message ?: t.javaClass.simpleName))
                         }
                     } finally {
-                        pausable = false
                         db.endTransaction()
                     }
                 // senza canali e nessuno da tenere: il resto (film, serie) si scarica lo stesso, ma si riprova presto
                 if (soft.isNotEmpty()) errors.add(who + soft)
                 if (!retry) break
-                if (waitPlayer) {
-                    pauses++
-                    awaitNoPlayer()
-                    if (K.activeIds() != myIds) { aborted = true; break }
-                }
                 if (pause) try { Thread.sleep(4_000) } catch (_: InterruptedException) {}
                 }
                 if (p.isXtream) bump(part) else parts.forEach { bump(it) }
@@ -464,20 +440,17 @@ object Sync {
             r.isLenient = true
             // una sola mappa per tutta la risposta (la si svuota a ogni voce): [fn] la legge subito e non la conserva
             val m = HashMap<String, String>(32)
-            // 3.6.5: ogni 200 voci si guarda se nel frattempo si è aperto un lettore (vedi PlayerOpened)
-            var seen = 0
-            fun stopIfPlayer() { if (pausable && ++seen % 200 == 0 && playerOn()) throw PlayerOpened() }
             // risposta vuota (alcuni server per le liste senza contenuti) = lista vuota
             val first = try { r.peek() } catch (_: java.io.EOFException) { return }
             when (first) {
                 JsonToken.BEGIN_ARRAY -> {
                     r.beginArray()
-                    while (r.hasNext()) { stopIfPlayer(); if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
+                    while (r.hasNext()) { if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
                     r.endArray()
                 }
                 JsonToken.BEGIN_OBJECT -> {
                     r.beginObject()
-                    while (r.hasNext()) { stopIfPlayer(); r.nextName(); if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
+                    while (r.hasNext()) { r.nextName(); if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
                     r.endObject()
                 }
                 // pagina HTML (blocco, errore del server…) o testo: non è una lista, le liste di prima restano

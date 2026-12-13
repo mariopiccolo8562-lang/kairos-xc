@@ -297,32 +297,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
     /** modalità semplice (letta all'apertura del canale) e quante volte si è riaperto lo stesso indirizzo */
     private var simple = false
     private var sameTries = 0
-    /**
-     * 3.6.5 (13 dicembre 2026) «modalità pulita» (voce o.plain del pannello, letta all'apertura del canale; assente = spenta =
-     * tutto come nella 3.6.4). Regole in [Plain]: a visione partita, in diretta, si aspetta sulla stessa connessione.
-     */
-    private var plain = false
-    /** il canale scelto ha già mostrato il video almeno una volta (riaprire lo stesso indirizzo non lo azzera; un altro canale sì) */
-    private var plainStarted = false
-    /** su questo canale troppi errori di fila: si è tornati alla scala dei rimedi di sempre, finché non va bene per 45 s */
-    private var plainYield = false
-    /** ultima riapertura dello stesso indirizzo per una rotellina (orologio monotono, 0 = mai) */
-    private var plainSameAt = 0L
-    /** rotellina: tutti i secondi fermi (anche quelli con la scorta in crescita) e la scorta letta un secondo fa (-1 = non c'è) */
-    private var plainWaitSec = 0
-    private var plainBuf = -1L
-    /** rotellina: attese piene di fila (30 s l'una) senza che il video sia ripartito; alla quarta torna la scala di sempre (Plain.STALL_ROUNDS_MAX) */
-    private var plainRounds = 0
-    /** ricariche per immagine ferma su questo canale (istanti) */
-    private val plainFreezes = ArrayList<Long>()
-    /** riaperture dello stesso indirizzo dopo una connessione caduta: si azzera dopo 45 s di visione buona */
-    private var plainDead = 0
-    /** secondi di visione buona di fila */
-    private var plainGoodSec = 0
-    /** ultima riga «in attesa» mandata al pannello, per tipo di problema */
-    private val plainNoteAt = HashMap<String, Long>()
-    /** la modalità pulita comanda adesso (vedi [Plain.active]) */
-    private fun plainLive(): Boolean = Plain.active(plain, live, plainStarted, plainYield)
     /** linea ancora occupata dalla connessione di prima: stesso indirizzo dopo una pausa (vedi onPlayerError) */
     private var slotTries = 0
     private val slotR = Runnable { if (!isFinishing && player != null) startUrl() }
@@ -394,7 +368,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
             checkFill()
             checkStartGuard()
             checkFmtGood()
-            checkPlainGood()
             if (live) measureFps()
             if (!live) { savePos(false); goodPos() }
             Telemetry.flushIfStale() // eventi in coda da oltre un minuto: partono anche senza battito
@@ -671,15 +644,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     seeking = false
                     firstReady = true
                     reconnects = 0
-                    // 3.6.5: con la modalità pulita i tentativi dopo «non risponde» si azzerano solo dopo 45 s di visione buona
-                    // (checkPlainGood), non a ogni «pronto»: un canale che parte e si ferma subito non ricomincia il giro da capo
-                    if (Plain.readyResetsGiveUp(plain, live)) giveUps = 0
-                    if (plain && live && !plainStarted) {
-                        plainStarted = true
-                        // da qui, riaprendo lo stesso indirizzo resta l'ultima immagine invece dello schermo nero (come già nei
-                        // cambi di versione, vedi tune); al prossimo canale tune() lo rimette com'era
-                        pv.setKeepContentOnPlayerReset(true)
-                    }
+                    giveUps = 0
                     vlcRetry = false
                     bufferingSince = 0L
                     // il formato si salva come buono solo dopo 30 s di visione senza blocchi (checkFmtGood), non a ogni «pronto»
@@ -688,8 +653,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     bufferingSince = 0L
                     if (live) {
                         // il flusso si è chiuso: si ricollega, ma con pause sempre più lunghe e al massimo 5 volte
-                        // 3.6.5, modalità pulita: il primo ricollegamento subito (0 ms), poi le pause di sempre (Plain.endedDelayMs)
-                        if (reconnects < 5 && !blocked) { reconnects++; App.main.postDelayed(retryR, if (plainLive()) Plain.endedDelayMs(reconnects) else 1500L * reconnects) }
+                        if (reconnects < 5 && !blocked) { reconnects++; App.main.postDelayed(retryR, 1500L * reconnects) }
                         else if (!blocked) { reconnects = 0; recover("error", "il flusso si chiude di continuo") }
                     } else {
                         val p = player
@@ -740,10 +704,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 try { DnsShield.noteFail(dnsHost) } catch (_: Throwable) {}
                 event("dns", "nome non risolto", "applicato", dnsHost)
             }
-            // 3.6.5 (13 dicembre 2026): il collegamento al server non si apre e forse si stava usando il DNS normale perché quelli
-            // cifrati non rispondevano (DohResolver, ricordo di 5 minuti): può essere l'indirizzo finto dell'operatore. Il ricordo
-            // si cancella, così la riapertura chiede di nuovo al DNS cifrato
-            if (dnsHost != null || FixLadder.connectCode(code)) try { DohResolver.forgetDown(hostOf(cur)) } catch (_: Throwable) {}
             // 3.5.0: flusso in chiaro (http) rifiutato con «solo https» (Players.build): niente rimedi a vuoto, al cliente la frase chiara
             if (NetPolicy.cleartextError(error)) {
                 if (NetPolicy.isClear(cur) && !clearUpgraded) {
@@ -763,8 +723,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 // rimasti fuori dalla finestra della diretta: si torna al bordo, al massimo 3 volte, poi l'altro formato
                 if (++behindLive <= 3) { seeking = true; p.seekToDefaultPosition(); p.prepare(); return }
                 behindLive = 0
-                // 3.6.5, modalità pulita: a visione partita niente cambio di formato da soli (più sotto: stesso indirizzo)
-                if (live && urls.size > 1 && !plainLive()) { urlIdx = (urlIdx + 1) % urls.size; startUrl(); return }
+                if (live && urls.size > 1) { urlIdx = (urlIdx + 1) % urls.size; startUrl(); return }
             }
             // rete assente (Wi-Fi caduto): non si consumano i rimedi, si aspetta che torni
             if (code in 2000..2999 && Net.type() == "none") {
@@ -779,8 +738,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             // parte, a «pronto» Http.clearWorked ricorda «https no» per 6 ore; se non parte nemmeno in http (canale spento dal
             // fornitore) l'https del server resta. Una volta sola: durante la prova Http.httpsUsed è falso. Solo all'avvio (a visione
             // partita un errore è quasi sempre passeggero) e non con «linea occupata» (403/429/…: la conta il fornitore)
-            // 3.6.5, modalità pulita: riaprendo lo stesso indirizzo a visione partita «firstReady» torna falso, ma non è un avvio
-            if (code in 2000..2999 && !firstReady && !plainLive() && Http.httpsUsed(cur) && !(code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY)) {
+            if (code in 2000..2999 && !firstReady && Http.httpsUsed(cur) && !(code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY)) {
                 Http.tryClear(cur)
                 event("error", "https del server non va: provo l'http del pannello", "applicato", name)
                 startUrl(if (live) null else p.currentPosition)
@@ -789,9 +747,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             // subito dopo un avvio (cambio di versione o di canale) il fornitore può contare ancora la connessione di prima
             // (linee con una sola connessione): 403/429/458/503/509 prima dell'immagine ⇒ stesso indirizzo dopo 1 - 2 - 3 s,
             // prima di cambiare formato o versione
-            // 3.6.5, modalità pulita: vale anche a visione partita (stesso indirizzo dopo 1 - 2 - 3 s, al massimo 3 volte; il
-            // conteggio si azzera al primo «pronto» e dopo 45 s di visione buona)
-            if (live && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && (!firstReady || plainLive()) && slotTries < 3 && httpCode(error) in SLOT_BUSY) {
+            if (live && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && slotTries < 3 && httpCode(error) in SLOT_BUSY) {
                 slotTries++
                 showSpin()
                 App.main.removeCallbacks(slotR)
@@ -801,10 +757,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
             if (live && drainFrom > 0L && !firstReady && drainBack(name.ifEmpty { "errore" })) return
             // il server non ha questo formato (es. m3u8 non abilitato): subito l'altro, senza attese
-            // 3.6.5, modalità pulita: a visione partita il formato non si cambia da soli nemmeno qui (il canale andava in questo
-            // formato fino a un attimo fa): si riapre lo stesso indirizzo (recover → plainRecover) e solo dopo Plain.DEAD_MAX
-            // riaperture di fila si torna alla scala di sempre
-            if (live && !plainLive() && (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS || code == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) && urls.size > 1 && altTried < urls.size - 1) {
+            if (live && (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS || code == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) && urls.size > 1 && altTried < urls.size - 1) {
                 altTried++
                 urlIdx = (urlIdx + 1) % urls.size
                 startUrl()
@@ -850,7 +803,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
         Line.stall(stallKey())
         if (live && playStartAt > 0L) StartCushion.mark(now, stallKey(), now - playStartAt)
         if (simple) return // modalità semplice: il video riparte appena ha dati, niente pausa e niente cambi per i blocchi brevi
-        if (plainLive()) return // 3.6.5, modalità pulita: lo stesso, anche senza la modalità semplice (niente cuscinetto, niente discese)
         if (stalls.size >= 3) { stalls.clear(); recover("stall", "3 blocchi in 90 s") }
         else cushion(stalls.size)
     }
@@ -878,7 +830,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
      */
     private fun startCushion() {
         val p = player ?: return
-        if (!live || cushioning || blocked || kicked || simple || plain) return // 3.6.5: mai con la modalità pulita
+        if (!live || cushioning || blocked || kicked || simple) return
         if (Remote.player("p.buffer", "mt") == "fast") return
         val want = StartCushion.want(mono())
         if (want <= 0L || p.totalBufferedDuration >= want) return
@@ -904,8 +856,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun checkStuck() {
         val p = player ?: return
         if (!live || blocked || kicked || gaveUp || cushioning || seeking || !p.playWhenReady || p.playbackState == Player.STATE_ENDED || p.playbackState == Player.STATE_IDLE) { stuckSec = 0; playSec = 0; return }
-        // 3.6.5, modalità pulita a visione partita: 30 s invece di 10, e i secondi in cui la scorta cresce non contano (plainStuck)
-        if (plainLive()) { plainStuck(p); return }
         if (p.isPlaying) {
             if (++playSec >= 5) stuckSec = 0
             return
@@ -929,106 +879,10 @@ class PlayerActivity : BaseActivity(), Stoppable {
         recover("stall", if (firstReady) "rotellina per oltre $limit s" else "avvio lento", long = true)
     }
 
-    /**
-     * 3.6.5, modalità pulita, canale in diretta che ha già mostrato il video: la rotellina (anche quella dopo aver riaperto lo
-     * stesso indirizzo) si conta qui e solo qui; [checkStall] e [checkStartGuard] non intervengono. Si interviene dopo
-     * Plain.WAIT_SEC secondi fermi; un secondo in cui la scorta è cresciuta (stanno arrivando dati) non conta, ma in ogni
-     * caso non oltre Plain.HARD_SEC. Poi decide [plainRecover]: stesso indirizzo al massimo una volta al minuto, altrimenti si aspetta.
-     */
-    private fun plainStuck(p: ExoPlayer) {
-        if (p.isPlaying) {
-            plainBuf = -1L
-            if (++playSec >= 5) { stuckSec = 0; plainWaitSec = 0; plainRounds = 0 }
-            return
-        }
-        playSec = 0
-        val buf = p.totalBufferedDuration
-        val grow = Plain.growing(plainBuf, buf)
-        plainBuf = buf
-        plainWaitSec++
-        stuckSec = Plain.waitTick(stuckSec, grow)
-        if (!Plain.waitOver(stuckSec, plainWaitSec)) return
-        stuckSec = 0
-        plainWaitSec = 0
-        plainBuf = -1L
-        // un'altra attesa piena senza video: alla quarta di fila (circa 2 minuti) plainRecover lascia fare alla scala di sempre
-        plainRounds++
-        recover("stall", "rotellina per oltre ${Plain.WAIT_SEC} s", long = true)
-    }
-
-    /** 3.6.5, modalità pulita: 45 s di visione buona di fila azzerano i conteggi dei tentativi (non più ogni «pronto») */
-    private fun checkPlainGood() {
-        val p = player
-        if (!plain || !live || p == null) { plainGoodSec = 0; return }
-        plainGoodSec = Plain.goodTick(plainGoodSec, p.isPlaying)
-        if (plainGoodSec != Plain.GOOD_SEC) return
-        giveUps = 0
-        plainDead = 0
-        slotTries = 0
-        plainRounds = 0
-        plainYield = false
-    }
-
-    /**
-     * 3.6.5, modalità pulita a visione partita (chiamato da [recover]): true = ci ha pensato lei, false = la scala di sempre.
-     * Mai altro formato, altro server, altra versione, VLC o lo stop con il messaggio: solo lo stesso indirizzo, oppure niente.
-     * Al pannello va una riga vera («applicato», mai «risolto»); quando non si fa niente apposta, al massimo una al minuto per tipo.
-     */
-    private fun plainRecover(kind: String, err: String, decoderError: Boolean): Boolean {
-        val now = mono()
-        when (Plain.decide(kind, err, decoderError, now, plainSameAt, plainFreezes, plainDead, plainRounds)) {
-            "same" -> {
-                plainSameAt = now
-                if (bufferingSince > 0L) stallMs += now - bufferingSince
-                stallsHour.add(now); lastStallAt = now
-                Line.stall(stallKey())
-                event(kind, Plain.SAME_ACTION, "applicato", err)
-                applyFix("same") // il flusso di prima si chiude, poi lo stesso indirizzo dopo 2 - 3 - 4 s
-            }
-            "reload" -> {
-                plainFreezes.add(now)
-                plainFreezes.removeAll { now - it > Plain.FREEZE_WINDOW_MS }
-                event(kind, Plain.RELOAD_ACTION, "applicato", err)
-                App.main.removeCallbacks(retryR)
-                App.main.postDelayed(retryR, 1_200)
-            }
-            "reconnect" -> {
-                val wait = Plain.deadDelayMs(plainDead)
-                plainDead++
-                // «nuovo tentativo…»: il pannello li conta come passi dello stesso problema, non come un errore ciascuno
-                event(kind, "nuovo tentativo $plainDead: stesso indirizzo", "applicato", err)
-                showSpin()
-                App.main.removeCallbacks(retryR)
-                App.main.postDelayed(retryR, wait)
-            }
-            "wait", "report" -> {
-                val key = kind + "|" + err
-                if (Plain.noteAllowed(now, plainNoteAt[key] ?: 0L)) {
-                    plainNoteAt[key] = now
-                    event(kind, if (kind == "stall") Plain.WAIT_ACTION else Plain.REPORT_ACTION, "applicato", err)
-                }
-            }
-            else -> {
-                // errore del decoder, video nero, troppe riaperture di fila o rotellina da circa 2 minuti: torna la scala di sempre (con i suoi
-                // controlli), finché la visione non va bene per 45 s (checkPlainGood) o il cliente non cambia canale
-                plainYield = true
-                return false
-            }
-        }
-        return true
-    }
-
     /** un blocco di oltre 12 s in diretta (20 nei film) o un avvio di oltre 20 s, solo mentre il lettore sta davvero caricando */
     private fun checkStall() {
         val p = player ?: return
         if (bufferingSince == 0L || blocked) return
-        if (plainLive()) {
-            // 3.6.5, modalità pulita a visione partita: la rotellina la conta plainStuck (30 s, scorta in crescita). Ma checkStuck
-            // non guarda mentre «seeking» è vero (ritorno al bordo della diretta, cambio traccia, qualità più bassa), e «seeking»
-            // si spegne solo a «pronto»: se dopo 12 s il video non è tornato non è più un caricamento voluto, e da qui conta plainStuck
-            if (seeking && p.playbackState == Player.STATE_BUFFERING && mono() - bufferingSince > 12_000L) seeking = false
-            return
-        }
         if (p.playbackState != Player.STATE_BUFFERING) return
         val d = mono() - bufferingSince
         val limit = if (!firstReady) 20_000 else if (live) 12_000 else 20_000
@@ -1085,8 +939,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             if (slow) slowSec++ else slowSec = 0
         }
         slN = fr; slD = dr; slT = now
-        // 3.6.5, modalità pulita: l'immagine a scatti si segnala soltanto (plainRecover), niente rimedi e niente «versione pesante» imparata
-        if (slowSec >= 6) { slowSec = 0; slN = -1L; if (!plainLive()) learnHeavy(); recover("freeze", "immagine a scatti") }
+        if (slowSec >= 6) { slowSec = 0; slN = -1L; learnHeavy(); recover("freeze", "immagine a scatti") }
     }
 
     /** immagine a scatti con la decodifica hardware su una versione FHD o 4K: il dispositivo lo impara (Line.heavy, 2 canali in 7 giorni) */
@@ -1097,7 +950,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun checkDrain() {
-        if (plain && live) { drainSamples.clear(); return } // 3.6.5, modalità pulita: mai la discesa anticipata
         if (Remote.player("o.drainQ", "true") == "false" || !QualityPolicy.lineDowngrades(Remote.player("o.adaptQ", "true") != "false", Remote.player("p.quality", "auto"))) { drainSamples.clear(); return }
         val p = player ?: return
         val now = mono()
@@ -1201,9 +1053,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun recover(kind: String, err: String, decoderError: Boolean = false, long: Boolean = false, net: Boolean = false, connect: Boolean = false) {
         val p = player ?: return
         if (blocked) return
-        // 3.6.5 (13 dicembre 2026), modalità pulita: a visione partita, in diretta, si aspetta o si riapre lo stesso indirizzo
-        // (plainRecover); la scala qui sotto resta per l'avvio, per i film, per il decoder e dopo troppe riaperture di fila
-        if (plainLive() && plainRecover(kind, err, decoderError)) return
         drainSamples.clear()
         val now = mono()
         val fresh = problem.isEmpty()
@@ -1286,11 +1135,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
         sendEvents()
         // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
         vlcHandoff = true
-        // 3.6.5 (13 dicembre 2026): prima di aprire VLC il flusso di ExoPlayer si chiude, così verso la linea non ci sono mai due
-        // connessioni insieme (linee con 1 sola connessione: la seconda veniva rifiutata). Prima restava aperto fino a onStop
-        App.main.removeCallbacks(retryR); App.main.removeCallbacks(slotR)
-        stopCushion()
-        try { player?.stop() } catch (_: Exception) {}
         @Suppress("DEPRECATION")
         startActivityForResult(i, VLC_REQ)
         return true
@@ -1475,9 +1319,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun checkStartGuard() {
         val p = player ?: return
         if (!live || blocked || kicked || gaveUp || cushioning || chanStartAt == 0L || firstReady || chanShown || guardNaDone) return
-        // 3.6.5, modalità pulita: il canale aveva già mostrato il video e si sta riaprendo lo stesso indirizzo: non è un «canale
-        // che non parte» (niente altro formato né server), la rotellina la conta plainStuck
-        if (plainLive()) return
         val st = p.playbackState
         if (st == Player.STATE_IDLE || st == Player.STATE_ENDED) return
         val now = mono()
@@ -1569,7 +1410,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun checkReduced() {
         val now = mono()
         if (tryingFull && now - tryFullAt > 5 * 60_000L) tryingFull = false
-        if (plain && live) return // 3.6.5, modalità pulita: nessun cambio di versione da soli a metà visione
         if (Remote.player("o.adaptQ", "true") == "false" || !live || !reduced || stayReduced || blocked || tryingFull || problem.isNotEmpty()) return
         if (now - reducedAt < 6 * 60_000L || now - lastStallAt < 6 * 60_000L) return
         val b = baseRow ?: return
@@ -1774,10 +1614,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant) clearUpgraded = false
         startCushionArmed = !variant
         simple = Remote.simple()
-        // 3.6.5: modalità pulita letta a ogni apertura (il pannello la accende e la spegne senza aggiornare l'app). Qui si legge
-        // soltanto: il canale di prima resta a video finché quello nuovo è pronto (archivio, VPN, pannello: fino a qualche
-        // secondo), e fino ad allora i suoi conti restano i suoi. Si azzerano più sotto, un attimo prima di startUrl()
-        val plainNew = Remote.plain()
         sameTries = 0
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(slotR)
@@ -1787,15 +1623,13 @@ class PlayerActivity : BaseActivity(), Stoppable {
         showSpin()
         val adapt = Remote.player("o.adaptQ", "true") != "false"
         val qSet = Remote.player("p.quality", "auto")
-        // 3.6.5, modalità pulita: la linea non abbassa la versione di partenza (poi non si risalirebbe da soli, vedi checkReduced);
-        // restano i tetti del dispositivo, dello schermo e di «Qualità video»
-        val lighter = QualityPolicy.lineDowngrades(adapt, qSet) && !variant && !plainNew && mono() < lighterUntil
+        val lighter = QualityPolicy.lineDowngrades(adapt, qSet) && !variant && mono() < lighterUntil
         val liteMax = !variant && App.max
         // tetti della versione di partenza: dispositivo e schermo (4K, versione «a scatti» imparata) e linea (solo prove recenti)
         val dev = Line.device()
         val screen4k = Line.screen4k(this)
         val heavyCap = Line.heavyCap()
-        val lineQ = if (plainNew) 4 else QualityPolicy.lineQ(Line.net() == Line.WEAK, Line.bw, Line.bwFresh())
+        val lineQ = QualityPolicy.lineQ(Line.net() == Line.WEAK, Line.bw, Line.bwFresh())
         val keepVariants = variants
         // 3.5.2: versione dello stesso canale dopo il passo «server»: resta sul server scelto, non torna su quello principale lento
         val keepOrigin = if (variant && chanOriginId == curId) chanOrigin else ""
@@ -1861,22 +1695,6 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie
                 // lasciava l'immagine ferma sulle chiavette; la classe nuova vale dal canale successivo
                 if (!variant) ensureClass()
-                // 3.6.5, modalità pulita: i conti si azzerano QUI, quando il flusso cambia davvero, non all'inizio di tune(): nel
-                // frattempo il canale di prima era ancora a video e poteva rimetterli (un «pronto» dava per partito il canale nuovo,
-                // una rotellina già contata faceva scattare subito i rimedi di sempre). Ogni canale, e ogni versione, riparte da
-                // «non ha ancora mostrato il video»: fino alla prima immagine vale tutto come sempre. Via anche le riaperture
-                // messe in coda dal canale di prima in quei secondi: farebbero ripartire quello nuovo a metà avvio
-                plain = plainNew
-                plainStarted = false
-                plainYield = false
-                plainSameAt = 0L
-                plainWaitSec = 0
-                plainBuf = -1L
-                plainRounds = 0
-                plainGoodSec = 0
-                if (!variant) { plainFreezes.clear(); plainDead = 0; plainNoteAt.clear() }
-                App.main.removeCallbacks(retryR)
-                App.main.removeCallbacks(slotR)
                 // cambio di versione: resta l'ultima immagine finché arriva la nuova (niente schermo nero); fra i canali no
                 pv.setKeepContentOnPlayerReset(variant)
                 startUrl()

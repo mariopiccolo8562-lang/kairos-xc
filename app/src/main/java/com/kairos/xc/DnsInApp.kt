@@ -108,38 +108,6 @@ object DohResolver {
     private class Hit(val addrs: List<InetAddress>, val until: Long)
     private val memo = ConcurrentHashMap<String, Hit>()
 
-    /**
-     * 3.6.5 (13 dicembre 2026): su alcune reti i tre servizi DNS su HTTPS non rispondono proprio (richieste lasciate cadere):
-     * ogni domanda costava 7-15 s prima di passare al DNS normale, e si ripagava a ogni cambio canale e a ogni riapertura
-     * (con la scorta di 8 s il canale superava i 20 s dell'«avvio lento»). Ora «non rispondono» si ricorda per [DOWN_MS]: in
-     * quei minuti si chiede subito al DNS normale, e la sua risposta si tiene [SYS_MS]. Il riparo resta quello di prima (DNS
-     * cifrato → DNS normale) e non si indebolisce: se in quei minuti il DNS normale non trova il nome, si riprova comunque
-     * quello cifrato; passati i minuti si riprova da solo; una risposta cifrata buona cancella il ricordo.
-     * Due prudenze in più, perché in quei minuti si usa l'indirizzo dato dall'operatore (che può essere quello finto di un
-     * blocco): il ricordo parte solo alla seconda domanda di fila senza risposta, fatta almeno [MISS_GAP_MS] dopo la prima
-     * (una sola, o più domande nello stesso istante, possono essere il Wi-Fi caduto per un attimo), e se il collegamento a
-     * quell'indirizzo non riesce il lettore lo cancella ([forgetDown]): alla riapertura si chiede di nuovo al DNS cifrato.
-     */
-    const val DOWN_MS = 5 * 60_000L
-    const val SYS_MS = 60_000L
-    const val MISS_GAP_MS = 5_000L
-    @Volatile private var downUntil = 0L
-    /** quando è partita la prima domanda, di una serie di fila, a cui nessun servizio cifrato ha risposto (con il DNS normale
-     *  che invece rispondeva); 0 = nessuna */
-    @Volatile private var missAt = 0L
-    private val sysMemo = ConcurrentHashMap<String, Hit>()
-
-    /** il DNS normale, con la sua memoria breve (solo le risposte buone: un nome non trovato non si ricorda) */
-    private fun viaSystem(host: String, now: Long): List<InetAddress> {
-        sysMemo[host]?.let { if (it.until > now) return it.addrs }
-        val list = system(host)
-        if (list.isNotEmpty()) {
-            sysMemo[host] = Hit(list, now + SYS_MS)
-            if (sysMemo.size > 500) sysMemo.keys.firstOrNull()?.let { sysMemo.remove(it) }
-        }
-        return list
-    }
-
     fun isIp(host: String): Boolean =
         host.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")) || host.contains(':')
 
@@ -149,52 +117,18 @@ object DohResolver {
         if (isIp(host) || host == "localhost") return InetAddress.getAllByName(host).toList()
         val now = clock()
         memo[host]?.let { if (it.until > now) return it.addrs }
-        // 3.6.5: i servizi cifrati non rispondevano poco fa: subito il DNS normale, senza ripagare l'attesa. Se lui non trova il
-        // nome, si va avanti e si chiede comunque a quelli cifrati, come prima
-        if (now < downUntil) {
-            val quick = try { viaSystem(host, now) } catch (_: Exception) { emptyList() }
-            if (quick.isNotEmpty()) return quick
-        }
         val a = try { ask(DnsAnswer.queryA(host))?.let { DnsAnswer.parseA(it) } } catch (_: Exception) { null }
-        if (a == null) {
-            // nessuna risposta leggibile da nessuno dei tre. Si ricorda per qualche minuto SOLO se intanto il DNS normale
-            // risponde (la rete c'è, sono proprio i servizi cifrati a non arrivare): con la rete caduta del tutto non si
-            // ricorda niente, così al ritorno della rete si riparte dal DNS cifrato. E solo alla seconda domanda di fila
-            // senza risposta, non nello stesso istante della prima: un attimo di Wi-Fi caduto non deve bastare, perché per
-            // 5 minuti si userebbe il DNS dell'operatore
-            val list = viaSystem(host, now)
-            if (list.isNotEmpty()) {
-                val first = missAt
-                if (first == 0L) missAt = now
-                else if (now - first >= MISS_GAP_MS) downUntil = now + DOWN_MS
-            }
-            return list
-        }
-        downUntil = 0L // una risposta cifrata (qualunque) cancella il ricordo
-        missAt = 0L
-        if (a.rcode == 3) throw UnknownHostException(host) // il nome non esiste davvero (risposta cifrata, non dell'operatore)
-        if (a.rcode == 0 && a.addrs.isNotEmpty()) {
+        if (a != null && a.rcode == 3) throw UnknownHostException(host) // il nome non esiste davvero (risposta cifrata, non dell'operatore)
+        if (a != null && a.rcode == 0 && a.addrs.isNotEmpty()) {
             val list = a.addrs.map { InetAddress.getByAddress(host, it) }
             memo[host] = Hit(list, now + a.ttl.coerceIn(60, 3600) * 1000)
             if (memo.size > 500) memo.keys.firstOrNull()?.let { memo.remove(it) }
             return list
         }
-        return viaSystem(host, now) // DNS su HTTPS senza IPv4 per questo nome: DNS normale, come prima (risposta tenuta 60 s)
+        return system(host) // DNS su HTTPS irraggiungibile o senza IPv4: come prima della 3.5.3
     }
 
-    /**
-     * Il collegamento a [host] non è riuscito (lo dice il lettore): se si stava usando il DNS normale perché quelli cifrati non
-     * rispondevano, il ricordo si cancella e la risposta tenuta per quel nome si butta: la prossima domanda torna al DNS cifrato.
-     * Senza ricordo in corso si butta solo la risposta tenuta 60 s.
-     */
-    fun forgetDown(host: String) {
-        // la serie di domande senza risposta resta segnata: se alla prossima sono ancora muti basta quella per ricordarlo
-        // di nuovo (un'attesa sola, non due)
-        downUntil = 0L
-        sysMemo.remove(host.trim().trimEnd('.').lowercase().removePrefix("[").removeSuffix("]"))
-    }
-
-    fun clear() { memo.clear(); sysMemo.clear(); downUntil = 0L; missAt = 0L }
+    fun clear() = memo.clear()
 }
 
 /** il ponte locale: richieste http in forma assoluta e tunnel CONNECT per l'https. Solo 127.0.0.1 */
