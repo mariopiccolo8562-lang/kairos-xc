@@ -122,6 +122,15 @@ class CmdBook(saved: String = "", private val keep: Int = 30, private val staleM
 
     /** testo della conferma su una riga (il pannello ne tiene 200 caratteri) */
     private fun clean(s: String): String = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').take(200)
+
+    companion object {
+        /**
+         * 3.6.5 (13 dicembre 2026): comandi che chiudono e riaprono l'app (riavvia, svuota cache, impostazioni di base). Con un
+         * lettore a video aspettano la fine della visione, come già liste e speed test. «exit» e «settings» no: lì chiudere
+         * la visione è proprio quello che il titolare chiede.
+         */
+        fun closesApp(c: String): Boolean = c == "reload" || c == "cache" || c == "defaults"
+    }
 }
 
 /** Conti dello speed test (senza Android, provati dai test JVM): latenza, velocità, testo per il pannello */

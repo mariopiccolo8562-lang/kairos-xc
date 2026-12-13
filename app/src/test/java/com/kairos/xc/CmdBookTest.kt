@@ -158,4 +158,21 @@ class CmdBookTest {
         assertEquals(Act.SKIP, b.arrive(34, "", false, 0))
         assertEquals(Act.RUN, b.arrive(34, "sync", false, 0))
     }
+
+    /** 3.6.5 (13 dicembre 2026): riavvia, svuota cache e impostazioni di base non chiudono più l'app durante la visione */
+    @Test
+    fun riavvioECacheAspettanoLaFineDellaVisione() {
+        assertTrue(CmdBook.closesApp("reload")); assertTrue(CmdBook.closesApp("cache")); assertTrue(CmdBook.closesApp("defaults"))
+        // chiudere la visione lì è voluto, e gli altri hanno già le loro regole
+        for (c in listOf("exit", "settings", "sync", "speed", "perm", "pin", "ask", "diag", "update", "")) assertFalse(c, CmdBook.closesApp(c))
+        // lettore a video: «cache» resta in attesa, senza conferma; a ogni battito il pannello lo rimanda e non parte
+        val b = CmdBook()
+        assertEquals(Act.WAIT, b.arrive(9, "cache", true, 0))
+        assertEquals(Act.SKIP, b.arrive(9, "cache", true, 20_000))
+        assertNull(b.doneOf(9))
+        assertTrue(b.release(30_000) { true }.isEmpty())
+        // visione finita: parte una volta sola
+        assertEquals(listOf(9L to "cache"), b.release(40_000) { false })
+        assertTrue(b.isRunning(9))
+    }
 }

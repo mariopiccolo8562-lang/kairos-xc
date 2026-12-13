@@ -1,5 +1,43 @@
 # Novità di Kairos XC
 
+## 3.6.5 — modalità pulita: il canale partito si lascia andare (13 dicembre 2026)
+
+- Il titolare: «la XC si blocca, non è fluida come MirkoTeam». Controllando il codice: a visione partita, quando la scorta
+  finiva, erano i controlli dell'app a peggiorare le cose. Il video aveva bisogno di ~8 s per ripartire e a 10 s l'app chiudeva
+  il canale e lo riapriva; dopo qualche blocco cambiava formato e server, e alla fine fermava tutto con «il canale non risponde».
+  Un lettore di serie (MirkoTeam) in quei casi aspetta e basta.
+- Nuova voce del pannello **«Modalità pulita»** (`o.plain`: `on` / `off`). **Se la voce non c'è è spenta e l'app fa esattamente
+  come la 3.6.4.** Si accende e si spegne dal pannello, senza un altro aggiornamento dell'app; vale dal canale successivo.
+  Accesa, vale solo per la TV in diretta e solo dopo che il canale ha mostrato il video (prima non cambia niente):
+  - rotellina: si interviene dopo 30 s fermi (prima 10-12), e i secondi in cui stanno arrivando dati non contano;
+  - l'unico rimedio è riaprire lo stesso indirizzo, al massimo una volta al minuto, tenendo a video l'ultima immagine. Mai
+    altro formato, altro server, altra versione, VLC, né «il canale non risponde» finché la connessione è viva;
+  - un canale che però non mostra più il video per circa 2 minuti di fila (4 attese da 30 s) non resta a girare per sempre:
+    lì torna la scala dei rimedi di sempre (altro formato, altro server, e alla fine il messaggio);
+  - connessione caduta davvero (errore di rete, flusso chiuso dal server, risposte 403/404/5xx): stesso indirizzo, subito la
+    prima volta, poi con pause crescenti; dopo 5 riaperture di fila senza 45 s buoni torna la scala dei rimedi di sempre;
+  - immagine ferma: al massimo 2 ricariche per canale in 10 minuti; immagine a scatti: solo la riga nel registro del pannello.
+    Video nero con l'audio ed errori del decoder restano come prima (lì la rete non c'entra).
+    **Da sapere:** dopo le 2 ricariche, se l'immagine resta ferma con l'audio che va, l'app non fa altro (niente VLC né
+    decodifica software come nella 3.5.4) finché il cliente non cambia canale; nel registro del pannello resta una riga al
+    minuto. Se sul campo capita, si spegne la voce dal pannello e torna tutto come prima;
+  - niente cuscinetto, niente discesa anticipata, niente cambi di qualità da soli;
+  - dopo un blocco il video riparte con 4 s di scorta invece di 8 (la scorta prima di partire resta com'è);
+  - i tentativi dopo «non risponde» si azzerano solo dopo 45 s di visione buona, non ogni volta che il canale riparte.
+  Nel registro del pannello le righe dicono quello che è successo davvero («attesa sulla stessa connessione», «riaperto lo
+  stesso canale», «nuovo tentativo…»): mai un «risolto» finto. L'app riporta al pannello se la modalità è in uso (`o.plain`).
+- Correzioni che valgono sempre, anche con la modalità pulita spenta:
+  - **DNS cifrato che non risponde**: su alcune reti ogni cambio canale aspettava 7-15 s prima di passare al DNS normale. Ora
+    l'app se lo ricorda per 5 minuti e tiene la risposta del DNS normale per 60 s. Il riparo automatico resta quello di prima.
+    Per prudenza se lo ricorda solo alla seconda volta di fila (una sola può essere il Wi-Fi caduto per un attimo), e se il
+    collegamento al server poi non riesce lo dimentica subito: alla riapertura chiede di nuovo al DNS cifrato.
+  - **Passaggio a VLC**: prima di aprire VLC il flusso di ExoPlayer si chiude, così verso la linea non ci sono mai due connessioni.
+  - **Comandi dal pannello**: «Riavvia», «Svuota cache» e «Ripristina impostazioni» non chiudono più l'app mentre il cliente
+    guarda: aspettano la fine della visione (come già liste e speed test).
+  - **Liste**: se il cliente apre un canale mentre una parte delle liste si sta scaricando, lo scaricamento si ferma e riparte a
+    visione finita (prima finiva insieme al video). Le liste di prima restano al loro posto.
+- Prove: `PlainTest`, `DnsInAppTest`, `CmdBookTest`.
+
 ## 3.5.9 — niente messaggi dei rimedi sullo schermo (9 dicembre 2026)
 
 - Il titolare: «sta fermo così, togli solo i messaggi che vede il cliente». Solo questo, nient'altro cambia. Non compaiono più:
