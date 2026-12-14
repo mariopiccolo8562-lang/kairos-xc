@@ -21,6 +21,12 @@ object StartGuard {
     /** 3.5.3: «avvio lento» con la scorta «Come MirkoTeam» (Players.mtBuf, 8 s prima di partire): almeno 20 s */
     fun mtNa(sec: Int): Int = maxOf(sec, 20)
 
+    /** «Scorta prima di partire» di [n] secondi: il riempimento non è un avvio lento (da 10 s di serie a 10 + n) */
+    fun secNa(sec: Int, n: Int): Int = maxOf(sec, MIN_SEC + n)
+
+    /** rotellina a metà visione: dopo quanti secondi è un blocco lungo, contando la scorta da rifare */
+    fun stuckSec(n: Int): Int = maxOf(10, n + 6)
+
     /** secondi per l'altro formato dal valore del pannello: 0 o meno = mai, altrimenti fra 10 e 30 */
     fun altSec(v: Int): Int = if (v <= 0) 0 else v.coerceIn(MIN_SEC, 30)
 

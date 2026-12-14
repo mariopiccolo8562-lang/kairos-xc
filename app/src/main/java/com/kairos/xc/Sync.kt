@@ -144,23 +144,27 @@ object Sync {
             // 23 novembre 2026: lista dai DNS di riserva solo se serve: se il download dal server in uso fallisce si prova
             // un indirizzo di riserva (PortalReach) e si rifà quella parte. Prima si controllava ogni volta all'avvio (il titolare:
             // «all'avvio ci mette una vita per caricare la lista»)
-            val failed = HashSet<String>()
+            // 14 dicembre 2026 (il titolare: «perché alcune app non vede la lista completa?»): prima, se un pezzo non arrivava, film e
+            // serie dopo si saltavano fino al giro successivo (mezz'ora). Ora si va avanti, i pezzi mancati si richiedono una volta alla
+            // fine e solo dopo due errori di fila lo stesso server non si insiste (vedi PartPlan)
+            val plan = PartPlan()
+            val partErr = LinkedHashMap<Pair<Int, String>, String>()
             val myIds = pls.map { it.id }
             var aborted = false
             // primo caricamento di questo portale: i canali servono subito; tutto il resto aspetta la fine della visione
             val firstLoad = !Db.hasData(myIds)
-            jobs.forEachIndexed { n, (i, part) ->
+            fun one(n: Int, i: Int, part: String, again: Boolean) {
                 // portale cambiato durante lo scaricamento: si lascia perdere questo e si passa subito al nuovo
-                if (aborted || K.activeIds() != myIds) { aborted = true; return@forEachIndexed }
+                if (aborted || K.activeIds() != myIds) { aborted = true; return }
                 val p = pls[i]
-                if (failed.contains(p.id)) return@forEachIndexed // server che non risponde: non si insiste
+                if (!again && plan.skip(p.id)) { plan.missed(i, part); return } // server che non risponde: non si insiste
                 if (part != "live" || !firstLoad) {
                     awaitNoPlayer()
-                    if (K.activeIds() != myIds) { aborted = true; return@forEachIndexed }
+                    if (K.activeIds() != myIds) { aborted = true; return }
                 }
                 val from = n * 100 / jobs.size
                 val span = 100 / jobs.size
-                val step = { v: Int -> setPct(from + v * span / 100) }
+                val step = { v: Int -> if (!again) setPct(from + v * span / 100) }
                 var tries = 0
                 var emptyTries = 0
                 val who = if (pls.size > 1) p.name + ": " else ""
@@ -192,13 +196,14 @@ object Sync {
                             Store.setEmptyRuns(p.id, "live", if (Db.countKind(db, p.id, "live") == 0) EmptyGuard.LIVE_EMPTY_OK else 0)
                         }
                         db.setTransactionSuccessful()
+                        plan.ok(p.id); partErr.remove(i to part)
                         if (!p.isXtream) Store.setPlOrigin(p.id, try { Playlist.origin(URL(Playlist.fixUrl(p.url))) } catch (_: Exception) { "" })
                     } catch (t: Throwable) {
                         if (t is EmptyOnce) { retry = true; pause = true }
                         // il server non risponde: una volta sola si passa a un indirizzo di riserva e si rifà la parte
                         else if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p) } catch (_: Throwable) { false })) retry = true else {
-                            failed.add(p.id)
-                            errors.add(who + (t.message ?: t.javaClass.simpleName))
+                            plan.failed(p.id, i, part, p.isXtream)
+                            partErr[i to part] = who + (t.message ?: t.javaClass.simpleName)
                         }
                     } finally {
                         db.endTransaction()
@@ -212,6 +217,14 @@ object Sync {
                 phase++
                 emit(true)
             }
+            jobs.forEachIndexed { n, (i, part) -> one(n, i, part, false) }
+            // un altro tentativo, uno solo, per i pezzi mancati: con calma, il server può essere stato in affanno
+            val again = plan.retry()
+            if (!aborted && again.isNotEmpty()) {
+                try { Thread.sleep(PartPlan.PAUSE_MS) } catch (_: InterruptedException) {}
+                for ((i, part) in again) { if (aborted) break; one(0, i, part, true) }
+            }
+            errors.addAll(partErr.values.distinct())
             val ids = pls.map { it.id }
             if (aborted) {
                 // niente da segnare: le liste di questo portale si completano quando si torna a usarlo

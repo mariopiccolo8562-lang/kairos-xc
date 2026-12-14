@@ -52,7 +52,19 @@ object Players {
     /** la scorta «Come MirkoTeam» è in uso (voce p.buffer = «mt», oppure la modalità semplice) */
     fun mtMode(mode: String = Remote.player("p.buffer", "mt"), simple: Boolean = Remote.simple()): Boolean = mode == "mt" || simple
 
-    fun buf(live: Boolean, cls: Int, mode: String = Remote.player("p.buffer", "mt"), simple: Boolean = Remote.simple()): Buf {
+    /**
+     * «Scorta prima di partire» (14 dicembre 2026). Il titolare: «Nella XC metti anche la possibilità di scegliere la scorta di
+     * 3,5,6,7,8 secondi». Il canale parte, e dopo un blocco riparte, con [sec] secondi di video da parte. Vince su «Buffer» e sulla
+     * modalità semplice, che così resta solo il modo di reagire ai blocchi. Il cuscinetto che cresce non si aggiunge più: prima un
+     * vuoto di un secondo diventava una pausa di 5-8 (ripresa 3-4 s + 2 s a ogni blocco). Vale solo per la TV in diretta.
+     */
+    fun secBuf(cls: Int, sec: Int, tiny: Boolean = App.tiny): Buf {
+        val ms = sec * 1_000
+        return if (cls == Line.WEAK) Buf(20_000, 40_000, ms, ms, if (tiny) 12 else 16, 0) else Buf(20_000, 60_000, ms, ms, if (tiny) 24 else 32, 0)
+    }
+
+    fun buf(live: Boolean, cls: Int, mode: String = Remote.player("p.buffer", "mt"), simple: Boolean = Remote.simple(), sec: Int = Remote.startSec()): Buf {
+        if (live && sec > 0) return secBuf(cls, sec)
         if (mtMode(mode, simple)) {
             val b = mtBuf(live, cls)
             val mb = (b.mb * (if (App.tiny) 0.75 else 1.0)).toInt().coerceAtLeast(12) // 1 GB: 12 MB bastano per 8 s anche in FHD

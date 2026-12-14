@@ -49,6 +49,8 @@ object Remote {
         "o.drainQ" to listOf("true", "false"),
         "p.quality" to listOf("auto", "max", "1080", "720", "480"),
         "p.buffer" to listOf("fast", "balanced", "stable", "mt"), // 3.5.3: «mt» = Come MirkoTeam (Players.mtBuf)
+        // «Scorta prima di partire» (14 dicembre 2026): secondi di video da parte, decisi dal titolare; auto = come sempre (p.buffer)
+        "p.start" to listOf("auto", "3", "5", "6", "7", "8"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
         // il formato che ha funzionato sul canale, FmtPref); ts / hls = si parte sempre da quel formato, l'altro resta la scorta
         "o.liveFmt" to listOf("ts", "hls", "auto"),
@@ -101,6 +103,8 @@ object Remote {
     /** «Modalità semplice (come MirkoTeam)», decisa dal titolare nel pannello (1 dicembre 2026): il canale si apre e si lascia
      *  andare; sui blocchi si riprova lo stesso indirizzo prima di cambiare versione, formato o DNS (linee con 1 connessione) */
     fun simple(): Boolean = player("o.simple", "off") == "on"
+    /** «Scorta prima di partire», solo TV in diretta: secondi (3, 5, 6, 7, 8), 0 = automatica (vedi [Players.secBuf]) */
+    fun startSec(): Int = player("p.start", "auto").toIntOrNull() ?: 0
     /** «Formato TV in diretta»: ts | hls | auto (di serie, il comportamento di sempre) */
     fun liveFmt(): String = player("o.liveFmt", "auto")
     /** nome con cui l'app si presenta al server delle linee, alle guide e allo speed test (voce «o.ua» del pannello; vuoto = quello
@@ -160,6 +164,7 @@ object Remote {
         .put("o.drainQ", player("o.drainQ", "true"))
         .put("p.quality", player("p.quality", "auto"))
         .put("p.buffer", player("p.buffer", "mt"))
+        .put("p.start", player("p.start", "auto"))
         .put("o.liveFmt", liveFmt())
         .put("inst", if (canInstall()) "on" else "off")
 

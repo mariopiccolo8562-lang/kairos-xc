@@ -1,5 +1,13 @@
 # Novità di Kairos XC
 
+## Prova — scorta a scelta e liste complete (14 dicembre 2026, non pubblicata)
+
+- **Scorta prima di partire** (solo TV in diretta): 3, 5, 6, 7 o 8 secondi, decisa dal pannello (voce `p.start`). Vale alla partenza e
+  dopo un blocco; il lettore non la allunga più da solo. Di serie «Automatica»: tutto come nella 3.6.6.
+- Con la scorta in secondi la **Modalità semplice** non impone più gli 8 secondi: resta solo il modo di reagire ai blocchi (riapre lo
+  stesso canale prima di cambiare formato o versione).
+- **Liste**: se film o serie non arrivano, gli altri pezzi si scaricano lo stesso e quello mancato si richiede una volta alla fine.
+
 ## 3.6.6 — ritorno alla 3.6.4 (13 dicembre 2026)
 
 - La 3.6.5 («modalità pulita») sulle TV dei primi clienti era lenta ad aprirsi e si bloccava. Questa versione riporta

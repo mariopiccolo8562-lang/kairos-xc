@@ -795,6 +795,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
     /** canale (o titolo) per il conteggio degli stalli della linea: uguale per tutte le versioni del canale */
     private fun stallKey(): String = if (live) (baseRow ?: row)?.s("k") ?: "" else vodId
 
+    /** il titolare ha scelto la scorta in secondi: quella è, il lettore non la allunga da solo */
+    private fun fixedStart(): Boolean = live && Remote.startSec() > 0
+
     /** un blocco breve a metà visione: ai primi due si allarga il cuscinetto, al terzo in 90 s si scende di versione */
     private fun stalled() {
         val now = mono()
@@ -804,7 +807,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (live && playStartAt > 0L) StartCushion.mark(now, stallKey(), now - playStartAt)
         if (simple) return // modalità semplice: il video riparte appena ha dati, niente pausa e niente cambi per i blocchi brevi
         if (stalls.size >= 3) { stalls.clear(); recover("stall", "3 blocchi in 90 s") }
-        else cushion(stalls.size)
+        else if (!fixedStart()) cushion(stalls.size)
     }
 
     /**
@@ -830,7 +833,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
      */
     private fun startCushion() {
         val p = player ?: return
-        if (!live || cushioning || blocked || kicked || simple) return
+        if (!live || cushioning || blocked || kicked || simple || fixedStart()) return
         if (Remote.player("p.buffer", "mt") == "fast") return
         val want = StartCushion.want(mono())
         if (want <= 0L || p.totalBufferedDuration >= want) return
@@ -868,7 +871,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         // Con 4 s fissi (19 novembre) i cambi si rincorrevano: ogni cambio apre una connessione nuova, il server tiene occupata
         // per qualche secondo quella vecchia e la visione si bloccava di continuo
         if (firstReady && mono() < stuckQuietUntil) { stuckSec = 0; return }
-        val limit = 10
+        val limit = StartGuard.stuckSec(Remote.startSec())
         if (++stuckSec < limit) return
         stuckSec = 0
         bufferingSince = 0L
@@ -885,7 +888,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (bufferingSince == 0L || blocked) return
         if (p.playbackState != Player.STATE_BUFFERING) return
         val d = mono() - bufferingSince
-        val limit = if (!firstReady) 20_000 else if (live) 12_000 else 20_000
+        val limit = if (!firstReady) 20_000 else if (live) maxOf(12_000, (StartGuard.stuckSec(Remote.startSec()) + 2) * 1_000) else 20_000
         if (d > limit) {
             bufferingSince = 0L
             stallsHour.add(mono()); lastStallAt = mono()
@@ -1240,7 +1243,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         }
         "lighter" -> if (switchLighter(byLine = problem == "stall")) { lastAction = "versione più leggera"; true } else capHls(byLine = problem == "stall")
         // cuscinetto un gradino più largo per il resto del canale (+2 s per gradino, fino a +6 s)
-        "cushion" -> if (cushionExtra >= 3) false else { cushionExtra++; lastAction = "cuscinetto più largo"; true }
+        "cushion" -> if (cushionExtra >= 3 || fixedStart()) false else { cushionExtra++; lastAction = "cuscinetto più largo"; true }
         else -> false
     }
 
@@ -1305,10 +1308,10 @@ class PlayerActivity : BaseActivity(), Stoppable {
      *  su HLS gli indirizzi sono al contrario (0 = m3u8): chiave a parte, così i ricordi di «Automatico» non si mescolano */
     private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey() + (if (Remote.liveFmt() == "hls") "|hls" else "")
     /** voci del pannello «o.startAlt» / «o.startNa» (secondi; 0 = mai). 3.5.2: assenti = mai e 10, mai sotto i 10 s (come la 3.4.59) */
-    private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF)).let { if (it > 0 && Players.mtMode()) StartGuard.mtNa(it) else it }
+    private fun startAltSec(): Int = StartGuard.altSec(Remote.rc().optInt("o.startAlt", StartGuard.ALT_DEF)).let { val n = Remote.startSec(); if (it > 0 && n > 0) StartGuard.secNa(it, n) else if (it > 0 && Players.mtMode()) StartGuard.mtNa(it) else it }
     // 3.5.3: con la scorta «Come MirkoTeam» il canale parte dopo ~8 s di video: l'«avvio lento» non deve scattare mentre la
     // scorta si riempie (altrimenti cambierebbe formato o server a un canale che sta per partire)
-    private fun startNaSec(): Int = StartGuard.naSec(Remote.rc().optInt("o.startNa", StartGuard.NA_DEF)).let { if (it > 0 && Players.mtMode()) StartGuard.mtNa(it) else it }
+    private fun startNaSec(): Int = StartGuard.naSec(Remote.rc().optInt("o.startNa", StartGuard.NA_DEF)).let { val n = Remote.startSec(); if (it > 0 && n > 0) StartGuard.secNa(it, n) else if (it > 0 && Players.mtMode()) StartGuard.mtNa(it) else it }
 
     /**
      * Canale che non parte (StartGuard, portato dal Player il 6 dicembre 2026): finché non c'è né «pronto» né un'immagine,
