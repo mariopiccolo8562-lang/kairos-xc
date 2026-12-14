@@ -76,13 +76,13 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KAIROS_SERVER_URL: ${{ vars.KAIROS_SERVER_URL }}
-          KAIROS_SERVER_URL_OLD: ${{ vars.KAIROS_SERVER_URL_OLD }}  # indirizzi precedenti del pannello: riserva per le TV già installate (Panel.fallbacks)
-          KAIROS_PANEL_HOSTS: ${{ vars.KAIROS_PANEL_HOSTS }}        # domini verso cui il pannello può spostare le app con «serverUrl» (PanelHosts)
+          KAIROS_SERVER_URL: "http://10.0.2.2:8807"
+          KAIROS_SERVER_URL_OLD: ""
+          KAIROS_PANEL_HOSTS: ""
           KAIROS_DL_BASE: ${{ vars.KAIROS_DL_BASE }}   # indirizzo dei download (predefinito https://store-k.download)
           KAIROS_DL_BASE2: ${{ vars.KAIROS_DL_BASE2 }}  # secondo dominio dei download, di riserva (facoltativo)
           XC_APP_NAME: ${{ vars.XC_APP_NAME }}
-          XC_APP_ID: ${{ vars.XC_APP_ID }}
+          XC_APP_ID: com.kairos.xc.locale
         run: gradle testReleaseUnitTest assembleRelease --no-daemon --stacktrace
 
       - run: cp app/build/outputs/apk/release/app-release.apk kairos-xc.apk
