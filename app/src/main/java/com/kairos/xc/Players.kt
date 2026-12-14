@@ -13,6 +13,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -97,6 +98,10 @@ object Players {
         else -> maxBitrate(net)
     }
 
+    /** memoria della scorta del lettore in diretta con la «tolleranza ai cali» (riempimento dolce, [Solid.slow]) */
+    @Volatile var alloc: DefaultAllocator? = null
+    @Volatile var allocCap = 0L
+
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
 
@@ -126,13 +131,17 @@ object Players {
     fun build(ctx: Context, live: Boolean, soft: Boolean = false, preview: Boolean = false, cls: Int = Line.cls(), net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto"), hw: String = Remote.player("o.hw", "auto")): ExoPlayer {
         // «Solo https» deciso qui, quando si crea la sorgente: vale per tutta la vita di questo lettore (6 dicembre 2026, sera)
         val httpsOnly = NetPolicy.httpsOnly
-        val http = DefaultHttpDataSource.Factory()
+        val solid = live && !preview && Remote.solid()
+        fun plain(readMs: Int) = DefaultHttpDataSource.Factory()
             .setUserAgent(Remote.streamUa()) // nome anonimo (o quello scelto dal pannello): mai «KairosXC» nei flussi (3.5.0)
             // «auto»: i redirect da https a http si seguono (bilanciatori dei fornitori, come nelle altre app); «solo https»: no
             .setAllowCrossProtocolRedirects(!httpsOnly)
             .setConnectTimeoutMs(8_000) // con IPv6 morto si perderebbe tutto il timeout prima di passare all'IPv4
             // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
-            .setReadTimeoutMs(if (Remote.simple()) 8_000 else 20_000)
+            .setReadTimeoutMs(readMs)
+        // con la tolleranza ai cali: un server muto si lascia dopo 8 s, 5 dopo un riattacco (la scorta copre)
+        val readMs = if (Remote.simple() || solid) 8_000 else 20_000
+        val http = plain(readMs)
         // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
         // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)
         val resolver = ResolvingDataSource.Resolver { given ->
@@ -157,9 +166,10 @@ object Players {
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
         // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
         // spento, tutto come prima (DefaultHttpDataSource)
-        val upstream: androidx.media3.datasource.DataSource.Factory = if (DnsInApp.on)
-            DirectDoh.factory(Remote.streamUa(), 8_000L, if (Remote.simple()) 8_000L else 20_000L, !httpsOnly) else http
-        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream, resolver)), extractors)
+        fun upstream(ms: Int): androidx.media3.datasource.DataSource.Factory = if (DnsInApp.on)
+            DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly) else if (ms == readMs) http else plain(ms)
+        fun net(ms: Int) = DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream(ms), resolver))
+        val sources = DefaultMediaSourceFactory(if (solid) StitchSource.Factory(net(readMs), net(5_000)) else net(readMs), extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         if (live && !preview) {
             when (cls) {
@@ -183,6 +193,7 @@ object Players {
                 .setTargetBufferBytes(b.mb shl 20)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .setBackBuffer(b.back, false)
+                .also { if (solid) { val a = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE); it.setAllocator(a); alloc = a; allocCap = (b.mb shl 20).toLong() } }
                 .build()
         }
         val renderers = KxRenderersFactory(ctx)
@@ -223,6 +234,7 @@ object Players {
             .setMediaSourceFactory(sources)
             .build()
         p.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+        if (solid) p.setWakeMode(C.WAKE_MODE_NETWORK)
         // telefoni: cuffie staccate = pausa (niente audio a sorpresa dall'altoparlante)
         p.setHandleAudioBecomingNoisy(true)
         return p

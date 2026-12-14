@@ -139,6 +139,7 @@ class SettingsActivity : BaseActivity() {
         playerSetting("o.drainQ", "Discesa anticipata", "true", listOf("true", "false"))
         playerSetting("p.quality", "Qualità video", "auto", listOf("auto", "max", "1080", "720", "480"))
         playerSetting("p.start", "Scorta prima di partire (TV in diretta)", "auto", listOf("auto", "3", "5", "6", "7", "8"))
+        playerSetting("p.solid", "Tolleranza ai cali del server (TV in diretta)", "off", listOf("off", "on"))
         playerSetting("p.buffer", "Buffer", "mt", listOf("fast", "balanced", "stable", "mt"))
         // bloccata anche senza il permesso «lite» del cliente: la decide il fornitore (quella imposta, altrimenti automatica)
         val liteFixed = Remote.imposed("lite") || !K.liteAllowed()
@@ -190,6 +191,7 @@ class SettingsActivity : BaseActivity() {
         val labels = when (key) {
             "o.engLive", "o.engMovie", "o.engSeries" -> mapOf("auto" to "Automatico (ExoPlayer, poi VLC)", "exo" to "ExoPlayer", "vlc" to "VLC")
             "o.hw" -> mapOf("auto" to "Automatica", "on" to "Hardware", "off" to "Software")
+            "p.solid" -> mapOf("off" to "Spenta", "on" to "Accesa")
             "p.start" -> mapOf("auto" to "Automatica", "3" to "3 secondi", "5" to "5 secondi", "6" to "6 secondi", "7" to "7 secondi", "8" to "8 secondi")
             "o.liveFmt" -> mapOf("ts" to "TS", "hls" to "HLS", "auto" to "Automatico")
             "o.adaptQ", "o.drainQ" -> mapOf("true" to "Sì", "false" to "No")

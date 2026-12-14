@@ -366,6 +366,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             checkDrain()
             checkDrainStart()
             checkFill()
+            checkSolid()
             checkStartGuard()
             checkFmtGood()
             if (live) measureFps()
@@ -950,6 +951,23 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (!live || soft || swDecoder()) return
         val q = row?.l("q")?.toInt() ?: return
         Line.heavy(q, stallKey())
+    }
+
+    private var slowAt = 0L
+    private var slowB0 = 0L
+    private var slowRest = 0L
+    private var joinsSeen = 0
+    /** «Tolleranza ai cali del server»: riempimento dolce della scorta e riattacchi segnati nel registro, senza messaggi al cliente */
+    private fun checkSolid() {
+        val p = player ?: return
+        if (!live || !Remote.solid()) return
+        val now = mono(); val buf = p.totalBufferedDuration; val was = p.playbackParameters.speed != 1f
+        val can = fmt == "ts" && firstReady && p.isPlaying && !cushioning && !seeking && now - playStartAt > 3_000L && now >= slowRest
+        var want = can && Solid.slow(was, buf, Solid.target(Remote.startSec()), Players.alloc?.totalBytesAllocated?.toLong() ?: 0L, Players.allocCap, p.isLoading)
+        if (want && !was) { slowAt = now; slowB0 = buf }
+        else if (want && now - slowAt >= Solid.WINDOW_MS) { if (Solid.stuck(buf - slowB0)) { want = false; slowRest = now + Solid.REST_MS } else { slowAt = now; slowB0 = buf } }
+        if (want != was) p.setPlaybackSpeed(if (want) Solid.SLOW else 1f)
+        val j = Solid.joins; if (j > joinsSeen) { if (joinsSeen == 0) event("stall", "flusso riattaccato senza fermarsi", "risolto", "server caduto o muto"); joinsSeen = j }
     }
 
     private fun checkDrain() {
@@ -1734,6 +1752,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
         fpsN = -1
         resRefresh()
         // film: si riparte dal punto in cui si era (un errore di rete non fa ricominciare da capo)
+        // «tolleranza ai cali»: si riattacca solo il TS in onda ([StitchSource]); a ogni apertura si torna a velocità normale
+        Solid.liveTs = if (live && fmt == "ts" && Remote.solid()) u else ""; Solid.joins = 0; joinsSeen = 0
+        if (p.playbackParameters.speed != 1f) p.setPlaybackSpeed(1f)
         if (live) p.setMediaItem(Players.item(u, forceHls))
         else p.setMediaItem(Players.item(u, forceHls), maxOf(pos ?: (if (p.currentPosition > 0) p.currentPosition else lastGoodPos), 0L))
         p.prepare()

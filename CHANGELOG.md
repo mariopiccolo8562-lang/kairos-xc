@@ -6,6 +6,8 @@
   dopo un blocco; il lettore non la allunga più da solo. Di serie «Automatica»: tutto come nella 3.6.6.
 - Con la scorta in secondi la **Modalità semplice** non impone più gli 8 secondi: resta solo il modo di reagire ai blocchi (riapre lo
   stesso canale prima di cambiare formato o versione).
+- **Tolleranza ai cali del server** (voce `p.solid`, spenta di serie, solo diretta in TS): se il server chiude o tace, XC si riattacca
+  allo stesso canale mentre va avanti il video già scaricato; riempimento dolce (1%) fino a 10 secondi; Wi-Fi sveglio durante la visione.
 - **Liste**: se film o serie non arrivano, gli altri pezzi si scaricano lo stesso e quello mancato si richiede una volta alla fine.
 
 ## 3.6.6 — ritorno alla 3.6.4 (13 dicembre 2026)
