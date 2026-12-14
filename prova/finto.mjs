@@ -1,0 +1,16 @@
+// Solo prove: pannello finto (8807) e canale finto (8808) che cade e tace a comando. Nessun dato vero.
+import http from 'node:http'; import { spawn } from 'node:child_process'; import { readFileSync } from 'node:fs';
+const reg = JSON.parse(readFileSync(new URL('./reg.json', import.meta.url))); const rc = JSON.parse(process.env.RC || '{}');
+reg.rc = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.adaptQ': false, 'o.drainQ': false, 'o.liveFmt': 'ts', 'p.buffer': 'balanced', 'o.simple': 'off', ...rc }; reg.rcv = 'prova'; reg.updMode = 'block'; reg.messages = [];
+const t0 = Date.now(), T = () => ((Date.now() - t0) / 1000).toFixed(1);
+http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { s.writeHead(200, { 'Content-Type': 'application/json' }); const p = new URL(q.url, 'http://x').pathname; if (p.includes('heartbeat') || p.includes('errors')) console.log(T(), p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 700)); s.end(p.endsWith('/register') ? JSON.stringify(reg) : p.endsWith('/ping') ? '{"ok":true,"app":"kairos"}' : '{"ok":true}'); }); }).listen(8807);
+let ring = [], size = 0, mute = false, refuse = false, rest = Buffer.alloc(0); const C = new Set(), BR = 2_200_000 / 8;
+const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re', '-stream_loop', '-1', '-i', 'prova.ts', '-c', 'copy', '-f', 'mpegts', '-mpegts_flags', 'resend_headers', '-flush_packets', '1', 'pipe:1']);
+ff.stdout.on('data', (d) => { rest = Buffer.concat([rest, d]); const n = rest.length - (rest.length % 188), p = Buffer.from(rest.subarray(0, n)); rest = Buffer.from(rest.subarray(n)); if (!n) return; ring.push(p); size += n; while (size > BR * 2) size -= ring.shift().length; if (!mute) for (const s of C) s.write(p); });
+http.createServer((q, s) => {
+  const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), J = (o) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(o)); };
+  if (u.pathname === '/_c') { const c = u.searchParams.get('c'), ms = +u.searchParams.get('ms') || 0; console.log(T(), '### ' + c, ms); if (c === 'cade') for (const x of [...C]) x.socket.destroy(); if (c === 'chiude') for (const x of [...C]) x.end(); if (c === 'muto') { mute = true; setTimeout(() => (mute = false), ms); } if (c === 'rifiuta') { refuse = true; for (const x of [...C]) x.socket.destroy(); setTimeout(() => (refuse = false), ms); } return J(C.size); }
+  if (u.pathname.endsWith('player_api.php')) { if (!a) return J({ user_info: { auth: 1, status: 'Active', exp_date: '4070908800', active_cons: '0', max_connections: '1' }, server_info: {} }); if (a.endsWith('categories')) return J([{ category_id: '1', category_name: 'Prova' }]); return J(a === 'get_live_streams' ? [1, 2].map((i) => ({ num: i, stream_id: i, name: 'Canale finto ' + i, category_id: '1' })) : []); }
+  if (/\/\d+(\.ts)?$/.test(u.pathname)) { if (refuse) return s.socket.destroy(); console.log(T(), 'apre', u.pathname.split('/').pop()); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); for (const p of ring) s.write(p); C.add(s); s.on('close', () => C.delete(s)); return; }
+  s.writeHead(404); s.end();
+}).listen(8808, () => console.log('pronto'));

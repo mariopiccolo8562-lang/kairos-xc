@@ -367,6 +367,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             checkDrainStart()
             checkFill()
             checkSolid()
+            player?.let { android.util.Log.i("KXP", "pos=${it.currentPosition} buf=${it.totalBufferedDuration} play=${it.isPlaying} st=${it.playbackState} v=${it.playbackParameters.speed} joins=${Solid.joins} fermo=$stallMs n=${stallsHour.size} rend=${it.videoDecoderCounters?.renderedOutputBufferCount}") }
             checkStartGuard()
             checkFmtGood()
             if (live) measureFps()
