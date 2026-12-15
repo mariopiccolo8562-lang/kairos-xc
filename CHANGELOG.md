@@ -1,6 +1,18 @@
 # Novità di Kairos XC
 
-## Prova — scorta a scelta e liste complete (14 dicembre 2026, non pubblicata)
+## 3.6.12 — per tutti (16 dicembre 2026)
+
+Pubblicata dal titolare a tutti dopo le prove 3.6.7 – 3.6.12 sulle TV scelte. Dentro tutto quello delle prove qui sotto, più:
+- **✨ Migliora la visione** in Home (visibile solo se il pannello lo accende, voce `h.tune`): controllo di internet, server della lista,
+  TV, decoder, Wi-Fi e fermate, e tutte le voci del lettore decise insieme; da solo la prima volta, ogni giorno e dopo 3 fermate in un'ora;
+  «COME PRIMA» rossa con conferma.
+- **🧭 Prova le strade senza Ponte** (comando del pannello, una TV alla volta): il server vero della linea in modi diversi, risultato in parole.
+- **ROTAX**: passa al DNS di riserva anche quando il server risponde «vietato» (403/401/451) all'accesso, all'apertura dell'app
+  (al massimo ogni 10 minuti) e sul canale; un canale «vietato» con l'accesso che va non fa cambiare DNS.
+- **ROTAX visibile**: nel battito quale DNS usa ogni lista e l'ultimo cambio con il motivo (niente indirizzi): il pannello lo mostra in
+  «DNS e server» e in «Online ora».
+
+## Prova — scorta a scelta e liste complete (14 dicembre 2026)
 
 - **Scorta prima di partire** (solo TV in diretta): 3, 5, 6, 7 o 8 secondi, decisa dal pannello (voce `p.start`). Vale alla partenza e
   dopo un blocco; il lettore non la allunga più da solo. Di serie «Automatica»: tutto come nella 3.6.6.
