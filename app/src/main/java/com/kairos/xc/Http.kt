@@ -53,14 +53,18 @@ object Http {
      * Solo memoria (va bene anche sul thread principale): se non si sa ancora, la prova parte in sottofondo e intanto l'indirizzo
      * resta quello del pannello.
      */
+    /** «Collegamento ai server delle linee» (voce «net.scheme» del pannello, 14 dicembre 2026): di serie «http», l'indirizzo
+     *  del pannello com'è. Solo con «auto» l'app prova da sola l'https dei server (il comportamento della 3.5-3.6.6) */
+    fun autoHttps(): Boolean = try { Remote.rc().optString("net.scheme", "http") == "auto" } catch (_: Throwable) { false }
+
     fun lineUrl(url: String): String {
-        if (NetPolicy.httpsOnly || !NetPolicy.isClear(url)) return url
+        if (NetPolicy.httpsOnly || !NetPolicy.isClear(url) || !autoHttps()) return url
         if (book.get(url) == null) probeLater(url)
         return NetPolicy.pick(url, book.line(url))
     }
 
     /** [url] (http, nella forma del pannello) in questo momento va in https per la memoria della prova (vedi [lineUrl]) */
-    fun httpsUsed(url: String): Boolean = !NetPolicy.httpsOnly && NetPolicy.isClear(url) && book.line(url) == true
+    fun httpsUsed(url: String): Boolean = autoHttps() && !NetPolicy.httpsOnly && NetPolicy.isClear(url) && book.line(url) == true
 
     /**
      * Il flusso https di [url] non è partito (lettori): per 90 s il server va nell'http del pannello SENZA ricordare niente. Se lo
@@ -119,7 +123,7 @@ object Http {
         if (NetPolicy.isClear(url) && !clearOk && !url.startsWith("http://10.0.2.2:")) throw java.net.UnknownServiceException(if (panel) "Pannello e aggiornamenti solo in https: indirizzo in chiaro rifiutato." else NetPolicy.CLEAR_MSG)
         // «auto»: server delle linee in http → il gemello https se lo ha valido. Alla prima volta (esito non ricordato) la richiesta
         // vera fa da prova, con la connessione corta; se l'https non va si va in http, come le altre app
-        if (clearOk && NetPolicy.isClear(url) && body == null && method == "GET") {
+        if (clearOk && NetPolicy.isClear(url) && body == null && method == "GET" && autoHttps()) {
             val known = book.get(url)
             // 3.5.2: esito non ancora noto e prima prova già caduta per lettura scaduta da poco: subito l'http (Book.firstDue)
             if (known == true || (known == null && book.firstDue(url))) {
