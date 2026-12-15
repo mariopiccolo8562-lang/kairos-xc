@@ -21,18 +21,19 @@ class TuneTest {
     }
     @Test fun lineaBuona_niente_cambi_di_qualita() {
         val p = Tune.plan(r())
-        assertEquals("3", p.set["p.start"]); assertEquals("false", p.set["o.adaptQ"]); assertEquals("false", p.set["o.drainQ"])
-        assertEquals("auto", p.set["p.quality"]); assertEquals("off", p.set["o.simple"]); assertNull(p.lite)
+        assertEquals("6", p.set["p.start"]); assertEquals("false", p.set["o.adaptQ"]); assertEquals("false", p.set["o.drainQ"])
+        assertEquals("auto", p.set["p.quality"]); assertEquals("on", p.set["o.simple"]); assertEquals("stable", p.set["p.buffer"]); assertNull(p.lite)
+        assertEquals("vlc", p.set["o.engMovie"]); assertEquals("vlc", p.set["o.engSeries"])
     }
     @Test fun serverCheSiFerma() {
         val p = Tune.plan(r(gap = 3000))
-        assertEquals("8", p.set["p.start"]); assertEquals("on", p.set["o.simple"]); assertEquals("stable", p.set["p.buffer"])
+        assertEquals("8", p.set["p.start"]); assertEquals("6", Tune.plan(r(gap = 2900)).set["p.start"]); assertEquals("on", p.set["o.simple"]); assertEquals("stable", p.set["p.buffer"])
         // rete buona ma tante fermate: è il server
         assertEquals("on", Tune.plan(r(stalls = 8)).set["o.simple"])
     }
     @Test fun reteLenta() {
         val p = Tune.plan(r(dl = 4.0))
-        assertEquals("8", p.set["p.start"]); assertEquals("720", p.set["p.quality"]); assertEquals("true", p.set["o.drainQ"])
+        assertEquals("6", p.set["p.start"]); assertEquals("720", p.set["p.quality"]); assertEquals("true", p.set["o.drainQ"])
     }
     @Test fun tvDebole() {
         val p = Tune.plan(r(dev = "D", ram = 900))
@@ -42,13 +43,13 @@ class TuneTest {
     @Test fun wifiDebole() {
         val p = Tune.plan(r(wifi = true, rssi = -80))
         assertEquals("6", p.set["p.start"]); assertTrue(p.done.any { it.contains("router") })
-        // Wi-Fi debole con tante fermate: non è colpa del server
-        assertEquals("off", Tune.plan(r(wifi = true, rssi = -80, stalls = 8)).set["o.simple"])
+        // 16/12: «riprova lo stesso canale» sempre acceso
+        assertEquals("on", Tune.plan(r(wifi = true, rssi = -80, stalls = 8)).set["o.simple"])
     }
     @Test fun valoriAmmessi() {
         val ok = mapOf("p.start" to listOf("3", "5", "6", "7", "8"), "p.buffer" to listOf("fast", "balanced", "stable", "mt"), "p.quality" to listOf("auto", "max", "1080", "720", "480"),
             "o.engLive" to listOf("auto", "exo", "vlc"), "o.hw" to listOf("auto", "on", "off"), "o.adaptQ" to listOf("true", "false"), "o.drainQ" to listOf("true", "false"),
-            "o.simple" to listOf("off", "on"), "o.liveFmt" to listOf("ts", "hls", "auto"), "p.solid" to listOf("off", "on"), "o.homeArt" to listOf("on", "off"))
+            "o.simple" to listOf("off", "on"), "o.liveFmt" to listOf("ts", "hls", "auto"), "p.solid" to listOf("off", "on"), "o.homeArt" to listOf("on", "off"), "o.engMovie" to listOf("auto", "exo", "vlc"), "o.engSeries" to listOf("auto", "exo", "vlc"))
         for (x in listOf(r(), r(dl = 3.0), r(dev = "D"), r(gap = 3000), r(jitter = 50.0), r(lineOk = false, dl = -1.0)))
             for ((k, v) in Tune.plan(x).set) assertTrue("$k=$v", v in ok.getValue(k))
     }

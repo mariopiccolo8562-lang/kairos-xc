@@ -13,7 +13,7 @@ import org.json.JSONObject
  */
 object Tune {
     /** voci del lettore che il pulsante decide (scelte del cliente, vedi Remote.playerValues) */
-    val KEYS = listOf("p.start", "p.solid", "p.buffer", "p.quality", "o.liveFmt", "o.engLive", "o.hw", "o.adaptQ", "o.drainQ", "o.simple", "o.homeArt")
+    val KEYS = listOf("p.start", "p.solid", "p.buffer", "p.quality", "o.liveFmt", "o.engLive", "o.hw", "o.adaptQ", "o.drainQ", "o.simple", "o.homeArt", "o.engMovie", "o.engSeries")
     private const val LITE = "liteMode"
     private const val WEEK = 7L * 24 * 3600_000
 
@@ -44,7 +44,11 @@ object Tune {
         if (c.stalls > 0) found += "Fermate negli ultimi 7 giorni: ${c.stalls}"
 
         // --- decisioni, voce per voce ---
-        val start = when { slow || serverBad -> "8"; unstable -> "6"; weak -> "5"; else -> "3" }
+        /* 16 dicembre 2026 (il titolare, regola n. 1: «nessuna rotellina e nessun blocco», poi «invece di 8 facciamo la scorta di 6 così
+           si velocizza»): 6 secondi sempre (con la tolleranza la scorta cresce da sola fino a ~10 s durante la visione), 8 solo dove il
+           server della lista si è fermato per 3 secondi o più. Memoria «stabile» e «riprova lo stesso canale» sempre; film e serie con VLC */
+        val gap3 = c.lineOk && c.lineGapMs >= 3000
+        val start = if (gap3) "8" else "6"
         val set = linkedMapOf(
             // scorta prima di partire: più la rete o il server sono incerti, più secondi da parte
             "p.start" to start,
@@ -53,7 +57,7 @@ object Tune {
             // la tolleranza lavora sul TS: diretta sempre in TS, l'HLS resta di scorta
             "o.liveFmt" to "ts",
             // memoria del lettore: «stabile» se la linea è incerta, altrimenti equilibrata
-            "p.buffer" to if (unstable || slow || serverBad) "stable" else "balanced",
+            "p.buffer" to "stable",
             // qualità: fino a 720p con poca banda o senza decoder sicuro, fino a FHD sulle TV deboli, altrimenti automatica
             "p.quality" to when { slow || (weak && noHw) -> "720"; weak -> "1080"; else -> "auto" },
             // lettore: ExoPlayer sulle TV deboli (meno memoria), altrimenti automatico (VLC di riserva)
@@ -65,7 +69,10 @@ object Tune {
             // discesa anticipata: solo con poca banda (ogni cambio di formato riapre il canale)
             "o.drainQ" to if (slow) "true" else "false",
             // server che si ferma: prima si riprova lo stesso canale, senza saltare a formati o versioni (come MirkoTeam)
-            "o.simple" to if (serverBad) "on" else "off",
+            "o.simple" to "on",
+            // film e serie: VLC legge quasi tutti i formati (niente schermo nero); se non parte l'app torna da sola a ExoPlayer
+            "o.engMovie" to "vlc",
+            "o.engSeries" to "vlc",
         )
         if (weak) set["o.homeArt"] = "off"
 
@@ -73,8 +80,9 @@ object Tune {
         done += "Riaggancio automatico ai cali del server: acceso"
         done += when (set["p.quality"]) { "720" -> "Qualità: fino a 720p"; "1080" -> "Qualità: fino a Full HD"; else -> "Qualità: automatica" }
         done += if (set["o.adaptQ"] == "false") "Cambi di qualità durante la visione: spenti (niente rotellina)" else "Cambi di qualità: solo se la linea non regge"
-        if (set["p.buffer"] == "stable") done += "Memoria del lettore: stabile"
-        if (set["o.simple"] == "on") done += "Se il server si ferma: si riprova lo stesso canale"
+        done += "Memoria del lettore: stabile"
+        done += "Se il server si ferma: si riprova lo stesso canale"
+        done += "Film e serie: lettore VLC"
         if (weak) { done += "Modalità leggera e Home senza locandine"; done += "Lettore: ExoPlayer" }
         if (wifiWeak) done += "Consiglio: avvicina il router o usa il cavo, il Wi-Fi è debole"
         return Plan(set, if (weak) "on" else null, found, done)
