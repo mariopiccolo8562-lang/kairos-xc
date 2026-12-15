@@ -299,6 +299,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var sameTries = 0
     /** linea ancora occupata dalla connessione di prima: stesso indirizzo dopo una pausa (vedi onPlayerError) */
     private var slotTries = 0
+    /** 16 dicembre 2026: accesso al server già controllato dopo un «vietato» su questo canale (vedi DENIED) */
+    private var denyChecked = false
     private val slotR = Runnable { if (!isFinishing && player != null) startUrl() }
     /** discesa anticipata in corso: versione da cui si è scesi (0 = nessuna) e quando; versioni leggere che non partivano */
     private var drainFrom = 0L
@@ -754,6 +756,30 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 App.main.removeCallbacks(slotR)
                 App.main.postDelayed(slotR, 1_000L * slotTries)
                 return
+            }
+            // 16 dicembre 2026 (Betty: il server del DNS in uso rispondeva «vietato» solo a casa sua): 403/401/451 anche dopo i
+            // tentativi qui sopra ⇒ una volta per canale si chiede al server se fa ancora ENTRARE (player_api, PortalReach.ensure).
+            // Se rifiuta anche l'accesso e un DNS di riserva risponde, si passa a quello e il canale riparte da lì. Se l'accesso
+            // va (canale tolto, abbonamento che non lo comprende) niente cambio: si prosegue con i rimedi di sempre
+            if (live && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && !denyChecked && httpCode(error) in DENIED) {
+                denyChecked = true
+                val r0 = row; val pl0 = r0?.let { K.pl(it.s("pl")) }
+                if (r0 != null && pl0 != null && (pl0.mode == "auto" || pl0.mode == "rot") && Portals.cands(pl0).size > 1) {
+                    showSpin()
+                    val e0 = error
+                    Thread({
+                        val sw = try { PortalReach.ensure(pl0) } catch (_: Throwable) { false }
+                        App.main.post {
+                            if (isFinishing || player == null) return@post
+                            if (sw) {
+                                event("error", "il server rifiuta l'accesso (HTTP ${httpCode(e0)}): passo al DNS di riserva", "applicato", name)
+                                urls = Play.liveUrls(r0); urlIdx = 0; slotTries = 0
+                                startUrl()
+                            } else onPlayerError(e0)
+                        }
+                    }, "kx-deny").apply { isDaemon = true }.start()
+                    return
+                }
             }
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
             if (live && drainFrom > 0L && !firstReady && drainBack(name.ifEmpty { "errore" })) return
@@ -1640,6 +1666,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(slotR)
         slotTries = 0
+        denyChecked = false
         stopCushion()
         msg.visibility = View.GONE
         showSpin()
@@ -2156,6 +2183,8 @@ internal fun httpCode(e: Throwable?): Int {
 
 /** risposte del fornitore con la linea ancora occupata dalla connessione di prima (o il server pieno per un attimo) */
 internal val SLOT_BUSY = setOf(403, 429, 458, 503, 509)
+/** risposte «vietato» che possono voler dire «questo server non fa entrare questa casa»: si controlla l'accesso e c'è il DNS di riserva */
+internal val DENIED = setOf(401, 403, 451)
 
 /** dietro l'errore del lettore c'è un nome di server non risolto (DNS): tipico del blocco dell'operatore sul nome */
 internal fun unknownHost(e: Throwable?): Boolean {

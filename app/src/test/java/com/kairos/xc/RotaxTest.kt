@@ -46,4 +46,27 @@ class RotaxTest {
         assertFalse(RotBadge.ponteText("warn").contains("http"))
         assertFalse(RotBadge.ponteText("on").contains("."))
     }
+
+    @Test fun vietatoFaCambiareDns() {
+        // 16 dicembre 2026: «vietato» (403) all'accesso = il server non fa entrare questa casa: conta come «non risponde»
+        assertFalse(PortalReach.answers(403, "{}"))
+        assertFalse(PortalReach.answers(451, "<html>bloccato</html>"))
+        assertTrue(403 in DENIED && 401 in DENIED && 451 in DENIED)
+        assertFalse(404 in DENIED) // canale che non esiste: non cambia DNS
+    }
+
+    @Test fun controlloAllAperturaOgni10Minuti() {
+        val a = Playlist("pl-a", "A", "xtream", "", "http://server.esempio:8080", "u", "p", "")
+        val b = Playlist("pl-b", "B", "xtream", "", "http://nuovo.server.tv:8080", "u", "p", "")
+        var asked = 0
+        val t0 = 1_000_000_000L
+        assertTrue(PortalReach.onOpen(listOf(a, b), t0, { asked++; it.id == "pl-b" }, { true }))
+        assertEquals(2, asked)
+        assertFalse(PortalReach.onOpen(listOf(a, b), t0 + 5 * 60_000L, { asked++; true }, { true })) // prima di 10 minuti: niente
+        assertEquals(2, asked)
+        PortalReach.onOpen(listOf(a), t0 + 11 * 60_000L, { asked++; false }, { true })
+        assertEquals(3, asked)
+        assertFalse(PortalReach.onOpen(listOf(Playlist("pl-c", "C", "xtream", "", "http://altro.server.test", "u", "p", "")), t0, { asked++; true }, { false }))
+        assertEquals(3, asked) // senza DNS di riserva o non in automatico: mai
+    }
 }

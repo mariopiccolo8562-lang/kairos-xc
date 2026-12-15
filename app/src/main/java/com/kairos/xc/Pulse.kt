@@ -237,6 +237,9 @@ object Pulse {
             // 3.5.0: controllo dei server di riserva fuori visione (Portals.probe, al massimo ogni 6 ore per playlist; prima non
             // lo chiamava nessuno): la riserva è già scelta prima di un blocco. Su un thread suo, non frena le liste
             net { try { if (!App.isPlayer(App.top) && Vpns.awaitForced()) Portals.probe(K.active()) } catch (_: Throwable) {} }
+            // 16 dicembre 2026: il server in uso fa ancora entrare questa casa? Se risponde «vietato» e un DNS di riserva no, si passa
+            // a quello prima che il cliente apra un canale (PortalReach.onOpen, al massimo ogni 10 minuti)
+            net { try { if (!App.isPlayer(App.top) && Vpns.awaitForced() && PortalReach.onOpen(K.active())) Sync.start() } catch (_: Throwable) {} }
         }
         a?.stateChanged()
         // profilo in uso tolto dal pannello: di nuovo «Chi guarda?» (durante la visione al ritorno nel menu, vedi BaseActivity)

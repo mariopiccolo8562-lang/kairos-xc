@@ -39,6 +39,32 @@ object PortalReach {
         return false
     }
 
+    /**
+     * 16 dicembre 2026 (il titolare: Betty, «il dns che aveva funziona, ora ho messo un indirizzo nuovo e va: perché?»; poi «lo
+     * devi preparare… vedi se serve aggiungere altro»). Il server del DNS in uso può rispondere «vietato» (403) a una sola casa
+     * mentre agli altri risponde: le liste restavano quelle in memoria e il controllo qui sopra partiva solo scaricandole, quindi
+     * all'apertura nessuno se ne accorgeva e i canali restavano neri. Ora all'apertura dell'app (fuori visione) si chiede al server
+     * in uso se fa entrare, al massimo una volta ogni 10 minuti per lista; se no e un DNS di riserva sì, si passa a quello.
+     * Una richiesta piccola (player_api), solo in automatico e rotativo, solo con almeno un DNS di riserva.
+     */
+    private const val OPEN_EVERY_MS = 10 * 60_000L
+    private val openAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** controllo all'apertura: true se almeno una lista ha cambiato DNS */
+    fun onOpen(
+        pls: List<Playlist>, now: Long = System.currentTimeMillis(), check: (Playlist) -> Boolean = { ensure(it) },
+        eligible: (Playlist) -> Boolean = { (it.mode == "auto" || it.mode == "rot") && it.xt != null && Portals.cands(it).size >= 2 },
+    ): Boolean {
+        var any = false
+        for (p in pls) {
+            if (!eligible(p)) continue
+            if (now - (openAt[p.id] ?: 0L) < OPEN_EVERY_MS) continue
+            openAt[p.id] = now
+            if (try { check(p) } catch (_: Throwable) { false }) any = true
+        }
+        return any
+    }
+
     private fun ask(p: Playlist, host: String): Boolean {
         val x = p.xt ?: return true
         return try {
