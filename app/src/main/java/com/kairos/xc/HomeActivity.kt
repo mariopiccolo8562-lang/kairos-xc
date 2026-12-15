@@ -391,11 +391,33 @@ class HomeActivity : BaseActivity() {
     private fun tuneRun() {
         Ui.dialog(this, "✨ Migliora la visione", "Faccio un controllo completo per circa 30 secondi: internet, il server della tua lista, la TV e il Wi-Fi. Poi regolo da solo tutto quello che serve per vedere fluido.\n\nPotrai sempre tornare come prima.", "Inizia", "Annulla") {
             tuning = true; tuneTile()
+            // conto alla rovescia (15 dicembre 2026, il titolare: «un conto alla rovescia per fargli capire che dura 30 secondi»)
+            val total = 32
+            val box = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(48, 24, 48, 8) }
+            val num = TextView(this).apply { textSize = 40f; gravity = android.view.Gravity.CENTER; setTextColor(0xFFFFD54F.toInt()) }
+            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = total; progress = 0 }
+            val phase = TextView(this).apply { textSize = 15f; gravity = android.view.Gravity.CENTER; setPadding(0, 16, 0, 0) }
+            box.addView(num); box.addView(bar); box.addView(phase)
+            val dlg = try { android.app.AlertDialog.Builder(this).setTitle("✨ Controllo in corso").setView(box).setCancelable(false).show() } catch (_: Exception) { null }
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            var running = true
+            val tick = object : Runnable { override fun run() {
+                if (!running) return
+                val el = ((android.os.SystemClock.elapsedRealtime() - t0) / 1000).toInt()
+                val left = total - el
+                num.text = if (left > 0) "$left" else "…"
+                bar.progress = el.coerceAtMost(total)
+                if (left <= 0) phase.text = "Quasi fatto…"
+                App.main.postDelayed(this, 1000)
+            } }
+            phase.text = "Misuro la connessione internet…"
+            tick.run()
             bg {
-                val c = TuneCheck.run({ App.isPlayer(App.top) }) { msg -> ui { Ui.toast(msg) } }
+                val c = TuneCheck.run({ App.isPlayer(App.top) }) { msg -> ui { phase.text = msg } }
                 val p = Tune.plan(c)
                 Tune.apply(p)
                 ui {
+                    running = false; App.main.removeCallbacks(tick); try { dlg?.dismiss() } catch (_: Exception) {}
                     tuning = false; tuneTile()
                     val txt = "Cosa ho trovato:\n• " + p.found.joinToString("\n• ") + "\n\nCosa ho regolato:\n• " + p.done.joinToString("\n• ") +
                         (if (p.lite != null) "\n\nLa modalità leggera vale dalla prossima apertura dell'app." else "") +
