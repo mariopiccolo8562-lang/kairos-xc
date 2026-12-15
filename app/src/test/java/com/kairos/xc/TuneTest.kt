@@ -2,38 +2,54 @@ package com.kairos.xc
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** «✨ Migliora la visione» (15 dicembre 2026): le scelte secondo rete, TV e fermate */
+/** «✨ Migliora la visione» (15 dicembre 2026): tutte le voci decise dal controllo completo */
 class TuneTest {
-    @Test fun tvDebole() {
-        val p = Tune.plan(80.0, 5.0, "D", 0)
-        assertEquals("720", p.set["p.quality"]); assertEquals("5", p.set["p.start"]); assertEquals("on", p.lite)
+    private fun r(dl: Double = 80.0, jitter: Double = 5.0, lineOk: Boolean = true, gap: Long = 300, dev: String = "O", ram: Int = 2000,
+                  hw: Boolean = true, wifi: Boolean = false, rssi: Int = 0, stalls: Int = 0) =
+        TuneCheck.Result(dl = dl, jitter = jitter, lineOk = lineOk, lineKbps = 6000, lineGapMs = gap, dev = dev, ramMb = ram, hw1080 = hw, wifi = wifi, rssi = rssi, stalls = stalls)
+
+    @Test fun tutteLeVociSempreDecise() {
+        for (x in listOf(r(), r(dl = 3.0), r(dev = "D", ram = 900), r(gap = 3000), r(jitter = 50.0), r(wifi = true, rssi = -80), r(lineOk = false, dl = -1.0))) {
+            val p = Tune.plan(x)
+            for (k in listOf("p.start", "p.solid", "o.liveFmt", "p.buffer", "p.quality", "o.engLive", "o.hw", "o.adaptQ", "o.drainQ", "o.simple")) assertTrue(k, p.set.containsKey(k))
+            assertEquals("on", p.set["p.solid"]); assertEquals("ts", p.set["o.liveFmt"])
+            assertTrue(p.found.isNotEmpty() && p.done.isNotEmpty())
+        }
+    }
+    @Test fun lineaBuona_niente_cambi_di_qualita() {
+        val p = Tune.plan(r())
+        assertEquals("3", p.set["p.start"]); assertEquals("false", p.set["o.adaptQ"]); assertEquals("false", p.set["o.drainQ"])
+        assertEquals("auto", p.set["p.quality"]); assertEquals("off", p.set["o.simple"]); assertNull(p.lite)
+    }
+    @Test fun serverCheSiFerma() {
+        val p = Tune.plan(r(gap = 3000))
+        assertEquals("8", p.set["p.start"]); assertEquals("on", p.set["o.simple"]); assertEquals("stable", p.set["p.buffer"])
+        // rete buona ma tante fermate: è il server
+        assertEquals("on", Tune.plan(r(stalls = 8)).set["o.simple"])
     }
     @Test fun reteLenta() {
-        val p = Tune.plan(4.0, 5.0, "N", 0)
-        assertEquals("8", p.set["p.start"]); assertEquals("720", p.set["p.quality"]); assertNull(p.lite)
+        val p = Tune.plan(r(dl = 4.0))
+        assertEquals("8", p.set["p.start"]); assertEquals("720", p.set["p.quality"]); assertEquals("true", p.set["o.drainQ"])
     }
-    @Test fun reteConCali() {
-        assertEquals("6", Tune.plan(50.0, 45.0, "O", 0).set["p.start"])
-        assertEquals("6", Tune.plan(50.0, 5.0, "O", 6).set["p.start"])
-        assertEquals("8", Tune.plan(50.0, 5.0, "O", 12).set["p.start"])
-        assertEquals("6", Tune.plan(9.0, 5.0, "N", 0).set["p.start"])
+    @Test fun tvDebole() {
+        val p = Tune.plan(r(dev = "D", ram = 900))
+        assertEquals("on", p.lite); assertEquals("exo", p.set["o.engLive"]); assertEquals("1080", p.set["p.quality"]); assertEquals("off", p.set["o.homeArt"])
+        assertEquals("720", Tune.plan(r(dev = "D", ram = 900, hw = false)).set["p.quality"])
     }
-    @Test fun reteBuona() {
-        val p = Tune.plan(90.0, 4.0, "O", 1)
-        assertEquals("3", p.set["p.start"]); assertEquals("auto", p.set["p.quality"]); assertEquals("on", p.set["p.solid"])
-    }
-    @Test fun velocitaNonMisurata() {
-        // senza misura si decide dalla TV e dalle fermate
-        assertEquals("3", Tune.plan(-1.0, 0.0, "O", 0).set["p.start"])
-        assertEquals("5", Tune.plan(-1.0, 0.0, "D", 0).set["p.start"])
+    @Test fun wifiDebole() {
+        val p = Tune.plan(r(wifi = true, rssi = -80))
+        assertEquals("6", p.set["p.start"]); assertTrue(p.done.any { it.contains("router") })
+        // Wi-Fi debole con tante fermate: non è colpa del server
+        assertEquals("off", Tune.plan(r(wifi = true, rssi = -80, stalls = 8)).set["o.simple"])
     }
     @Test fun valoriAmmessi() {
-        for (dl in listOf(-1.0, 3.0, 9.0, 40.0)) for (d in listOf("D", "N", "O")) for (s in listOf(0, 6, 12)) {
-            val p = Tune.plan(dl, 10.0, d, s)
-            assertEquals(true, p.set["p.start"] in listOf("3", "5", "6", "7", "8"))
-            assertEquals(true, p.set["p.quality"] in listOf("auto", "720"))
-        }
+        val ok = mapOf("p.start" to listOf("3", "5", "6", "7", "8"), "p.buffer" to listOf("fast", "balanced", "stable", "mt"), "p.quality" to listOf("auto", "max", "1080", "720", "480"),
+            "o.engLive" to listOf("auto", "exo", "vlc"), "o.hw" to listOf("auto", "on", "off"), "o.adaptQ" to listOf("true", "false"), "o.drainQ" to listOf("true", "false"),
+            "o.simple" to listOf("off", "on"), "o.liveFmt" to listOf("ts", "hls", "auto"), "p.solid" to listOf("off", "on"), "o.homeArt" to listOf("on", "off"))
+        for (x in listOf(r(), r(dl = 3.0), r(dev = "D"), r(gap = 3000), r(jitter = 50.0), r(lineOk = false, dl = -1.0)))
+            for ((k, v) in Tune.plan(x).set) assertTrue("$k=$v", v in ok.getValue(k))
     }
 }
