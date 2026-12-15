@@ -295,6 +295,8 @@ object Remote {
                 "ask" -> Assist.ask(id, args[id]) { ok, info -> done(id, ok, info) }
                 // diagnostica: una riga con memoria, video in corso e rete (vedi Assist e DiagLine)
                 "diag" -> Assist.diag { ok, info -> done(id, ok, info) }
+                // «Prova le strade» (15 dicembre 2026): il server della linea senza Ponte, in modi diversi (vedi Strade)
+                "strade" -> Strade.start(args[id]) { ok, info -> ui { done(id, ok, info) } }
                 else -> done(id, false, "comando non supportato")
             }
         } catch (t: Throwable) {
