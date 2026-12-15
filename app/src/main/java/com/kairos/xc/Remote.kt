@@ -156,7 +156,12 @@ object Remote {
     }
 
     /** impostazioni attuali dell'app, con le stesse chiavi del pannello */
-    fun snapshot(): JSONObject = JSONObject()
+    fun snapshot(): JSONObject = snapshot0().also { o ->
+        // ROTAX visibile (16 dicembre 2026): quale DNS usa ogni lista e l'ultimo cambio (vedi PortalReach.report)
+        try { PortalReach.report().takeIf { it.isNotEmpty() }?.let { o.put("_rx", it) }; Store.rotaxLast.takeIf { it.isNotEmpty() }?.let { o.put("_rxl", it.take(60)) } } catch (_: Throwable) {}
+    }
+
+    private fun snapshot0(): JSONObject = JSONObject()
         .put("lite", Store.liteMode)
         .put("liteOn", if (App.max) "max" else if (App.lite) "on" else "off")
         .put("preview", Store.preview)

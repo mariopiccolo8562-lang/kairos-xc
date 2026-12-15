@@ -21,7 +21,7 @@ object PortalReach {
     }
 
     /** true se ha cambiato server; [probe] = il server risponde? (nei test si finge) */
-    fun ensure(p: Playlist, probe: (String) -> Boolean = { h -> ask(p, h) }): Boolean {
+    fun ensure(p: Playlist, probe: (String) -> Boolean = { h -> ask(p, h) }, why: String = "liste"): Boolean {
         if (p.mode != "auto" && p.mode != "rot") return false
         if (p.xt == null) return false
         val cands = Portals.cands(p)
@@ -33,6 +33,7 @@ object PortalReach {
             if (probe(c)) {
                 Portals.markBad(cur, BAD_MS)
                 Store.setPortalChoice(p.id, c)
+                note(p.id, why)
                 return true
             }
         }
@@ -52,7 +53,7 @@ object PortalReach {
 
     /** controllo all'apertura: true se almeno una lista ha cambiato DNS */
     fun onOpen(
-        pls: List<Playlist>, now: Long = System.currentTimeMillis(), check: (Playlist) -> Boolean = { ensure(it) },
+        pls: List<Playlist>, now: Long = System.currentTimeMillis(), check: (Playlist) -> Boolean = { ensure(it, why = "apertura") },
         eligible: (Playlist) -> Boolean = { (it.mode == "auto" || it.mode == "rot") && it.xt != null && Portals.cands(it).size >= 2 },
     ): Boolean {
         var any = false
@@ -63,6 +64,24 @@ object PortalReach {
             if (try { check(p) } catch (_: Throwable) { false }) any = true
         }
         return any
+    }
+
+    /**
+     * «ROTAX visibile» (16 dicembre 2026, il titolare: «non puoi fare un qualcosa che io veda dal pannello che i dns girano e sono
+     * attivi in rotax?»). Nel battito (Remote.snapshot) l'app dice per ogni lista Xtream quale DNS sta usando: «id:indice/quanti/modo»
+     * (indice 0 = il principale, 1 = la prima riserva…; -1 = nessuno dei DNS del pannello) e l'ultimo cambio con il motivo.
+     * Nessun indirizzo: il pannello sa già quali sono. Al massimo 60 caratteri ciascuno (il pannello taglia lì).
+     */
+    fun report(pls: List<Playlist> = K.active(), cands: (Playlist) -> List<String> = { Portals.cands(it) }, host: (Playlist) -> String = { Portals.host(it) }): String =
+        pls.filter { it.isXtream }.take(2).joinToString(";") { p ->
+            val c = cands(p); val h = host(p)
+            val i = c.indexOfFirst { PortalCands.key(it) == PortalCands.key(h) }
+            "${p.id.take(14)}:$i/${c.size}/${p.mode.take(4)}"
+        }.take(60)
+
+    /** ultimo cambio di DNS: «secondi|motivo|id lista» (motivi: liste, apertura, vietato, canale) */
+    fun note(plId: String, why: String, now: Long = System.currentTimeMillis()) {
+        try { Store.rotaxLast = "${now / 1000}|${why.take(10)}|${plId.take(14)}" } catch (_: Throwable) {}
     }
 
     private fun ask(p: Playlist, host: String): Boolean {

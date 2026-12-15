@@ -69,4 +69,16 @@ class RotaxTest {
         assertFalse(PortalReach.onOpen(listOf(Playlist("pl-c", "C", "xtream", "", "http://altro.server.test", "u", "p", "")), t0, { asked++; true }, { false }))
         assertEquals(3, asked) // senza DNS di riserva o non in automatico: mai
     }
+
+    @Test fun rotaxVisibileNelBattito() {
+        val a = Playlist("pl-a", "A", "xtream", "", "http://server.esempio:8080", "u", "p", "", mode = "auto")
+        val b = Playlist("pl-b", "B", "xtream", "", "http://nuovo.server.tv:8080", "u", "p", "", mode = "rot")
+        val m3u = Playlist("pl-m", "M", "m3u", "http://x.test/lista.m3u", "", "", "", "")
+        val c = mapOf("pl-a" to listOf("http://server.esempio:8080", "http://nuovo.server.tv:8080"), "pl-b" to listOf("http://nuovo.server.tv:8080"))
+        val h = mapOf("pl-a" to "http://nuovo.server.tv:8080", "pl-b" to "http://nuovo.server.tv:8080")
+        val r = PortalReach.report(listOf(a, m3u, b), { c[it.id] ?: emptyList() }, { h[it.id] ?: "" })
+        assertEquals("pl-a:1/2/auto;pl-b:0/1/rot", r) // pl-a sulla riserva, pl-b senza riserva; le M3U non contano
+        assertFalse(r.contains("server") || r.contains("http"))
+        assertTrue(r.length <= 60)
+    }
 }

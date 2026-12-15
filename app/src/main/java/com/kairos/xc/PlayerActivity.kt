@@ -768,7 +768,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     showSpin()
                     val e0 = error
                     Thread({
-                        val sw = try { PortalReach.ensure(pl0) } catch (_: Throwable) { false }
+                        val sw = try { PortalReach.ensure(pl0, why = "vietato") } catch (_: Throwable) { false }
                         App.main.post {
                             if (isFinishing || player == null) return@post
                             if (sw) {
@@ -1279,6 +1279,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     if (live) { chanOrigin = switched.second; chanOriginId = curId }
                     lastSrv = switched.first
                     lastAction = "server di riserva"
+                    if (mark) PortalReach.note(p.id, "canale") // ROTAX visibile: il cambio si vede nel pannello
                     // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
                     startUrl(if (live) null else player?.currentPosition)
                     true

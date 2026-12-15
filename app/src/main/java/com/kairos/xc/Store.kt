@@ -170,6 +170,10 @@ object Store {
     var rcv: String
         get() = s("rcv")
         set(v) = put("rcv", v)
+    /** ROTAX visibile (16 dicembre 2026): ultimo cambio di DNS «secondi|motivo|id lista» (vedi PortalReach.note) */
+    var rotaxLast: String
+        get() = s("rotaxLast")
+        set(v) = put("rotaxLast", v)
     /** auto | on | max | off (quella imposta dal pannello vince) */
     /** controllo genitori (attivo di serie), PIN scelto dal cliente (vuoto = 0000) e ultimo rinvio della scelta del PIN */
     var parental: Boolean
