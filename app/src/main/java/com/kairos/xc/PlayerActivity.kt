@@ -301,6 +301,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var slotTries = 0
     /** 16 dicembre 2026: accesso al server già controllato dopo un «vietato» su questo canale (vedi DENIED) */
     private var denyChecked = false
+    /** partenza veloce dall'anteprima già usata da questo schermo (vale solo per il primo lettore) */
+    private var fastUsed = false
     private val slotR = Runnable { if (!isFinishing && player != null) startUrl() }
     /** discesa anticipata in corso: versione da cui si è scesi (0 = nessuna) e quando; versioni leggere che non partivano */
     private var drainFrom = 0L
@@ -573,6 +575,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         playerCls = Line.cls()
         playerNet = Line.net()
         hlsCap = 0
+        // partenza veloce solo per il primo lettore arrivando dall'anteprima (vedi Players.fastStart)
+        if (live && !fastUsed && intent.getBooleanExtra("fromPv", false)) { fastUsed = true; Players.fastStart = true }
         val p = Players.build(this, live, soft, cls = playerCls, net = playerNet)
         player = p
         pv.player = p
@@ -645,6 +649,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; drainFrom = 0L }
                     if (startCushionArmed) { startCushionArmed = false; startCushion() }
                     seeking = false
+                    if (!firstReady) Players.onFullReady?.let { cb -> Players.onFullReady = null; try { cb() } catch (_: Throwable) {} } // l'anteprima tenuta accesa si spegne
                     firstReady = true
                     reconnects = 0
                     giveUps = 0

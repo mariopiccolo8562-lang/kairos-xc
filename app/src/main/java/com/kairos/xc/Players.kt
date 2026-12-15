@@ -35,6 +35,17 @@ object Players {
     class Buf(val min: Int, val max: Int, val start: Int, val rebuffer: Int, val mb: Int, val back: Int)
 
     /**
+     * Partenza veloce dall'anteprima (16 dicembre 2026, il titolare: «quando clicco il canale va in anteprima in 2 secondi, poi a schermo
+     * intero ci mette 5/6 secondi… anche IBO One si apre molto veloce»). Il canale ha appena dimostrato di andare nel riquadro: il
+     * lettore a schermo intero parte con [FAST_START_MS] di video invece della scorta piena; la scorta la riempie poi la tolleranza ai
+     * cali mentre si guarda. Dopo un blocco vale la scorta piena (rebuffer), come sempre. Vale solo per il prossimo lettore creato.
+     */
+    const val FAST_START_MS = 1_500
+    @Volatile var fastStart = false
+    /** schermo intero pronto (primo fotogramma): chi aspetta (l'anteprima tenuta accesa, LiveActivity) lo sa e si spegne */
+    @Volatile var onFullReady: (() -> Unit)? = null
+
+    /**
      * 3.5.3 (8 dicembre 2026, il titolare: «mi dicono tutti che MirkoTeam va meglio»): «Come MirkoTeam» = scorta grande prima
      * di partire e dopo un blocco (8 s), invece di 0,8-1,5 s e 3-6 s. MirkoTeam (app OTTRun) è impostato con 10 s di scorta di
      * ExoPlayer: parte qualche secondo dopo ma non si ferma a ogni calo del Wi-Fi. Con la scorta corta un canale su una rete al
@@ -186,7 +197,9 @@ object Players {
             .setBackBuffer(0, false)
             .build()
         else {
-            val b = buf(live, cls)
+            val b0 = buf(live, cls)
+            val b = if (live && fastStart) Buf(b0.min, b0.max, minOf(b0.start, FAST_START_MS), b0.rebuffer, b0.mb, b0.back) else b0
+            fastStart = false
             DefaultLoadControl.Builder()
                 // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
                 .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)

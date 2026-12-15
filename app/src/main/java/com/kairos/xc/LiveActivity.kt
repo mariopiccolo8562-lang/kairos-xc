@@ -151,6 +151,7 @@ class LiveActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (handoff) handoffEnd() // di ritorno dallo schermo intero prima del suo primo fotogramma: l'anteprima si spegne
         App.main.removeCallbacks(openTick); App.main.post(openTick)
         favSet = Store.favs("live")
         // portale o profilo cambiati mentre si guardava (pannello, Impostazioni): elenco del portale giusto
@@ -165,7 +166,7 @@ class LiveActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         App.main.removeCallbacks(openTick)
-        stopVideo()
+        if (!handoff) stopVideo() // passaggio allo schermo intero: l'anteprima si spegne da sola (handoffEnd)
     }
 
     /** «Disconnetti» dal pannello: anche l'anteprima nel riquadro si ferma, in silenzio (prima continuava sotto l'avviso) */
@@ -175,7 +176,7 @@ class LiveActivity : BaseActivity() {
 
     override fun onStop() {
         super.onStop()
-        releaseVideo() // lettore dell'anteprima liberato: si ricrea al prossimo OK
+        if (!handoff) releaseVideo() // lettore dell'anteprima liberato: si ricrea al prossimo OK (nel passaggio lo libera handoffEnd)
     }
 
     override fun onDestroy() {
@@ -481,13 +482,39 @@ class LiveActivity : BaseActivity() {
 
     private fun playRow(id: Long, k: String) {
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
-        stopVideo()
-        releaseVideo() // un solo decoder alla volta: l'anteprima si chiude prima dello schermo intero
+        val target = if (Remote.engine("live") == "vlc") VlcActivity::class.java else PlayerActivity::class.java
+        /* 16 dicembre 2026 (il titolare: «anche IBO One si apre molto veloce, il fornitore permette la doppia apertura per circa 2/3
+           secondi»): arrivando dall'anteprima dello STESSO canale, lo schermo intero parte con poca scorta (Players.fastStart) e, sulle TV
+           che reggono due video insieme, l'anteprima resta accesa finché lo schermo intero non mostra il primo fotogramma (al massimo
+           [HANDOFF_MS]): niente schermo nero né attesa. Sulle chiavette deboli resta «un decoder alla volta» */
+        val fromPv = previewId != 0L && previewK == k
+        val keep = fromPv && target == PlayerActivity::class.java && !App.lite && !App.tiny && !App.max && Line.device() != "D"
+        if (keep) {
+            handoff = true
+            Players.onFullReady = { App.main.post { handoffEnd() } }
+            App.main.removeCallbacks(handoffR); App.main.postDelayed(handoffR, HANDOFF_MS)
+        } else {
+            stopVideo()
+            releaseVideo() // un solo decoder alla volta: l'anteprima si chiude prima dello schermo intero
+        }
         Store.setLastLive(id, k)
         lastFullK = k
-        val target = if (Remote.engine("live") == "vlc") VlcActivity::class.java else PlayerActivity::class.java
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id), 7)
+        startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("fromPv", fromPv), 7)
+    }
+
+    /** anteprima tenuta accesa mentre parte lo schermo intero (vedi playRow) */
+    private var handoff = false
+    private val HANDOFF_MS = 3_000L
+    private val handoffR = Runnable { handoffEnd() }
+    private fun handoffEnd() {
+        if (!handoff) return
+        handoff = false
+        Players.onFullReady = null
+        App.main.removeCallbacks(handoffR)
+        previewId = 0 // lo schermo intero ha già detto al pannello cosa si guarda: niente «watch(null)» da qui
+        stopVideo()
+        if (!hasWindowFocus() || isFinishing) releaseVideo()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
