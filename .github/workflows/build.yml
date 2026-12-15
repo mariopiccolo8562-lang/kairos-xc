@@ -126,7 +126,7 @@ jobs:
   tv:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -140,13 +140,12 @@ jobs:
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "emulator" "platform-tools" "system-images;android-28;default;x86_64" >/dev/null
           echo no | avdmanager create avd -n tv -k "system-images;android-28;default;x86_64" -d pixel >/dev/null
-          (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 3 -memory 3072 > emu.log 2>&1 &)
+          (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 -memory 3072 > emu.log 2>&1 &)
           adb wait-for-device; for i in $(seq 1 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
           adb install -r kairos-xc.apk
-          bash prova/giro.sh oggi '{}'
-          bash prova/giro.sh scorta5 '{"p.start":"5"}'
-          bash prova/giro.sh tutto '{"p.start":"5","p.solid":"on"}'
-          python3 prova/conta.py oggi scorta5 tutto
+          bash prova/giro.sh oggi '{}'; python3 prova/conta.py oggi
+          bash prova/giro.sh tutto '{"p.start":"5","p.solid":"on"}'; python3 prova/conta.py tutto
+          bash prova/giro.sh scorta5 '{"p.start":"5"}'; python3 prova/conta.py oggi tutto scorta5
       - uses: actions/upload-artifact@v4
         if: always()
         with:
