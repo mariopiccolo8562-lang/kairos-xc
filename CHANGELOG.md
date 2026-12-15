@@ -8,6 +8,8 @@
   stesso canale prima di cambiare formato o versione).
 - **Tolleranza ai cali del server** (voce `p.solid`, spenta di serie, solo diretta in TS): se il server chiude o tace, XC si riattacca
   allo stesso canale mentre va avanti il video già scaricato; riempimento dolce (1%) fino a 10 secondi; Wi-Fi sveglio durante la visione.
+- **http di serie** (voce `net.scheme` del pannello): l'app usa l'indirizzo dei server così come lo dà il pannello e non passa più a
+  https da sola. Con «Automatico» torna il comportamento della 3.6.6 (prova l'https del server); «https» lo decide il pannello.
 - **Liste**: se film o serie non arrivano, gli altri pezzi si scaricano lo stesso e quello mancato si richiede una volta alla fine.
 
 ## 3.6.6 — ritorno alla 3.6.4 (13 dicembre 2026)
