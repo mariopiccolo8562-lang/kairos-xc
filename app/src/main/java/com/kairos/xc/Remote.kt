@@ -85,6 +85,8 @@ object Remote {
     /** «Blocca contenuti per adulti» deciso dal pannello (voce «o.lockAdult»: true/false), null = decide il cliente (vedi [Parental.on]) */
     val lockAdult: Boolean? get() = when (str("o.lockAdult")?.lowercase()) { "true", "yes", "on" -> true; "false", "no", "off" -> false; else -> null }
     fun imposed(k: String): Boolean = str(k) != null
+    /** voce accesa dal pannello (on) */
+    fun flag(k: String): Boolean = str(k) == "on"
     fun value(k: String): String? {
         val values = playerValues[k] ?: return null
         return rc().opt(k)?.toString()?.takeIf { it in values }

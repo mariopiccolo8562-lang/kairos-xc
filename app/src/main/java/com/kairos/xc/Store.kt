@@ -182,6 +182,15 @@ object Store {
         get() = p.getLong("pinLater", 0L)
         set(v) = p.edit().putLong("pinLater", v).apply()
     /** senza il permesso «lite» del cliente vale quella imposta dal pannello, altrimenti «auto» (la scelta salvata resta per dopo) */
+    /** «✨ Migliora la visione» (Tune): valori di prima (JSON, vuoto = non applicato) e ore delle fermate degli ultimi 7 giorni */
+    var tunePrev: String
+        get() = s("tunePrev", "")
+        set(v) = put("tunePrev", v)
+    var tuneStalls: String
+        get() = s("tuneStalls", "")
+        set(v) = put("tuneStalls", v)
+    /** scelta del cliente sulla modalità leggera, senza quella del pannello (per «Come prima») */
+    fun liteRaw(): String = s("liteMode", "auto")
     var liteMode: String
         get() = Remote.lite ?: (if (K.liteAllowed()) s("liteMode", "auto") else "auto")
         set(v) = put("liteMode", v)

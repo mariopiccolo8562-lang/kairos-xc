@@ -1583,6 +1583,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (Line.bw > 0) o.put("bw", Math.round(Line.bw / 100_000.0) / 10.0)
         if (live) o.put("var", variantLabel())
         if (waitMs >= 0) o.put("wait", waitMs)
+        if (live && problem != "unreach") Tune.stallNote() // per «✨ Migliora la visione»: solo l'ora, sul dispositivo
         Telemetry.add(o) // coda unica dell'app, ultimi 60, svuotata a ogni battito del pannello (Pulse) o entro un minuto
         // non è partito per un errore di rete: in silenzio si controlla se è la rete del cliente che non arriva al server (IspProbe)
         if (outcome == "non risolto" && problem != "unreach") IspProbe.check(curUrl(), err, title, eventId(), if (live) "live" else kind)

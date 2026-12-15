@@ -349,6 +349,7 @@ class HomeActivity : BaseActivity() {
     override fun onDnsChanged() {
         rotTile()
         ponTile()
+        tuneTile()
         val tile = findViewById<View>(R.id.dns) ?: return
         val st = dnsState()
         tile.visibility = View.VISIBLE // 24 novembre 2026: sempre in vista, grigia se il fornitore non lo ha acceso
@@ -371,6 +372,41 @@ class HomeActivity : BaseActivity() {
         tile.alpha = if (st == null) 0.75f else 1f
         tile.contentDescription = "PONTE " + RotBadge.ponteText(st ?: "")
         tile.setOnClickListener { Ui.toast(RotBadge.ponteText(st ?: "")) }
+    }
+
+    /** riquadro «✨ MIGLIORA» / «↩ COME PRIMA» (vedi [Tune]); c'è solo se il pannello lo accende */
+    private var tuning = false
+    private fun tuneTile() {
+        val tile = findViewById<View>(R.id.tune) ?: return
+        if (!Tune.shown()) { tile.visibility = View.GONE; return }
+        tile.visibility = View.VISIBLE
+        val on = Tune.applied
+        findViewById<TextView>(R.id.tuneLabel).text = if (tuning) "MISURO…" else if (on) "COME\nPRIMA" else "MIGLIORA"
+        val c = if (on) 0xFF2EE59D.toInt() else 0xFFFFD54F.toInt()
+        findViewById<ImageView>(R.id.tuneIcon).imageTintList = android.content.res.ColorStateList.valueOf(c)
+        findViewById<TextView>(R.id.tuneLabel).setTextColor(c)
+        tile.contentDescription = if (on) "Torna alle impostazioni di prima" else "Migliora la visione"
+        tile.setOnClickListener { if (!tuning) { if (Tune.applied) tuneUndo() else tuneRun() } }
+    }
+    private fun tuneRun() {
+        Ui.dialog(this, "✨ Migliora la visione", "Misuro la connessione e la TV per circa 20 secondi, poi scelgo le impostazioni migliori per te.\n\nPotrai sempre tornare come prima.", "Inizia", "Annulla") {
+            tuning = true; tuneTile()
+            bg {
+                val r = try { SpeedTest.measure { App.isPlayer(App.top) } } catch (_: Exception) { null }
+                val p = Tune.plan(r?.dl ?: -1.0, r?.jitter ?: 0.0, Line.device(), Tune.stalls())
+                Tune.apply(p)
+                ui {
+                    tuning = false; tuneTile()
+                    val speed = if (r != null) "Velocità misurata: ${Math.round(r.dl)} Mbit/s.\n\n" else "Non sono riuscito a misurare la velocità: ho scelto in base alla TV.\n\n"
+                    Ui.dialog(this, "✨ Fatto", speed + p.why + "." + (if (p.lite != null) "\n\nLa modalità leggera vale dalla prossima apertura dell'app." else "") + "\n\nSe qualcosa non ti piace, premi «COME PRIMA» nella Home.")
+                }
+            }
+        }
+    }
+    private fun tuneUndo() {
+        Ui.dialog(this, "↩ Come prima", "Rimetto le impostazioni che avevi prima di «Migliora la visione»?", "Sì", "No") {
+            Tune.undo(); tuneTile(); Ui.toast("Impostazioni di prima rimesse")
+        }
     }
 
     private fun rotTile() {
