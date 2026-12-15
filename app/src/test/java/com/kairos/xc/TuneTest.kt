@@ -53,3 +53,17 @@ class TuneTest {
             for ((k, v) in Tune.plan(x).set) assertTrue("$k=$v", v in ok.getValue(k))
     }
 }
+
+class TuneAutoTest {
+    private val H = 3600_000L
+    @Test fun primaVolta() = assertTrue(Tune.autoDue(10 * H, 0L, false, 0))
+    @Test fun unaVoltaAlGiorno() {
+        assertEquals(false, Tune.autoDue(10 * H, 5 * H, false, 0))
+        assertTrue(Tune.autoDue(30 * H, 5 * H, false, 0))
+    }
+    @Test fun primaSeSiFerma() {
+        assertTrue(Tune.autoDue(5 * H + 20 * 60_000L, 5 * H, false, 3))
+        assertEquals("non subito dopo un controllo", false, Tune.autoDue(5 * H + 5 * 60_000L, 5 * H, false, 3))
+    }
+    @Test fun dopoComePrimaMai() = assertEquals(false, Tune.autoDue(99 * H, -1L, true, 9))
+}

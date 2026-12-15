@@ -186,6 +186,10 @@ object Store {
     var tunePrev: String
         get() = s("tunePrev", "")
         set(v) = put("tunePrev", v)
+    /** ultimo controllo di «Migliora la visione» (ms, 0 = mai) */
+    var tuneAt: Long
+        get() = s("tuneAt", "0").toLongOrNull() ?: 0L
+        set(v) = put("tuneAt", v.toString())
     var tuneStalls: String
         get() = s("tuneStalls", "")
         set(v) = put("tuneStalls", v)

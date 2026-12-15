@@ -382,14 +382,25 @@ class HomeActivity : BaseActivity() {
         tile.visibility = View.VISIBLE
         val on = Tune.applied
         findViewById<TextView>(R.id.tuneLabel).text = if (tuning) "MISURO…" else if (on) "COME\nPRIMA" else "MIGLIORA"
-        val c = if (on) 0xFF2EE59D.toInt() else 0xFFFFD54F.toInt()
+        // «Come prima» in rosso (15 dicembre 2026, il titolare: «per dare l'idea al cliente che è meglio lasciare attivato l'automatismo»)
+        val c = if (tuning) 0xFFFFD54F.toInt() else if (on) 0xFFFF5A5A.toInt() else 0xFFFFD54F.toInt()
         findViewById<ImageView>(R.id.tuneIcon).imageTintList = android.content.res.ColorStateList.valueOf(c)
         findViewById<TextView>(R.id.tuneLabel).setTextColor(c)
         tile.contentDescription = if (on) "Torna alle impostazioni di prima" else "Migliora la visione"
-        tile.setOnClickListener { if (!tuning) { if (Tune.applied) tuneUndo() else tuneRun() } }
+        tile.setOnClickListener { if (!tuning) { if (Tune.applied) tuneUndo() else tuneRun(false) } }
+        tuneAuto()
     }
-    private fun tuneRun() {
-        Ui.dialog(this, "✨ Migliora la visione", "Faccio un controllo completo per circa 30 secondi: internet, il server della tua lista, la TV e il Wi-Fi. Poi regolo da solo tutto quello che serve per vedere fluido.\n\nPotrai sempre tornare come prima.", "Inizia", "Annulla") {
+    /** controllo automatico in silenzio, dalla Home e mai durante la visione (vedi [Tune.autoDue]) */
+    private var autoQueued = false
+    private fun tuneAuto() {
+        if (tuning || autoQueued || App.isPlayer(App.top)) return
+        val now = System.currentTimeMillis()
+        if (!Tune.autoDue(now, Store.tuneAt, Tune.undone, Tune.stallsHourSince(Store.tuneAt, now))) return
+        autoQueued = true
+        App.main.postDelayed({ autoQueued = false; if (!tuning && !isFinishing && !App.isPlayer(App.top) && Tune.shown()) tuneRun(true) }, 8_000L)
+    }
+    private fun tuneRun(quiet: Boolean) {
+        val go = {
             tuning = true; tuneTile()
             // conto alla rovescia (15 dicembre 2026, il titolare: «un conto alla rovescia per fargli capire che dura 30 secondi»)
             val total = 32
@@ -398,7 +409,7 @@ class HomeActivity : BaseActivity() {
             val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = total; progress = 0 }
             val phase = TextView(this).apply { textSize = 15f; gravity = android.view.Gravity.CENTER; setPadding(0, 16, 0, 0) }
             box.addView(num); box.addView(bar); box.addView(phase)
-            val dlg = try { android.app.AlertDialog.Builder(this).setTitle("✨ Controllo in corso").setView(box).setCancelable(false).show() } catch (_: Exception) { null }
+            val dlg = if (quiet) null else try { android.app.AlertDialog.Builder(this).setTitle("✨ Controllo in corso").setView(box).setCancelable(false).show() } catch (_: Exception) { null }
             val t0 = android.os.SystemClock.elapsedRealtime()
             var running = true
             val tick = object : Runnable { override fun run() {
@@ -411,24 +422,33 @@ class HomeActivity : BaseActivity() {
                 App.main.postDelayed(this, 1000)
             } }
             phase.text = "Misuro la connessione internet…"
-            tick.run()
+            if (!quiet) tick.run()
             bg {
                 val c = TuneCheck.run({ App.isPlayer(App.top) }) { msg -> ui { phase.text = msg } }
                 val p = Tune.plan(c)
                 Tune.apply(p)
+                Store.tuneAt = System.currentTimeMillis()
                 ui {
                     running = false; App.main.removeCallbacks(tick); try { dlg?.dismiss() } catch (_: Exception) {}
                     tuning = false; tuneTile()
-                    val txt = "Cosa ho trovato:\n• " + p.found.joinToString("\n• ") + "\n\nCosa ho regolato:\n• " + p.done.joinToString("\n• ") +
-                        (if (p.lite != null) "\n\nLa modalità leggera vale dalla prossima apertura dell'app." else "") +
-                        "\n\nSe qualcosa non ti piace, premi «COME PRIMA» nella Home."
-                    Ui.dialog(this, "✨ Fatto", txt)
+                    if (quiet) Ui.toast("✨ Visione migliorata in automatico") else tuneResult(p)
                 }
             }
         }
+        if (quiet) go() else Ui.dialog(this, "✨ Migliora la visione", "Faccio un controllo completo per circa 30 secondi: internet, il server della tua lista, la TV e il Wi-Fi. Poi regolo da solo tutto quello che serve per vedere fluido.\n\nPotrai sempre tornare come prima.", "Inizia", "Annulla") { go() }
+    }
+    /** risultato in una finestra che scorre, testo a sinistra: niente righe tagliate (15 dicembre 2026, foto del titolare) */
+    private fun tuneResult(p: Tune.Plan) {
+        if (isFinishing) return
+        val txt = "Cosa ho trovato:\n• " + p.found.joinToString("\n• ") + "\n\nCosa ho regolato:\n• " + p.done.joinToString("\n• ") +
+            (if (p.lite != null) "\n\nLa modalità leggera vale dalla prossima apertura dell'app." else "") +
+            "\n\nD'ora in poi controllo da solo ogni giorno e quando la visione si ferma. Ti consiglio di lasciarlo così."
+        val tv = TextView(this).apply { text = txt; textSize = 16f; gravity = android.view.Gravity.START; setPadding(56, 20, 56, 12); setLineSpacing(0f, 1.15f) }
+        val sv = android.widget.ScrollView(this).apply { addView(tv) }
+        try { android.app.AlertDialog.Builder(this).setTitle("✨ Fatto").setView(sv).setPositiveButton("OK", null).show() } catch (_: Exception) {}
     }
     private fun tuneUndo() {
-        Ui.dialog(this, "↩ Come prima", "Rimetto le impostazioni che avevi prima di «Migliora la visione»?", "Sì", "No") {
+        Ui.dialog(this, "↩ Come prima", "Rimetto le impostazioni che avevi prima?\n\nCosì l'app non si regola più da sola: la visione potrebbe fermarsi di più. Ti consigliamo di lasciare attivo «Migliora».", "Sì, come prima", "No, lascia attivo") {
             Tune.undo(); tuneTile(); Ui.toast("Impostazioni di prima rimesse")
         }
     }

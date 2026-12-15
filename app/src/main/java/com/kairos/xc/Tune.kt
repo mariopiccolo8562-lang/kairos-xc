@@ -86,6 +86,16 @@ object Tune {
         Store.tuneStalls = keep.joinToString(",")
     }
     fun stalls(now: Long = System.currentTimeMillis()): Int = stallTimes().count { now - it in 0..WEEK }
+    /** fermate dopo l'ultimo controllo, nell'ultima ora */
+    fun stallsHourSince(since: Long, now: Long = System.currentTimeMillis()): Int = stallTimes().count { it > since && now - it in 0..3600_000L }
+
+    /**
+     * Controllo automatico (15 dicembre 2026, il titolare: «fai tutto in modo automatico»), solo con il pulsante acceso dal
+     * pannello: la prima volta, poi una volta al giorno, e prima se dall'ultimo controllo ci sono state 3 fermate in un'ora.
+     * Se il cliente ha premuto «Come prima» non si rifà da solo finché non lo ripreme lui.
+     */
+    fun autoDue(now: Long, lastAt: Long, undone: Boolean, stallsHour: Int): Boolean =
+        !undone && (lastAt <= 0L || now - lastAt >= 24 * 3600_000L || (stallsHour >= 3 && now - lastAt >= 15 * 60_000L))
     private fun stallTimes(): List<Long> = Store.tuneStalls.split(',').mapNotNull { it.trim().toLongOrNull() }
 
     /* ---------------- applica / come prima ---------------- */
@@ -102,7 +112,13 @@ object Tune {
         p.lite?.let { Store.liteMode = it }
     }
 
+    /** il cliente ha scelto «Come prima»: niente controlli automatici finché non preme di nuovo «Migliora» */
+    var undone: Boolean
+        get() = Store.tunePrev.isEmpty() && Store.tuneAt < 0
+        private set(v) { if (v) Store.tuneAt = -1L }
+
     fun undo() {
+        undone = true
         val prev = try { JSONObject(Store.tunePrev) } catch (_: Exception) { null } ?: return
         for (k in KEYS) Store.setPlayerOption(k, prev.optString(k, ""))
         if (prev.has(LITE)) Store.liteMode = prev.optString(LITE, "auto").ifEmpty { "auto" }
