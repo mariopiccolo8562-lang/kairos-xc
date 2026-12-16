@@ -32,6 +32,15 @@ class App : Application() {
         Store.init(this)
         Db.init(this)
         Tune.vodBack() // 3.6.20: film e serie fuori da «Migliora» (una volta sola)
+        /* «Avvio sicuro» (3.6.21, 16 dicembre 2026, sera; il titolare: «vai avanti con tutti e 3 i punti»). Se l'app si chiude da sola
+           all'avvio 3 volte di seguito (non arriva a 20 secondi aperta), alla quarta rimette le impostazioni di base (come «Ripristina
+           impostazioni default» dal pannello) e lo dice al pannello (_sb nel battito). Il contatore si scrive subito (commit): se l'app
+           si chiude nei primi secondi, il conto resta */
+        try {
+            val n = Store.bootFails + 1
+            if (n >= SAFE_BOOT_AFTER) { Store.resetSettings(); Store.safeBootAt = System.currentTimeMillis(); Store.bootFails = 0 } else Store.bootFails = n
+            main.postDelayed({ try { Store.bootFails = 0 } catch (_: Throwable) {} }, SAFE_BOOT_OK_MS)
+        } catch (_: Throwable) {}
         lite = detectLite()
         max = Store.liteMode == "max"
         // chiavetta da 1 GB circa (classe D) con la modalità leggera «Automatica»: cache e buffer più piccoli (13 novembre 2026)
@@ -109,6 +118,9 @@ class App : Application() {
         /** pacchetto «chiavetta da 1 GB» (vedi onCreate) */
         @Volatile var tiny = false
         val main = Handler(Looper.getMainLooper())
+        /** «avvio sicuro» (3.6.21): dopo quanti avvii di seguito andati male, e dopo quanto un avvio conta come riuscito */
+        const val SAFE_BOOT_AFTER = 3
+        const val SAFE_BOOT_OK_MS = 20_000L
         val io: ExecutorService = Executors.newFixedThreadPool(3) { r -> Thread(r, "kx-io").apply { isDaemon = true } }
         var started = 0
         var top: Activity? = null
