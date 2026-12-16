@@ -55,11 +55,9 @@ object Portals {
                 if (candidates.any { it == chosen && !isBad(it) }) chosen
                 else PortalRotation.firstHealthy(candidates, Store.code, ::isBad) ?: main
             }
-            else -> {
-                val chosen = choice(p)
-                if (candidates.any { it == chosen && !isBad(it) }) chosen
-                else candidates.firstOrNull { !isBad(it) } ?: main
-            }
+            // 16 dicembre 2026: «Automatico» = il primo server che non è segnato giù, nell'ordine del pannello (il principale per primo).
+            // Prima restava sulla scelta salvata anche quando il principale era tornato a funzionare (ROTAX giallo senza motivo)
+            else -> candidates.firstOrNull { !isBad(it) } ?: main
         }
     }
 
@@ -184,7 +182,10 @@ object PortalRotation {
     fun firstHealthy(candidates: List<String>, deviceCode: String, bad: (String) -> Boolean): String? =
         order(candidates, deviceCode).firstOrNull { !bad(it) }
 
+    /* 16 dicembre 2026 (il titolare: «perché rotax è giallo? il ponte spento, solo con kairos, con le altre app va»): in «Automatico»
+       il controllo ogni 6 ore sceglieva il server PIÙ VELOCE, anche con il principale che andava: con una riserva salvata la TV ci
+       passava e il ROTAX diventava giallo senza nessun guasto. Ora «Automatico» = il principale finché risponde, la riserva solo se
+       il principale non va (in ordine). La rotazione resta com'era */
     fun pickProbed(mode: String, ordered: List<String>, elapsedByCandidate: Map<String, Long>): String? =
-        if (mode == "rot") ordered.firstOrNull { it in elapsedByCandidate }
-        else elapsedByCandidate.minByOrNull { it.value }?.key
+        ordered.firstOrNull { it in elapsedByCandidate }
 }

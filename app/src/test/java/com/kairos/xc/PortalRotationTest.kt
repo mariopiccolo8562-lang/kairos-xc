@@ -24,13 +24,14 @@ class PortalRotationTest {
     }
 
     @Test
-    fun rotProbeKeepsDeviceOrderWhileAutoProbeKeepsFastestHost() {
+    fun probeKeepsOrderAlsoInAuto() { // 16/12: in automatico il principale finché risponde, non il più veloce
         val candidates = listOf("main", "alt1", "alt2")
         val order = PortalRotation.order(candidates, "DEVICE-123")
         val elapsed = mapOf(order[1] to 10L, order[0] to 20L)
 
         assertEquals(order[0], PortalRotation.pickProbed("rot", order, elapsed))
-        assertEquals(order[1], PortalRotation.pickProbed("auto", order, elapsed))
+        assertEquals(order[0], PortalRotation.pickProbed("auto", order, elapsed))
+        assertEquals(order[1], PortalRotation.pickProbed("auto", order, mapOf(order[1] to 10L))) // il primo non risponde: il secondo
     }
 
     @Test
