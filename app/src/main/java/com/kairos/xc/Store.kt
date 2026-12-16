@@ -208,6 +208,13 @@ object Store {
     var tuneVodBack: Boolean
         get() = s("tuneVodBack", "") == "1"
         set(v) = put("tuneVodBack", if (v) "1" else "")
+    /** 3.6.21 «avvio sicuro»: avvii di seguito che non sono arrivati a 20 secondi (vedi App.onCreate) e quando è scattato l'ultima volta */
+    var bootFails: Int
+        get() = p.getInt("bootFails", 0)
+        set(v) = p.edit().putInt("bootFails", v).commit().let { }
+    var safeBootAt: Long
+        get() = p.getLong("safeBootAt", 0L)
+        set(v) = p.edit().putLong("safeBootAt", v).apply()
     var tuneStalls: String
         get() = s("tuneStalls", "")
         set(v) = put("tuneStalls", v)

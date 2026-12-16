@@ -206,7 +206,13 @@ object Assist {
                 } catch (_: Throwable) {}
                 val net = try { Net.type() } catch (_: Throwable) { null }
                 val rssi = try { Net.rssi() } catch (_: Throwable) { 0 }
-                out = DiagLine.build(DiagLine.fields(avail, total, low, st, net, rssi, line, dev))
+                // 3.6.21: in testa Velocizza (tu), lettore di film e serie (em, es) e avvio sicuro scattato (sb, ore fa)
+                val extra = LinkedHashMap<String, Any?>()
+                try { extra["tu"] = if (Tune.applied) "on" else if (Tune.undone) "undo" else "wait" } catch (_: Throwable) {}
+                try { extra["em"] = Remote.engine("movie"); extra["es"] = Remote.engine("series") } catch (_: Throwable) {}
+                try { Store.safeBootAt.takeIf { it > 0 }?.let { extra["sb"] = ((System.currentTimeMillis() - it) / 3_600_000L).coerceAtLeast(0L) } } catch (_: Throwable) {}
+                extra.putAll(DiagLine.fields(avail, total, low, st, net, rssi, line, dev))
+                out = DiagLine.build(extra)
             } catch (t: Throwable) { Log.w("KairosXC", "diag", t) }
             val line2 = out
             ui { reply(true, line2) }

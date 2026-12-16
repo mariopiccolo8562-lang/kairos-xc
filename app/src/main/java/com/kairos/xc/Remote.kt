@@ -161,6 +161,8 @@ object Remote {
         try { PortalReach.report().takeIf { it.isNotEmpty() }?.let { o.put("_rx", it) }; Store.rotaxLast.takeIf { it.isNotEmpty() }?.let { o.put("_rxl", it.take(60)) } } catch (_: Throwable) {}
         // 3.6.21: «Velocizza la tua app» per il pannello: on = in uso, undo = il cliente ha scelto «Come prima», wait = non ancora partito
         try { o.put("_tu", if (Tune.applied) "on" else if (Tune.undone) "undo" else "wait") } catch (_: Throwable) {}
+        // 3.6.21: «avvio sicuro» scattato (quando): il pannello lo mostra
+        try { Store.safeBootAt.takeIf { it > 0 }?.let { o.put("_sb", it) } } catch (_: Throwable) {}
     }
 
     private fun snapshot0(): JSONObject = JSONObject()
