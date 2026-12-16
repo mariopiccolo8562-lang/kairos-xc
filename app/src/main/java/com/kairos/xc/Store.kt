@@ -470,7 +470,9 @@ object Store {
      * (opzioni del lettore, liteMode, bgUpdate, previewMode) tornano quelle di serie. Restano codice, playlist, preferiti, cronologia, posizioni, PIN e
      * controllo genitori, VPN e guida esterna. Scritto subito sul disco: subito dopo l'app si riavvia.
      */
-    private val RESET_KEYS = setOf("liteMode", "bgUpdate", "previewMode")
+    // 3.6.21 (16 dicembre 2026, sera; il titolare: «Ripristina riaccende Velocizza»): anche «Velocizza la tua app» torna di serie:
+    // via «Come prima» e le scelte di prima, il controllo riparte da solo alla prossima Home (Tune.autoDue con tuneAt = 0)
+    private val RESET_KEYS = setOf("liteMode", "bgUpdate", "previewMode", "tunePrev", "tuneAt")
     fun resetSettings() {
         val e = p.edit()
         for (k in p.all.keys) if (k.startsWith("player_") || k in RESET_KEYS) { e.remove(k) }
