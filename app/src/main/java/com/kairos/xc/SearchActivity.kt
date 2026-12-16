@@ -78,8 +78,8 @@ class SearchActivity : BaseActivity() {
             "live" -> {
                 if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
                 Store.setLastLive(h.id, h.k)
-                val target = if (Remote.engine("live") == "vlc") VlcActivity::class.java else PlayerActivity::class.java
-                startActivity(Intent(this, target).putExtra("kind", "live").putExtra("cat", h.cat).putExtra("rowId", h.id))
+                val target = if (Play.liveVlc()) VlcActivity::class.java else PlayerActivity::class.java // 4.0.2: TS in VLC come Wolf (Play.liveByTs)
+                startActivity(Intent(this, target).putExtra("kind", "live").putExtra("cat", h.cat).putExtra("rowId", h.id).putExtra("byTs", Play.liveByTs()))
             }
             else -> open(DetailActivity::class.java) { putExtra("table", h.table); putExtra("id", h.id); putExtra("k", h.k) }
         }

@@ -28,6 +28,21 @@ import java.util.Locale
 
 /** Indirizzi dei contenuti, sempre con il server attuale della playlist (cambio DNS dal pannello) */
 object Play {
+    /*
+     * 4.0.2 «TS come Wolf» (17 dicembre 2026; il titolare: «prendi il meglio di tutte le app e procedi con la xc per una prova»).
+     * L'app Wolf apre i canali TS con un lettore costruito su FFmpeg (ijkplayer): quando il server manda pezzi rovinati FFmpeg li
+     * salta e si riaggancia, mentre ExoPlayer li passa al decoder e si vedono strisce, verde e nero (16 dicembre 2026, Italia 1).
+     * La XC ha già un lettore con FFmpeg: VLC. Con il lettore della diretta su «Automatico» e il formato che parte dal TS
+     * (Automatico o TS), la diretta si apre subito in VLC. Con il formato HLS resta ExoPlayer (che con l'HLS va bene, e dalla 4.0.2
+     * lo legge come la MirkoTeam). Non sulle chiavette da 1 GB (Line.device() == "D"): lì il TS resta come ExoPlayer di serie
+     * (3.6.2, «MaxPlayer con lo stesso TS sulla chiavetta da 1 GB va alla grande»). Scelto dal pannello «exo» o «vlc»: vale quello.
+     * Se VLC non riesce ad aprire il canale, la XC torna da sola al lettore normale (VlcActivity.fail, extra «byTs»).
+     */
+    fun liveByTs(): Boolean = liveByTsRule(Remote.engine("live"), Remote.liveFmt(), Line.device())
+    /** la regola senza Android (PlayTsTest): lettore «auto», formato che parte dal TS, non chiavetta da 1 GB */
+    fun liveByTsRule(engine: String, fmt: String, device: String?): Boolean = engine == "auto" && fmt != "hls" && device != "D"
+    fun liveVlc(): Boolean = Remote.engine("live") == "vlc" || liveByTs()
+
     fun liveUrls(r: Db.Row): List<String> {
         val p = K.pl(r.s("pl")) ?: return emptyList()
         val sid = r.s("sid")

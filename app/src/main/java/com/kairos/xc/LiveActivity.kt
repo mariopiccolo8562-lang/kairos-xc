@@ -482,7 +482,7 @@ class LiveActivity : BaseActivity() {
 
     private fun playRow(id: Long, k: String) {
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
-        val target = if (Remote.engine("live") == "vlc") VlcActivity::class.java else PlayerActivity::class.java
+        val target = if (Play.liveVlc()) VlcActivity::class.java else PlayerActivity::class.java // 4.0.2: TS in VLC come Wolf (Play.liveByTs)
         /* 16 dicembre 2026 (il titolare: «anche IBO One si apre molto veloce, il fornitore permette la doppia apertura per circa 2/3
            secondi»): arrivando dall'anteprima dello STESSO canale, lo schermo intero parte con poca scorta (Players.fastStart) e, sulle TV
            che reggono due video insieme, l'anteprima resta accesa finché lo schermo intero non mostra il primo fotogramma (al massimo
@@ -500,7 +500,7 @@ class LiveActivity : BaseActivity() {
         Store.setLastLive(id, k)
         lastFullK = k
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("fromPv", fromPv), 7)
+        startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("byTs", Play.liveByTs()).putExtra("fromPv", fromPv), 7)
     }
 
     /** anteprima tenuta accesa mentre parte lo schermo intero (vedi playRow) */

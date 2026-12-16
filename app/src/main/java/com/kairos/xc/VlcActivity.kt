@@ -47,6 +47,9 @@ class VlcActivity : BaseActivity(), Stoppable {
     private var errTries = 0
     /** arrivati qui da ExoPlayer come ultimo rimedio: dopo 3 fallimenti si torna là */
     private var fromExo = false
+    /** 4.0.2: aperto da «TS come Wolf» (Play.liveByTs): se non riesce si torna al lettore normale, una volta */
+    private var byTs = false
+    private var exoTried = false
     /** riprove da 30 s dopo i 3 fallimenti (solo con motore «vlc» scelto dal pannello) */
     private var giveUps = 0
     private var cat = Db.ALL
@@ -92,6 +95,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         url = intent.getStringExtra("url") ?: ""
         startPos = intent.getLongExtra("pos", 0)
         fromExo = intent.getBooleanExtra("fromExo", false)
+        byTs = live && intent.getBooleanExtra("byTs", false)
         simple = live && Remote.simple()
         lastTime = startPos
 
@@ -277,6 +281,14 @@ class VlcActivity : BaseActivity(), Stoppable {
             spin.visibility = View.VISIBLE
             App.main.postDelayed(retryR, 1_000L + 1_000L * errTries)
             return
+        }
+        if (byTs && !fromExo && !exoTried) {
+            exoTried = true
+            vev("error", "VLC non apre il TS: apro il lettore normale", "applicato", why)
+            try {
+                startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra("fromVlc", true))
+                finish(); return
+            } catch (_: Throwable) {}
         }
         if (fromExo) {
             vev("error", "VLC non parte: torno a ExoPlayer", "non risolto", why)

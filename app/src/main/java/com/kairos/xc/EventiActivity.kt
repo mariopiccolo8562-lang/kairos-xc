@@ -130,8 +130,8 @@ object LastCh {
         if (id <= 0L) { a.startActivity(Intent(a, LiveActivity::class.java)); return }
         if (Updater.blocked(a)) return // aggiornamento obbligatorio: prima l'installazione
         Store.setLastLive(id, k)
-        val target = if (Remote.engine("live") == "vlc") VlcActivity::class.java else PlayerActivity::class.java
-        a.startActivity(Intent(a, target).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", id))
+        val target = if (Play.liveVlc()) VlcActivity::class.java else PlayerActivity::class.java // 4.0.2: TS in VLC come Wolf (Play.liveByTs)
+        a.startActivity(Intent(a, target).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", id).putExtra("byTs", Play.liveByTs()))
     }
     fun playLast(a: Activity) {
         val id = Store.lastLiveId
