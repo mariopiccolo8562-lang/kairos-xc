@@ -201,6 +201,13 @@ object Store {
         get() = s("tunePrev", "")
         set(v) = put("tunePrev", v)
     /** ultimo controllo di «Migliora la visione» (ms, 0 = mai) */
+    /** 4.0.0 «Wi-Fi debole»: ultimo blocco visto con il Wi-Fi debole e ultimo avviso mostrato alla Home (vedi WifiWatch) */
+    var wifiStallAt: Long
+        get() = p.getLong("wifiStallAt", 0L)
+        set(v) = p.edit().putLong("wifiStallAt", v).apply()
+    var wifiWarnAt: Long
+        get() = p.getLong("wifiWarnAt", 0L)
+        set(v) = p.edit().putLong("wifiWarnAt", v).apply()
     var tuneAt: Long
         get() = s("tuneAt", "0").toLongOrNull() ?: 0L
         set(v) = put("tuneAt", v.toString())

@@ -127,6 +127,8 @@ object Players {
     @Volatile var previewing = false
 
     @Volatile private var sharedMeter: DefaultBandwidthMeter? = null
+    /** quota della banda usata dall'ABR del lettore aperto (come in [build]) */
+    @Volatile var abrFraction = 0.70f
     /** stima iniziale del misuratore condiviso: un campione uguale a questa non è una misura */
     @Volatile var meterInitial = 0L
         private set
@@ -237,6 +239,7 @@ object Players {
             Line.GOOD -> AdaptiveTrackSelection.Factory(6_000, AdaptiveTrackSelection.DEFAULT_MAX_DURATION_FOR_QUALITY_DECREASE_MS, AdaptiveTrackSelection.DEFAULT_MIN_DURATION_TO_RETAIN_AFTER_DISCARD_MS, 0.80f)
             else -> AdaptiveTrackSelection.Factory(10_000, AdaptiveTrackSelection.DEFAULT_MAX_DURATION_FOR_QUALITY_DECREASE_MS, AdaptiveTrackSelection.DEFAULT_MIN_DURATION_TO_RETAIN_AFTER_DISCARD_MS, 0.70f)
         }
+        if (!preview) abrFraction = when (net) { Line.WEAK -> 0.55f; Line.GOOD -> 0.80f; else -> 0.70f }
         val selector = DefaultTrackSelector(ctx, abr)
         // niente qualità più alta dello schermo (una TV 720p non scarica il 1080p)
         selector.setParameters(selector.buildUponParameters().setViewportSizeToPhysicalDisplaySize(ctx, true).setPreferredAudioLanguage("it"))
@@ -252,7 +255,7 @@ object Players {
             selector.setParameters(selector.buildUponParameters().setMaxVideoSize(cap.first, cap.second).setMaxVideoBitrate(maxQualityBitrate(quality, net)))
         }
         val p = ExoPlayer.Builder(ctx, renderers)
-            .setBandwidthMeter(meter)
+            .setBandwidthMeter(if (preview) meter else WifiWatch.CapMeter(meter)) // 4.0.0: tetto del Wi-Fi debole, senza ricaricare
             .setTrackSelector(selector)
             .setLoadControl(load)
             .setMediaSourceFactory(sources)

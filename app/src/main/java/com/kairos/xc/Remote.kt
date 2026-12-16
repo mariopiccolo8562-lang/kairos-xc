@@ -108,7 +108,7 @@ object Remote {
      *  andare; sui blocchi si riprova lo stesso indirizzo prima di cambiare versione, formato o DNS (linee con 1 connessione) */
     fun simple(): Boolean = player("o.simple", "off") == "on"
     /** «Scorta prima di partire», solo TV in diretta: secondi (3, 5, 6, 7, 8), 0 = automatica (vedi [Players.secBuf]) */
-    fun startSec(): Int = player("p.start", "auto").toIntOrNull() ?: 0
+    fun startSec(): Int = (player("p.start", "auto").toIntOrNull() ?: 0).let { if (it in 1..7 && WifiWatch.boost) 8 else it } // 4.0.0: Wi-Fi debole → 8 s
     fun solid(): Boolean = player("p.solid", "off") == "on"
     /** «Formato TV in diretta»: ts | hls | auto (di serie, il comportamento di sempre) */
     fun liveFmt(): String = player("o.liveFmt", "auto")
