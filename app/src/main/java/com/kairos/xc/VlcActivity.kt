@@ -250,6 +250,7 @@ class VlcActivity : BaseActivity(), Stoppable {
      */
     /** 9 dicembre 2026: VLC ha aperto attraverso il ponte del DNS cifrato / il ponte è stato tolto dopo un errore */
     @Volatile private var vlcProxied = false
+    /** 3.6.21: film o serie già passati una volta al lettore normale da qui (mai due volte) */
     @Volatile private var vlcNoProxy = false
 
     private fun fail(why: String) {
@@ -289,6 +290,18 @@ class VlcActivity : BaseActivity(), Stoppable {
                 startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra("fromVlc", true))
                 finish(); return
             } catch (_: Throwable) {}
+        }
+        // 3.6.21 (16 dicembre 2026, sera; il titolare: «Film: VLC che non parte → lettore normale»): film e serie aperti DIRETTAMENTE
+        // in VLC (lettore scelto «VLC») che dopo i tentativi non partono si riaprono nel lettore normale, dal punto dov'erano. Il lettore
+        // normale ripassa a VLC solo con il lettore su «Automatico» (fallbackToVlc): niente giro senza fine
+        if (!live && !fromExo && !exoTried) {
+            exoTried = true
+            vev("error", "VLC non parte: apro il lettore normale", "applicato", why)
+            try {
+                startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent).putExtra("pos", resumePos()).putExtra("fromVlc", true))
+                finish()
+                return
+            } catch (_: Throwable) { /* lettore normale non apribile: si continua con i messaggi di sempre */ }
         }
         if (fromExo) {
             vev("error", "VLC non parte: torno a ExoPlayer", "non risolto", why)

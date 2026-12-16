@@ -159,6 +159,8 @@ object Remote {
     fun snapshot(): JSONObject = snapshot0().also { o ->
         // ROTAX visibile (16 dicembre 2026): quale DNS usa ogni lista e l'ultimo cambio (vedi PortalReach.report)
         try { PortalReach.report().takeIf { it.isNotEmpty() }?.let { o.put("_rx", it) }; Store.rotaxLast.takeIf { it.isNotEmpty() }?.let { o.put("_rxl", it.take(60)) } } catch (_: Throwable) {}
+        // 3.6.21: «Velocizza la tua app» per il pannello: on = in uso, undo = il cliente ha scelto «Come prima», wait = non ancora partito
+        try { o.put("_tu", if (Tune.applied) "on" else if (Tune.undone) "undo" else "wait") } catch (_: Throwable) {}
     }
 
     private fun snapshot0(): JSONObject = JSONObject()
