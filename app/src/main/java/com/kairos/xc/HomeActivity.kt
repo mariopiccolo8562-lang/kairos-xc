@@ -381,12 +381,12 @@ class HomeActivity : BaseActivity() {
         if (!Tune.shown()) { tile.visibility = View.GONE; return }
         tile.visibility = View.VISIBLE
         val on = Tune.applied
-        findViewById<TextView>(R.id.tuneLabel).text = if (tuning) "MISURO…" else if (on) "COME\nPRIMA" else "MIGLIORA"
+        findViewById<TextView>(R.id.tuneLabel).text = if (tuning) "MISURO…" else if (on) "COME\nPRIMA" else "VELOCIZZA\nLA TUA APP" // 16 dicembre 2026, il titolare: «Velocizza la tua app. Chiamala così»
         // «Come prima» in rosso (15 dicembre 2026, il titolare: «per dare l'idea al cliente che è meglio lasciare attivato l'automatismo»)
         val c = if (tuning) 0xFFFFD54F.toInt() else if (on) 0xFFFF5A5A.toInt() else 0xFFFFD54F.toInt()
         findViewById<ImageView>(R.id.tuneIcon).imageTintList = android.content.res.ColorStateList.valueOf(c)
         findViewById<TextView>(R.id.tuneLabel).setTextColor(c)
-        tile.contentDescription = if (on) "Torna alle impostazioni di prima" else "Migliora la visione"
+        tile.contentDescription = if (on) "Torna alle impostazioni di prima" else "Velocizza la tua app"
         tile.setOnClickListener { if (!tuning) { if (Tune.applied) tuneUndo() else tuneRun(false) } }
         tuneAuto()
     }
@@ -431,11 +431,11 @@ class HomeActivity : BaseActivity() {
                 ui {
                     running = false; App.main.removeCallbacks(tick); try { dlg?.dismiss() } catch (_: Exception) {}
                     tuning = false; tuneTile()
-                    if (quiet) Ui.toast("✨ Visione migliorata in automatico") else tuneResult(p)
+                    if (quiet) Ui.toast("✨ App velocizzata in automatico") else tuneResult(p)
                 }
             }
         }
-        if (quiet) go() else Ui.dialog(this, "✨ Migliora la visione", "Faccio un controllo completo per circa 30 secondi: internet, il server della tua lista, la TV e il Wi-Fi. Poi regolo da solo tutto quello che serve per vedere fluido.\n\nPotrai sempre tornare come prima.", "Inizia", "Annulla") { go() }
+        if (quiet) go() else Ui.dialog(this, "✨ Velocizza la tua app", "Faccio un controllo completo per circa 30 secondi: internet, il server della tua lista, la TV e il Wi-Fi. Poi regolo da solo tutto quello che serve per vedere fluido.\n\nPotrai sempre tornare come prima.", "Inizia", "Annulla") { go() }
     }
     /** risultato in una finestra che scorre, testo a sinistra: niente righe tagliate (15 dicembre 2026, foto del titolare) */
     private fun tuneResult(p: Tune.Plan) {
@@ -448,7 +448,7 @@ class HomeActivity : BaseActivity() {
         try { android.app.AlertDialog.Builder(this).setTitle("✨ Fatto").setView(sv).setPositiveButton("OK", null).show() } catch (_: Exception) {}
     }
     private fun tuneUndo() {
-        Ui.dialog(this, "↩ Come prima", "Rimetto le impostazioni che avevi prima?\n\nCosì l'app non si regola più da sola: la visione potrebbe fermarsi di più. Ti consigliamo di lasciare attivo «Migliora».", "Sì, come prima", "No, lascia attivo") {
+        Ui.dialog(this, "↩ Come prima", "Rimetto le impostazioni che avevi prima?\n\nCosì l'app non si regola più da sola: la visione potrebbe fermarsi di più. Ti consigliamo di lasciare attivo «Velocizza la tua app».", "Sì, come prima", "No, lascia attivo") {
             Tune.undo(); tuneTile(); Ui.toast("Impostazioni di prima rimesse")
         }
     }

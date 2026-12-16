@@ -128,9 +128,9 @@
                 <TextView android:id="@+id/rotCount" android:layout_width="16dp" android:layout_height="16dp" android:layout_gravity="top|right" android:layout_margin="3dp" android:background="@drawable/dot_accent" android:gravity="center" android:textColor="#FF0B0B10" android:textSize="10sp" android:textStyle="bold" android:includeFontPadding="false" />
             </FrameLayout>
             <!-- ✨ MIGLIORA la visione (15 dicembre 2026): solo se il pannello accende «h.tune»; dopo l'uso diventa «COME PRIMA» -->
-            <LinearLayout android:id="@+id/tune" style="@style/HomeTile" android:contentDescription="MIGLIORA LA VISIONE" android:visibility="gone">
+            <LinearLayout android:id="@+id/tune" style="@style/HomeTile" android:contentDescription="VELOCIZZA LA TUA APP" android:visibility="gone">
                 <ImageView android:id="@+id/tuneIcon" style="@style/HomeTileIcon" android:src="@drawable/ic_bolt" />
-                <TextView android:id="@+id/tuneLabel" style="@style/HomeTileLabel" android:text="MIGLIORA" android:singleLine="false" android:maxLines="2" android:gravity="center" android:textSize="8sp" />
+                <TextView android:id="@+id/tuneLabel" style="@style/HomeTileLabel" android:text="VELOCIZZA&#10;LA TUA APP" android:singleLine="false" android:maxLines="2" android:gravity="center" android:textSize="8sp" />
             </LinearLayout>
             <!-- PONTE (24 novembre 2026): c'è quando la lista passa dal Ponte del fornitore; verde = va bene, giallo = usa una riserva -->
             <LinearLayout android:id="@+id/pon" style="@style/HomeTile" android:contentDescription="PONTE" android:visibility="gone">
