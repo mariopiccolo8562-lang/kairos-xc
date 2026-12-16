@@ -392,6 +392,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     /** apre davvero [value] in libVLC, dopo i controlli di [play] (chiaro, VPN) */
     private fun open(value: String, position: Long) {
+        WifiWatch.openPlayer() // 4.0.0: Wi-Fi debole → scorta 8 s (Remote.startSec)
         // se checkVpn era scattato durante l'attesa della VPN (e la VPN è poi tornata), il suo nuovo tentativo non serve più:
         // si apre adesso e il controllo riparte da zero
         vpnHalted = false

@@ -388,6 +388,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             checkSolid()
             checkStartGuard()
             checkFmtGood()
+            checkWifi()
             if (live) measureFps()
             if (!live) { savePos(false); goodPos() }
             Telemetry.flushIfStale() // eventi in coda da oltre un minuto: partono anche senza battito
@@ -593,6 +594,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         // partenza veloce solo per il primo lettore arrivando dall'anteprima (vedi Players.fastStart)
         // 16 dicembre 2026: anche aprendo il canale direttamente, ma solo con internet buono (Players.lineGood); dall'anteprima 1,5 s, diretto 2,5 s
         if (live && !fastUsed) { fastUsed = true; Players.fastStartMs = if (intent.getBooleanExtra("fromPv", false)) Players.FAST_START_MS else Players.FAST_DIRECT_MS }
+        WifiWatch.openPlayer() // 4.0.0: Wi-Fi debole adesso → scorta 8 s (Remote.startSec)
         val p = Players.build(this, live, soft, cls = playerCls, net = playerNet)
         player = p
         pv.player = p
@@ -850,6 +852,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun stalled() {
         val now = mono()
         stalls.add(now); stallsHour.add(now); lastStallAt = now
+        WifiWatch.noteStall() // 4.0.0: per l'avviso alla Home
         stalls.removeAll { now - it > 90_000 }
         Line.stall(stallKey())
         if (live && playStartAt > 0L) StartCushion.mark(now, stallKey(), now - playStartAt)
@@ -1311,6 +1314,41 @@ class PlayerActivity : BaseActivity(), Stoppable {
         // cuscinetto un gradino più largo per il resto del canale (+2 s per gradino, fino a +6 s)
         "cushion" -> if (cushionExtra >= 3 || fixedStart()) false else { cushionExtra++; lastAction = "cuscinetto più largo"; true }
         else -> false
+    }
+
+    /* ---------------- 4.0.0 «Wi-Fi debole» (vedi WifiWatch) ---------------- */
+    private var wifiNextAt = 0L
+    /** ogni 30 s: segnale; nei canali HLS a più qualità, con il Wi-Fi debole, un gradino più in basso SENZA ricaricare (CapMeter) */
+    private fun checkWifi() {
+        val now = mono()
+        if (now < wifiNextAt) return
+        wifiNextAt = now + WifiWatch.CHECK_MS
+        val type = try { Net.type() } catch (_: Throwable) { "" }
+        val r = try { Net.rssi() } catch (_: Throwable) { 0 }
+        if (WifiWatch.sample(type, r)) wifiInfo(if (WifiWatch.weakNow) "Wi-Fi debole" else "Wi-Fi di nuovo buono", "segnale $r dBm")
+        val p = player
+        // film e serie non si toccano; «Massima» scelta dal titolare: la qualità non scende; una qualità sola (TS): niente da fare
+        val can = live && p != null && fmt == "hls" && Remote.player("p.quality", "auto") != "max"
+        if (!WifiWatch.weakNow || !can) {
+            if (WifiWatch.capBps > 0L) { WifiWatch.setCap(0L); if (live) wifiInfo("qualità di nuovo libera", "segnale $r dBm") }
+            return
+        }
+        if (WifiWatch.capBps > 0L || p == null) return
+        val br = p.videoFormat?.bitrate ?: return
+        if (br <= 0) return
+        val lower = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { g -> (0 until g.length).map { g.getTrackFormat(it).bitrate } }.filter { it in 1 until br }.maxOrNull() ?: return
+        val cap = WifiWatch.capFor(br, lower, Players.abrFraction)
+        if (cap <= 0L) return
+        WifiWatch.setCap(cap)
+        wifiInfo("qualità un gradino più bassa, senza ricaricare", "segnale $r dBm")
+    }
+    /** una decisione dell'app per il pannello («info»: non è un errore e non conta come blocco per Velocizza) */
+    private fun wifiInfo(action: String, why: String) {
+        try {
+            Telemetry.add(JSONObject().put("t", System.currentTimeMillis()).put("problem", "info").put("action", action).put("outcome", "applicato")
+                .put("err", why).put("title", eventTitle()).put("id", eventId()).put("k", if (live) "live" else kind).put("engine", "exo").put("fmt", fmt))
+        } catch (_: Throwable) {}
     }
 
     /** HLS a più qualità senza versioni sorelle: tetto ABR al 70 % del bitrate in uso (sotto il tetto l'ABR resta attivo) */
@@ -1785,6 +1823,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         stopCushion()
         fmt = if (Players.isHls(u, forceHls)) "hls" else if (live) "ts" else "vod"
         bwMs = 0L; bwBytes = 0L
+        WifiWatch.newChannel(); wifiNextAt = mono() + 10_000L // 4.0.0: il tetto si rifà sul canale nuovo
         startAt = mono(); playStartAt = 0L; ttff = -1L; fill = -1.0; fillT0 = 0L
         stuckSec = 0; playSec = 0
         bufferingSince = startAt // il tempo di avvio si conta da qui (il lettore può restare in caricamento)

@@ -277,6 +277,8 @@ class HomeActivity : BaseActivity() {
             Store.permAskT = System.currentTimeMillis()
             Ui.dialog(this, "Aggiornamenti automatici", "Per ricevere da sola le nuove versioni, Android chiede il tuo permesso una volta sola.\n\nPremi «Apri», attiva «Consenti da questa fonte» e poi torna indietro.", "Apri", "Dopo") { Remote.openInstallPerm() }
         }
+        // 4.0.0: dopo un blocco con il Wi-Fi debole, un avviso alla Home (mai sopra al video), al massimo uno al giorno
+        try { if (WifiWatch.homeWarn()) Ui.toast(WifiWatch.HOME_MSG) } catch (_: Throwable) {}
         fill()
         Sync.start()
         showSync()
