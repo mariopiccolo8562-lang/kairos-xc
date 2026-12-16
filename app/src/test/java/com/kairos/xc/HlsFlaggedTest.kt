@@ -14,7 +14,7 @@ class HlsFlaggedTest {
     }
 
     @Test fun distanzaDallaDiretta() {
-        val item = MediaItem.Builder().setUri("http://server.esempio:8080/live/u/p/1.m3u8").build()
+        val item = MediaItem.Builder().setMediaId("canale-di-prova").build() // senza indirizzo: Uri di Android non c'è nelle prove JVM
         val out = HlsFlagged.withLive(item, 12_000L, C.RATE_UNSET, 1.02f)
         assertEquals(12_000L, out.liveConfiguration.targetOffsetMs)
         assertEquals(1.02f, out.liveConfiguration.maxPlaybackSpeed)
