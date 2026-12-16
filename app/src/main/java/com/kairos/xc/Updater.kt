@@ -82,8 +82,16 @@ object Updater {
         }
     }
 
+    /** quando l'app è stata aperta (o è tornata in primo piano): la schermata «Installa» si apre solo nei primi secondi */
+    @Volatile private var fgAt = SystemClock.elapsedRealtime()
+    private fun sinceOpen() = SystemClock.elapsedRealtime() - fgAt
+    /** tentativo senza conferma già fatto oggi per questa versione (3.6.19: si riprova ogni giorno) */
+    private fun quietDoneToday(code: Int) = UpdDirect.quietDone(Store.quietTried, code, Store.quietAt, System.currentTimeMillis())
+
     /** l'app torna in primo piano: nuovo controllo e, se c'è già una versione nuova, la si propone di nuovo */
     fun onForeground() {
+        fgAt = SystemClock.elapsedRealtime()
+        lockAuto = false
         Quiet.cancel()
         askedCode = 0
         maybeCheck(10 * 60_000L)
@@ -94,18 +102,18 @@ object Updater {
 
     /** la versione [u] la installa l'aggiornamento senza conferma: niente proposta al cliente (resta quella obbligatoria);
      *  se dopo 3 giorni non si è ancora installata (app mai chiusa) torna la proposta di sempre */
-    private fun quietWay(u: Upd): Boolean = System.currentTimeMillis() - firstSeen(u) < 3 * 86_400_000L &&
-        Quiet.handles(Build.VERSION.SDK_INT, Remote.canInstall(), Store.quietTried, u.code, ready?.exists() == true, Store.bgUpdate && !metered() && prefetchFailed < 3)
+    private fun quietWay(u: Upd): Boolean =
+        Quiet.handles(Build.VERSION.SDK_INT, Remote.canInstall(), if (quietDoneToday(u.code)) u.code else 0, u.code, ready?.exists() == true, Store.bgUpdate && !metered() && prefetchFailed < 3)
 
     /** cliente fuori dall'app da qualche secondo: installazione senza conferma della versione pronta (un tentativo per versione) */
     private fun quietNow() {
         val u = pending ?: return
         val f = ready ?: return
-        if (!f.exists() || Store.quietTried == u.code || busy.get() || watching()) return
+        if (!f.exists() || quietDoneToday(u.code) || busy.get() || watching()) return
         if (!Quiet.vpnOk(KxVpn.active(), KxVpn.appOnly)) return
         bg {
-            if (App.started != 0 || Store.quietTried == u.code || !f.exists()) return@bg
-            Store.quietTried = u.code
+            if (App.started != 0 || quietDoneToday(u.code) || !f.exists()) return@bg
+            Store.quietTried = u.code; Store.quietAt = System.currentTimeMillis()
             val started = Quiet.install(App.I, f, u.code) { App.started == 0 }
             // il cliente è tornato mentre si preparava: nessuna installazione, si riprova alla prossima uscita
             if (!started && App.started != 0) Store.quietTried = 0
@@ -348,20 +356,25 @@ object Updater {
         // 25 novembre 2026: versione nuova trovata durante la visione (lì non si scarica mai): si scarica adesso, appena si è in un menu
         if (ready == null && !busy.get() && Store.bgUpdate && !metered() && prefetchFailed < 3) bg { prefetch(u) }
         if (must()) { if (!busy.get()) prompt(a, u); return }
-        if (quietWay(u)) return // Android 12+: si installa da sola quando il cliente esce dall'app
+        if (quietWay(u)) return // Android 12+: si installa da sola quando il cliente esce dall'app (ogni giorno si riprova)
         if (askedCode == u.code || busy.get()) return
-        askedCode = u.code
-        afterLater = null
-        // 7 dicembre 2026 (UpdDirect): versione già pronta sotto Android 12 → dritti alla schermata «Installa» di Android, una
-        // volta per versione (se il cliente la chiude, la prossima volta c'è la finestra di sempre con «Più tardi»)
+        val now = System.currentTimeMillis()
         val r = ready
-        if (r != null && UpdDirect.go(Build.VERSION.SDK_INT, r.exists(), Store.directTried, u.code)) {
-            Store.directTried = u.code
-            Ui.toast("Aggiornamento ${u.ver} pronto: premi «Installa». L'app si riapre da sola")
-            install(a, r)
+        if (r == null) {
+            // 3.6.19: si sta scaricando di nascosto (o si scaricherà al prossimo menu): non si mostra niente
+            if (Store.bgUpdate && !metered() && prefetchFailed < 3) return
+            // senza scaricamento nascosto (scelto dal cliente, rete a consumo o tre errori): la proposta, al massimo una volta al giorno
+            if (!UpdDirect.daily(true, Store.directAt, now, sinceOpen())) return
+            Store.directAt = now; askedCode = u.code; afterLater = null
+            prompt(a, u)
             return
         }
-        prompt(a, u)
+        // 3.6.19 (UpdDirect.daily): versione pronta → dritti alla schermata «Installa» di Android, appena aperta l'app e al
+        // massimo una volta al giorno. Niente finestra dell'app, niente «Più tardi»: se il cliente la chiude, domani si riprova
+        if (!UpdDirect.daily(r.exists(), Store.directAt, now, sinceOpen())) return
+        Store.directAt = now; Store.directTried = u.code; askedCode = u.code; afterLater = null
+        Ui.toast("Aggiornamento ${u.ver}: premi «Installa». L'app si riapre da sola")
+        install(a, r)
     }
 
     /**
@@ -385,14 +398,11 @@ object Updater {
         val u = pending
         if (u == null || a.isFinishing) { go(); return }
         if (offerDlg?.isShowing == true) { afterLater = go; return } // proposta già a video: il contenuto aspetta la risposta
-        if (quietWay(u) || askedCode == u.code || busy.get()) { go(); return } // Android 12+: si installa da sola all'uscita
-        askedCode = u.code
-        afterLater = go
-        prompt(a, u)
-        if (offerDlg?.isShowing != true) { afterLater = null; go() } // la finestra non si è aperta: si va avanti
+        go() // 3.6.19: niente proposta prima di un film o di un episodio, si guarda e basta
     }
 
     @Volatile private var lock: AlertDialog? = null
+    @Volatile private var lockAuto = false
 
     private fun prompt(a: Activity, u: Upd) {
         if (a.isFinishing) return
@@ -403,8 +413,8 @@ object Updater {
             if (lock?.isShowing == true && lock?.ownerActivity === a) return
             try { lock?.dismiss() } catch (_: Exception) {}
             val d = AlertDialog.Builder(a)
-                .setTitle("Aggiornamento ${u.ver} necessario")
-                .setMessage((if (r != null && r.exists()) "Per continuare a usare ${a.getString(R.string.app_name)} va installata la versione nuova: è già scaricata e verificata. Premi Installa e conferma nella schermata di Android, ci vuole meno di un minuto." else "Per continuare a usare ${a.getString(R.string.app_name)} va installata la versione nuova: premi Aggiorna ora, si scarica e si installa. Ci vuole circa un minuto.") + Quiet.hint(Store.quietFailCode, Store.quietFailSt, u.code, Build.MANUFACTURER ?: ""))
+                .setTitle("Aggiornamento ${u.ver}")
+                .setMessage((if (r != null && r.exists()) "Premi «Installa» nella schermata di Android: meno di un minuto." else "Sto scaricando la versione nuova: poi premi «Installa». Circa un minuto.") + Quiet.hint(Store.quietFailCode, Store.quietFailSt, u.code, Build.MANUFACTURER ?: ""))
                 .setCancelable(false)
                 .setPositiveButton(if (r != null && r.exists()) "Installa ora" else "Aggiorna ora", null)
                 .setNegativeButton("Chiudi l'app") { _, _ -> a.finishAffinity() }
@@ -413,6 +423,8 @@ object Updater {
             d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { val rr = ready; if (rr != null && rr.exists()) install(a, rr) else download(a, u.url) } } // la finestra resta finché l'installer non riavvia l'app
             lock = d
             try { d.show() } catch (_: Exception) {}
+            // 3.6.19: l'aggiornamento parte da solo (una volta per apertura): il cliente vede solo «Installa» di Android
+            if (!lockAuto) { lockAuto = true; if (r != null && r.exists()) install(a, r) else if (!busy.get()) download(a, u.url) }
             return
         }
         // «Più tardi» (o INDIETRO): parte il contenuto che aspettava la risposta, se c'è

@@ -23,6 +23,19 @@ object UpdDirect {
     /** si passa direttamente alla schermata di Android? (sotto Android 12, APK pronto, non già fatto per questa versione) */
     fun go(sdk: Int, ready: Boolean, tried: Int, code: Int): Boolean = sdk < 31 && ready && code > 0 && tried != code
 
+    /**
+     * 3.6.19 (il titolare: «gli aggiornamenti sono fastidiosi: rendi tutto quasi invisibile»): niente più finestra «Installa ora /
+     * Più tardi». Con la versione nuova già scaricata, l'app apre da sola la schermata «Installa» di Android al massimo una volta
+     * al giorno e solo appena aperta (entro [OPEN_MS] dall'apertura), mai mentre il cliente sta già usando i menu.
+     */
+    const val DAY_MS = 24 * 60 * 60_000L
+    const val OPEN_MS = 90_000L
+    fun daily(ready: Boolean, lastAt: Long, now: Long, sinceOpenMs: Long): Boolean =
+        ready && (lastAt <= 0L || now - lastAt >= DAY_MS || now < lastAt) && sinceOpenMs in 0..OPEN_MS
+
+    /** tentativo senza conferma (Android 12+) già fatto per [code] oggi? Il giorno dopo si riprova (prima: uno solo per versione) */
+    fun quietDone(tried: Int, code: Int, at: Long, now: Long): Boolean = tried == code && at > 0L && now >= at && now - at < DAY_MS
+
     /** la versione appena installata si riapre da sola? (fino ad Android 9, installazione partita da noi da poco) */
     fun relaunch(sdk: Int, sinceMs: Long): Boolean = sdk < 29 && sinceMs in 0..REOPEN_MS
 }

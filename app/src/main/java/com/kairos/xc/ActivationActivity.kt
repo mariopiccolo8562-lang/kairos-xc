@@ -88,7 +88,9 @@ class ActivationActivity : BaseActivity() {
         if (isFinishing || routed) return
         when (s.status) {
             "active" -> { route(); return }
-            "maintenance" -> if (s.updLock.isNotEmpty()) say(s.maintMsg.ifEmpty { "Il tuo fornitore comunica: aggiornamento obbligatorio.\nVersione nuova: ${s.updLock}" } + "\nPremi «Aggiorna ora»: l'app scarica la versione nuova, poi conferma «Installa».", true)
+            // 3.6.19 (il titolare: «rendi tutto quasi invisibile»): niente messaggio da leggere né Kairos Store; l'app scarica da sola
+            // la versione nuova e apre «Installa» di Android (una volta per schermata), il tasto resta per riprovare
+            "maintenance" -> if (s.updLock.isNotEmpty()) say("Sto scaricando la versione ${s.updLock}: poi premi «Installa». Circa un minuto.", true)
                 else say(s.maintMsg.ifEmpty { "Servizio in manutenzione: torna disponibile tra poco." } + "\nL'app riparte da sola appena finisce.", true)
             "locked" -> say("Questo codice è già usato da un altro dispositivo. Chiedi al tuo fornitore di sbloccarlo dal pannello.", true)
             "expired" -> say("Abbonamento scaduto il ${Ui.date(s.expires)}." + contact(s), true)
@@ -97,10 +99,10 @@ class ActivationActivity : BaseActivity() {
         }
         // blocco totale dell'aggiornamento: un tasto solo, «Aggiorna ora», già a fuoco
         val mustUpd = s.status == "maintenance" && s.updLock.isNotEmpty()
-        hero.text = if (mustUpd) "Aggiornamento obbligatorio." else if (s.status == "maintenance") "Manutenzione in corso." else "Attiva la tua TV."
+        hero.text = if (mustUpd) "Aggiornamento in corso." else if (s.status == "maintenance") "Manutenzione in corso." else "Attiva la tua TV."
         retry.text = if (mustUpd) "Aggiorna ora" else "Riprova adesso"
         retry.setOnClickListener { if (mustUpd) Updater.now(this) else tick() }
-        if (mustUpd && !updFocused) { updFocused = true; retry.requestFocus() }
+        if (mustUpd && !updFocused) { updFocused = true; retry.requestFocus(); Updater.now(this) } // parte da solo
         if (!mustUpd) updFocused = false
         findViewById<View>(R.id.codeBox).visibility = if (s.status == "maintenance") View.GONE else View.VISIBLE
         if (!Store.privacyOk && Remote.privacy != "skip" && !privacyShown && s.status != "maintenance") { privacyShown = true; showPrivacy() }

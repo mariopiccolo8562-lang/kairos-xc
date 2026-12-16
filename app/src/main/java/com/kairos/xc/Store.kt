@@ -244,6 +244,14 @@ object Store {
     var directTried: Int
         get() = p.getInt("directTried", 0)
         set(v) = p.edit().putInt("directTried", v).apply()
+    /** 3.6.19: quando l'app ha aperto da sola la schermata «Installa» (al massimo una volta al giorno, [UpdDirect.daily]) */
+    var directAt: Long
+        get() = p.getLong("directAt", 0L)
+        set(v) = p.edit().putLong("directAt", v).apply()
+    /** 3.6.19: quando si è provata l'installazione senza conferma (Android 12+): si riprova il giorno dopo, mai più proposte */
+    var quietAt: Long
+        get() = p.getLong("quietAt", 0L)
+        set(v) = p.edit().putLong("quietAt", v).apply()
     /** quando l'app ha fatto partire l'installazione della versione nuova (0 = no): la versione nuova si riapre da sola (Reopen) */
     var selfInstallAt: Long
         get() = p.getLong("selfInstallAt", 0L)
