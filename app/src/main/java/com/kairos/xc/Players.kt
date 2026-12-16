@@ -190,14 +190,18 @@ object Players {
         fun upstream(ms: Int): androidx.media3.datasource.DataSource.Factory = if (DnsInApp.on)
             DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly) else if (ms == readMs) http else plain(ms)
         fun net(ms: Int) = DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream(ms), resolver))
-        val sources = DefaultMediaSourceFactory(if (solid) StitchSource.Factory(net(readMs), net(5_000)) else net(readMs), extractors)
+        val dsf = if (solid) StitchSource.Factory(net(readMs), net(5_000)) else net(readMs)
+        val sources = DefaultMediaSourceFactory(dsf, extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
+        var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET
         if (live && !preview) {
             when (cls) {
-                Line.WEAK -> sources.setLiveTargetOffsetMs(20_000).setLiveMinSpeed(1f).setLiveMaxSpeed(1f)
-                Line.NORMAL -> sources.setLiveTargetOffsetMs(12_000).setLiveMaxSpeed(1.02f)
+                Line.WEAK -> { sources.setLiveTargetOffsetMs(20_000).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = 20_000L; hlsMin = 1f; hlsMax = 1f }
+                Line.NORMAL -> { sources.setLiveTargetOffsetMs(12_000).setLiveMaxSpeed(1.02f); hlsOffset = 12_000L; hlsMax = 1.02f }
             }
         }
+        // 4.0.2: i canali HLS letti come la MirkoTeam (vedi HlsFlagged); non sulle chiavette da 1 GB, come per il TS
+        val factory: androidx.media3.exoplayer.source.MediaSource.Factory = if (Line.device() != "D") HlsFlagged(sources, dsf, hlsOffset, hlsMin, hlsMax) else sources
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val load = if (preview) DefaultLoadControl.Builder()
@@ -255,7 +259,7 @@ object Players {
             .setBandwidthMeter(meter)
             .setTrackSelector(selector)
             .setLoadControl(load)
-            .setMediaSourceFactory(sources)
+            .setMediaSourceFactory(factory)
             .build()
         p.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
         if (solid) p.setWakeMode(C.WAKE_MODE_NETWORK)
