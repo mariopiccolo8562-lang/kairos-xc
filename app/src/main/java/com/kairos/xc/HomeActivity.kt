@@ -392,6 +392,8 @@ class HomeActivity : BaseActivity() {
     }
     /** controllo automatico in silenzio, dalla Home e mai durante la visione (vedi [Tune.autoDue]) */
     private var autoQueued = false
+    /** comando «tune» dal pannello (3.6.21): con la Home aperta il controllo parte subito, in silenzio */
+    fun tuneFromPanel() { tuneTile() }
     private fun tuneAuto() {
         if (tuning || autoQueued || App.isPlayer(App.top)) return
         val now = System.currentTimeMillis()

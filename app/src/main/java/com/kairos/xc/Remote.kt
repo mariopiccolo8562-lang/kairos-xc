@@ -253,6 +253,8 @@ object Remote {
         "sync" -> !menuOn()
         "perm" -> !canInstall() && !menuOn()
         "speed" -> !menuOn() || Players.previewing
+        // «Velocizza la tua app» dal pannello (3.6.21): il controllo si fa nei menu, mai durante la visione
+        "tune" -> !menuOn()
         // la domanda va su una schermata qualsiasi, anche il lettore: solo nel passaggio tra due schermate si aspetta
         "ask" -> App.top.let { it == null || it.isFinishing }
         else -> false
@@ -296,6 +298,8 @@ object Remote {
                 }
                 "pin" -> pin(id)
                 "speed" -> speed(id)
+                // «Velocizza la tua app» dal pannello (3.6.21): toglie «Come prima» e rifà il controllo (vedi Tune.rearm)
+                "tune" -> if (Tune.rearm()) { (App.top as? HomeActivity)?.tuneFromPanel(); done(id, true, "Velocizza: controllo in partenza nella Home") } else done(id, false, "pulsante Velocizza spento dal pannello")
                 // domanda del fornitore con 2-3 risposte, anche sopra il lettore; mai mostrata due volte (vedi Assist)
                 "ask" -> Assist.ask(id, args[id]) { ok, info -> done(id, ok, info) }
                 // diagnostica: una riga con memoria, video in corso e rete (vedi Assist e DiagLine)

@@ -147,6 +147,17 @@ object Tune {
         Store.tuneVodBack = true
     }
 
+    /**
+     * 3.6.21 (16 dicembre 2026, il titolare: far ripartire «Velocizza la tua app» dal pannello anche a chi ha scelto «Come prima»).
+     * Comando «tune» dal pannello: toglie «Come prima» e fa rifare il controllo alla prossima Home (subito se la Home è aperta).
+     * Le scelte di prima restano salvate: «Come prima» le rimette ancora. Niente se il pulsante è spento dal pannello.
+     */
+    fun rearm(): Boolean {
+        if (!shown()) return false
+        Store.tuneAt = 0L // 0 = «mai fatto»: autoDue vero, e «Come prima» (tuneAt < 0) non vale più
+        return true
+    }
+
     /** il pannello ha acceso il pulsante? (voce «h.tune») */
     fun shown(): Boolean = Remote.flag("h.tune")
 }
