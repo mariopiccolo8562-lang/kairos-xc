@@ -115,9 +115,9 @@
                 <TextView style="@style/HomeTileLabel" android:text="VPN" />
             </LinearLayout>
             <!-- DNS cifrato acceso dal fornitore: verde = attivo, giallo = non partito (13 novembre 2026) -->
-            <LinearLayout android:id="@+id/dns" style="@style/HomeTile" android:contentDescription="VELOCIZZA" android:visibility="gone">
+            <LinearLayout android:id="@+id/dns" style="@style/HomeTile" android:contentDescription="CRIPTO DNS" android:visibility="gone">
                 <ImageView android:id="@+id/dnsIcon" style="@style/HomeTileIcon" android:src="@drawable/ic_dns_lock" />
-                <TextView android:id="@+id/dnsLabel" style="@style/HomeTileLabel" android:text="VELOCIZZA" android:singleLine="false" android:maxLines="2" android:gravity="center" android:textSize="8sp" android:lineSpacingMultiplier="0.9" android:layout_marginTop="1dp" />
+                <TextView android:id="@+id/dnsLabel" style="@style/HomeTileLabel" android:text="CRIPTO&#10;DNS" android:singleLine="false" android:maxLines="2" android:gravity="center" android:textSize="8sp" android:lineSpacingMultiplier="0.9" android:layout_marginTop="1dp" />
             </LinearLayout>
             <!-- ROTAX DNS (23 novembre 2026): c'è quando la lista ha server di riserva; il numero = quanti indirizzi -->
             <FrameLayout android:id="@+id/rotBox" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone">
