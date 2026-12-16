@@ -34,7 +34,7 @@ abstract class BaseActivity : Activity() {
         v ?: return
         // 23 novembre 2026 (il titolare: «scrivi CRIPTO DNS, falli della stessa dimensione»): al posto del lucchetto il pulsante
         // largo «CRIPTO DNS» e accanto «ROTAX DNS» (Pills, RotBadge)
-        val p = Pills.swap(v, R.drawable.ic_dns_lock, "CRIPTO", "DNS")
+        val p = Pills.swap(v, R.drawable.ic_dns_lock, "VELOCIZZA", "")
         if (p != null) {
             dnsPill = p; dnsView = p.icon
             p.box.setOnClickListener { dnsTap() }

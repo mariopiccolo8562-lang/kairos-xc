@@ -58,7 +58,7 @@ object Pills {
                 ?: GradientDrawable().apply { cornerRadius = h / 2f; setColor(0x22FFFFFF) }
             setPadding(dp(like, 8f), 0, dp(like, 8f), 0)
             visibility = View.GONE
-            contentDescription = "$top $bottom"
+            contentDescription = "$top $bottom".trim()
             layoutParams = (if (lp0 is ViewGroup.MarginLayoutParams) LinearLayout.LayoutParams(lp0) else LinearLayout.LayoutParams(0, 0)).apply {
                 width = dp(like, 112f); height = h; gravity = Gravity.CENTER_VERTICAL
             }
@@ -72,6 +72,8 @@ object Pills {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL or Gravity.START }
         val t1 = TextView(ctx).apply { text = top; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; letterSpacing = .07f; includeFontPadding = false; isSingleLine = true }
         val t2 = TextView(ctx).apply { text = bottom; textSize = 8.5f; typeface = Typeface.DEFAULT_BOLD; letterSpacing = .16f; alpha = .85f; includeFontPadding = false; isSingleLine = true }
+        // 16 dicembre 2026 (il titolare: la scritta «VELOCIZZA» al posto di «CRIPTO DNS»): una riga sola, centrata
+        if (bottom.isEmpty()) { t2.visibility = View.GONE; t1.letterSpacing = .02f }
         col.addView(t1); col.addView(t2)
         box.addView(ic); box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val n = if (!withCount) null else TextView(ctx).apply {
