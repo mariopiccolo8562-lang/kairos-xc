@@ -23,7 +23,8 @@ class TuneTest {
         val p = Tune.plan(r())
         assertEquals("6", p.set["p.start"]); assertEquals("false", p.set["o.adaptQ"]); assertEquals("false", p.set["o.drainQ"])
         assertEquals("auto", p.set["p.quality"]); assertEquals("on", p.set["o.simple"]); assertEquals("stable", p.set["p.buffer"]); assertNull(p.lite)
-        assertEquals("vlc", p.set["o.engMovie"]); assertEquals("vlc", p.set["o.engSeries"])
+        // 3.6.20: film e serie non si toccano
+        for (x in listOf(r(), r(dl = 3.0), r(dev = "D", ram = 900), r(gap = 3000))) { val q = Tune.plan(x); assertNull(q.set["o.engMovie"]); assertNull(q.set["o.engSeries"]) }
     }
     @Test fun serverCheSiFerma() {
         val p = Tune.plan(r(gap = 3000))
@@ -67,4 +68,11 @@ class TuneAutoTest {
         assertEquals("non subito dopo un controllo", false, Tune.autoDue(5 * H + 5 * 60_000L, 5 * H, false, 3))
     }
     @Test fun dopoComePrimaMai() = assertEquals(false, Tune.autoDue(99 * H, -1L, true, 9))
+
+    /** 3.6.20: dopo le prove 3.6.13-3.6.19 film e serie tornano alla scelta di prima (vuoto = quella di serie) */
+    @Test fun filmESerieTornanoComePrima() {
+        assertNull(Tune.vodBackValues(""))
+        assertEquals(mapOf("o.engMovie" to "exo", "o.engSeries" to ""), Tune.vodBackValues("{\"o.engMovie\":\"exo\",\"p.start\":\"6\"}"))
+        assertEquals(mapOf("o.engMovie" to "", "o.engSeries" to ""), Tune.vodBackValues("non json"))
+    }
 }

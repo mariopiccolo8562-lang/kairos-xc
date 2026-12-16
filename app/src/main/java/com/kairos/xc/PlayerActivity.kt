@@ -1668,7 +1668,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant) curId = id
         if (!variant) clearUpgraded = false
         startCushionArmed = !variant
-        simple = Remote.simple()
+        simple = live && Remote.simple() // 16 dicembre 2026: la modalità semplice vale solo per la TV in diretta (film neri con «Migliora»)
         sameTries = 0
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(slotR)

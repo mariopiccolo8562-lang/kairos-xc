@@ -31,6 +31,7 @@ class App : Application() {
         I = this
         Store.init(this)
         Db.init(this)
+        Tune.vodBack() // 3.6.20: film e serie fuori da «Migliora» (una volta sola)
         lite = detectLite()
         max = Store.liteMode == "max"
         // chiavetta da 1 GB circa (classe D) con la modalità leggera «Automatica»: cache e buffer più piccoli (13 novembre 2026)

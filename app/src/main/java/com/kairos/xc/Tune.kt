@@ -46,7 +46,8 @@ object Tune {
         // --- decisioni, voce per voce ---
         /* 16 dicembre 2026 (il titolare, regola n. 1: «nessuna rotellina e nessun blocco», poi «invece di 8 facciamo la scorta di 6 così
            si velocizza»): 6 secondi sempre (con la tolleranza la scorta cresce da sola fino a ~10 s durante la visione), 8 solo dove il
-           server della lista si è fermato per 3 secondi o più. Memoria «stabile» e «riprova lo stesso canale» sempre; film e serie con VLC */
+           server della lista si è fermato per 3 secondi o più. Memoria «stabile» e «riprova lo stesso canale» sempre.
+           Film e serie NON si toccano (16 dicembre 2026, il titolare: con VLC e la modalità semplice i film restavano neri e muti) */
         val gap3 = c.lineOk && c.lineGapMs >= 3000
         val start = if (gap3) "8" else "6"
         val set = linkedMapOf(
@@ -70,9 +71,6 @@ object Tune {
             "o.drainQ" to if (slow) "true" else "false",
             // server che si ferma: prima si riprova lo stesso canale, senza saltare a formati o versioni (come MirkoTeam)
             "o.simple" to "on",
-            // film e serie: VLC legge quasi tutti i formati (niente schermo nero); se non parte l'app torna da sola a ExoPlayer
-            "o.engMovie" to "vlc",
-            "o.engSeries" to "vlc",
         )
         if (weak) set["o.homeArt"] = "off"
 
@@ -82,7 +80,7 @@ object Tune {
         done += if (set["o.adaptQ"] == "false") "Cambi di qualità durante la visione: spenti (niente rotellina)" else "Cambi di qualità: solo se la linea non regge"
         done += "Memoria del lettore: stabile"
         done += "Se il server si ferma: si riprova lo stesso canale"
-        done += "Film e serie: lettore VLC"
+        done += "Film e serie: come sempre (non cambiano)"
         if (weak) { done += "Modalità leggera e Home senza locandine"; done += "Lettore: ExoPlayer" }
         if (wifiWeak) done += "Consiglio: avvicina il router o usa il cavo, il Wi-Fi è debole"
         return Plan(set, if (weak) "on" else null, found, done)
@@ -131,6 +129,22 @@ object Tune {
         for (k in KEYS) Store.setPlayerOption(k, prev.optString(k, ""))
         if (prev.has(LITE)) Store.liteMode = prev.optString(LITE, "auto").ifEmpty { "auto" }
         Store.tunePrev = ""
+    }
+
+    /**
+     * 3.6.20 (16 dicembre 2026, il titolare: «se tolgo migliora i film vanno»): le versioni 3.6.13-3.6.19 mettevano VLC per film e
+     * serie. Una volta sola, all'avvio: dove «Migliora» è attivo, film e serie tornano alla scelta di prima ([vodBackValues]).
+     */
+    val VOD_KEYS = listOf("o.engMovie", "o.engSeries")
+    fun vodBackValues(prevJson: String): Map<String, String>? {
+        if (prevJson.isEmpty()) return null
+        val prev = try { JSONObject(prevJson) } catch (_: Exception) { JSONObject() }
+        return VOD_KEYS.associateWith { prev.optString(it, "") }
+    }
+    fun vodBack() {
+        if (Store.tuneVodBack) return
+        try { vodBackValues(Store.tunePrev)?.forEach { (k, v) -> Store.setPlayerOption(k, v) } } catch (_: Throwable) {}
+        Store.tuneVodBack = true
     }
 
     /** il pannello ha acceso il pulsante? (voce «h.tune») */

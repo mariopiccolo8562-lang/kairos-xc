@@ -87,7 +87,7 @@ object Players {
 
     fun buf(live: Boolean, cls: Int, mode: String = Remote.player("p.buffer", "mt"), simple: Boolean = Remote.simple(), sec: Int = Remote.startSec()): Buf {
         if (live && sec > 0) return secBuf(cls, sec)
-        if (mtMode(mode, simple)) {
+        if (mtMode(mode, live && simple)) { // 16 dicembre 2026: la modalità semplice non cambia film e serie
             val b = mtBuf(live, cls)
             val mb = (b.mb * (if (App.tiny) 0.75 else 1.0)).toInt().coerceAtLeast(12) // 1 GB: 12 MB bastano per 8 s anche in FHD
             return Buf(b.min, b.max, b.start, b.rebuffer, mb, if (App.tiny) 0 else b.back)
@@ -161,7 +161,7 @@ object Players {
             // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
             .setReadTimeoutMs(readMs)
         // con la tolleranza ai cali: un server muto si lascia dopo 8 s, 5 dopo un riattacco (la scorta copre)
-        val readMs = if (Remote.simple() || solid) 8_000 else 20_000
+        val readMs = if ((live && Remote.simple()) || solid) 8_000 else 20_000 // 16 dicembre 2026: film e serie aspettano come sempre
         val http = plain(readMs)
         // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
         // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)

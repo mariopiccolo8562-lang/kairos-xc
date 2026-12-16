@@ -42,7 +42,8 @@ class VlcActivity : BaseActivity(), Stoppable {
     private lateinit var info: TextView
     private var live = false
     /** modalità semplice (come MirkoTeam), letta all'apertura; tentativi di riaprire lo stesso canale dopo un errore */
-    private val simple = Remote.simple()
+    /* 16 dicembre 2026 (il titolare: con «Migliora» i film restavano neri e muti): solo per la TV in diretta; film e serie come sempre */
+    private var simple = false
     private var errTries = 0
     /** arrivati qui da ExoPlayer come ultimo rimedio: dopo 3 fallimenti si torna là */
     private var fromExo = false
@@ -91,6 +92,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         url = intent.getStringExtra("url") ?: ""
         startPos = intent.getLongExtra("pos", 0)
         fromExo = intent.getBooleanExtra("fromExo", false)
+        simple = live && Remote.simple()
         lastTime = startPos
 
         video = VLCVideoLayout(this)

@@ -204,6 +204,10 @@ object Store {
     var tuneAt: Long
         get() = s("tuneAt", "0").toLongOrNull() ?: 0L
         set(v) = put("tuneAt", v.toString())
+    /** 3.6.20: film e serie già rimessi come prima dopo le prove 3.6.13-3.6.19 (vedi Tune.vodBack) */
+    var tuneVodBack: Boolean
+        get() = s("tuneVodBack", "") == "1"
+        set(v) = put("tuneVodBack", if (v) "1" else "")
     var tuneStalls: String
         get() = s("tuneStalls", "")
         set(v) = put("tuneStalls", v)
