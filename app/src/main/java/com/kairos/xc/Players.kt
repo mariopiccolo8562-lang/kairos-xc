@@ -41,7 +41,17 @@ object Players {
      * cali mentre si guarda. Dopo un blocco vale la scorta piena (rebuffer), come sempre. Vale solo per il prossimo lettore creato.
      */
     const val FAST_START_MS = 1_500
-    @Volatile var fastStart = false
+    /** aprendo un canale direttamente (senza anteprima): un po' di più, il canale non ha ancora dimostrato di andare */
+    const val FAST_DIRECT_MS = 2_500
+    /** millisecondi di partenza veloce per il prossimo lettore (0 = scorta piena) */
+    @Volatile var fastStartMs = 0
+    /**
+     * Internet buono per la partenza veloce (16 dicembre 2026, il titolare: «ma se la connessione è lenta la scorta non si riempie e
+     * arrivano i blocchi»): nessun blocco su due canali nell'ultima mezz'ora e uno speed test delle ultime 24 ore sopra i 15 Mbps con
+     * jitter sotto i 40 ms (o linea giudicata «buona» dal lettore). Con internet lento o ignoto la scorta piena all'apertura resta.
+     */
+    fun lineGood(now: Long = System.currentTimeMillis(), dl: Float = Store.speedDl, jit: Float = Store.speedJit, at: Long = Store.speedAt, line: String = Line.line()): Boolean =
+        line != "weak" && (line == "good" || (dl >= 15f && jit < 40f && now - at in 0..24 * 3600_000L))
     /** schermo intero pronto (primo fotogramma): chi aspetta (l'anteprima tenuta accesa, LiveActivity) lo sa e si spegne */
     @Volatile var onFullReady: (() -> Unit)? = null
 
@@ -198,8 +208,9 @@ object Players {
             .build()
         else {
             val b0 = buf(live, cls)
-            val b = if (live && fastStart) Buf(b0.min, b0.max, minOf(b0.start, FAST_START_MS), b0.rebuffer, b0.mb, b0.back) else b0
-            fastStart = false
+            val fs = fastStartMs
+            val b = if (live && fs > 0 && lineGood()) Buf(b0.min, b0.max, minOf(b0.start, fs), b0.rebuffer, b0.mb, b0.back) else b0
+            fastStartMs = 0
             DefaultLoadControl.Builder()
                 // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
                 .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)

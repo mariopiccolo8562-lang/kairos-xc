@@ -32,6 +32,7 @@ object TuneCheck {
     fun run(stop: () -> Boolean, step: (String) -> Unit): Result {
         step("Misuro la connessione internet…")
         val sp = try { SpeedTest.measure(stop) } catch (_: Exception) { null }
+        if (sp != null) try { SpeedTest.publish(sp) } catch (_: Throwable) {} // anche al pannello e alla partenza veloce (Players.lineGood)
         step("Provo il server della tua lista…")
         val ln = if (stop()) null else try { probeLine(stop) } catch (_: Exception) { null }
         step("Controllo la TV e il Wi-Fi…")

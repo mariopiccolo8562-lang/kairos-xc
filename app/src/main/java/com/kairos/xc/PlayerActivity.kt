@@ -576,7 +576,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         playerNet = Line.net()
         hlsCap = 0
         // partenza veloce solo per il primo lettore arrivando dall'anteprima (vedi Players.fastStart)
-        if (live && !fastUsed && intent.getBooleanExtra("fromPv", false)) { fastUsed = true; Players.fastStart = true }
+        // 16 dicembre 2026: anche aprendo il canale direttamente, ma solo con internet buono (Players.lineGood); dall'anteprima 1,5 s, diretto 2,5 s
+        if (live && !fastUsed) { fastUsed = true; Players.fastStartMs = if (intent.getBooleanExtra("fromPv", false)) Players.FAST_START_MS else Players.FAST_DIRECT_MS }
         val p = Players.build(this, live, soft, cls = playerCls, net = playerNet)
         player = p
         pv.player = p

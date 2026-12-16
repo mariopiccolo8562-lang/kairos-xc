@@ -18,3 +18,14 @@ class StartSecTest {
         assertEquals("senza scelta: come prima", 10, StartGuard.stuckSec(0)); assertEquals(10, StartGuard.stuckSec(3)); assertEquals(14, StartGuard.stuckSec(8))
     }
 }
+
+/** partenza veloce solo con internet buono (16 dicembre 2026) */
+class FastStartTest {
+    private val now = 10_000_000_000L
+    @Test fun buono() = org.junit.Assert.assertTrue(Players.lineGood(now, 60f, 10f, now - 3600_000L, "normal"))
+    @Test fun lento() = org.junit.Assert.assertFalse(Players.lineGood(now, 8f, 10f, now - 3600_000L, "normal"))
+    @Test fun ballerino() = org.junit.Assert.assertFalse(Players.lineGood(now, 60f, 80f, now - 3600_000L, "normal"))
+    @Test fun vecchio() = org.junit.Assert.assertFalse(Players.lineGood(now, 60f, 10f, now - 30 * 3600_000L, "normal"))
+    @Test fun blocchi() = org.junit.Assert.assertFalse(Players.lineGood(now, 90f, 5f, now - 60_000L, "weak"))
+    @Test fun lineaBuonaDalLettore() = org.junit.Assert.assertTrue(Players.lineGood(now, 0f, 0f, 0L, "good"))
+}

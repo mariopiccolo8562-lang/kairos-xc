@@ -42,6 +42,7 @@ object SpeedTest {
         private set
 
     fun publish(r: Result) {
+        try { Store.speedDl = r.dl.toFloat(); Store.speedJit = r.jitter.toFloat(); Store.speedAt = System.currentTimeMillis() } catch (_: Throwable) {}
         beat = JSONObject()
             .put("dl", SpeedCalc.r1(r.dl))
             .put("ul", if (r.ul >= 0) SpeedCalc.r1(r.ul) else JSONObject.NULL)

@@ -170,6 +170,16 @@ object Store {
     var rcv: String
         get() = s("rcv")
         set(v) = put("rcv", v)
+    /** ultimo speed test (16 dicembre 2026, partenza veloce solo con internet buono): Mbps in download, jitter in ms, quando */
+    var speedDl: Float
+        get() = s("speedDl").toFloatOrNull() ?: 0f
+        set(v) = put("speedDl", v.toString())
+    var speedJit: Float
+        get() = s("speedJit").toFloatOrNull() ?: 0f
+        set(v) = put("speedJit", v.toString())
+    var speedAt: Long
+        get() = s("speedAt").toLongOrNull() ?: 0L
+        set(v) = put("speedAt", v.toString())
     /** ROTAX visibile (16 dicembre 2026): ultimo cambio di DNS «secondi|motivo|id lista» (vedi PortalReach.note) */
     var rotaxLast: String
         get() = s("rotaxLast")
