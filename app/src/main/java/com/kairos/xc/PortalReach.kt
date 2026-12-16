@@ -84,11 +84,58 @@ object PortalReach {
         try { Store.rotaxLast = "${now / 1000}|${why.take(10)}|${plId.take(14)}" } catch (_: Throwable) {}
     }
 
+    /** il DNS [host] fa entrare questa lista? (usato da [PortalBack]) */
+    fun answersFor(p: Playlist, host: String): Boolean = ask(p, host)
+
     private fun ask(p: Playlist, host: String): Boolean {
         val x = p.xt ?: return true
         return try {
             val r = Http.text("$host/player_api.php?username=${Playlist.enc(x.second)}&password=${Playlist.enc(x.third)}", connectMs = 7_000, readMs = 12_000)
             answers(r.code, r.text)
         } catch (_: Exception) { false }
+    }
+}
+
+/**
+ * «Prova di nascosto prima di tornare» (16 dicembre 2026, il titolare: «Sì, preparala»; regola n. 1: niente rotellina).
+ * Un DNS che non andava resta in pausa 30 minuti. Prima della 3.6.17, finita la pausa la XC ci tornava subito: se era ancora
+ * fermo, il primo canale aperto partiva in ritardo (il lettore doveva ripassare alla riserva). Ora, finita la pausa, il DNS è
+ * «da riprovare»: ad ogni battito (anche durante la visione: una richiesta piccola, player_api) si prova il primo DNS da
+ * riprovare che viene PRIMA di quello in uso. Risponde → torna buono e il prossimo canale usa lui; non risponde → altri 30 minuti.
+ * Il canale che si sta guardando non si tocca mai. Solo in «Automatico».
+ */
+object PortalBack {
+    private const val BAD_MS = 30 * 60_000L
+
+    /** [until] = fine della pausa salvata (0 = mai in pausa o già riprovato) */
+    fun waiting(until: Long, now: Long): Boolean = until in 1..now
+
+    /** DNS da riprovare, nell'ordine del pannello, fino a quello in uso compreso */
+    fun due(cands: List<String>, current: String, until: (String) -> Long, now: Long): List<String> {
+        val i = cands.indexOfFirst { PortalCands.key(it) == PortalCands.key(current) }
+        val upTo = if (i < 0) cands else cands.take(i + 1)
+        return upTo.filter { waiting(until(it), now) }
+    }
+
+    /** un giro: al massimo una prova per lista. [probe] = il DNS fa entrare? Restituisce quanti DNS sono tornati buoni */
+    fun tick(
+        pls: List<Playlist> = K.active(), now: Long = System.currentTimeMillis(),
+        probe: (Playlist, String) -> Boolean = { p, h -> PortalReach.answersFor(p, h) },
+        cands: (Playlist) -> List<String> = { Portals.cands(it) },
+        host: (Playlist) -> String = { Portals.host(it) },
+        until: (String) -> Long = { Store.portalBadUntil(it) },
+        ok: (String) -> Unit = { Portals.clearBad(it) },
+        again: (String) -> Unit = { Portals.markBad(it, BAD_MS) },
+        eligible: (Playlist) -> Boolean = { it.mode == "auto" && it.xt != null },
+    ): Int {
+        var back = 0
+        for (p in pls) {
+            if (!eligible(p)) continue
+            val c = cands(p)
+            if (c.size < 2) continue
+            val first = due(c, host(p), until, now).firstOrNull() ?: continue
+            if (try { probe(p, first) } catch (_: Throwable) { false }) { ok(first); back++ } else again(first)
+        }
+        return back
     }
 }

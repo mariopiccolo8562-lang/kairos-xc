@@ -130,6 +130,8 @@ object Pulse {
             try { r = Panel.heartbeat(w, ack, vpnOn, screen, st2, vis = true) } catch (t: Throwable) { Log.w("KairosXC", "hb", t) } finally { busy.set(false) }
             // 6 dicembre 2026: gli eventi del lettore partono a ogni battito (prima solo alla chiusura del lettore, massimo 20)
             try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
+            // 3.6.17: DNS tornati dalla pausa di 30 minuti, provati di nascosto prima di riprenderli (PortalBack)
+            try { PortalBack.tick() } catch (t: Throwable) { Log.w("KairosXC", "back", t) }
             val (c, j) = r
             // dispositivo eliminato o non più riconosciuto (401/403): si rilegge subito lo stato
             if (c != 200 && Panel.hbDenied) { Panel.hbDenied = false; net { refresh() } }

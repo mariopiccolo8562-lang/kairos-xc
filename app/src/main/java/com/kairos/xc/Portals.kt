@@ -57,7 +57,9 @@ object Portals {
             }
             // 16 dicembre 2026: «Automatico» = il primo server che non è segnato giù, nell'ordine del pannello (il principale per primo).
             // Prima restava sulla scelta salvata anche quando il principale era tornato a funzionare (ROTAX giallo senza motivo)
-            else -> candidates.firstOrNull { !isBad(it) } ?: main
+            // 3.6.17: un server tornato dalla pausa di 30 minuti NON si riprende subito: prima PortalBack lo prova di nascosto
+            // (player_api); finché non risponde si resta sulla riserva, così cambiando canale non si trova un server ancora fermo
+            else -> candidates.firstOrNull { !isBad(it) && !waiting(it) } ?: candidates.firstOrNull { !isBad(it) } ?: main
         }
     }
 
@@ -69,6 +71,18 @@ object Portals {
     fun isBad(origin: String): Boolean {
         val normalized = this.origin(origin)
         return normalized.isNotEmpty() && Store.portalBadUntil(normalized) > System.currentTimeMillis()
+    }
+
+    /** pausa di 30 minuti finita ma il server non è ancora stato riprovato (vedi [PortalBack]) */
+    fun waiting(origin: String, now: Long = System.currentTimeMillis()): Boolean {
+        val normalized = this.origin(origin)
+        return normalized.isNotEmpty() && PortalBack.waiting(Store.portalBadUntil(normalized), now)
+    }
+
+    /** server riprovato e tornato buono: niente più pausa */
+    fun clearBad(origin: String) {
+        val normalized = this.origin(origin)
+        if (normalized.isNotEmpty()) Store.setPortalBadUntil(normalized, 0L)
     }
 
     fun playingOrigin(p: Playlist, url: String): String = playingOrigin(cands(p), url)
