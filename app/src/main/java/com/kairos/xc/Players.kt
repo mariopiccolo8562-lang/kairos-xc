@@ -205,7 +205,7 @@ object Players {
             }
         }
         // 4.0.2: i canali HLS letti come la MirkoTeam (vedi HlsFlagged); non sulle chiavette da 1 GB, come per il TS
-        val factory: androidx.media3.exoplayer.source.MediaSource.Factory = if (Line.device() != "D") HlsFlagged(sources, dsf, hlsOffset, hlsMin, hlsMax) else sources
+        val factory: androidx.media3.exoplayer.source.MediaSource.Factory = if (HlsFlagged.useFor(Line.device(), android.os.Build.MODEL)) HlsFlagged(sources, dsf, hlsOffset, hlsMin, hlsMax) else sources
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val load = if (preview) DefaultLoadControl.Builder()

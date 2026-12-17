@@ -52,6 +52,11 @@ class HlsFlagged(
     }
 
     companion object {
+        /** 4.1.4 (17 dicembre 2026, prova per un cliente: Fire TV AFTMM, audio che va e immagine ferma con la XC, mentre la Pro 2.8.43
+         *  sulla stessa TV va): sulle AFTMM l'HLS si legge come nella Pro, nel modo normale di ExoPlayer, senza le due opzioni [FLAGS].
+         *  Mai sulle chiavette da 1 GB ([device] «D»), come prima. Logica pura (HlsFlaggedTest) */
+        private val PLAIN_MODELS = setOf("AFTMM")
+        fun useFor(device: String?, model: String?): Boolean = device != "D" && !PLAIN_MODELS.contains(model ?: "")
         const val FLAGS = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
 
         /** come DefaultMediaSourceFactory: la distanza dalla diretta e le velocità della XC valgono solo se il canale non le dice già */
