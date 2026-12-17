@@ -488,7 +488,7 @@ class LiveActivity : BaseActivity() {
            che reggono due video insieme, l'anteprima resta accesa finché lo schermo intero non mostra il primo fotogramma (al massimo
            [HANDOFF_MS]): niente schermo nero né attesa. Sulle chiavette deboli resta «un decoder alla volta» */
         val fromPv = previewId != 0L && previewK == k
-        val keep = fromPv && target == PlayerActivity::class.java && !App.lite && !App.tiny && !App.max && Line.device() != "D"
+        val keep = fromPv && target == PlayerActivity::class.java && !App.lite && !App.tiny && !App.max && Line.device() != "D" && PvHandoff.twoVideosOk(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         if (keep) {
             handoff = true
             Players.onFullReady = { App.main.post { handoffEnd() } }
