@@ -41,7 +41,7 @@ object Play {
     fun liveByTs(): Boolean = liveByTsRule(Remote.engine("live"), Remote.liveFmt(), Line.device())
     /** la regola senza Android (PlayTsTest): lettore «auto», formato che parte dal TS, non chiavetta da 1 GB */
     fun liveByTsRule(engine: String, fmt: String, device: String?): Boolean = engine == "auto" && fmt != "hls" && device != "D"
-    fun liveVlc(): Boolean = Remote.engine("live") == "vlc" || liveByTs()
+    fun liveVlc(): Boolean = !MtOnly.ON && (Remote.engine("live") == "vlc" || liveByTs()) // 4.1.8: come MirkoTeam, sempre ExoPlayer
 
     fun liveUrls(r: Db.Row): List<String> {
         val p = K.pl(r.s("pl")) ?: return emptyList()
@@ -771,6 +771,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 App.main.postDelayed(netWaitR, 3_000)
                 return
             }
+            // 4.1.8 (prova, come MirkoTeam): nessun rimedio sugli errori in diretta
+            if (live && MtOnly.ON) { problem = "error"; problemErr = name; capStop("errore del lettore"); return }
             // 6 dicembre 2026 (sera), modalità «auto»: il flusso andava al gemello https (la prova lo aveva trovato valido) e non è
             // partito. Si riprova subito lo stesso indirizzo nell'http del pannello (Http.tryClear, 90 s, senza ricordare niente): se
             // parte, a «pronto» Http.clearWorked ricorda «https no» per 6 ore; se non parte nemmeno in http (canale spento dal
@@ -1064,6 +1066,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var joinsSeen = 0
     /** «Tolleranza ai cali del server»: riempimento dolce della scorta e riattacchi segnati nel registro, senza messaggi al cliente */
     private fun checkSolid() {
+        if (MtOnly.skip("solid", live, simple)) return // 4.1.8: come MirkoTeam
         val p = player ?: return
         if (!live || !Remote.solid()) return
         val now = mono(); val buf = p.totalBufferedDuration; val was = p.playbackParameters.speed != 1f
@@ -1179,6 +1182,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
      * immagine ferma o errore del decoder = dispositivo (decodifica software).
      */
     private fun recover(kind: String, err: String, decoderError: Boolean = false, long: Boolean = false, net: Boolean = false, connect: Boolean = false) {
+        // 4.1.8 (prova, come MirkoTeam): in diretta nessuna scala di rimedi. Blocchi e immagine: si aspetta; errore: il canale si ferma
+        if (live && MtOnly.ON) { if (kind == "error") { problem = kind; problemErr = err; capStop("errore del lettore") }; return }
         val p = player ?: return
         if (blocked) return
         drainSamples.clear()
@@ -1567,6 +1572,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     /** dopo 30 s di visione senza blocchi il formato in uso è «buono» per questo canale (FmtPref): ci riparte per 30 minuti */
     private fun checkFmtGood() {
+        if (MtOnly.skip("fmtGood", live, simple)) return // 4.1.8: come MirkoTeam
         val p = player ?: return
         if (!live || fmtSaved || !firstReady || playStartAt == 0L || !p.isPlaying) return
         val now = mono()
@@ -1862,7 +1868,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             var r = r0
             var full = r0
             var startReduced = false
-            if (!variant) {
+            if (!variant && !MtOnly.ON) { // 4.1.8: come MirkoTeam, si apre la versione scelta dal cliente
                 // versione di partenza (QualityPolicy.start): con la linea buona quella scelta (sulle chiavette e sugli schermi
                 // non 4K il FHD invece del 4K); più leggera solo con la linea debole adesso o dopo un calo recente
                 val ch = QualityPolicy.V(r0.l("_id"), r0.l("q").toInt(), r0.l("hevc") == 1L)
@@ -1906,7 +1912,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 urls = list
                 // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
                 // 10 dicembre 2026: con «Formato TV in diretta» su TS o HLS si parte sempre dal formato scelto (il primo)
-                urlIdx = if (Remote.liveFmt() != "auto") 0 else FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                urlIdx = if (MtOnly.ON || Remote.liveFmt() != "auto") 0 else FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
                 if (!variant) startAltDone = false
                 altTried = 0
                 forceHls = false

@@ -46,7 +46,7 @@ object Watchdog {
             reported = true
             sent++
             // 4.0.5: appesa DURANTE LA VISIONE → si chiude e riparte da sola (vedi [Rescue]). Prima si manda il punto del blocco
-            val rescue = Rescue.wanted(App.isPlayer(App.top), App.started > 0, now - postedAt, Store.rescueTimes(), System.currentTimeMillis())
+            val rescue = !MtOnly.ON && Rescue.wanted(App.isPlayer(App.top), App.started > 0, now - postedAt, Store.rescueTimes(), System.currentTimeMillis())
             try { report(now - postedAt, rescue) } catch (_: Throwable) {}
             // 4.0.6: il canale che l'ha fatta piantare resta «non disponibile» su questa TV (Unavail), e dopo la ripartenza lo si dice
             if (rescue) { try { Unavail.markNow() } catch (_: Throwable) {}; try { restart() } catch (_: Throwable) {} }
