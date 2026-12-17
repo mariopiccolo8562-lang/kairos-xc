@@ -16,6 +16,14 @@ object StartCap {
     const val OTHER_MS = 4_000L
     const val CAP_MS = 8_000L
 
+    /**
+     * 4.1.3 (17 dicembre 2026; il titolare, sui canali Sky Primafila: «rimane schermo bianco», «ci mette una vita ad aprirlo», «sistemalo
+     * tu»): il canale conta come partito solo con un'IMMAGINE vera sullo schermo ([firstFrame]) oppure se è una radio (pronto e senza
+     * traccia video: [hasVideo] = false). Prima bastava che il flusso rispondesse («pronto»): un canale senza immagine non arrivava mai
+     * agli 8 secondi del messaggio. [hasVideo] = null: tracce non ancora note
+     */
+    fun shown(firstFrame: Boolean, ready: Boolean, hasVideo: Boolean?): Boolean = firstFrame || (ready && hasVideo == false)
+
     /** "" = niente, "other" = prova un'altra versione, "stop" = canale non disponibile */
     fun decide(sincePick: Long, shown: Boolean, otherTried: Boolean, bufferingFor: Long): String = when {
         !shown && sincePick >= CAP_MS -> "stop"

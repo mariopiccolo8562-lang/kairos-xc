@@ -14,6 +14,14 @@ class StartCapTest {
         assertEquals("stop", StartCap.decide(15_000, false, false, 0))
     }
 
+    @Test fun partitoSoloConUnaImmagine() {
+        assertEquals(true, StartCap.shown(true, true, true))
+        assertEquals("4.1.3: pronto ma nessuna immagine non è partito", false, StartCap.shown(false, true, true))
+        assertEquals("tracce non ancora note", false, StartCap.shown(false, true, null))
+        assertEquals("radio: pronta e senza video", true, StartCap.shown(false, true, false))
+        assertEquals(false, StartCap.shown(false, false, false))
+    }
+
     @Test fun partitoPoiFermo() {
         assertEquals("", StartCap.decide(600_000, true, false, 0))
         assertEquals("other", StartCap.decide(600_000, true, false, 4_000))

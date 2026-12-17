@@ -70,6 +70,10 @@ class VlcActivity : BaseActivity(), Stoppable {
     private var openingAt = 0L
     private var bufferingSince = 0L
     private var playedOnce = false
+    /** 4.1.3: regola degli 8 secondi anche in VLC (StartCap): quando il cliente ha scelto il canale, se si è vista un'immagine, se è già scattata */
+    private var vPickAt = 0L
+    private var vShown = false
+    private var vCapDone = false
     private var buffers = 0
     private var errors = 0
     @Volatile private var released = false
@@ -149,6 +153,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                     val t = e.timeChanged
                     ui { if (t > 0) lastTime = t; if (mp.isPlaying) { spin.visibility = View.GONE; openingAt = 0L; bufferingSince = 0L } }
                 }
+                MediaPlayer.Event.Vout -> if (e.voutCount > 0) ui { vShown = true } // 4.1.3: un'immagine vera sullo schermo
                 MediaPlayer.Event.EncounteredError -> ui { fail("errore del lettore") }
                 MediaPlayer.Event.EndReached -> ui { if (live) fail("il flusso si è chiuso") }
             }
@@ -239,10 +244,28 @@ class VlcActivity : BaseActivity(), Stoppable {
         }
     }
 
+    /** 4.1.3: il canale non mostra un'immagine entro 8 secondi: ci si ferma con il messaggio, niente altri tentativi da soli */
+    private fun vCapStop() {
+        vev("stall", "canale non disponibile (non parte in ${StartCap.CAP_MS / 1000} s)", "non risolto", "VLC")
+        App.main.removeCallbacks(retryR)
+        openingAt = 0L; bufferingSince = 0L; errTries = 3
+        io.execute { try { mp.stop() } catch (_: Exception) {} }
+        spin.visibility = View.GONE
+        showInfo(Unavail.MSG, 60 * 60_000L)
+    }
+
     /** caricamento di oltre 12 s a visione partita, o apertura di oltre 20 s: come un errore, si riapre lo stesso indirizzo */
     private fun checkTimers() {
         if (isFinishing || released || url.isEmpty()) return
         val now = mono()
+        /* 4.1.3 (il titolare, sui Primafila: «ci mette una vita ad aprirlo», «sistemalo tu»): in diretta VLC aspettava 20 secondi per
+           aprire e poi riprovava 3 volte (oltre un minuto di schermo fermo). Ora come il lettore normale: senza un'immagine vera entro
+           8 secondi dalla scelta del canale, «Canale non disponibile in questo momento. Prova un altro canale». Una radio (in onda e
+           senza video) va bene così */
+        if (live && !vShown && !vCapDone && vPickAt > 0L && now - vPickAt > StartCap.CAP_MS) {
+            val radio = try { mp.isPlaying && mp.videoTracksCount == 0 } catch (_: Throwable) { false }
+            if (radio) vShown = true else { vCapDone = true; vCapStop(); return }
+        }
         if (bufferingSince > 0L && playedOnce && now - bufferingSince > BUFFERING_MAX_MS) { bufferingSince = 0L; fail("caricamento di oltre ${BUFFERING_MAX_MS / 1000} s"); return }
         if (openingAt > 0L && !playedOnce && now - openingAt > OPENING_MAX_MS) { openingAt = 0L; fail("apertura oltre ${OPENING_MAX_MS / 1000} s") }
     }
@@ -257,6 +280,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     private fun fail(why: String) {
         if (isFinishing || released) return
+        if (vCapDone) return // 4.1.3: «Canale non disponibile» già a video: un errore che arriva dopo lo stop non riapre niente
         errors++
         openingAt = 0L; bufferingSince = 0L
         App.main.removeCallbacks(retryR)
@@ -337,6 +361,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         curId = id
         App.main.removeCallbacks(retryR)
         errTries = 0; giveUps = 0
+        vPickAt = mono(); vShown = false; vCapDone = false // 4.1.3: nuovo canale scelto, di nuovo al massimo 8 secondi
         bg {
             val r = Db.one("live", id) ?: return@bg
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail)

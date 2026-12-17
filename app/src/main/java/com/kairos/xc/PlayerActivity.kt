@@ -1503,7 +1503,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun checkCap() {
         if (!live || player == null || blocked || kicked || gaveUp || pickAt == 0L) return
         val now = mono()
-        if (firstReady || chanShown) pickShown = true
+        // 4.1.3: partito solo con un'immagine vera (o una radio), non appena il flusso risponde (StartCap.shown)
+        if (StartCap.shown(chanShown, firstReady, hasVideoTrack())) pickShown = true
         val buf = if (bufferingSince > 0L) now - bufferingSince else 0L
         when (StartCap.decide(now - pickAt, pickShown, pickOther, buf)) {
             "other" -> {
@@ -1516,6 +1517,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
             "stop" -> capStop(if (pickShown) "fermo da ${StartCap.CAP_MS / 1000} s" else "non parte in ${StartCap.CAP_MS / 1000} s")
         }
     }
+
+    /** tracce del flusso: true = c'è il video, false = solo audio (radio), null = non ancora note */
+    private fun hasVideoTrack(): Boolean? = try { player?.currentTracks?.groups?.let { g -> if (g.isEmpty()) null else g.any { it.type == C.TRACK_TYPE_VIDEO } } } catch (_: Throwable) { null }
 
     /** 4.0.7: il canale non va: ci si ferma con il messaggio chiaro, niente altri tentativi da soli (OK riprova, o si cambia canale) */
     private fun capStop(why: String) {
