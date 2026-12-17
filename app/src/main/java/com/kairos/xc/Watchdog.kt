@@ -45,11 +45,29 @@ object Watchdog {
             if (reported || now - postedAt < LIMIT_MS) continue
             reported = true
             sent++
-            try { report(now - postedAt) } catch (_: Throwable) {}
+            // 4.0.5: appesa DURANTE LA VISIONE → si chiude e riparte da sola (vedi [Rescue]). Prima si manda il punto del blocco
+            val rescue = Rescue.wanted(App.isPlayer(App.top), App.started > 0, now - postedAt, Store.rescueTimes(), System.currentTimeMillis())
+            try { report(now - postedAt, rescue) } catch (_: Throwable) {}
+            if (rescue) { try { restart() } catch (_: Throwable) {} }
         }
     }
 
-    private fun report(ms: Long) {
+    /** chiude l'app appesa e la fa ripartire da sola fra 2 secondi, dalla schermata iniziale (mai di nuovo dentro il canale) */
+    private fun restart() {
+        val c = App.I
+        Store.rescueAdd(System.currentTimeMillis())
+        val i = c.packageManager.getLaunchIntentForPackage(c.packageName)
+        if (i != null) {
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            val flags = android.app.PendingIntent.FLAG_ONE_SHOT or (if (android.os.Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0)
+            val pi = android.app.PendingIntent.getActivity(c, 4050, i, flags)
+            val am = c.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+            am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 2_000L, pi)
+        }
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
+    private fun report(ms: Long, rescue: Boolean = false) {
         val main = Looper.getMainLooper().thread
         val screen = App.top?.javaClass?.simpleName ?: "?"
         // 24 novembre 2026 (AFTT, XC 3.4.42: sempre «RUNNABLE» dentro funzioni di sistema che creano oggetti): memoria usata e massima,
@@ -57,7 +75,7 @@ object Watchdog {
         val rt = Runtime.getRuntime()
         val mem = "${(rt.totalMemory() - rt.freeMemory()) shr 20}/${rt.maxMemory() shr 20}MB"
         val (err, more) = describe(main.stackTrace, ms, main.state.name, screen, mem)
-        val o = JSONObject().put("t", System.currentTimeMillis()).put("problem", "crash").put("action", "app bloccata")
+        val o = JSONObject().put("t", System.currentTimeMillis()).put("problem", "crash").put("action", if (rescue) "app bloccata: riavviata da sola" else "app bloccata")
             .put("outcome", "non risolto").put("err", err).put("title", more).put("k", "").put("engine", "watchdog")
             .put("dev", Line.device())
         Panel.errors(JSONArray().put(o))
