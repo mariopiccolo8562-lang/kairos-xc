@@ -201,6 +201,10 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var resolvedAt = 0L
     private var decoderProblem = false
     private var gaveUp = false
+    /** 4.0.7 (StartCap): quando il cliente ha scelto il canale, se da allora si è visto qualcosa, se l'altra versione è già provata */
+    private var pickAt = 0L
+    private var pickShown = false
+    private var pickOther = false
     private var vlcHandoff = false
     /** contenuto passato a VLC (VlcBack) */
     private var vlcKey = ""
@@ -391,6 +395,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             checkFill()
             checkSolid()
             checkStartGuard()
+            checkCap()
             checkFmtGood()
             checkWifi()
             if (live) measureFps()
@@ -1444,6 +1449,37 @@ class PlayerActivity : BaseActivity(), Stoppable {
      * poi il server di riserva). I secondi si contano da ogni apertura (startUrl): ogni passo della scala ha i suoi 10 s. Mai per
      * le radio (arrivano a «pronto» senza immagine). Se il flusso era stato portato in https, prima di tutto si torna all'http.
      */
+    /** 4.0.7 (StartCap): al massimo 15 secondi dalla scelta del canale, prima un'altra versione, poi «Canale non disponibile» */
+    private fun checkCap() {
+        if (!live || player == null || blocked || kicked || gaveUp || pickAt == 0L) return
+        val now = mono()
+        if (firstReady || chanShown) pickShown = true
+        val buf = if (bufferingSince > 0L) now - bufferingSince else 0L
+        when (StartCap.decide(now - pickAt, pickShown, pickOther, buf)) {
+            "other" -> {
+                pickOther = true
+                if (switchOther()) event("stall", "altra versione del canale (6 s)", "applicato", "avvio oltre 6 s")
+                else if (applyFix("alt")) event("stall", "formato alternativo (6 s)", "applicato", "avvio oltre 6 s")
+            }
+            "stop" -> capStop(if (pickShown) "fermo da 15 s" else "non parte in 15 s")
+        }
+    }
+
+    /** 4.0.7: il canale non va: ci si ferma con il messaggio chiaro, niente altri tentativi da soli (OK riprova, o si cambia canale) */
+    private fun capStop(why: String) {
+        val p = player ?: return
+        event(problem.ifEmpty { "stall" }, "canale non disponibile ($why)", "non risolto", problemErr.ifEmpty { why })
+        problem = ""; fixAt = 0L; lastKind = ""
+        bufferingSince = 0L
+        gaveUp = true
+        giveUps = GiveUp.MAX
+        hideSpin()
+        App.main.removeCallbacks(retryR)
+        App.main.removeCallbacks(giveUpR)
+        try { p.stop() } catch (_: Exception) {}
+        showMsg(Unavail.MSG + "\n(OK per riprovare)")
+    }
+
     private fun checkStartGuard() {
         val p = player ?: return
         if (!live || blocked || kicked || gaveUp || cushioning || chanStartAt == 0L || firstReady || chanShown || guardNaDone) return
@@ -1818,7 +1854,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 forceHls = false
                 hlsBrokenDone = false
                 behindLive = 0
-                if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR) }
+                if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR); pickAt = mono(); pickShown = false; pickOther = false }
                 Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
@@ -2058,6 +2094,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         giveUps = 0
         vlcRetry = false
         step = 0; lastKind = ""
+        pickAt = mono(); pickShown = false; pickOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
         showSpin()
         if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
     }
