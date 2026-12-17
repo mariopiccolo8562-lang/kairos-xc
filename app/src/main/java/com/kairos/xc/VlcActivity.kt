@@ -49,6 +49,8 @@ class VlcActivity : BaseActivity(), Stoppable {
     private var fromExo = false
     /** 4.0.2: aperto da «TS come Wolf» (Play.liveByTs): se non riesce si torna al lettore normale, una volta */
     private var byTs = false
+    /** 4.0.4: canale arrivato dal lettore normale per la lista HLS rotta: qui si apre il suo TS (solo per questo canale) */
+    private var tsFirstId = 0L
     private var exoTried = false
     /** riprove da 30 s dopo i 3 fallimenti (solo con motore «vlc» scelto dal pannello) */
     private var giveUps = 0
@@ -96,6 +98,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         startPos = intent.getLongExtra("pos", 0)
         fromExo = intent.getBooleanExtra("fromExo", false)
         byTs = live && intent.getBooleanExtra("byTs", false)
+        tsFirstId = if (live && intent.getBooleanExtra("tsFirst", false)) curId else 0L
         simple = live && Remote.simple()
         lastTime = startPos
 
@@ -336,7 +339,8 @@ class VlcActivity : BaseActivity(), Stoppable {
         errTries = 0; giveUps = 0
         bg {
             val r = Db.one("live", id) ?: return@bg
-            val u = Play.liveUrls(r).firstOrNull().orEmpty()
+            val all = Play.liveUrls(r)
+            val u = (if (tsFirstId != 0L && id == tsFirstId) all.firstOrNull { !Players.isHls(it) } else null) ?: all.firstOrNull().orEmpty()
             ui {
                 if (isFinishing || id != curId) return@ui
                 row = r

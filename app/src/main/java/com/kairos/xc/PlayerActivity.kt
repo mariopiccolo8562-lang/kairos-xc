@@ -215,6 +215,10 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var altTried = 0
     /** HLS senza estensione nell'indirizzo: si riprova dicendo a ExoPlayer che è HLS */
     private var forceHls = false
+    /** 4.0.4: su questo canale si è già passati al TS per la lista HLS rotta (HlsBroken), una volta sola */
+    private var hlsBrokenDone = false
+    /** 4.0.4: il prossimo rimando a VLC apre il TS del canale, non l'HLS (HlsBroken) */
+    private var vlcTs = false
     /** il pannello ha chiuso la visione: niente più riproduzione in questa schermata */
     private var kicked = false
 
@@ -813,6 +817,23 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 startUrl()
                 return
             }
+            // 4.0.4: lista HLS rotta (parsing_manifest_malformed): subito il TS dello stesso canale, in VLC con il lettore «Automatico»
+            val tsI = HlsBroken.tsIdx(code, live, fmt, hlsBrokenDone, urls, urlIdx)
+            if (tsI >= 0) {
+                hlsBrokenDone = true
+                FmtPref.tried(fmtKey(), urlIdx, mono())
+                urlIdx = tsI
+                if (HlsBroken.viaVlc(Remote.engine("live"), Line.device())) {
+                    problem = "error"; problemErr = name
+                    vlcTs = true
+                    val went = fallbackToVlc()
+                    vlcTs = false
+                    if (went) return
+                }
+                event("error", "lista HLS rotta: subito TS", "applicato", name)
+                startUrl()
+                return
+            }
             // indirizzo senza estensione che in realtà è HLS: si riprova una volta come HLS
             if (!forceHls && (code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)) {
                 forceHls = true
@@ -1196,12 +1217,12 @@ class PlayerActivity : BaseActivity(), Stoppable {
         vlcKey = itemKey
         val i = Intent(this, VlcActivity::class.java).putExtra("fromExo", true) // dopo 3 fallimenti VLC torna qui (RESULT_FAILED)
         val fallbackUrl = recent?.optString("pl")?.let { K.pl(it)?.fix(vodUrl) } ?: vodUrl
-        if (live) i.putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId)
+        if (live) i.putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra("tsFirst", vlcTs)
         else i.putExtra("kind", kind).putExtra("id", vodId).putExtra("title", vodTitle)
             .putExtra("sub", vodSub).putExtra("url", fallbackUrl)
             .putExtra("pos", maxOf(player?.currentPosition ?: 0L, lastGoodPos))
             .putExtra("recent", recent?.toString().orEmpty()).putExtra("queue", rebaseQueue(queue).toString())
-        event(problem, "passato a VLC", "risolto", problemErr)
+        event(problem, if (vlcTs) "lista HLS rotta: TS in VLC" else "passato a VLC", "risolto", problemErr)
         problem = ""
         sendEvents()
         // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
@@ -1793,6 +1814,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 if (!variant) startAltDone = false
                 altTried = 0
                 forceHls = false
+                hlsBrokenDone = false
                 behindLive = 0
                 if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR) }
                 Store.setLastLive(curId, r0.s("k"))
