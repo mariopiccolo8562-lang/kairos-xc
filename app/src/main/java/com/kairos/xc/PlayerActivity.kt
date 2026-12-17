@@ -205,6 +205,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var pickAt = 0L
     private var pickShown = false
     private var pickOther = false
+    /** 4.1.0 (FreezeCap): per questo canale scelto l'immagine ferma ha già fatto passare a un'altra versione */
+    private var frzOther = false
     private var vlcHandoff = false
     /** contenuto passato a VLC (VlcBack) */
     private var vlcKey = ""
@@ -993,6 +995,26 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (n != lastRendered) lastFrameAt = mono()
         lastRendered = n
         lastPos = pos
+        /* 4.1.0 (17 dicembre 2026; il titolare, dopo un cliente con i canali Sky Cinema neri: «Sì, preparala»): in diretta l'immagine
+           ferma o nera segue gli stessi tempi del canale che non parte (StartCap). A 4 secondi un'altra versione dello stesso canale
+           (UHD → FHD, poi le altre versioni, poi l'altro formato), una volta per canale scelto; se si ferma di nuovo per 4 secondi,
+           «Canale non disponibile in questo momento. Prova un altro canale». Prima: 8 secondi e la scala lunga dei rimedi, e il
+           cliente restava davanti al nero finché chiudeva lui */
+        if (live && frozen >= FreezeCap.FREEZE_SEC) {
+            frozen = 0
+            val why = if (n <= 0) "video nero" else "immagine ferma"
+            when (FreezeCap.decide(frzOther)) {
+                "other" -> {
+                    frzOther = true
+                    if (uhdToFhd(why)) return
+                    if (switchOther(first = true)) { event("freeze", "altra versione del canale ($why, 4 s)", "applicato", why); return }
+                    if (applyFix("alt")) { event("freeze", "formato alternativo ($why, 4 s)", "applicato", why); return }
+                    capStop(why)
+                }
+                else -> capStop(why)
+            }
+            return
+        }
         if (frozen >= 8) {
             frozen = 0
             if (uhdToFhd(if (n <= 0) "video nero" else "immagine ferma")) return // 4.0.9: su un canale UHD prima il FHD dello stesso canale
@@ -1874,7 +1896,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 forceHls = false
                 hlsBrokenDone = false
                 behindLive = 0
-                if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR); pickAt = mono(); pickShown = false; pickOther = false }
+                if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR); pickAt = mono(); pickShown = false; pickOther = false; frzOther = false }
                 Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
@@ -2114,7 +2136,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         giveUps = 0
         vlcRetry = false
         step = 0; lastKind = ""
-        pickAt = mono(); pickShown = false; pickOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
+        pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
         showSpin()
         if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
     }
