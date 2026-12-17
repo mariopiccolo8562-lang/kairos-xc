@@ -995,6 +995,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         lastPos = pos
         if (frozen >= 8) {
             frozen = 0
+            if (uhdToFhd(if (n <= 0) "video nero" else "immagine ferma")) return // 4.0.9: su un canale UHD prima il FHD dello stesso canale
             recover("freeze", if (n <= 0) "video nero" else "immagine ferma") // 23 novembre 2026: nessun fotogramma = video nero con l'audio
         }
     }
@@ -1449,6 +1450,18 @@ class PlayerActivity : BaseActivity(), Stoppable {
      * poi il server di riserva). I secondi si contano da ogni apertura (startUrl): ogni passo della scala ha i suoi 10 s. Mai per
      * le radio (arrivano a «pronto» senza immagine). Se il flusso era stato portato in https, prima di tutto si torna all'http.
      */
+    /** 4.0.9 (UhdMemo): versione UHD in difficoltà → FHD dello stesso canale, e il canale resta FHD per 12 ore su questa TV */
+    private fun uhdToFhd(why: String): Boolean {
+        if (!live) return false
+        val r = row ?: return false
+        if (r.l("q").toInt() < 4) return false
+        val key = (baseRow ?: r).s("k")
+        if (!switchOther(first = true)) return false
+        UhdMemo.remember(key)
+        event("freeze", "UHD → FHD ($why)", "applicato", why)
+        return true
+    }
+
     /** 4.0.7 (StartCap): al massimo 15 secondi dalla scelta del canale, prima un'altra versione, poi «Canale non disponibile» */
     private fun checkCap() {
         if (!live || player == null || blocked || kicked || gaveUp || pickAt == 0L) return
@@ -1458,7 +1471,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         when (StartCap.decide(now - pickAt, pickShown, pickOther, buf)) {
             "other" -> {
                 pickOther = true
-                if (switchOther(first = true)) event("stall", "altra versione del canale (4 s)", "applicato", "avvio oltre 4 s")
+                val wasUhd = (row?.l("q") ?: 0L) >= 4L; val ukey = (baseRow ?: row)?.s("k").orEmpty()
+                if (switchOther(first = true)) { if (wasUhd) UhdMemo.remember(ukey); event("stall", "altra versione del canale (4 s)", "applicato", "avvio oltre 4 s") }
                 else if (applyFix("alt")) event("stall", "formato alternativo (4 s)", "applicato", "avvio oltre 4 s")
             }
             "stop" -> capStop(if (pickShown) "fermo da 15 s" else "non parte in 15 s")
@@ -1816,6 +1830,11 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 val ch = QualityPolicy.V(r0.l("_id"), r0.l("q").toInt(), r0.l("hevc") == 1L)
                 val st = QualityPolicy.start(ch, vars.map { QualityPolicy.V(it.id, it.q, it.hevc) }, adapt, qSet, liteMax, dev, screen4k, heavyCap, lineQ, lighter)
                 if (st.full.id != ch.id) Db.one("live", st.full.id)?.let { full = it }
+                // 4.0.9: questo canale in 4K si è congelato su questa TV nelle ultime 12 ore (UhdMemo): si parte dal FHD
+                if (full.l("q").toInt() >= 4 && UhdMemo.isAvoided(r0.s("k"))) {
+                    VariantPick.firstTry(vars.map { VariantPick.V(it.id, it.q, it.hevc) }, full.l("_id"), 4, full.l("hevc") == 1L, emptySet())
+                        ?.let { id -> vars.firstOrNull { it.id == id && it.q == 3 } }?.let { Db.one("live", it.id)?.let { f -> full = f } }
+                }
                 r = full
                 if (st.byLine) Db.one("live", st.start.id)?.let { r = it; startReduced = true }
             }

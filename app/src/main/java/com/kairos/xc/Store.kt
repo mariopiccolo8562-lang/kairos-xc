@@ -254,6 +254,10 @@ object Store {
         if (code == updCode && ver == updVer && url == updUrl && sha == updSha) return // niente da riscrivere (il controllo gira ogni ora)
         p.edit().putInt("updCode", code).putString("updVer", ver).putString("updUrl", url).putString("updSha", sha).apply()
     }
+    /** 4.0.9: canali UHD che su questa TV si sono congelati (UhdMemo): JSON { chiave: quando } */
+    var uhdMemo: String
+        get() = p.getString("uhdMemo", "{}") ?: "{}"
+        set(v) = p.edit().putString("uhdMemo", v).apply()
     /** 4.0.6: canale che ha fatto piantare l'app (Unavail): chiave, nome, quando, e se il messaggio va ancora mostrato */
     val unavKey: String get() = p.getString("unavK", "") ?: ""
     val unavName: String get() = p.getString("unavN", "") ?: ""
