@@ -31,6 +31,8 @@ import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 /** ExoPlayer configurato per IPTV su dispositivi anche vecchi (Kairos Adaptive v1: tutto dipende dalla classe effettiva) */
 @OptIn(UnstableApi::class)
 object Players {
+    /** 4.1.9 (prova): false = HLS letto come nella Kairos Pro (PlayersHlsTest) */
+    const val HLS_FLAGGED = false
     /** buffer per classe (KAIROS_ADAPTIVE §2): min / max / avvio / ripresa in ms, tetto in MB, back buffer in ms */
     class Buf(val min: Int, val max: Int, val start: Int, val rebuffer: Int, val mb: Int, val back: Int)
 
@@ -205,7 +207,9 @@ object Players {
             }
         }
         // 4.0.2: i canali HLS letti come la MirkoTeam (vedi HlsFlagged); non sulle chiavette da 1 GB, come per il TS
-        val factory: androidx.media3.exoplayer.source.MediaSource.Factory = if (Line.device() != "D") HlsFlagged(sources, dsf, hlsOffset, hlsMin, hlsMax) else sources
+        /* 4.1.9 (prova, 17 dicembre 2026, notte; il titolare: «perché la Pro va e non si blocca e la XC sì?»): l'HLS si legge come nella
+           Kairos Pro, nel modo normale di ExoPlayer, su tutte le TV: senza le due opzioni di HlsFlagged (fotogrammi non completi) */
+        val factory: androidx.media3.exoplayer.source.MediaSource.Factory = if (HLS_FLAGGED) HlsFlagged(sources, dsf, hlsOffset, hlsMin, hlsMax) else sources
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val load = if (preview) DefaultLoadControl.Builder()
