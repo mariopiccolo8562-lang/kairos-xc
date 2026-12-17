@@ -25,4 +25,11 @@ class HlsFlaggedTest {
         val own = item.buildUpon().setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(5_000L).build()).build()
         assertEquals(5_000L, HlsFlagged.withLive(own, 12_000L, C.RATE_UNSET, C.RATE_UNSET).liveConfiguration.targetOffsetMs)
     }
+
+    @org.junit.Test fun aftmmComeLaPro() {
+        org.junit.Assert.assertFalse(HlsFlagged.useFor("B", "AFTMM"))
+        org.junit.Assert.assertFalse(HlsFlagged.useFor("D", "AFTSS"))
+        org.junit.Assert.assertTrue(HlsFlagged.useFor("B", "AFTKRT"))
+        org.junit.Assert.assertTrue(HlsFlagged.useFor("C", null))
+    }
 }
