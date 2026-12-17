@@ -937,6 +937,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
      * visione buona per azzerarli. Oltre 10 s è un blocco lungo (dopo un cambio di fonte 20 s di pausa): altro formato, versione più leggera, poi ricarica
      */
     private fun checkStuck() {
+        if (MtOnly.skip("stuck", live, simple)) { return } // 4.1.7: come MirkoTeam
         val p = player ?: return
         if (!live || blocked || kicked || gaveUp || cushioning || seeking || !p.playWhenReady || p.playbackState == Player.STATE_ENDED || p.playbackState == Player.STATE_IDLE) { stuckSec = 0; playSec = 0; return }
         if (p.isPlaying) {
@@ -982,6 +983,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     /** immagine ferma con l'audio che va avanti: nessun fotogramma nuovo per 8 secondi mentre il tempo avanza (non sotto i 5 fps: radio, immagini fisse) */
     private fun checkFreeze() {
+        if (MtOnly.skip("freeze", live, simple)) { frozen = 0; return } // 4.1.7: come MirkoTeam
         val p = player ?: return
         val f = p.videoFormat
         if (p.playbackState != Player.STATE_READY || !p.playWhenReady || f == null) { frozen = 0; lastRendered = -1; return }
@@ -1030,6 +1032,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
      * fotogrammi del canale, oppure più fotogrammi buttati che mostrati → stessa scala dell'immagine ferma
      */
     private fun checkSlow() {
+        if (MtOnly.skip("slow", live, simple)) { return } // 4.1.7: come MirkoTeam
         val p = player ?: return
         val f = p.videoFormat
         val now = mono()
@@ -1073,6 +1076,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun checkDrain() {
+        if (MtOnly.skip("drain", live, simple)) { return } // 4.1.7: come MirkoTeam
         if (Remote.player("o.drainQ", "true") == "false" || !QualityPolicy.lineDowngrades(Remote.player("o.adaptQ", "true") != "false", Remote.player("p.quality", "auto"))) { drainSamples.clear(); return }
         val p = player ?: return
         val now = mono()
@@ -1115,6 +1119,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun checkDrainStart() {
+        if (MtOnly.skip("drainStart", live, simple)) { return } // 4.1.7: come MirkoTeam
         if (drainFrom > 0L && !firstReady && mono() - drainAt >= 6_000L) drainBack("avvio oltre 6 s")
     }
 
@@ -1489,6 +1494,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     /** 4.0.7 (StartCap): al massimo 15 secondi dalla scelta del canale, prima un'altra versione, poi «Canale non disponibile» */
     private fun checkCap() {
+        if (MtOnly.skip("cap", live, simple)) { return } // 4.1.7: come MirkoTeam
         if (!live || player == null || blocked || kicked || gaveUp || pickAt == 0L) return
         val now = mono()
         // 4.1.3: partito solo con un'immagine vera (o una radio), non appena il flusso risponde (StartCap.shown)
@@ -1525,6 +1531,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun checkStartGuard() {
+        if (MtOnly.skip("startGuard", live, simple)) { return } // 4.1.7: come MirkoTeam
         val p = player ?: return
         if (!live || blocked || kicked || gaveUp || cushioning || chanStartAt == 0L || firstReady || chanShown || guardNaDone) return
         val st = p.playbackState
@@ -1617,6 +1624,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     /** dopo 6 minuti senza blocchi si riprova la qualità piena (prova di 5 minuti); se torna a bloccarsi si scende di nuovo */
     private fun checkReduced() {
+        if (MtOnly.skip("reduced", live, simple)) { return } // 4.1.7: come MirkoTeam
         val now = mono()
         if (tryingFull && now - tryFullAt > 5 * 60_000L) tryingFull = false
         if (Remote.player("o.adaptQ", "true") == "false" || !live || !reduced || stayReduced || blocked || tryingFull || problem.isNotEmpty()) return
@@ -1861,7 +1869,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 val st = QualityPolicy.start(ch, vars.map { QualityPolicy.V(it.id, it.q, it.hevc) }, adapt, qSet, liteMax, dev, screen4k, heavyCap, lineQ, lighter)
                 if (st.full.id != ch.id) Db.one("live", st.full.id)?.let { full = it }
                 // 4.0.9: questo canale in 4K si è congelato su questa TV nelle ultime 12 ore (UhdMemo): si parte dal FHD
-                if (full.l("q").toInt() >= 4 && UhdMemo.isAvoided(r0.s("k"))) {
+                if (!MtOnly.ON && full.l("q").toInt() >= 4 && UhdMemo.isAvoided(r0.s("k"))) {
                     VariantPick.firstTry(vars.map { VariantPick.V(it.id, it.q, it.hevc) }, full.l("_id"), 4, full.l("hevc") == 1L, emptySet())
                         ?.let { id -> vars.firstOrNull { it.id == id && it.q == 3 } }?.let { Db.one("live", it.id)?.let { f -> full = f } }
                 }
@@ -1875,7 +1883,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail), non si carica
             if (!variant) Unavail.playing(r0.s("k"), r0.s("name"))
-            val block = if (variant) null else if (Unavail.isBad(r0.s("k"))) Unavail.MSG else Panel.stream("live", r0.s("name"))
+            val block = if (variant) null else if (!MtOnly.ON && Unavail.isBad(r0.s("k"))) Unavail.MSG else Panel.stream("live", r0.s("name"))
             val waited = mono() - w0
             ui {
                 if (isFinishing || my != tuneSeq || player == null) return@ui
