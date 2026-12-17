@@ -250,7 +250,6 @@ class VlcActivity : BaseActivity(), Stoppable {
      */
     /** 9 dicembre 2026: VLC ha aperto attraverso il ponte del DNS cifrato / il ponte è stato tolto dopo un errore */
     @Volatile private var vlcProxied = false
-    /** 3.6.21: film o serie già passati una volta al lettore normale da qui (mai due volte) */
     @Volatile private var vlcNoProxy = false
 
     private fun fail(why: String) {
@@ -417,6 +416,10 @@ class VlcActivity : BaseActivity(), Stoppable {
                 // fail() lo riapre subito SENZA ponte (vlcNoProxy): mai peggio di prima
                 vlcProxied = false
                 if (!vlcNoProxy) DnsInApp.port.takeIf { it > 0 }?.let { media.addOption(":http-proxy=127.0.0.1:$it"); vlcProxied = true }
+                // 4.0.3 «DNS cifrato solo se serve» (SmartDns): server bloccato dall'operatore → solo questo canale passa dal ponte locale
+                if (!vlcProxied && !vlcNoProxy && !DnsInApp.on && SmartDns.needsDoh(try { android.net.Uri.parse(value).host } catch (_: Throwable) { null })) {
+                    SmartDns.proxyPort().takeIf { it > 0 }?.let { media.addOption(":http-proxy=127.0.0.1:$it"); vlcProxied = true }
+                }
                 mp.media = media
                 media.release()
                 mp.play()

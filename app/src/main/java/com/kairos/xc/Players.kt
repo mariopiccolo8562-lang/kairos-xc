@@ -189,8 +189,10 @@ object Players {
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
         // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
         // spento, tutto come prima (DefaultHttpDataSource)
+        // 4.0.3: senza il DNS cifrato del pannello, la strada di sempre; il DNS cifrato solo per il server che l'operatore blocca (SmartDns)
         fun upstream(ms: Int): androidx.media3.datasource.DataSource.Factory = if (DnsInApp.on)
-            DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly) else if (ms == readMs) http else plain(ms)
+            DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly)
+            else SmartSource.Factory(if (ms == readMs) http else plain(ms), DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly))
         fun net(ms: Int) = DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream(ms), resolver))
         val dsf = if (solid) StitchSource.Factory(net(readMs), net(5_000)) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)

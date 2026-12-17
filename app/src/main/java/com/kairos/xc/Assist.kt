@@ -211,6 +211,8 @@ object Assist {
                 try { extra["tu"] = if (Tune.applied) "on" else if (Tune.undone) "undo" else "wait" } catch (_: Throwable) {}
                 try { extra["em"] = Remote.engine("movie"); extra["es"] = Remote.engine("series") } catch (_: Throwable) {}
                 try { Store.safeBootAt.takeIf { it > 0 }?.let { extra["sb"] = ((System.currentTimeMillis() - it) / 3_600_000L).coerceAtLeast(0L) } } catch (_: Throwable) {}
+                // 4.0.3: DNS cifrato usato «solo se serve» (quante volte; mai il nome del server)
+                try { SmartDns.used.takeIf { it > 0 }?.let { extra["dz"] = it } } catch (_: Throwable) {}
                 extra.putAll(DiagLine.fields(avail, total, low, st, net, rssi, line, dev))
                 out = DiagLine.build(extra)
             } catch (t: Throwable) { Log.w("KairosXC", "diag", t) }

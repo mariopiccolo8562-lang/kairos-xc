@@ -181,7 +181,11 @@ object Http {
         var direct = false // 9 dicembre 2026: secondo tentativo senza il ponte del DNS cifrato (DnsInApp)
         val agent = ua ?: Remote.streamUa()
         while (true) {
-            val c = (if (direct) target.openConnection(java.net.Proxy.NO_PROXY) else target.openConnection()) as HttpURLConnection
+            // 4.0.3 «DNS cifrato solo se serve» (SmartDns): senza il DNS cifrato del pannello, solo il server che l'operatore blocca passa
+            // dal ponte locale acceso per l'occasione; tutto il resto come sempre. Solo richieste senza corpo (liste, guida, film)
+            val viaDoh = !direct && body == null && !DnsInApp.on && SmartDns.needsDoh(target.host)
+            val px = if (viaDoh) SmartDns.proxy() else null
+            val c = (if (direct) target.openConnection(java.net.Proxy.NO_PROXY) else if (px != null) target.openConnection(px) else target.openConnection()) as HttpURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = connectMs
             c.readTimeout = readMs
