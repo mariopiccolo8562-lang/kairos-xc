@@ -12,14 +12,16 @@ package com.kairos.xc
  * Logica pura, provata in StartCapTest.
  */
 object StartCap {
-    const val OTHER_MS = 6_000L
-    const val CAP_MS = 15_000L
+    // 4.0.8 (il titolare: «15 secondi sono tanti»; scelti 4 e 8: i canali sani partono in 1,5-4 secondi)
+    const val OTHER_MS = 4_000L
+    const val CAP_MS = 8_000L
 
     /** "" = niente, "other" = prova un'altra versione, "stop" = canale non disponibile */
     fun decide(sincePick: Long, shown: Boolean, otherTried: Boolean, bufferingFor: Long): String = when {
         !shown && sincePick >= CAP_MS -> "stop"
         !shown && sincePick >= OTHER_MS && !otherTried -> "other"
         shown && bufferingFor >= CAP_MS -> "stop"
+        shown && bufferingFor >= OTHER_MS && !otherTried -> "other" // 4.0.8: anche a metà visione prima l'altra versione (UHD → FHD)
         else -> ""
     }
 }

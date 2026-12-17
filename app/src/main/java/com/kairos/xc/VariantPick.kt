@@ -10,6 +10,12 @@ package com.kairos.xc
 object VariantPick {
     class V(val id: Long, val q: Int, val hevc: Boolean)
 
+    /** 4.0.8 (il titolare: «ok» al passaggio da UHD a FHD): un canale 4K (q = 4) che non parte o si ferma passa per prima cosa al
+     *  FHD (q = 3) dello stesso canale, il non HEVC se c'è; senza FHD vale [other]. Per gli altri canali vale [other] */
+    fun firstTry(all: List<V>, curId: Long, curQ: Int, curHevc: Boolean, bad: Set<Long>): Long? =
+        (if (curQ >= 4) all.filter { it.id != curId && it.id !in bad && it.q == 3 }.minWithOrNull(compareBy<V>({ if (it.hevc) 1 else 0 }, { it.id }))?.id else null)
+            ?: other(all, curId, curQ, curHevc, bad)
+
     fun other(all: List<V>, curId: Long, curQ: Int, curHevc: Boolean, bad: Set<Long>): Long? =
         all.filter { it.id != curId && it.id !in bad && (!it.hevc || curHevc) }
             .minWithOrNull(compareBy<V>({ kotlin.math.abs(it.q - curQ) }, { if (it.q > curQ) 1 else 0 }, { it.id }))?.id

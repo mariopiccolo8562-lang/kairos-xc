@@ -1458,8 +1458,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         when (StartCap.decide(now - pickAt, pickShown, pickOther, buf)) {
             "other" -> {
                 pickOther = true
-                if (switchOther()) event("stall", "altra versione del canale (6 s)", "applicato", "avvio oltre 6 s")
-                else if (applyFix("alt")) event("stall", "formato alternativo (6 s)", "applicato", "avvio oltre 6 s")
+                if (switchOther(first = true)) event("stall", "altra versione del canale (4 s)", "applicato", "avvio oltre 4 s")
+                else if (applyFix("alt")) event("stall", "formato alternativo (4 s)", "applicato", "avvio oltre 4 s")
             }
             "stop" -> capStop(if (pickShown) "fermo da 15 s" else "non parte in 15 s")
         }
@@ -1529,13 +1529,14 @@ class PlayerActivity : BaseActivity(), Stoppable {
      * Ultimo passo quando un canale in diretta resta fermo: un'altra versione dello stesso canale non ancora scartata, anche di
      * qualità uguale (copia di riserva) o più alta. Quella che non andava si segna e non si riprova finché non si cambia canale.
      */
-    private fun switchOther(): Boolean {
+    private fun switchOther(first: Boolean = false): Boolean {
         if (!live) return false
         val r = row ?: return false
         if (baseRow?.l("_id") != curId) return false // nel frattempo il cliente ha cambiato canale
         val cur = r.l("_id")
         badVariants.add(cur)
-        val next = VariantPick.other(variants.map { VariantPick.V(it.id, it.q, it.hevc) }, cur, r.l("q").toInt(), r.l("hevc") == 1L, badVariants) ?: return false
+        val vs = variants.map { VariantPick.V(it.id, it.q, it.hevc) }
+        val next = (if (first) VariantPick.firstTry(vs, cur, r.l("q").toInt(), r.l("hevc") == 1L, badVariants) else VariantPick.other(vs, cur, r.l("q").toInt(), r.l("hevc") == 1L, badVariants)) ?: return false
         lastAction = "altra versione del canale"
         stayReduced = true // quella di prima è guasta: non ci si torna da soli
         // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)

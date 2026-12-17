@@ -7,15 +7,29 @@ import org.junit.Test
 class StartCapTest {
     @Test fun nonParte() {
         assertEquals("", StartCap.decide(3_000, false, false, 3_000))
-        assertEquals("other", StartCap.decide(6_000, false, false, 6_000))
-        assertEquals("", StartCap.decide(9_000, false, true, 3_000))
+        assertEquals("other", StartCap.decide(4_000, false, false, 4_000))
+        assertEquals("", StartCap.decide(6_000, false, true, 2_000))
+        assertEquals("stop", StartCap.decide(8_000, false, true, 3_000))
         assertEquals("stop", StartCap.decide(15_000, false, true, 9_000))
         assertEquals("stop", StartCap.decide(15_000, false, false, 0))
     }
 
     @Test fun partitoPoiFermo() {
         assertEquals("", StartCap.decide(600_000, true, false, 0))
-        assertEquals("", StartCap.decide(600_000, true, false, 14_000))
-        assertEquals("stop", StartCap.decide(600_000, true, false, 15_000))
+        assertEquals("other", StartCap.decide(600_000, true, false, 4_000))
+        assertEquals("", StartCap.decide(600_000, true, true, 7_000))
+        assertEquals("stop", StartCap.decide(600_000, true, false, 8_000))
+    }
+}
+
+/** 4.0.8: un canale UHD che non va passa prima al FHD dello stesso canale */
+class VariantFirstTest {
+    private val v = listOf(VariantPick.V(1, 4, true), VariantPick.V(2, 4, false), VariantPick.V(3, 3, true), VariantPick.V(4, 3, false), VariantPick.V(5, 2, false))
+    @Test fun uhdPassaAlFhd() {
+        assertEquals(4L, VariantPick.firstTry(v, 1, 4, true, emptySet()))
+        assertEquals(3L, VariantPick.firstTry(v, 1, 4, true, setOf(4L)))
+    }
+    @Test fun gliAltriComePrima() {
+        assertEquals(VariantPick.other(v, 4, 3, false, emptySet()), VariantPick.firstTry(v, 4, 3, false, emptySet()))
     }
 }
