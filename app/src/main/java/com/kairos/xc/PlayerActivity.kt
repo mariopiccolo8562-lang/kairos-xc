@@ -165,6 +165,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var blocked = false
     private var reconnects = 0
     private var bufferingSince = 0L
+    // 4.1.10: blocchi visti dal cliente nell'ultima ora (StallSeen) e se l'attesa in corso è già stata contata
+    private val stallsSeen = ArrayList<Long>()
+    private var stallSeenNow = false
     /** secondi senza video che va avanti (rotellina, attese brevi a ripetizione): si azzera dopo 5 s di visione buona */
     private var stuckSec = 0
     /** rotellina a singhiozzo: niente conteggio fino a quest'ora (orologio monotono), dopo un cambio di fonte (21 novembre 2026) */
@@ -399,6 +402,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             checkSolid()
             checkStartGuard()
             checkCap()
+            checkSeen()
             checkFmtGood()
             checkWifi()
             if (live) measureFps()
@@ -1488,6 +1492,14 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     /** 4.0.7 (StartCap): al massimo 15 secondi dalla scelta del canale, prima un'altra versione, poi «Canale non disponibile» */
+    /** 4.1.10: un'attesa a visione partita che dura almeno StallSeen.MS è un blocco visto dal cliente (una volta per attesa) */
+    private fun checkSeen() {
+        val p = player ?: return
+        val now = mono()
+        if (bufferingSince == 0L || p.playbackState != Player.STATE_BUFFERING) { stallSeenNow = false; return }
+        if (StallSeen.seen(firstReady, stallSeenNow, bufferingSince, now)) { stallSeenNow = true; stallsSeen.add(now) }
+    }
+
     private fun checkCap() {
         if (!live || player == null || blocked || kicked || gaveUp || pickAt == 0L) return
         val now = mono()
@@ -1735,6 +1747,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (decoderName.isNotEmpty()) o.put("dec", if (swDecoder()) "sw" else "hw")
         val now = mono()
         stallsHour.removeAll { now - it > 3_600_000L }
+        stallsSeen.removeAll { now - it > 3_600_000L }
+        o.put("stallsVis", stallsSeen.size) // 4.1.10: blocchi visti dal cliente (il pannello mostra solo questi)
         o.put("stallsH", stallsHour.size).put("stalls10", stallsHour.count { now - it < 600_000L }).put("buffers", stallsHour.size).put("dropped", dropped)
         o.put("reduced", if (live) variantLabel().takeIf { it != "full" } ?: "" else "")
         // Kairos Adaptive: banda (Mbps, solo campioni validi), classi, riempimento all'avvio, primo fotogramma, stalli, versione e formato
