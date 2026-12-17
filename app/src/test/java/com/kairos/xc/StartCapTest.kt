@@ -6,10 +6,11 @@ import org.junit.Test
 /** 4.0.7: al massimo 15 secondi dalla scelta del canale, prima un'altra versione e poi «Canale non disponibile» */
 class StartCapTest {
     @Test fun nonParte() {
-        assertEquals("", StartCap.decide(3_000, false, false, 3_000))
-        assertEquals("other", StartCap.decide(4_000, false, false, 4_000))
-        assertEquals("", StartCap.decide(6_000, false, true, 2_000))
-        assertEquals("stop", StartCap.decide(8_000, false, true, 3_000))
+        // 4.1.11: come la Kairos Pro, 6 e 12 secondi
+        assertEquals("", StartCap.decide(5_000, false, false, 5_000))
+        assertEquals("other", StartCap.decide(6_000, false, false, 6_000))
+        assertEquals("", StartCap.decide(10_000, false, true, 2_000))
+        assertEquals("stop", StartCap.decide(12_000, false, true, 3_000))
         assertEquals("stop", StartCap.decide(15_000, false, true, 9_000))
         assertEquals("stop", StartCap.decide(15_000, false, false, 0))
     }
@@ -24,9 +25,10 @@ class StartCapTest {
 
     @Test fun partitoPoiFermo() {
         assertEquals("", StartCap.decide(600_000, true, false, 0))
-        assertEquals("other", StartCap.decide(600_000, true, false, 4_000))
-        assertEquals("", StartCap.decide(600_000, true, true, 7_000))
-        assertEquals("stop", StartCap.decide(600_000, true, false, 8_000))
+        assertEquals("", StartCap.decide(600_000, true, false, 5_000))
+        assertEquals("other", StartCap.decide(600_000, true, false, 6_000))
+        assertEquals("", StartCap.decide(600_000, true, true, 11_000))
+        assertEquals("stop", StartCap.decide(600_000, true, false, 12_000))
     }
 }
 

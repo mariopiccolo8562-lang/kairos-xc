@@ -1510,8 +1510,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
             "other" -> {
                 pickOther = true
                 val wasUhd = (row?.l("q") ?: 0L) >= 4L; val ukey = (baseRow ?: row)?.s("k").orEmpty()
-                if (switchOther(first = true)) { if (wasUhd) UhdMemo.remember(ukey); event("stall", "altra versione del canale (4 s)", "applicato", "avvio oltre 4 s") }
-                else if (applyFix("alt")) event("stall", "formato alternativo (4 s)", "applicato", "avvio oltre 4 s")
+                if (switchOther(first = true)) { if (wasUhd) UhdMemo.remember(ukey); event("stall", "altra versione del canale (${StartCap.OTHER_MS / 1000} s)", "applicato", "avvio oltre ${StartCap.OTHER_MS / 1000} s") }
+                else if (applyFix("alt")) event("stall", "formato alternativo (${StartCap.OTHER_MS / 1000} s)", "applicato", "avvio oltre ${StartCap.OTHER_MS / 1000} s")
             }
             // 4.1.1: la scritta dice i secondi veri (dalla 4.0.8 sono 8, la scritta era rimasta «15 s»)
             "stop" -> capStop(if (pickShown) "fermo da ${StartCap.CAP_MS / 1000} s" else "non parte in ${StartCap.CAP_MS / 1000} s")
