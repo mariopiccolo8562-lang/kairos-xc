@@ -211,6 +211,8 @@ abstract class BaseActivity : Activity() {
         // comandi del pannello rimasti in attesa durante la visione (liste, permesso, speed test)
         if (!App.isPlayer(this)) Remote.idle()
         Debt.show(this) // avviso del debito, se il pannello lo ha acceso per questo cliente
+        // 4.0.6: l'app è appena ripartita da sola perché un canale l'aveva piantata: il cliente legge che il canale non è disponibile
+        if (needsActive && !App.isPlayer(this) && !isFinishing) Unavail.takeMessage()?.let { n -> Ui.dialog(this, "Canale non disponibile", "Il canale «$n» non è disponibile in questo momento.\nProva un altro canale.") }
     }
 
     override fun onPause() {

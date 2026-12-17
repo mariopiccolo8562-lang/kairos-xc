@@ -339,6 +339,9 @@ class VlcActivity : BaseActivity(), Stoppable {
         errTries = 0; giveUps = 0
         bg {
             val r = Db.one("live", id) ?: return@bg
+            // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail)
+            if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; spin.visibility = View.GONE; showInfo(Unavail.MSG, 60 * 60_000L) }; return@bg }
+            Unavail.playing(r.s("k"), r.s("name"))
             val all = Play.liveUrls(r)
             val u = (if (tsFirstId != 0L && id == tsFirstId) all.firstOrNull { !Players.isHls(it) } else null) ?: all.firstOrNull().orEmpty()
             ui {

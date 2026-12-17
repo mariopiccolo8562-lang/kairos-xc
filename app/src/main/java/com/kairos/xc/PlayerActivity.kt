@@ -1787,7 +1787,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
             val w0 = mono()
             // 3.5.0: VPN «sempre attiva» non su → niente flusso, messaggio e nuovo tentativo tra 5 s (la VPN si riaccende da sola)
             if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
-            val block = if (variant) null else Panel.stream("live", r0.s("name"))
+            // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail), non si carica
+            if (!variant) Unavail.playing(r0.s("k"), r0.s("name"))
+            val block = if (variant) null else if (Unavail.isBad(r0.s("k"))) Unavail.MSG else Panel.stream("live", r0.s("name"))
             val waited = mono() - w0
             ui {
                 if (isFinishing || my != tuneSeq || player == null) return@ui

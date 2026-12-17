@@ -254,6 +254,13 @@ object Store {
         if (code == updCode && ver == updVer && url == updUrl && sha == updSha) return // niente da riscrivere (il controllo gira ogni ora)
         p.edit().putInt("updCode", code).putString("updVer", ver).putString("updUrl", url).putString("updSha", sha).apply()
     }
+    /** 4.0.6: canale che ha fatto piantare l'app (Unavail): chiave, nome, quando, e se il messaggio va ancora mostrato */
+    val unavKey: String get() = p.getString("unavK", "") ?: ""
+    val unavName: String get() = p.getString("unavN", "") ?: ""
+    val unavAt: Long get() = p.getLong("unavT", 0L)
+    val unavShow: Boolean get() = p.getBoolean("unavS", false)
+    fun unavSet(key: String, name: String, t: Long) { p.edit().putString("unavK", key).putString("unavN", name.take(60)).putLong("unavT", t).putBoolean("unavS", true).commit() }
+    fun unavShown() { p.edit().putBoolean("unavS", false).apply() }
     /** 4.0.5: quando l'app appesa durante la visione è ripartita da sola (Rescue); scritto subito (commit): un attimo dopo l'app si chiude */
     fun rescueTimes(): List<Long> = (p.getString("rescueT", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
     fun rescueAdd(t: Long) { p.edit().putString("rescueT", (rescueTimes().takeLast(4) + t).joinToString(",")).commit() }
