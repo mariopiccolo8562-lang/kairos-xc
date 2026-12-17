@@ -9,7 +9,12 @@ package com.kairos.xc
  */
 object FreezeCap {
     const val FREEZE_SEC = 4
+    /** 4.1.2: dopo tanto di visione buona dal cambio di versione, un'immagine ferma conta di nuovo come la prima (non subito il messaggio) */
+    const val FRESH_MS = 120_000L
 
-    /** "other" = prova un'altra versione, "stop" = canale non disponibile */
-    fun decide(otherTried: Boolean): String = if (otherTried) "stop" else "other"
+    /**
+     * "other" = prova un'altra versione (o, se non ce n'è, ricarica una volta), "stop" = canale non disponibile.
+     * [otherTried] = per questo canale è già stato fatto il cambio; [sinceOtherMs] = da quanto (millisecondi)
+     */
+    fun decide(otherTried: Boolean, sinceOtherMs: Long = 0L): String = if (otherTried && sinceOtherMs < FRESH_MS) "stop" else "other"
 }

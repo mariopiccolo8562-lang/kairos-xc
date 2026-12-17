@@ -207,6 +207,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private var pickOther = false
     /** 4.1.0 (FreezeCap): per questo canale scelto l'immagine ferma ha già fatto passare a un'altra versione */
     private var frzOther = false
+    private var frzAt = 0L
     private var vlcHandoff = false
     /** contenuto passato a VLC (VlcBack) */
     private var vlcKey = ""
@@ -1003,12 +1004,14 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (live && frozen >= FreezeCap.FREEZE_SEC) {
             frozen = 0
             val why = if (n <= 0) "video nero" else "immagine ferma"
-            when (FreezeCap.decide(frzOther)) {
+            when (FreezeCap.decide(frzOther, mono() - frzAt)) {
                 "other" -> {
-                    frzOther = true
+                    frzOther = true; frzAt = mono()
                     if (uhdToFhd(why)) return
                     if (switchOther(first = true)) { event("freeze", "altra versione del canale ($why, 4 s)", "applicato", why); return }
                     if (applyFix("alt")) { event("freeze", "formato alternativo ($why, 4 s)", "applicato", why); return }
+                    // 4.1.2: canale senza altre versioni né altro formato: prima una ricarica (spesso basta), il messaggio solo se si ferma ancora
+                    if (applyFix("reload")) { event("freeze", "ricaricato ($why, 4 s)", "applicato", why); return }
                     capStop(why)
                 }
                 else -> capStop(why)
