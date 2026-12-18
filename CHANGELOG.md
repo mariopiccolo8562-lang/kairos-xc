@@ -13,6 +13,7 @@ Un cliente con una Fire TV vede l'anteprima, ma a schermo intero l'immagine rest
   - «Canale non disponibile» solo se il video non parte dopo 4 tentativi;
   - scorta: MirkoTeam 10 secondi, parte con 2,5 e riparte con 5; MaxPlayer parte con 1-1,5 secondi.
   Le TV con un altro profilo, i film e le serie restano come prima.
+- Anteprima che non parte: il secondo OK apre lo schermo intero, come dice la scritta (prima riprovava l'anteprima).
 - Contiene tutta la 4.1.13.
 
 ## 4.1.13 — prova, solo sulla TV del titolare (18 dicembre 2026)

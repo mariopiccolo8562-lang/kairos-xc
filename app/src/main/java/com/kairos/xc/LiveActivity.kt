@@ -70,6 +70,8 @@ class LiveActivity : BaseActivity() {
     private val previewR = Runnable { updatePreview() }
     /** canale partito nel riquadro: il prossimo OK su di lui apre lo schermo intero */
     private var previewId = 0L
+    /** anteprima non partita su questo canale: il prossimo OK apre lo schermo intero, come dice la scritta sul riquadro (prima la riprovava) */
+    private var failedK = ""
     private var previewK = ""
     /** 24 novembre 2026 (il titolare: «il canale in visione mettimi un pallino verde, qualcosa che si vede il canale aperto anche
      *  mentre faccio zapping»): canale aperto = quello nel riquadro dell'anteprima, altrimenti l'ultimo guardato a schermo intero da
@@ -314,7 +316,7 @@ class LiveActivity : BaseActivity() {
     private fun onChannelClick(pos: Int) {
         val c = chAdapter.cursor ?: return
         val k = try { if (pos < 0 || c.isClosed || !c.moveToPosition(pos)) return; c.getString(1) ?: "" } catch (_: Exception) { return }
-        if (!previewOn() || (previewId > 0 && k == previewK)) { play(pos); return }
+        if (!previewOn() || (previewId > 0 && k == previewK) || k == failedK) { failedK = ""; play(pos); return }
         if (pos != curPos || curRow == null) onChannelFocus(pos) // al tocco (telefoni) il canale non prende il focus
         startVideo()
     }
@@ -392,6 +394,7 @@ class LiveActivity : BaseActivity() {
         if (previewId != 0L) stopVideo()
         val id = r.l("_id")
         previewId = id
+        failedK = ""
         Players.previewing = true // niente lavori di fondo (liste, APK) finché il riquadro va
         previewK = r.s("k")
         previewName = r.s("name")
@@ -436,6 +439,7 @@ class LiveActivity : BaseActivity() {
                             // niente più in onda: il pannello e la scritta sul riquadro lo sanno
                             if (previewId != 0L) Pulse.watch(null)
                             previewId = 0
+                            failedK = previewK
                             Players.previewing = false
                             pview?.visibility = View.INVISIBLE
                             pspin.visibility = View.GONE
