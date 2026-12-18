@@ -41,7 +41,7 @@ object Play {
     fun liveByTs(): Boolean = liveByTsRule(Remote.engine("live"), Remote.liveFmt(), Line.device())
     /** la regola senza Android (PlayTsTest): lettore «auto», formato che parte dal TS, non chiavetta da 1 GB */
     fun liveByTsRule(engine: String, fmt: String, device: String?): Boolean = engine == "auto" && fmt != "hls" && device != "D"
-    fun liveVlc(): Boolean = Remote.engine("live") == "vlc" || liveByTs()
+    fun liveVlc(): Boolean = Remote.engine("live") == "vlc" || (liveByTs() && Modo.now() == Modo.OFF) // 4.1.14: «Come MaxPlayer» = ExoPlayer
 
     fun liveUrls(r: Db.Row): List<String> {
         val p = K.pl(r.s("pl")) ?: return emptyList()
@@ -389,19 +389,23 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private val tickR = object : Runnable {
         override fun run() {
             updateTime()
+            val m = mode
             checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
-            checkStall()
-            checkStuck()
-            checkFreeze()
-            checkSlow()
-            checkResolved()
-            checkReduced()
-            checkDrain()
-            checkDrainStart()
-            checkFill()
-            checkSolid()
-            checkStartGuard()
-            checkCap()
+            if (m != Modo.OFF) { checkMode(); checkFill(); checkSolid() } // 4.1.14: regole di MirkoTeam o MaxPlayer al posto dei nostri rimedi
+            else {
+                checkStall()
+                checkStuck()
+                checkFreeze()
+                checkSlow()
+                checkResolved()
+                checkReduced()
+                checkDrain()
+                checkDrainStart()
+                checkFill()
+                checkSolid()
+                checkStartGuard()
+                checkCap()
+            }
             checkSeen()
             checkFmtGood()
             checkWifi()
@@ -737,7 +741,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 }
                 Player.STATE_ENDED -> {
                     bufferingSince = 0L
-                    if (live) {
+                    if (live && mode != Modo.OFF) modeFail("error", "il flusso si è chiuso")
+                    else if (live) {
                         // il flusso si è chiuso: si ricollega, ma con pause sempre più lunghe e al massimo 5 volte
                         if (reconnects < 5 && !blocked) { reconnects++; App.main.postDelayed(retryR, 1500L * reconnects) }
                         else if (!blocked) { reconnects = 0; recover("error", "il flusso si chiude di continuo") }
@@ -833,7 +838,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // subito dopo un avvio (cambio di versione o di canale) il fornitore può contare ancora la connessione di prima
             // (linee con una sola connessione): 403/429/458/503/509 prima dell'immagine ⇒ stesso indirizzo dopo 1 - 2 - 3 s,
             // prima di cambiare formato o versione
-            if (live && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && slotTries < 3 && httpCode(error) in SLOT_BUSY) {
+            if (live && mode == Modo.OFF && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && slotTries < 3 && httpCode(error) in SLOT_BUSY) {
                 slotTries++
                 showSpin()
                 App.main.removeCallbacks(slotR)
@@ -864,6 +869,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     return
                 }
             }
+            // 4.1.14: con «Come MirkoTeam» e «Come MaxPlayer» un errore ha una sola risposta: si riapre. L'audio che la TV non sa
+            // leggere resta ai rimedi più sotto (riaprire non servirebbe a niente)
+            if (live && mode != Modo.OFF && !(code in 4000..5999 && ((error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: "").startsWith("audio/") && !audioOff)) { modeFail("error", name); return }
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
             if (live && drainFrom > 0L && !firstReady && drainBack(name.ifEmpty { "errore" })) return
             // il server non ha questo formato (es. m3u8 non abilitato): subito l'altro, senza attese
@@ -933,7 +941,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         stalls.removeAll { now - it > 90_000 }
         Line.stall(stallKey())
         if (live && playStartAt > 0L) StartCushion.mark(now, stallKey(), now - playStartAt)
-        if (simple) return // modalità semplice: il video riparte appena ha dati, niente pausa e niente cambi per i blocchi brevi
+        if (simple || mode != Modo.OFF) return // modalità semplice: il video riparte appena ha dati, niente pausa e niente cambi per i blocchi brevi
         if (stalls.size >= 3) { stalls.clear(); recover("stall", "3 blocchi in 90 s") }
         else if (!fixedStart()) cushion(stalls.size)
     }
@@ -961,7 +969,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      */
     private fun startCushion() {
         val p = player ?: return
-        if (!live || cushioning || blocked || kicked || simple || fixedStart()) return
+        if (!live || cushioning || blocked || kicked || simple || mode != Modo.OFF || fixedStart()) return
         if (Remote.player("p.buffer", "mt") == "fast") return
         val want = StartCushion.want(mono())
         if (want <= 0L || p.totalBufferedDuration >= want) return
@@ -1026,6 +1034,61 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "chiuso", problemErr); problem = ""; fixAt = 0L }
             recover("stall", if (firstReady) "blocco di oltre ${limit / 1000} s" else "avvio lento", long = true)
         }
+    }
+
+    /* ---------------- 4.1.14 «Come MirkoTeam» e «Come MaxPlayer» (Modo) ---------------- */
+    private var mode = Modo.OFF
+    /** tentativi falliti di fila; il video è andato davvero (Modo.GOOD_SEC); secondi buoni di fila; riapertura già in programma */
+    private var modeFails = 0
+    private var modePlayed = false
+    private var modeGood = 0
+    private var modeWait = false
+    private var modeFrozen = 0
+    private var modeN = -1
+    private var modePos = 0L
+
+    /** una volta al secondo: si guarda e basta; si riapre solo dopo un'attesa lunga */
+    private fun checkMode() {
+        val p = player ?: return
+        if (blocked || kicked || gaveUp || modeWait || startAt == 0L || !p.playWhenReady) { modeFrozen = 0; modeGood = 0; return }
+        if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) return
+        val now = mono()
+        val c = p.videoDecoderCounters
+        c?.ensureUpdated()
+        val n = c?.renderedOutputBufferCount ?: 0
+        val pos = p.currentPosition
+        val fps = p.videoFormat?.frameRate ?: 0f
+        val still = fps > 0f && fps <= 5f // immagini fisse
+        val radio = p.playbackState == Player.STATE_READY && hasVideoTrack() == false
+        val moving = p.isPlaying && pos != modePos && (n != modeN || still || radio)
+        modeFrozen = if (p.isPlaying && pos != modePos && n == modeN && !still && !radio) modeFrozen + 1 else 0
+        modeN = n; modePos = pos
+        if (moving) { if (++modeGood >= Modo.GOOD_SEC) { modePlayed = true; modeFails = 0 } } else modeGood = 0
+        val wait = Modo.waitMs(fmt)
+        when {
+            modeFrozen >= Modo.FREEZE_SEC -> modeFail("freeze", if (chanShown) "immagine ferma da ${Modo.FREEZE_SEC} s" else "video nero da ${Modo.FREEZE_SEC} s")
+            p.playbackState == Player.STATE_BUFFERING && bufferingSince > 0L && now - bufferingSince >= wait ->
+                modeFail("stall", (if (firstReady) "fermo da " else "non parte in ") + "${wait / 1000} s")
+        }
+    }
+
+    /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito */
+    private fun modeFail(kind: String, why: String) {
+        if (blocked || kicked || gaveUp || modeWait || isFinishing) return
+        modeFails++
+        modeFrozen = 0; modeGood = 0; modeN = -1
+        if (kind != "error") { stallsHour.add(mono()); lastStallAt = mono() }
+        if (Modo.stop(modePlayed, modeFails)) { capStop("non parte dopo ${Modo.TRIES} tentativi · $why"); return }
+        val was = urlIdx
+        urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size)
+        // al pannello le prime riaperture di fila, non una riga ogni due secondi
+        if (modeFails <= 3) event(kind, (if (urlIdx != was) "riaperto con l'altro formato" else "riaperto lo stesso canale") + " (${Modo.label(mode)})", "applicato", why)
+        bufferingSince = 0L
+        modeWait = true
+        showSpin()
+        try { player?.stop() } catch (_: Exception) {}
+        App.main.removeCallbacks(retryR)
+        App.main.postDelayed(retryR, Modo.delayMs(mode, modeFails))
     }
 
     /** immagine ferma con l'audio che va avanti: nessun fotogramma nuovo per 8 secondi mentre il tempo avanza (non sotto i 5 fps: radio, immagini fisse) */
@@ -1917,7 +1980,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant) curId = id
         if (!variant) clearUpgraded = false
         startCushionArmed = !variant
-        simple = live && Remote.simple() // 16 dicembre 2026: la modalità semplice vale solo per la TV in diretta (film neri con «Migliora»)
+        mode = if (live) Modo.now() else Modo.OFF
+        if (!variant) { modeFails = 0; modePlayed = false; modeGood = 0; modeWait = false }
+        simple = live && mode == Modo.OFF && Remote.simple() // 16 dicembre 2026: la modalità semplice vale solo per la TV in diretta (film neri con «Migliora»)
         sameTries = 0
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(slotR)
@@ -2028,6 +2093,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun startUrl(pos: Long? = null) {
         // 4.1.14: il lettore dell'anteprima vale solo per il canale già partito: per riaprire qualcosa se ne crea uno di questa schermata
         if (loan != null && adopted) { releasePlayer(); newPlayer() }
+        modeWait = false; modeFrozen = 0; modeN = -1
         val p = player ?: return
         if (blocked || kicked) return
         val u = if (live) urls.getOrNull(urlIdx) else vodUrl
@@ -2249,6 +2315,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         giveUps = 0
         vlcRetry = false
         step = 0; lastKind = ""
+        modeFails = 0; modePlayed = false; modeGood = 0
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
         showSpin()
         if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()

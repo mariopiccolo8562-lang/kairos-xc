@@ -216,7 +216,12 @@ object Players {
         val factory: androidx.media3.exoplayer.source.MediaSource.Factory = if (HLS_FLAGGED) HlsFlagged(sources, dsf, hlsOffset, hlsMin, hlsMax) else sources
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
-        val load = if (preview) DefaultLoadControl.Builder()
+        val mode = if (live) Modo.now() else Modo.OFF
+        val load = if (preview && mode != Modo.OFF && PvLend.on()) Modo.buf(mode, App.tiny).let { b ->
+            DefaultLoadControl.Builder().setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer).setTargetBufferBytes(b.mb shl 20)
+                .setPrioritizeTimeOverSizeThresholds(false).setBackBuffer(0, false).build()
+        }
+        else if (preview) DefaultLoadControl.Builder()
             // 4.1.14: il lettore dell'anteprima può diventare lo schermo intero (PvLend): stessa partenza, più scorta se arriva
             .setBufferDurationsMs(if (PvLend.on()) 8_000 else 2_500, if (PvLend.on()) 30_000 else 8_000, 1_000, if (PvLend.on()) 2_500 else 2_000)
             .setTargetBufferBytes((if (!PvLend.on()) 4 else if (App.tiny) 12 else 24) shl 20)
@@ -224,9 +229,9 @@ object Players {
             .setBackBuffer(0, false)
             .build()
         else {
-            val b0 = buf(live, cls)
+            val b0 = if (mode != Modo.OFF && Remote.startSec() <= 0) Modo.buf(mode, App.tiny) else buf(live, cls) // i secondi scelti dal titolare vincono
             val fs = fastStartMs
-            val b1 = if (live && fs > 0 && lineGood()) Buf(b0.min, b0.max, minOf(b0.start, fs), b0.rebuffer, b0.mb, b0.back) else b0
+            val b1 = if (live && fs > 0 && lineGood() && mode == Modo.OFF) Buf(b0.min, b0.max, minOf(b0.start, fs), b0.rebuffer, b0.mb, b0.back) else b0
             // 4.1.12 «Visione stabile» (come la Pro): tetto di tempo almeno scorta + 15 s, memoria quella di film e serie della classe
             val b = if (stabS > 0) Buf(b1.min, Steady.maxBufferMs(b1.max, stabS), b1.start, b1.rebuffer, maxOf(b1.mb, buf(false, cls).mb), b1.back) else b1
             stabMaxMs = if (stabS > 0) b.max else 0
