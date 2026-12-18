@@ -169,6 +169,11 @@ class LocalDnsProxy(
         pool?.shutdownNow(); pool = null
     }
 
+    /** dall'app al server, finché uno dei due chiude; gira in un filo suo: nessun errore deve uscire */
+    internal fun relay(client: Socket, up: Socket) {
+        try { pipe(client.getInputStream(), up.getOutputStream()) } catch (_: Throwable) {} finally { close(up); close(client) }
+    }
+
     private fun serve(client: Socket) {
         var up: Socket? = null
         try {
@@ -210,7 +215,8 @@ class LocalDnsProxy(
             u2.soTimeout = 0
             // verso il server in un'altra attività, verso l'app qui: quando il server chiude si chiude tutto
             val p = pool
-            if (p != null) p.execute { pipe(client.getInputStream(), u2.getOutputStream()); close(u2); close(client) } else return
+            // 4.1.13: se il collegamento si è già chiuso getInputStream lancia «Socket is closed»: qui fuori dal try l'app si chiudeva
+            if (p != null) p.execute { relay(client, u2) } else return
             pipe(u2.getInputStream(), client.getOutputStream())
         } catch (_: Exception) {
         } finally {

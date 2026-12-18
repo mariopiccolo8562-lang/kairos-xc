@@ -104,6 +104,13 @@ class DnsInAppTest {
         } finally { p.stop(); up.close() }
     }
 
+    /** collegamento chiuso mentre si passa il testimone: prima «Socket is closed» usciva dal filo e chiudeva l'app */
+    @Test fun collegamentoGiaChiuso() {
+        val p = LocalDnsProxy(resolve = { emptyList() })
+        val a = Socket(); val b = Socket(); a.close(); b.close()
+        p.relay(a, b); p.relay(Socket(), Socket())
+    }
+
     @Test fun tunnelHttps() {
         val up = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
         val t = thread { up.accept().use { c -> val b = ByteArray(5); var n = 0; while (n < 5) n += c.getInputStream().read(b, n, 5 - n); c.getOutputStream().write(b.reversedArray()); c.getOutputStream().flush() } }
