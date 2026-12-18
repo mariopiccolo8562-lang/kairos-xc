@@ -95,6 +95,10 @@ class LiveActivity : BaseActivity() {
         for (i in 0 until channels.childCount) (channels.getChildViewHolder(channels.getChildAt(i)) as? ChannelAdapter.H)?.let { openDot(it.name, it.k.isNotEmpty() && it.k == ok) }
     }
     private var previewName = ""
+    /** 4.1.14: versione e indirizzo che stanno andando nel riquadro, e se si è già vista un'immagine (PvLend) */
+    private var previewPlayId = 0L
+    private var previewUrl = ""
+    private var previewShown = false
     /** nome sul riquadro mentre l'anteprima va (resta quello del canale in onda) */
     private var previewLabel = ""
     private var videoSeq = 0
@@ -151,6 +155,7 @@ class LiveActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        lendEnd() // di ritorno dallo schermo intero sopra l'anteprima: il riquadro torna piccolo e si spegne
         if (handoff) handoffEnd() // di ritorno dallo schermo intero prima del suo primo fotogramma: l'anteprima si spegne
         App.main.removeCallbacks(openTick); App.main.post(openTick)
         favSet = Store.favs("live")
@@ -166,7 +171,7 @@ class LiveActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         App.main.removeCallbacks(openTick)
-        if (!handoff) stopVideo() // passaggio allo schermo intero: l'anteprima si spegne da sola (handoffEnd)
+        if (!handoff && !grown) stopVideo() // passaggio allo schermo intero: l'anteprima si spegne da sola (handoffEnd)
     }
 
     /** «Disconnetti» dal pannello: anche l'anteprima nel riquadro si ferma, in silenzio (prima continuava sotto l'avviso) */
@@ -176,7 +181,7 @@ class LiveActivity : BaseActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!handoff) releaseVideo() // lettore dell'anteprima liberato: si ricrea al prossimo OK (nel passaggio lo libera handoffEnd)
+        if (!handoff && !grown) releaseVideo() // lettore dell'anteprima liberato: si ricrea al prossimo OK (nel passaggio lo libera handoffEnd)
     }
 
     override fun onDestroy() {
@@ -325,6 +330,7 @@ class LiveActivity : BaseActivity() {
     private fun key() = if (channels.isInTouchMode) "Tocca" else "OK"
 
     private fun hint(t: String?) {
+        if (grown) return // video a tutto schermo: la scritta torna con il riquadro
         if (t == null) { phint.visibility = View.GONE; return }
         phint.text = t
         phint.visibility = View.VISIBLE
@@ -419,11 +425,13 @@ class LiveActivity : BaseActivity() {
                     pview = v
                     pl.addListener(object : Player.Listener {
                         override fun onPlaybackStateChanged(state: Int) {
-                            if (previewId == 0L) return
+                            if (previewId == 0L || grown) return
                             pspin.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                         }
                         // il riquadro non insiste: lo schermo intero ha il recupero automatico completo
+                        override fun onRenderedFirstFrame() { previewShown = true }
                         override fun onPlayerError(error: PlaybackException) {
+                            if (grown) return // a schermo intero ci pensa la sua schermata
                             try { pl.stop() } catch (_: Exception) {}
                             // niente più in onda: il pannello e la scritta sul riquadro lo sanno
                             if (previewId != 0L) Pulse.watch(null)
@@ -437,6 +445,8 @@ class LiveActivity : BaseActivity() {
                 }
                 pview?.visibility = View.VISIBLE
                 Pulse.watch(Pulse.Watch("live", "", r.s("name"), r.s("k"), "", r.s("pl")))
+                previewUrl = url; previewShown = false
+                previewPlayId = if (url == full) id else light?.id ?: id
                 p.setMediaItem(Players.item(url))
                 p.prepare()
                 p.playWhenReady = true
@@ -448,6 +458,7 @@ class LiveActivity : BaseActivity() {
         videoSeq++
         if (previewId != 0L) Pulse.watch(null)
         previewId = 0
+        previewUrl = ""
         Players.previewing = false
         player?.let { try { it.stop(); it.clearMediaItems() } catch (_: Exception) {} }
         pview?.visibility = View.INVISIBLE
@@ -474,6 +485,8 @@ class LiveActivity : BaseActivity() {
 
     private fun playRow(id: Long, k: String) {
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
+        if (grown) return
+        if (growFull(id, k)) return
         val target = if (Play.liveVlc()) VlcActivity::class.java else PlayerActivity::class.java // 4.0.2: TS in VLC come Wolf (Play.liveByTs)
         /* 16 dicembre 2026 (il titolare: «anche IBO One si apre molto veloce, il fornitore permette la doppia apertura per circa 2/3
            secondi»): arrivando dall'anteprima dello STESSO canale, lo schermo intero parte con poca scorta (Players.fastStart) e, sulle TV
@@ -495,6 +508,77 @@ class LiveActivity : BaseActivity() {
         startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("byTs", Play.liveByTs()).putExtra("fromPv", fromPv), 7)
     }
 
+    /* ---------------- 4.1.14 «un lettore solo» (PvLend) ---------------- */
+    private var grown = false
+    private var shrink: (() -> Unit)? = null
+
+    /** 2° OK sul canale in anteprima: il riquadro si allarga a tutto schermo, senza chiudere né riaprire niente */
+    private fun growFull(id: Long, k: String): Boolean {
+        val p = player ?: return false
+        if (!PvLend.ok(PvLend.on(), previewId != 0L && previewK == k, Remote.engine("live"), previewUrl, p.playbackState)) return false
+        videoSeq++
+        grown = true
+        Players.previewing = false
+        PvLend.lend(PvLend.Loan(p, id, previewPlayId, previewUrl, { previewShown }) {
+            // lo schermo intero ha il suo lettore o si è chiuso: quello dell'anteprima si libera (il pannello lo sa già da lì)
+            previewId = 0
+            previewUrl = ""
+            releaseVideo()
+        })
+        growBox()
+        Players.fullLimits(p)
+        Store.setLastLive(id, k)
+        lastFullK = k
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, PlayerOverActivity::class.java).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("fromPv", true), 7)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+        return true
+    }
+
+    /** il video resta nella sua finestra e nella sua superficie: cambiano solo le misure di quello che ha intorno */
+    private fun growBox() {
+        val root = (pvideo.rootView.findViewById<View>(R.id.topbar)).parent as View
+        val body = findViewById<View>(R.id.body)
+        val col = findViewById<View>(R.id.preview)
+        val box = findViewById<View>(R.id.pbox)
+        val hide = ArrayList<View>().apply {
+            add(findViewById(R.id.topbar)); add(cats); add(findViewById(R.id.chBox))
+            val b = box as ViewGroup
+            for (i in 0 until b.childCount) b.getChildAt(i).let { if (it !== pvideo) add(it) }
+        }
+        val vis = hide.map { it.visibility }
+        val pad = intArrayOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom)
+        val bodyTop = (body.layoutParams as ViewGroup.MarginLayoutParams).topMargin
+        val colW = col.layoutParams.width
+        val colM = (col.layoutParams as ViewGroup.MarginLayoutParams).leftMargin
+        val boxH = box.layoutParams.height
+        val bg = box.background
+        fun set(full: Boolean) {
+            root.setPadding(if (full) 0 else pad[0], if (full) 0 else pad[1], if (full) 0 else pad[2], if (full) 0 else pad[3])
+            body.layoutParams = (body.layoutParams as ViewGroup.MarginLayoutParams).also { it.topMargin = if (full) 0 else bodyTop }
+            col.layoutParams = (col.layoutParams as ViewGroup.MarginLayoutParams).also { it.width = if (full) ViewGroup.LayoutParams.MATCH_PARENT else colW; it.leftMargin = if (full) 0 else colM }
+            box.layoutParams = box.layoutParams.also { it.height = if (full) ViewGroup.LayoutParams.MATCH_PARENT else boxH }
+            box.clipToOutline = !full
+            box.background = if (full) android.graphics.drawable.ColorDrawable(0xFF000000.toInt()) else bg
+        }
+        hide.forEach { it.visibility = View.GONE }
+        set(true)
+        shrink = {
+            hide.forEachIndexed { i, v -> v.visibility = vis[i] }
+            set(false)
+        }
+    }
+
+    private fun lendEnd() {
+        if (!grown) return
+        PvLend.end(null)
+        grown = false
+        shrink?.invoke(); shrink = null
+        stopVideo()
+        if (curPos >= 0) channels.focusWhenReady(curPos)
+    }
+
     /** anteprima tenuta accesa mentre parte lo schermo intero (vedi playRow) */
     private var handoff = false
     private val HANDOFF_MS = 3_000L
@@ -512,6 +596,7 @@ class LiveActivity : BaseActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 7) {
+            lendEnd()
             val k = data?.getStringExtra("chK").orEmpty()
             if (k.isNotEmpty()) { lastFullK = k; restoreK = k }
             // in «Ultimi visti» l'elenco si rilegge sempre: il canale appena guardato è salito in testa
