@@ -7,6 +7,12 @@ Un cliente con una Fire TV vede l'anteprima, ma a schermo intero l'immagine rest
   versione del canale: prima si chiudeva tutto e si riapriva da capo. Cambio canale e rimedi ai blocchi restano quelli di sempre (`PvLend`).
 - Si spegne dal pannello con `x.unico` = `off`. Con VLC scelto dal pannello resta tutto come prima.
 - Di conseguenza un canale FHD o 4K con la sua versione HD, aperto dall'anteprima, resta in HD anche a schermo intero.
+- **«Come MirkoTeam» e «Come MaxPlayer»** (i pulsanti che il pannello ha già) nella TV in diretta valgono per intero (`Modo`):
+  - canale fermo senza errore: si aspetta 15 secondi (HLS) o 25 (TS), poi si riapre lo stesso canale;
+  - errore: MirkoTeam riapre subito, HLS e TS a turno, senza limite; MaxPlayer riprova aspettando ogni volta di più (da 2 a 30 secondi);
+  - «Canale non disponibile» solo se il video non parte dopo 4 tentativi;
+  - scorta: MirkoTeam 10 secondi, parte con 2,5 e riparte con 5; MaxPlayer parte con 1-1,5 secondi.
+  Le TV con un altro profilo, i film e le serie restano come prima.
 - Contiene tutta la 4.1.13.
 
 ## 4.1.13 — prova, solo sulla TV del titolare (18 dicembre 2026)
