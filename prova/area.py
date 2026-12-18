@@ -18,7 +18,7 @@ def shot(name):
 def tap(what,wait=2.5,part=False):
     for _ in range(3):
         for a in nodes():
-            if a[0]==what or a[1]==what or (part and what in a[0]):
+            if a[0].lower()==what.lower() or a[1]==what or (part and what in a[0]):
                 b=a[2]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(wait); return True
         time.sleep(1.5)
     print('   NON TROVO',what,'in',txt()[:40]); return False
@@ -33,7 +33,7 @@ def pin(p,wait=2.5):
 def home():
     sh(f'am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
 def cur(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity|mResumedActivity"').strip().split('/')[-1][:40]
-home(); time.sleep(20); t=txt(); shot('home'); print(cur(),t[:40]); ok(not leak(t),'Home senza adulti',leak(t))
+home(); time.sleep(20); t=txt(); shot('home'); tap('DOPO',3) if 'DOPO' in t else None; print(cur(),t[:40]); ok(not leak(t),'Home senza adulti',leak(t))
 def section(i,name):
     if not tap(i,5): return
     allc=set(); t=txt(); shot(name); allc|=set(t); ok(not leak(t),name+': elenco e categorie',leak(t)); print('   ',t[:30]); return t
@@ -65,7 +65,10 @@ if 'Player' in cur(): key('KEYCODE_BACK')
 tap('Rosso Adulti Due',2.5); t=txt(); ok(any('PIN di 4' in x for x in t),'PIN di nuovo per un altro canale',t); tap('Annulla',1.5); key('KEYCODE_BACK')
 tap('+18 Film',3); tap('Film Riservato Uno',4); t=txt(); shot('scheda'); print('   ',t); tap('Guarda',2.5); t=txt(); ok(any('PIN di 4' in x for x in t),'PIN per il film',t); pin('4826',24); shot('film'); ok('APRE 102' in open('srv.log').read(),'film aperto'); key('KEYCODE_BACK'); 
 if 'Player' in cur(): key('KEYCODE_BACK')
-t=txt(); ok('Guarda' in t,'film interrotto: nessun «Riprendi»',t); key('KEYCODE_BACK'); print('   ',cur())
+t=txt(); ok('Guarda' in t,'film interrotto: nessun «Riprendi»',t); key('KEYCODE_BACK'); key('KEYCODE_BACK')
+tap('Serie XXX',3); tap('Serie Riservata',6); t=txt(); shot('serie-scheda'); print('   ',t); tap('1. Episodio 1',3); t=txt(); ok(any('PIN di 4' in x for x in t),'PIN per l episodio',t); pin('4826',10); ok('APRE 901' in open('srv.log').read(),'episodio aperto'); key('KEYCODE_BACK')
+if 'Player' in cur(): key('KEYCODE_BACK')
+key('KEYCODE_BACK'); key('KEYCODE_BACK'); print('   ',cur())
 tap('query',1); typ('infiltrato',3); t=txt(); shot('cerca-area'); ok(any('XXX Infiltrato' in x for x in t) and any('Brazzers Infiltrato' in x for x in t),'ricerca dell area',t); ok(not any('Canale' in x and 'CANALE' not in x for x in t),'la ricerca dell area trova solo adulti',t)
 key('KEYCODE_HOME',3); sh(f'am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5); t=txt(); shot('ritorno'); print('   ',cur()); ok('Area' not in cur() and not leak(t),'uscita e ritorno: area chiusa',t)
 goarea(); pin('0000'); ok('Area' not in cur(),'0000 non vale più')
