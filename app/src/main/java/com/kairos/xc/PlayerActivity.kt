@@ -1066,6 +1066,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     /** «Tolleranza ai cali del server»: riempimento dolce della scorta e riattacchi segnati nel registro, senza messaggi al cliente */
     private fun checkSolid() {
         val p = player ?: return
+        if (live && Remote.stabSec() > 0) { checkSteady(p); return }
         if (!live || !Remote.solid()) return
         val now = mono(); val buf = p.totalBufferedDuration; val was = p.playbackParameters.speed != 1f
         val can = fmt == "ts" && firstReady && p.isPlaying && !cushioning && !seeking && now - playStartAt > 3_000L && now >= slowRest
@@ -1076,8 +1077,23 @@ class PlayerActivity : BaseActivity(), Stoppable {
         val j = Solid.joins; if (j > joinsSeen) { if (joinsSeen == 0) event("stall", "flusso riattaccato senza fermarsi", "risolto", "server caduto o muto"); joinsSeen = j }
     }
 
+    /** 4.1.12 «Visione stabile» (come la Pro, [Steady]): nel TS in diretta un poco più lenti finché la scorta chiesta è piena */
+    private fun checkSteady(p: ExoPlayer) {
+        val now = mono(); val buf = p.totalBufferedDuration; val was = p.playbackParameters.speed != 1f
+        val can = fmt == "ts" && firstReady && p.isPlaying && !cushioning && !seeking && now - playStartAt > 3_000L && now >= slowRest
+        val target = Steady.targetMs(Remote.stabSec(), Players.stabMaxMs)
+        var want = can && Steady.slow(was, buf, target, Players.alloc?.totalBytesAllocated?.toLong() ?: 0L, Players.allocCap, p.isLoading)
+        if (want && !was) { slowAt = now; slowB0 = buf }
+        else if (want && now - slowAt >= Steady.WINDOW_MS) { if (Steady.stuck(buf - slowB0)) { want = false; slowRest = now + Steady.REST_MS } else { slowAt = now; slowB0 = buf } }
+        val sp = if (want) Steady.speed(Remote.stabPct()) else 1f
+        if (p.playbackParameters.speed != sp) p.setPlaybackSpeed(sp)
+    }
+
+    /** 4.1.12 «Visione stabile» accesa e linea veloce: i blocchi sono del canale, la qualità non si abbassa per la linea (come la Pro) */
+    private fun stabFast(): Boolean = live && Remote.stabOn() && Line.net() == Line.GOOD
+
     private fun checkDrain() {
-        if (Remote.player("o.drainQ", "true") == "false" || !QualityPolicy.lineDowngrades(Remote.player("o.adaptQ", "true") != "false", Remote.player("p.quality", "auto"))) { drainSamples.clear(); return }
+        if (stabFast() || Remote.player("o.drainQ", "true") == "false" || !QualityPolicy.lineDowngrades(Remote.player("o.adaptQ", "true") != "false", Remote.player("p.quality", "auto"))) { drainSamples.clear(); return }
         val p = player ?: return
         val now = mono()
         if (!live || !firstReady || p.playbackState != Player.STATE_READY || !p.isPlaying || problem.isNotEmpty() ||
@@ -1409,6 +1425,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     /** HLS a più qualità senza versioni sorelle: tetto ABR al 70 % del bitrate in uso (sotto il tetto l'ABR resta attivo) */
     private fun capHls(byLine: Boolean): Boolean {
+        if (byLine && stabFast()) return false
         if (Remote.player("o.adaptQ", "true") == "false") return false
         if (byLine && Remote.player("p.quality", "auto") == "max") return false // «Massima»: la linea non abbassa la qualità
         val p = player ?: return false
@@ -1612,6 +1629,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
      */
     private fun switchLighter(byLine: Boolean, carry: Boolean = byLine): Boolean {
         if (Remote.player("o.adaptQ", "true") == "false") return false
+        if (byLine && stabFast()) return false
         if (byLine && Remote.player("p.quality", "auto") == "max") return false
         val r = row ?: return false
         if (baseRow?.l("_id") != curId) return false // nel frattempo il cliente ha cambiato canale

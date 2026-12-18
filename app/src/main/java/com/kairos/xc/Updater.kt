@@ -49,6 +49,8 @@ object Updater {
     @Volatile private var askedCode = 0
     @Volatile private var lastCheck = 0L
     @Volatile private var prefetchFailed = 0
+    /** 4.1.12: quando è fallito il terzo download: dopo 2 ore si riprova da capo (prima non si riprovava più fino alla riapertura) */
+    @Volatile private var prefetchFailAt = 0L
     /** proposta (non obbligatoria) a video in questo momento e contenuto che parte dopo «Più tardi» (thread principale) */
     private var offerDlg: AlertDialog? = null
     private var afterLater: (() -> Unit)? = null
@@ -115,6 +117,7 @@ object Updater {
             if (App.started != 0 || quietDoneToday(u.code) || !f.exists()) return@bg
             Store.quietTried = u.code; Store.quietAt = System.currentTimeMillis()
             val started = Quiet.install(App.I, f, u.code) { App.started == 0 }
+            if (started) UpdState.set("ask", u.ver, "da sola")
             // il cliente è tornato mentre si preparava: nessuna installazione, si riprova alla prossima uscita
             if (!started && App.started != 0) Store.quietTried = 0
         }
@@ -131,6 +134,7 @@ object Updater {
         if (new == old) return
         Store.updMode = new
         if (UpdGate.dropPending(old, new)) forget()
+        if (!UpdGate.canOffer(new)) UpdState.set("blocked") else if (UpdState.st == "blocked") UpdState.clear()
     }
 
     /** versione nuova in attesa dimenticata: niente più proposta, blocco o installazione silenziosa; il contenuto che aspettava parte */
@@ -212,12 +216,17 @@ object Updater {
             pending = u
             Store.saveUpd(u.code, u.ver, u.url, u.sha) // su disco: alla prossima apertura vale subito, anche senza rete
             staged(u)?.let { ready = it } // già scaricato in un'apertura precedente
+            // 4.1.12: a che punto è, per il pannello (UpdState)
+            if (ready != null) { if (UpdState.st != "ask" && UpdState.st != "perm") UpdState.set("ready", ver) }
+            else if (!Store.bgUpdate && !force) UpdState.set("wait", ver, "spento")
+            else if (metered() && !force) UpdState.set("wait", ver, "dati")
+            if (prefetchFailed >= 3 && SystemClock.elapsedRealtime() - prefetchFailAt > 2 * 3_600_000L) prefetchFailed = 0
             if (ready == null && manual == null && (Store.bgUpdate || force) && (force || !metered()) && prefetchFailed < 3) prefetch(u)
             ui { if (manual != null) prompt(manual, u) else offer(App.top) }
             return true to u
         }
-        if (apk != null) { pending = null; ready = null; Store.saveUpd(0, "", ""); try { lock?.dismiss() } catch (_: Exception) {}; lock = null }
-        else if (manual == null) lastCheck = SystemClock.elapsedRealtime() - 55 * 60_000L // rete giù: si riprova tra 5 minuti
+        if (apk != null) { pending = null; ready = null; Store.saveUpd(0, "", ""); try { lock?.dismiss() } catch (_: Exception) {}; lock = null; UpdState.clear() }
+        else if (manual == null) { lastCheck = SystemClock.elapsedRealtime() - 55 * 60_000L; if (pending == null && UpdState.st.isEmpty()) UpdState.set("nocheck") } // rete giù: si riprova tra 5 minuti
         if (manual != null) ui { Ui.toast(if (apk == null) "Impossibile controllare gli aggiornamenti adesso" else "Hai già l'ultima versione (${BuildConfig.VERSION_NAME})") }
         return (apk != null) to null
     }
@@ -250,9 +259,11 @@ object Updater {
         if (!busy.compareAndSet(false, true)) return
         try {
             val out = fileFor(u)
+            UpdState.set("dl", u.ver)
             fetch(u.url, out, null, u.sha) { watching() }
             ready = out
             prefetchFailed = 0
+            UpdState.set("ready", u.ver)
             cleanOld(out)
             ui {
                 // il cliente aveva già premuto «Aggiorna ora»: si installa subito, senza chiederlo di nuovo
@@ -263,9 +274,12 @@ object Updater {
                 if (App.started == 0) onBackground() // scaricata con l'app in background: si installa da sola (Android 12+)
             }
         } catch (_: Paused) {
+            UpdState.set("paused", u.ver)
             try { fileFor(u).delete() } catch (_: Exception) {}
             lastCheck = SystemClock.elapsedRealtime() - 55 * 60_000L // non è un errore: si riprova tra 5 minuti
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            UpdState.set("dlerr", u.ver, UpdState.whyOf(e))
+            prefetchFailAt = SystemClock.elapsedRealtime()
             prefetchFailed++ // si riprova al prossimo controllo (massimo tre volte per versione)
         } finally { busy.set(false) }
     }
@@ -498,10 +512,12 @@ object Updater {
         bg {
             try {
                 val out = if (u != null && u.url == url) fileFor(u) else File(dir(), "kairos-xc-update.apk")
+                UpdState.set("dl", u?.ver ?: UpdState.ver)
                 fetch(url, out, { p -> ui { bar.progress = p; txt.text = "Scaricamento… $p%" } }, if (u != null && u.url == url) u.sha else "")
                 if (u != null && u.url == url) ready = out
                 ui { try { d?.dismiss() } catch (_: Exception) {}; install(if (a.isFinishing) App.top ?: a else a, out) }
             } catch (e: Exception) {
+                UpdState.set("dlerr", u?.ver ?: UpdState.ver, UpdState.whyOf(e))
                 ui { try { d?.dismiss() } catch (_: Exception) {}; Ui.toast("Aggiornamento non riuscito: " + (e.message ?: "errore")) }
             } finally {
                 busy.set(false)
@@ -513,7 +529,8 @@ object Updater {
         installWhenReady = false
         try { Store.selfInstallAt = System.currentTimeMillis() } catch (_: Exception) {} // la versione nuova si riapre da sola (Reopen)
         if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-            if (ViaStore.start(a, apk)) return // lo Store ha già il permesso: il cliente non deve accenderlo per questa app
+            if (ViaStore.start(a, apk)) { UpdState.set("ask"); return } // lo Store ha già il permesso: il cliente non deve accenderlo per questa app
+            UpdState.set("perm")
             // senza il permesso Android non installa: lo si dice chiaramente, si apre la sua schermata e al ritorno si riparte da soli
             afterPerm = apk
             Ui.toast("Manca il permesso «Installa app sconosciute»: attiva «Consenti da questa fonte» per ${a.getString(R.string.app_name)} e torna indietro, l'installazione riparte da sola")
@@ -533,9 +550,9 @@ object Updater {
         // di solito apre l'installatore di Android; se sul dispositivo nessuno risponde, la richiesta di installazione diretta
         @Suppress("DEPRECATION")
         val tries = listOf(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(flags), Intent(Intent.ACTION_INSTALL_PACKAGE).setDataAndType(uri, type).addFlags(flags))
-        for (i in tries) { try { a.startActivity(i); return } catch (_: Exception) {} }
+        for (i in tries) { try { a.startActivity(i); UpdState.set("ask"); return } catch (_: Exception) {} }
         // schermata già in chiusura: si parte dall'app
-        for (i in tries) { try { App.I.startActivity(i); return } catch (_: Exception) {} }
+        for (i in tries) { try { App.I.startActivity(i); UpdState.set("ask"); return } catch (_: Exception) {} }
         Ui.toast("Installazione non disponibile su questo dispositivo")
     }
 
@@ -546,6 +563,7 @@ object Updater {
         if (!f.exists()) return false
         if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
             Ui.toast("Senza il permesso «Installa app sconosciute» l'aggiornamento non si può installare")
+            UpdState.set("perm")
             askedCode = 0 // la proposta torna, per riprovare quando si vuole (il blocco obbligatorio resta comunque)
             return false
         }

@@ -124,6 +124,8 @@ object Players {
     /** memoria della scorta del lettore in diretta con la «tolleranza ai cali» (riempimento dolce, [Solid.slow]) */
     @Volatile var alloc: DefaultAllocator? = null
     @Volatile var allocCap = 0L
+    /** 4.1.12: tetto di tempo del lettore in diretta con «Visione stabile» accesa (0 = spenta) */
+    @Volatile var stabMaxMs = 0
 
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
@@ -200,7 +202,9 @@ object Players {
         val sources = DefaultMediaSourceFactory(dsf, extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET
-        if (live && !preview) {
+        val stabS = if (live && !preview) Remote.stabSec() else 0
+        if (stabS > 0) { sources.setLiveTargetOffsetMs(minOf(stabS, 20) * 1000L).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = minOf(stabS, 20) * 1000L; hlsMin = 1f; hlsMax = 1f }
+        else if (live && !preview) {
             when (cls) {
                 Line.WEAK -> { sources.setLiveTargetOffsetMs(20_000).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = 20_000L; hlsMin = 1f; hlsMax = 1f }
                 Line.NORMAL -> { sources.setLiveTargetOffsetMs(12_000).setLiveMaxSpeed(1.02f); hlsOffset = 12_000L; hlsMax = 1.02f }
@@ -221,7 +225,10 @@ object Players {
         else {
             val b0 = buf(live, cls)
             val fs = fastStartMs
-            val b = if (live && fs > 0 && lineGood()) Buf(b0.min, b0.max, minOf(b0.start, fs), b0.rebuffer, b0.mb, b0.back) else b0
+            val b1 = if (live && fs > 0 && lineGood()) Buf(b0.min, b0.max, minOf(b0.start, fs), b0.rebuffer, b0.mb, b0.back) else b0
+            // 4.1.12 «Visione stabile» (come la Pro): tetto di tempo almeno scorta + 15 s, memoria quella di film e serie della classe
+            val b = if (stabS > 0) Buf(b1.min, Steady.maxBufferMs(b1.max, stabS), b1.start, b1.rebuffer, maxOf(b1.mb, buf(false, cls).mb), b1.back) else b1
+            stabMaxMs = if (stabS > 0) b.max else 0
             fastStartMs = 0
             DefaultLoadControl.Builder()
                 // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
@@ -229,7 +236,7 @@ object Players {
                 .setTargetBufferBytes(b.mb shl 20)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .setBackBuffer(b.back, false)
-                .also { if (solid) { val a = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE); it.setAllocator(a); alloc = a; allocCap = (b.mb shl 20).toLong() } }
+                .also { if (solid || stabS > 0) { val a = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE); it.setAllocator(a); alloc = a; allocCap = (b.mb shl 20).toLong() } }
                 .build()
         }
         val renderers = KxRenderersFactory(ctx)

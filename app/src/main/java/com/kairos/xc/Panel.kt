@@ -370,6 +370,8 @@ object Panel {
             .put("vis", vis) // presenza: in primo piano o appena andata in sfondo (subito non in linea)
         // diagnostica in «Online ora»: codec, decodifica, blocchi, fotogrammi persi, qualità ridotta
         if (stats != null) b.put("stats", stats)
+        // 4.1.12: a che punto è l'aggiornamento (UpdState: stato da un elenco chiuso, niente indirizzi)
+        UpdState.json()?.let { b.put("upd", it) }
         // ultimo speed test chiesto dal pannello (dl, ul, ping, jitter, t), come Kairos Pro: lo si riscrive solo se cambia «t»
         SpeedTest.beat?.let { b.put("speed", it) }
         if (kickAck > 0) b.put("kickAck", kickAck)
