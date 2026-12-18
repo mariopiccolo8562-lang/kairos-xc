@@ -4,12 +4,13 @@ reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
 const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
 const rc = () => ({ ...base, ...(existsSync('rc.json') ? JSON.parse(readFileSync('rc.json')) : {}) });
 const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
-http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 1500)); s.writeHead(200, { 'Content-Type': 'application/json' });
+http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 9000)); s.writeHead(200, { 'Content-Type': 'application/json' });
   const lk = existsSync('lock.json'); if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: '9.9.9' }, updMode: 'auto' } : {}) }));
   if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver() }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
   s.end('{"ok":true}'); }); }).listen(8807);
 const cats = { live: [['1', 'Generali'], ['2', 'XXX Adulti'], ['3', 'Notte Rosa']], vod: [['11', 'Film Azione'], ['12', '+18 Film'], ['13', 'Erotici'], ['14', 'Horror VM18']], series: [['21', 'Serie TV'], ['22', 'Serie XXX']] };
-const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1'], [7, 'Canale Fermo', '1'], [8, 'Canale Grande FHD', '1'], [9, 'Canale Grande HD', '1'], [11, 'Canale Muto', '1'], [12, 'Canale Rifiuta', '1'], [13, 'Canale Cade', '1']];
+const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1'], [7, 'Canale Fermo', '1'], [8, 'Canale Grande FHD', '1'], [9, 'Canale Grande HD', '1']];
+if (process.env.CASI === 'modi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [12, 'Canale Rifiuta', '1'], [13, 'Canale Cade', '1']);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
 http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), J = (o) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(o)); };
@@ -20,6 +21,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     if (a === 'get_series') return J(S.map(([i, n, c]) => ({ series_id: i, name: n, category_id: c })));
     if (a === 'get_series_info') return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String(900 + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
     return J({ info: {} }); }
+  if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1));
   const ch = u.pathname.split('/').pop().split('.')[0];
   if (ch === '12') { s.writeHead(451); return s.end(); }
@@ -27,6 +29,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (ch === '13' && existsSync('cade.txt')) { // va a velocita vera, poi il server lo rifiuta
     const v = readFileSync('v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
     const it = setInterval(() => { if (!existsSync('cade.txt') || readFileSync('cade.txt', 'utf8') === '0' || o > v.length) { clearInterval(it); return s.destroy(); } s.write(v.subarray(o, o + step * (o ? 1 : 4))); o += step * (o ? 1 : 4); }, 1000); return; }
-  if (ch === '11' && existsSync('muto.txt') && readFileSync('muto.txt', 'utf8') === '1') { writeFileSync('muto.txt', '0'); const v = readFileSync('v.ts'); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(v.subarray(0, Math.floor(v.length / 15 / 188) * 188)); return; } // 8 s di video, poi silenzio
+  if (ch === '11' && existsSync('muto.txt') && readFileSync('muto.txt', 'utf8') === '1') { writeFileSync('muto.txt', '2'); const v = readFileSync('v.ts'); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(v.subarray(0, Math.floor(v.length / 15 / 188) * 188)); return; } // 8 s di video, poi silenzio
+  if (ch === '11') { s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   const d = readFileSync(f === 'v.ts' && /\/7(\.\w+)?$/.test(u.pathname) ? 'fermo.ts' : f), r = /bytes=(\d+)-/.exec(q.headers.range || ''); const from = r ? +r[1] : 0; s.writeHead(r ? 206 : 200, { 'Content-Type': f === 'v.ts' ? 'video/mp2t' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - from, ...(r ? { 'Content-Range': `bytes ${from}-${d.length - 1}/${d.length}` } : {}) }); s.end(d.subarray(from));
 }).listen(8808, () => console.log('pronto'));

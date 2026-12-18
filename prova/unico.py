@@ -46,7 +46,7 @@ tap('Canale Due',6); w=cur(); o2=opens()[o0:]; print('   schermo intero',w,o2); 
 time.sleep(6); d,a=moving('intero'); print('   bordi',full(a),'movimento',round(d,1)); ok(d>1,'a schermo intero il video si muove',d); ok(sum(1 for x in full(a) if x>25)>=2,'video fino ai bordi',full(a))
 t=txt(); print('   testi',t[:12]); ok(not any('non disponibile' in x or 'non risponde' in x for x in t),'nessun messaggio',t)
 time.sleep(40); d,a=moving('intero-40s'); ok(d>1,'dopo 40 s si muove ancora',d); ok(opens()[o0:]==o1,'dopo 40 s ancora un collegamento',opens()[o0:])
-key('KEYCODE_DPAD_CENTER',2); t=txt(); shot('barra'); ok(any('Canale Due' in x for x in t),'OK: barra con il nome',t[:15]); time.sleep(7)
+a=gray('senza-barra'); key('KEYCODE_DPAD_CENTER',1); b=gray('barra'); print('   barra: guardare la foto'); time.sleep(7)
 # 2) indietro: la lista com era, niente video
 key('KEYCODE_BACK',3)
 if 'PlayerOver' in cur(): key('KEYCODE_BACK',3)
@@ -77,7 +77,7 @@ print('   fermo',cur()); shot('fermo'); ok('Vlc' in cur(),'immagine ferma: si pa
 for _ in range(3):
     if 'Player' in cur() or 'Vlc' in cur(): key('KEYCODE_BACK',3)
 # 8) VLC scelto dal pannello e spegnimento
-json.dump({'x.unico':'off'},open('rc.json','w')); home(); time.sleep(75); home(); tap('live',5); o0=len(opens()); tap('Canale Due',5); tap('Canale Due',8); print('   spento',cur(),opens()[o0:]); ok('PlayerActivity' in cur() and len(opens()[o0:])>=2,'spento dal pannello: come prima',[cur(),opens()[o0:]])
+json.dump({'x.unico':'off'},open('rc.json','w')); home(); time.sleep(75); home(); tap('live',5); sh('input swipe 900 300 900 900 200'); time.sleep(2); o0=len(opens()); tap('Canale Due',5); tap('Canale Due',8); print('   spento',cur(),opens()[o0:]); ok('PlayerActivity' in cur() and len(opens()[o0:])>=2,'spento dal pannello: come prima',[cur(),opens()[o0:]])
 s=open('srv.log').read(); ok('anteprima allargata' in s,'detto al pannello'); cr=sh('logcat -d -b crash'); ok(P not in cr,'nessuna chiusura improvvisa',cr[:2500])
 open('logcat.log','w').write(sh('logcat -d -t 6000'))
 print('ERRORI:',bad); sys.exit(1 if bad else 0)

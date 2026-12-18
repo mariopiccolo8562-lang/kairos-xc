@@ -64,7 +64,7 @@ for m in ('mirko','max'):
     n1=len(times('12')); time.sleep(12); ok(len(times('12'))==n1,m+': dopo il messaggio non insiste',times('12')[n1:]); back()
     # canale partito che poi cade di continuo: si riapre senza limite, mai il messaggio
     if m=='mirko':
-        open('cade.txt','w').write('1'); b=len(times('13')); tap('Canale Cade',5); tap('Canale Cade',5); time.sleep(16); open('cade.txt','w').write('0'); time.sleep(30); x=times('13')[b:]; t=txt(); print('   cade',len(x),t[:6]); ok(len(x)>=7 and not any('non disponibile' in q for q in t),'mirko: dopo che e partito riprova senza limite',[len(x),t[:8]])
+        open('cade.txt','w').write('1'); b=len(times('13')); tap('Canale Cade',5); tap('Canale Cade',5); time.sleep(16); open('cade.txt','w').write('0'); time.sleep(30); x=times('13')[b:]; t=txt(); print('   cade',len(x),t[:6]); time.sleep(1); ok(len(x)>=7 and not any('non disponibile' in q for q in t),'mirko: dopo che e partito riprova senza limite',[len(x),t[:8]])
         import os; os.remove('cade.txt'); time.sleep(8); d,a=moving('cade-torna'); ok(d>1,'mirko: quando il server torna, il canale torna',d); back()
 s=open('srv.log').read(); print('   eventi',sorted(set(re.findall(r'"action":"(riaperto[^"]*|canale non disp[^"]*)"',s)))); ok('come MirkoTeam' in s and 'come MaxPlayer' in s,'riaperture dette al pannello')
 cr=sh('logcat -d -b crash'); ok(P not in cr,'nessuna chiusura improvvisa',cr[:2500]); open('logcat.log','w').write(sh('logcat -d -t 6000'))
