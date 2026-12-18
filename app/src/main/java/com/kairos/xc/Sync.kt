@@ -566,8 +566,9 @@ object Sync {
                     n++
                     val low = l.lowercase()
                     val key = p.id + ":" + Integer.toHexString(Playlist.pathOf(l).hashCode())
-                    val ad = adultGroup(m.group) || adult(m.name)
-                    if (low.contains("/movie/") || (RX_VOD.containsMatchIn(low) && !low.contains("/series/"))) {
+                    val film = low.contains("/movie/") || (RX_VOD.containsMatchIn(low) && !low.contains("/series/"))
+                    val ad = adultGroup(m.group) || adult(m.name, !film && !low.contains("/series/") && !RX_SE2.containsMatchIn(m.name))
+                    if (film) {
                         val s = st.vod
                         s.clearBindings()
                         s.bindString(1, key); s.bindString(2, p.id); s.bindString(3, cat("vod", m.group)); s.bindString(4, m.name)
