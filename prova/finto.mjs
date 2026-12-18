@@ -1,0 +1,25 @@
+import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+const reg = JSON.parse(readFileSync(new URL('./reg.json', import.meta.url)));
+reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
+const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
+const rc = () => ({ ...base, ...(existsSync('rc.json') ? JSON.parse(readFileSync('rc.json')) : {}) });
+const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
+http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 1500)); s.writeHead(200, { 'Content-Type': 'application/json' });
+  if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, rc: rc(), rcv: ver() }));
+  if (p.endsWith('/heartbeat')) { const o = { ok: true, rc: JSON.stringify(rc()), rcv: ver() }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
+  s.end('{"ok":true}'); }); }).listen(8807);
+const cats = { live: [['1', 'Generali'], ['2', 'XXX Adulti'], ['3', 'Notte Rosa']], vod: [['11', 'Film Azione'], ['12', '+18 Film']], series: [['21', 'Serie TV'], ['22', 'Serie XXX']] };
+const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1']];
+const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11']];
+const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
+http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), J = (o) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(o)); };
+  if (u.pathname.endsWith('player_api.php')) { if (!a) return J({ user_info: { auth: 1, status: 'Active', exp_date: '4070908800', active_cons: '0', max_connections: '1' }, server_info: {} });
+    const C = { get_live_categories: 'live', get_vod_categories: 'vod', get_series_categories: 'series' }[a]; if (C) return J(cats[C].map(([i, n]) => ({ category_id: i, category_name: n })));
+    if (a === 'get_live_streams') return J(L.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c })));
+    if (a === 'get_vod_streams') return J(V.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c, container_extension: 'mp4', added: String(i) })));
+    if (a === 'get_series') return J(S.map(([i, n, c]) => ({ series_id: i, name: n, category_id: c })));
+    if (a === 'get_series_info') return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String(900 + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
+    return J({ info: {} }); }
+  const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop());
+  const d = readFileSync(f), r = /bytes=(\d+)-/.exec(q.headers.range || ''); const from = r ? +r[1] : 0; s.writeHead(r ? 206 : 200, { 'Content-Type': f === 'v.ts' ? 'video/mp2t' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - from, ...(r ? { 'Content-Range': `bytes ${from}-${d.length - 1}/${d.length}` } : {}) }); s.end(d.subarray(from));
+}).listen(8808, () => console.log('pronto'));

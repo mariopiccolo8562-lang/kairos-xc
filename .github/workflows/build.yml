@@ -1,124 +1,28 @@
-name: App Kairos XC (APK)
-
-# - ogni modifica compila un APK di prova (scheda Actions → Artifacts)
-# - per pubblicare una versione basta cambiare il numero in versione.txt su main: tag e release li crea questa compilazione
-#   (regola in .github/scripts/versione.sh: solo da main, solo se la versione è nuova e più alta dell'ultima)
-# - vale ancora anche il tag vX.Y.Z creato a mano (Releases → Draft a new release). La release pubblica:
-#   https://github.com/<utente>/kairos-xc/releases/latest/download/kairos-xc.apk  (link fisso per Downloader)
-#   https://github.com/<utente>/kairos-xc/releases/latest/download/kairos-xc.json (letto dal pannello: aggiornamento automatico)
-on:
-  push:
-    branches: ['**']
-    tags: ['v*', 'V*', '[0-9]*']   # vale anche «V3.0.2» o «3.0.1»: la release si pubblica lo stesso
-  workflow_dispatch:
-    inputs:
-      prova:
-        description: 'Versione di prova N.N.N (solo rami diversi da main, nessuna release)'
-        required: false
-        default: ''
-
-permissions:
-  contents: write
-
-# su main una compilazione alla volta: due modifiche vicine non pubblicano due volte la stessa versione
-concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'rilascio-main' || github.run_id }}
-  cancel-in-progress: false
-
+name: Prova Area riservata (telefono virtuale)
+on: { push: { branches: [prova-area-locale] } }
+permissions: { contents: read, actions: read }
 jobs:
-  build:
+  tv:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
-      # prima di tutto: è una compilazione di prova o una release (da tag, o da versione.txt su main)?
-      - name: Versione
+      - name: Prova
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          bash .github/scripts/versione_test.sh .github/scripts/versione.sh
-          TAGS_OK=0; TAGS=""
-          if T="$(git ls-remote --tags origin 2>/dev/null)"; then
-            TAGS="$(printf '%s\n' "$T" | sed 's#.*refs/tags/##; s#\^{}$##')"; TAGS_OK=1
-          fi
-          TAGS="$TAGS" TAGS_OK="$TAGS_OK" PROVA_VERSION="${{ github.event.inputs.prova }}" bash .github/scripts/versione.sh
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-
-      # 3.6.4: FFmpeg per l'audio (solo i decoder audio, LGPL). Si prepara prima della compilazione dell'app
-      - name: FFmpeg (decoder audio)
-        run: |
-          echo "FFMPEG_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME" bash .github/scripts/ffmpeg.sh
-
-      - name: Chiave di firma
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KS_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          elif [ "$IS_RELEASE" = "1" ] || [[ "$GITHUB_REF" =~ ^refs/tags/[vV]?[0-9] ]]; then
-            echo "::error::Mancano i segreti della chiave di firma (vedi README): senza, gli aggiornamenti non si installerebbero sopra la versione precedente"
-            exit 1
-          else
-            echo "::warning::Nessuna chiave di firma: APK di prova firmato con una chiave temporanea"
-          fi
-
-      # prima le prove JVM (app/src/test: comandi del pannello, conti dello speed test), poi l'APK
-      - name: Prove e compilazione APK
-        env:
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KAIROS_SERVER_URL: "http://10.0.2.2:8807"
-          KAIROS_SERVER_URL_OLD: ""  # indirizzi precedenti del pannello: riserva per le TV già installate (Panel.fallbacks)
-          KAIROS_PANEL_HOSTS: ""        # domini verso cui il pannello può spostare le app con «serverUrl» (PanelHosts)
-          KAIROS_DL_BASE: "https://download.example"   # indirizzo dei download (predefinito https://store-k.download)
-          KAIROS_DL_BASE2: ""  # secondo dominio dei download, di riserva (facoltativo)
-          XC_APP_NAME: ${{ vars.XC_APP_NAME }}
-          XC_APP_ID: com.kairos.xc.locale
-        run: gradle testReleaseUnitTest assembleRelease --no-daemon --stacktrace
-
-      - run: cp app/build/outputs/apk/release/app-release.apk kairos-xc.apk
-
+          gh run download "$(cat prova/run.txt)" -p 'kairos-xc-apk-*' -D apk; mv apk/*/kairos-xc.apk .
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -g 25 -b:v 800k -pix_fmt yuv420p -c:a aac -movflags faststart v.mp4; ffmpeg -hide_banner -loglevel error -y -i v.mp4 -c copy v.ts
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "emulator" "platform-tools" "system-images;android-30;google_apis;x86_64" | tail -1
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n tv -k "system-images;android-30;google_apis;x86_64" -d pixel -p "$ANDROID_AVD_HOME/tv.avd"
+          (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &)
+          for i in $(seq 1 200); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 15
+          echo '{}' > rc.json; (node prova/finto.mjs > srv.log 2>&1 &); adb install -r kairos-xc.apk
+          python3 -u prova/area.py
       - uses: actions/upload-artifact@v4
-        with:
-          name: kairos-xc-apk-${{ env.VERSION_NAME }}
-          path: kairos-xc.apk
-
-      # mappa dei nomi del codice ridotto (R8): serve a leggere le righe delle app bloccate (Watchdog) mandate al pannello
-      - uses: actions/upload-artifact@v4
-        with:
-          name: kairos-xc-mapping-${{ env.VERSION_NAME }}
-          path: app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: ignore
-
-      - name: File per l'aggiornamento automatico
-        if: env.IS_RELEASE == '1'
-        run: |
-          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${REL_TAG}/kairos-xc.apk"
-          # 3.5.0: impronta SHA-256 dell'APK (CONTRATTO-FEED.md): l'app rifiuta un APK che non la rispetta; senza impronta i «mirrors» non valgono
-          SHA="$(sha256sum kairos-xc.apk | cut -d' ' -f1)"
-          SIZE="$(stat -c %s kairos-xc.apk)"
-          jq -n --arg v "$VERSION_NAME" --argjson c "$VERSION_CODE" --arg u "$URL" --arg d "$(date -u +%FT%TZ)" --arg s "$SHA" --argjson n "$SIZE" \
-            '{version:$v, versionCode:$c, url:$u, date:$d, sha256:$s, size:$n}' > kairos-xc.json
-          cat kairos-xc.json
-
-      - name: Pubblica la release
-        if: env.IS_RELEASE == '1'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.REL_TAG }}          # da versione.txt il tag non c'è ancora: lo crea la release, su questo commit
-          target_commitish: ${{ github.sha }}
-          files: |
-            kairos-xc.apk
-            kairos-xc.json
-          make_latest: true
-          name: Kairos XC ${{ env.VERSION_NAME }}
-          generate_release_notes: true
+        if: always()
+        with: { name: esito-area, path: "*.log\n*.png\n*.xml" }
