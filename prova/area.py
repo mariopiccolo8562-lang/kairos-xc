@@ -47,6 +47,12 @@ if tap('search',3):
     if 'Search' in cur(): key('KEYCODE_BACK')
 # numero del canale: apre il canale 2 e digita 3 (adulto)
 tap('live',5); tap('Canale Due',3); tap('Canale Due',6); print('   lettore',cur()); key('KEYCODE_3',4); t=txt(); shot('numero'); s=open('srv.log').read(); ok('"ch":"Rosso' not in s and 'APRE 3' not in s,'numero del canale adulto non si apre'); home(); time.sleep(2)
+# aggiornamento obbligatorio mentre si guarda a schermo intero: il canale si chiude e compare la schermata
+tap('live',5); tap('Canale Due',3); tap('Canale Due',8); w=cur(); print('   guarda',w); open('lock.json','w').write('{}'); t0=time.time()
+while time.time()-t0<90 and 'Activation' not in cur(): time.sleep(3)
+print('   bloccato dopo',int(time.time()-t0),'s'); t=txt(); shot('obbligo'); ok('Player' in w and 'Activation' in cur(),'obbligo durante la visione: canale chiuso',[w,cur()]); ok(any('Aggiorna ora' in x for x in t),'schermata con «Aggiorna ora»',t)
+key('KEYCODE_BACK'); home(); ok('Activation' in cur(),'riaperta: ancora bloccata',cur())
+__import__('os').remove('lock.json'); time.sleep(45); home(); ok('Activation' not in cur(),'obbligo tolto: si rientra',cur()); home(); time.sleep(2)
 # immagine ferma con l'audio che va: altra versione, poi VLC, mai subito «non disponibile»
 tap('live',5); tap('Canale Fermo',3); tap('Canale Fermo',10); print('   fermo',cur())
 for _ in range(12):
