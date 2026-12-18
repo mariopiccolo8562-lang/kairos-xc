@@ -326,9 +326,9 @@ object Sync {
 
     private fun SQLiteStatement.s(i: Int, v: String?) { if (v == null) bindNull(i) else bindString(i, v) }
 
-    /** 4.1.13: le stesse regole delle altre app (AdultFilter) più le parole del pannello; i titoli solo con le parole forti */
+    /** 4.1.13: solo il porno ([AreaRules.hardCat]) più le parole del pannello; i titoli solo con i nomi inequivocabili */
     private fun adultCat(s: String) = Area.isCat(s)
-    private fun adult(s: String) = AdultFilter.title(s)
+    private fun adult(s: String, live: Boolean) = AreaRules.hardTitle(s, live)
 
     /* ---------------- Xtream Codes ---------------- */
     /** una parte ([kind]: live / vod / series) di una playlist Xtream: le sue categorie e i suoi contenuti */
@@ -368,7 +368,7 @@ object Sync {
                     s.clearBindings()
                     s.bindString(1, p.id + ":" + sid); s.bindString(2, p.id); s.bindString(3, cat)
                     s.bindLong(4, o["num"]?.toDoubleOrNull()?.toLong() ?: n); s.bindString(5, name); s.s(6, o["stream_icon"])
-                    s.bindString(7, sid); s.bindNull(8); s.s(9, o["epg_channel_id"]); s.bindLong(10, if (ad || adult(name)) 1 else 0)
+                    s.bindString(7, sid); s.bindNull(8); s.s(9, o["epg_channel_id"]); s.bindLong(10, if (ad || adult(name, true)) 1 else 0)
                     st.quality(name)
                     // Catchup: il server registra i programmi passati di questo canale per N giorni
                     val arch = if (o["tv_archive"] == "1" || o["tv_archive"] == "true") (o["tv_archive_duration"]?.toDoubleOrNull()?.toLong() ?: 3L).coerceIn(1, 14) else 0L
@@ -387,7 +387,7 @@ object Sync {
                 s.bindString(1, p.id + ":" + sid); s.bindString(2, p.id); s.bindString(3, cat); s.bindString(4, name)
                 s.s(5, o["stream_icon"]); s.bindString(6, sid); s.s(7, o["container_extension"]); s.bindNull(8)
                 s.s(9, o["rating"]); s.s(10, yearOf(o["year"] ?: o["releasedate"] ?: o["release_date"], name))
-                s.bindLong(11, o["added"]?.toDoubleOrNull()?.toLong() ?: 0); s.bindLong(12, if (ad || adult(name)) 1 else 0)
+                s.bindLong(11, o["added"]?.toDoubleOrNull()?.toLong() ?: 0); s.bindLong(12, if (ad || adult(name, false)) 1 else 0)
                 s.executeInsert()
                 got++
             }
@@ -402,7 +402,7 @@ object Sync {
                 s.bindString(1, p.id + ":s" + sid); s.bindString(2, p.id); s.bindString(3, cat); s.bindString(4, name)
                 s.s(5, o["cover"]); s.bindString(6, sid); s.bindNull(7); s.bindNull(8)
                 s.s(9, o["rating"]); s.s(10, yearOf(o["releaseDate"] ?: o["release_date"] ?: o["year"], name))
-                s.bindLong(11, o["last_modified"]?.toDoubleOrNull()?.toLong() ?: 0); s.bindLong(12, if (ad || adult(name)) 1 else 0)
+                s.bindLong(11, o["last_modified"]?.toDoubleOrNull()?.toLong() ?: 0); s.bindLong(12, if (ad || adult(name, false)) 1 else 0)
                 // la trama arriva comunque aprendo la scheda: in modalità leggera non occupa spazio
                 if (App.lite) s.bindNull(13) else s.s(13, o["plot"]?.take(600))
                 s.executeInsert()

@@ -311,6 +311,11 @@ object Remote {
                     else -> done(id, false, "schermata del permesso non disponibile su questo dispositivo")
                 }
                 "pin" -> pin(id)
+                // «Cancella cronologia adulti» (4.1.13): su tutti i profili della TV, in silenzio; il resto della cronologia non si tocca
+                "adultclr" -> thread(name = "kx-adultclr", isDaemon = true) {
+                    val ok = try { Area.recheck(force = true); true } catch (t: Throwable) { Log.w("KairosXC", "adultclr", t); false }
+                    ui { done(id, ok, if (ok) "cronologia adulti cancellata" else "non riuscita: riprova") }
+                }
                 "speed" -> speed(id)
                 // domanda del fornitore con 2-3 risposte, anche sopra il lettore; mai mostrata due volte (vedi Assist)
                 "ask" -> Assist.ask(id, args[id]) { ok, info -> done(id, ok, info) }

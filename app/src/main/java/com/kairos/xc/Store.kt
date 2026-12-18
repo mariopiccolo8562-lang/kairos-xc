@@ -208,7 +208,7 @@ object Store {
         for ((key, v) in p.all) when {
             key.startsWith("recent_") && v is String -> try {
                 val a = JSONArray(s(key)); val keep = JSONArray() // cifrato sul disco (vaulted): si apre con s(), mai il testo di p.all
-                for (i in 0 until a.length()) a.optJSONObject(i)?.let { if (!adult.watched(it.optString("id")) && it.optString("group") !in adult.series && !AdultFilter.title(it.optString("title"))) keep.put(it) }
+                for (i in 0 until a.length()) a.optJSONObject(i)?.let { if (!adult.watched(it.optString("id")) && it.optString("group") !in adult.series && !AreaRules.hardTitle(it.optString("title"), false)) keep.put(it) }
                 if (keep.length() != a.length()) keep.toString().let { e.putString(key, Vault.seal(it) ?: it) }
             } catch (_: Exception) {}
             (key.startsWith("recentLive_") || key.startsWith("recentLiveB_") || key.startsWith("seen_")) && v is String -> {
@@ -223,7 +223,7 @@ object Store {
             }
         }
         if (lastLiveK in adult.live) e.remove("liveK").remove("liveId").remove("liveCat")
-        if (AdultFilter.title(unavName) || unavKey in adult.live) e.remove("unavS").remove("unavN")
+        if (AreaRules.hardTitle(unavName, true) || unavKey in adult.live) e.remove("unavS").remove("unavN")
         e.apply()
         seenCache = null
         val pe = pos.edit()

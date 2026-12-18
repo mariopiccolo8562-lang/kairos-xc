@@ -38,7 +38,7 @@ def section(i,name):
     if not tap(i,5): return
     allc=set(); t=txt(); shot(name); allc|=set(t); ok(not leak(t),name+': elenco e categorie',leak(t)); print('   ',t[:30]); return t
 t=section('live','canali'); ok(any('Canale Uno' in x for x in t or []),'canali normali ci sono'); ok(any('Notte Rosa' in x for x in t or []),'senza parola del pannello Notte Rosa è normale'); key('KEYCODE_BACK')
-t=section('film','film'); ok(any('Azione Pura' in x for x in t or []),'film normali ci sono'); key('KEYCODE_BACK')
+t=section('film','film'); ok(any('Azione Pura' in x for x in t or []),'film normali ci sono'); ok(any('Erotici' in x for x in t or []) and any('Horror VM18' in x for x in t or []) and any('xXx (2002)' in x for x in t or []),'Erotici, Horror VM18 e il film xXx restano normali',t); key('KEYCODE_BACK')
 t=section('series','serie'); key('KEYCODE_BACK')
 if tap('search',3):
     for w in ('Rosso','Riservat','Infiltrato'):
@@ -84,6 +84,12 @@ json.dump({'x.areaCat':'notte rosa'},open('rc.json','w')); home(); time.sleep(75
 json.dump({'x.area':'off'},open('rc.json','w')); home(); time.sleep(75); home(); tap('settings',4); seen=set()
 for _ in range(9): seen|=set(txt()); sh('input swipe 800 800 800 300 400'); time.sleep(1)
 shot('spenta'); ok('Area riservata' not in seen,'spenta dal pannello: voce sparita'); home(); tap('live',5); t=txt(); ok(not leak(t),'spenta: nessun adulto',leak(t)); ok(any('Notte Rosa' in x for x in t),'parola tolta: la categoria torna',t)
+# «Cancella cronologia adulti»: si rimette a mano una traccia vecchia, il comando la toglie e lascia il resto
+home(); sh(f'am force-stop {P}'); time.sleep(2)
+print('   traccia', sh(f"cd /data/data/{P}/shared_prefs; grep -l recentLive_ *.xml; sed -i 's/>p1:2/>p1:3\\&#10;p1:2/' $(grep -l recentLive_ *.xml); grep recentLive_ *.xml"))
+home(); time.sleep(20); pr=sh(f'cat /data/data/{P}/shared_prefs/*.xml'); ok('p1:3' in pr,'traccia vecchia rimessa',[x for x in pr.split('\n') if 'recentLive' in x])
+json.dump([{'id':76,'c':'adultclr'}],open('cmd.json','w')); time.sleep(75); pr=sh(f'cat /data/data/{P}/shared_prefs/*.xml'); ok('p1:3' not in pr and 'p1:2' in pr,'comando: via gli adulti, i normali restano',[x for x in pr.split('\n') if 'p1:' in x])
+ok('cronologia adulti cancellata' in open('srv.log').read(),'comando confermato al pannello')
 json.dump({},open('rc.json','w')); json.dump([{'id':77,'c':'pin'}],open('cmd.json','w')); home(); time.sleep(75); goarea(); pin('0000'); t=txt(); shot('reimposta'); ok(any('Scegli il tuo PIN' in x for x in t),'Reimposta PIN: di nuovo 0000 e scelta',t)
 cr=sh('logcat -d -b crash'); ok(P not in cr,'nessuna chiusura improvvisa',cr[:1500])
 print('ERRORI:',bad); sys.exit(1 if bad else 0)

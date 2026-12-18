@@ -302,7 +302,7 @@ object Db {
         return AreaRules.Keys(of("live"), of("vod"), of("series"))
     }
 
-    /** riconosce di nuovo gli adulti nelle liste già scaricate ([Area.isCat] per le categorie, [AdultFilter.title] per i titoli) */
+    /** riconosce di nuovo gli adulti nelle liste già scaricate ([Area.isCat] per le categorie, [AreaRules.hardTitle] per i titoli) */
     fun reflag(db: SQLiteDatabase) {
         val on = ArrayList<Long>(); val off = ArrayList<Long>()
         db.rawQuery("SELECT rowid, name, adult FROM cat", null).use { c ->
@@ -315,7 +315,7 @@ object Db {
             db.execSQL("UPDATE $t SET adult = 1 WHERE adult = 0 AND cat IN $cats")
             val ids = ArrayList<Long>(); val keep = HashSet<Long>()
             val like = AdultFilter.HINTS.joinToString(" OR ") { "name LIKE '%$it%'" }
-            db.rawQuery("SELECT _id, name FROM $t WHERE $like", null).use { c -> while (c.moveToNext()) if (AdultFilter.title(c.getString(1))) { ids.add(c.getLong(0)); keep.add(c.getLong(0)) } }
+            db.rawQuery("SELECT _id, name FROM $t WHERE $like", null).use { c -> while (c.moveToNext()) if (AreaRules.hardTitle(c.getString(1), t == "live")) { ids.add(c.getLong(0)); keep.add(c.getLong(0)) } }
             val drop = ArrayList<Long>()
             db.rawQuery("SELECT _id FROM $t WHERE adult > 0 AND (cat IS NULL OR cat NOT IN $cats)", null).use { c -> while (c.moveToNext()) c.getLong(0).let { if (it !in keep) drop.add(it) } }
             for (g in ids.chunked(400)) db.execSQL("UPDATE $t SET adult = 1 WHERE _id IN (${g.joinToString(",")})")
