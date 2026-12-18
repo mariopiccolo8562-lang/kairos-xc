@@ -167,7 +167,7 @@ object Players {
             // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
             .setReadTimeoutMs(readMs)
         // con la tolleranza ai cali: un server muto si lascia dopo 8 s, 5 dopo un riattacco (la scorta copre)
-        val readMs = if ((live && Remote.simple()) || solid) 8_000 else 20_000 // 16 dicembre 2026: film e serie aspettano come sempre
+        val readMs = if ((live && Remote.simple() && Modo.now() == Modo.OFF) || solid) 8_000 else 20_000 // 16 dicembre 2026: film e serie aspettano come sempre
         val http = plain(readMs)
         // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
         // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)
