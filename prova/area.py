@@ -38,7 +38,7 @@ def section(i,name):
     if not tap(i,5): return
     allc=set(); t=txt(); shot(name); allc|=set(t); ok(not leak(t),name+': elenco e categorie',leak(t)); print('   ',t[:30]); return t
 t=section('live','canali'); ok(any('Canale Uno' in x for x in t or []),'canali normali ci sono'); ok(any('Notte Rosa' in x for x in t or []),'senza parola del pannello Notte Rosa è normale'); key('KEYCODE_BACK')
-t=section('movies','film'); ok(any('Azione Pura' in x for x in t or []),'film normali ci sono'); key('KEYCODE_BACK')
+t=section('film','film'); ok(any('Azione Pura' in x for x in t or []),'film normali ci sono'); key('KEYCODE_BACK')
 t=section('series','serie'); key('KEYCODE_BACK')
 if tap('search',3):
     for w in ('Rosso','Riservat','Infiltrato'):
@@ -74,7 +74,7 @@ adb('root'); time.sleep(4); pr=sh(f'cat /data/data/{P}/shared_prefs/*.xml'); ope
 ok(not [a for a in ('Rosso Adulti','Riservato','Infiltrato','p1:3','p1:102','nfiltrato') if a in pr],'nessuna traccia nelle preferenze',[a for a in ('Rosso Adulti','Riservato','Infiltrato','p1:3','p1:102') if a in pr])
 s=open('srv.log').read(); pan='\n'.join(l for l in s.split('\n') if l.startswith('/api'))
 ok(not [a for a in ('Rosso','Riservato Uno','Infiltrato','p1:3"','p1:102') if a in pan],'al pannello nessun titolo',[l[:300] for l in pan.split('\n') if 'Rosso' in l or 'Riservato Uno' in l][:3]); ok('"title":"Area riservata"' in pan,'al pannello «Area riservata»'); ok('"_pin":"1"' in pan and '"_pin":"0"' in pan and '4826' not in pan,'stato del PIN, mai il PIN')
-for a,b in (('dopo','live'),('dopo-film','movies')):
+for a,b in (('dopo','live'),('dopo-film','film')):
     home(); tap(b,5); t=txt(); shot(a); ok(not leak(t) and not any('Continua a guardare' in x for x in t),'dopo la visione niente in '+b,t)
 # parola del pannello e spegnimento
 json.dump({'x.areaCat':'notte rosa'},open('rc.json','w')); home(); time.sleep(75); home(); tap('live',5); t=txt(); shot('parola'); ok(not any('Notte Rosa' in x for x in t),'parola del pannello: categoria sparita',t)
