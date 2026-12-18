@@ -112,6 +112,8 @@ object Sync {
     /** sale quando [kind] (live / vod / series) è stato ricaricato: quella schermata si rilegge subito */
     fun ver(kind: String): Int = vers[kind] ?: 0
     private fun bump(kind: String) { vers[kind] = ver(kind) + 1 }
+    /** contenuti per adulti riconosciuti di nuovo (Area): gli elenchi aperti si rileggono, niente da scaricare */
+    fun relist() { listOf("live", "vod", "series").forEach { bump(it) }; phase++; emit(true) }
 
     /**
      * Prima i canali di tutte le playlist, poi i film, poi le serie: la TV in diretta si può usare
@@ -243,6 +245,8 @@ object Sync {
             error = if (quiet) "" else (t.message ?: t.javaClass.simpleName)
             markFailed(pls.map { it.id })
         } finally {
+            // liste nuove: le parole possono essere cambiate nel frattempo e la cronologia non deve tenere titoli per adulti
+            try { Area.recheck(force = true) } catch (_: Throwable) {}
             running = false
             pct = 100
             phase++
@@ -322,8 +326,9 @@ object Sync {
 
     private fun SQLiteStatement.s(i: Int, v: String?) { if (v == null) bindNull(i) else bindString(i, v) }
 
-    private val RX_ADULT = Regex("(?i)(\\badult|adulti|\\bxxx|18\\+|\\+18|\\bporn|erotic|hentai|for adults|\\bsexy?\\b)")
-    private fun adult(s: String) = RX_ADULT.containsMatchIn(s)
+    /** 4.1.13: le stesse regole delle altre app (AdultFilter) più le parole del pannello; i titoli solo con le parole forti */
+    private fun adultCat(s: String) = Area.isCat(s)
+    private fun adult(s: String) = AdultFilter.title(s)
 
     /* ---------------- Xtream Codes ---------------- */
     /** una parte ([kind]: live / vod / series) di una playlist Xtream: le sue categorie e i suoi contenuti */
@@ -337,7 +342,7 @@ object Sync {
             val name = (o["category_name"] ?: "").trim().ifEmpty { "Altro" }
             val key = p.id + ":" + kind + ":" + id
             if (known.containsKey(key)) return@eachObject
-            val ad = adult(name)
+            val ad = adultCat(name)
             known[key] = ad
             st.addCat(kind, key, name, p.id, ad)
         }
@@ -525,12 +530,14 @@ object Sync {
             var read = 0L
             val cats = HashMap<String, String>()
             val series = HashMap<String, Long>()
+            val groups = HashMap<String, Boolean>()
+            fun adultGroup(g: String) = groups.getOrPut(g) { adultCat(g) }
             fun cat(kind: String, group: String): String {
                 val k = kind + "|" + group
                 cats[k]?.let { return it }
                 val id = p.id + ":" + kind + ":" + group
                 cats[k] = id
-                st.addCat(kind, id, group, p.id, adult(group))
+                st.addCat(kind, id, group, p.id, adultGroup(group))
                 return id
             }
             BufferedReader(InputStreamReader(Http.stream(c), Charsets.UTF_8), 64 * 1024).use { br ->
@@ -559,7 +566,7 @@ object Sync {
                     n++
                     val low = l.lowercase()
                     val key = p.id + ":" + Integer.toHexString(Playlist.pathOf(l).hashCode())
-                    val ad = adult(m.group) || adult(m.name)
+                    val ad = adultGroup(m.group) || adult(m.name)
                     if (low.contains("/movie/") || (RX_VOD.containsMatchIn(low) && !low.contains("/series/"))) {
                         val s = st.vod
                         s.clearBindings()

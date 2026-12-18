@@ -68,7 +68,7 @@ class DetailActivity : BaseActivity() {
         bg {
             val r = if (wantK.isNotEmpty()) Db.oneByK(table, wantK) else Db.one(table, id)
             ui {
-                if (r == null) { Ui.toast("Contenuto non trovato"); finish(); return@ui }
+                if (r == null || (r.l("adult") > 0) != inArea) { Ui.toast("Contenuto non trovato"); finish(); return@ui }
                 row = r
                 pl = K.pl(r.s("pl"))
                 key = r.s("k")
@@ -81,6 +81,7 @@ class DetailActivity : BaseActivity() {
                 if (table == "vod" && intent.getBooleanExtra("autoplay", false)) { intent.removeExtra("autoplay"); Updater.before(this) { if (!isFinishing) play(false) } }
             }
         }
+        if (inArea) favBtn.visibility = View.GONE // niente tracce: niente preferiti
         playBtn.requestFocus()
     }
 
@@ -140,7 +141,7 @@ class DetailActivity : BaseActivity() {
      */
     private var trailerAsked = false
     private fun trailer(lineValue: String, year: String) {
-        if (trailerAsked || isFinishing) return
+        if (trailerAsked || isFinishing || inArea) return // Area riservata: il titolo non esce dalla TV
         trailerAsked = true
         val name = title
         val kind = if (table == "vod") "movie" else "series"
@@ -286,6 +287,7 @@ class DetailActivity : BaseActivity() {
         if (table == "vod") {
             val url = Play.movieUrl(r) ?: run { Ui.toast("Indirizzo del film non valido"); return }
             val start = if (fromStart) 0L else Store.position(key)
+            if (inArea) { Area.ask(this, title) { Play.vod(this, "movie", key, title, "", url, 0L, JSONObject().put("pl", r.s("pl")), null, area = true) }; return }
             val rec = JSONObject().put("id", key).put("kind", "movie").put("title", title).put("img", backdrop.ifEmpty { poster })
                 .put("pl", r.s("pl")).put("sid", r.s("sid")).put("ext", r.s("ext")).put("url", r.s("url"))
             Play.vod(this, "movie", key, title, "", url, start, rec, null)
@@ -299,6 +301,8 @@ class DetailActivity : BaseActivity() {
         val r = row ?: return
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
         val url = epUrl(e) ?: run { Ui.toast("Indirizzo dell'episodio non valido"); return }
+        // Area riservata: un PIN per ogni episodio, quindi niente episodi in coda
+        if (inArea) { val sub = "S${e.season} E${e.num} · " + e.title; Area.ask(this, "$title · S${e.season} E${e.num}") { Play.vod(this, "series", epKey(e), title, sub, url, 0L, JSONObject().put("pl", r.s("pl")), null, area = true) }; return }
         val all = episodes
         val i = all.indexOf(e)
         val queue = JSONArray()

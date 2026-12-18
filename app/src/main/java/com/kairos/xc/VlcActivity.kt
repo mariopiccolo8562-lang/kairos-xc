@@ -92,6 +92,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (inArea && !Area.open) { finish(); return }
         live = intent.getStringExtra("kind") == "live"
         cat = intent.getStringExtra("cat") ?: Db.ALL
         curId = intent.getLongExtra("rowId", 0)
@@ -162,7 +163,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             val requested = curId
             bg {
                 val pls = K.activeIds()
-                val channels = Db.liveIds(cat, pls, K.kids, Store.favs("live"), if (cat == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
+                val channels = if (inArea) longArrayOf(requested) else Db.liveIds(cat, pls, K.kids, Store.favs("live"), if (cat == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
                 ui {
                     if (isFinishing) return@ui
                     ids = channels
@@ -189,7 +190,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     override fun onResume() {
         super.onResume()
         Pulse.stats = { stats() }
-        if (live) row?.let { Pulse.watch(Pulse.Watch("live", "", title, it.s("k"), "", it.s("pl"))) } else watchVod()
+        if (live) row?.let { Pulse.watch(inArea, Pulse.Watch("live", "", title, it.s("k"), "", it.s("pl"))) } else watchVod()
     }
 
     override fun onStart() {
@@ -219,7 +220,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         super.onStop()
         App.main.removeCallbacks(tick)
         App.main.removeCallbacks(retryR)
-        if (!live && vodId.isNotEmpty()) Store.setPosition(vodId, mp.time.coerceAtLeast(0L), mp.length.coerceAtLeast(0L))
+        if (!live && !inArea && vodId.isNotEmpty()) Store.setPosition(vodId, mp.time.coerceAtLeast(0L), mp.length.coerceAtLeast(0L))
         Pulse.stats = null
         Pulse.watch(null)
         Img.playerOff()
@@ -313,7 +314,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             exoTried = true
             vev("error", "VLC non apre il TS: apro il lettore normale", "applicato", why)
             try {
-                startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra("fromVlc", true))
+                startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra("fromVlc", true).putExtra(Area.EXTRA, inArea))
                 finish(); return
             } catch (_: Throwable) {}
         }
@@ -346,12 +347,14 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     /** evento per il pannello, con gli stessi campi di PlayerActivity.event (motore «vlc») */
     private fun vev(problem: String, action: String, outcome: String, err: String) {
+        val title = if (inArea) Area.NAME else title
+        val id = if (inArea) "" else if (live) row?.s("k") ?: "" else vodId
         try {
             Telemetry.add(JSONObject().put("t", System.currentTimeMillis()).put("problem", problem).put("action", action).put("outcome", outcome)
-                .put("err", err).put("title", title).put("id", if (live) row?.s("k") ?: "" else vodId).put("k", if (live) "live" else kind).put("engine", "vlc")
+                .put("err", err).put("title", title).put("id", id).put("k", if (live) "live" else kind).put("engine", "vlc")
                 .put("line", Line.line()).put("dev", Line.device()).put("fmt", if (live) (if (Players.isHls(url)) "hls" else "ts") else "vod"))
             // non è partito: in silenzio si controlla se è la rete del cliente che non arriva al server (IspProbe decide da solo)
-            if (outcome == "non risolto") IspProbe.check(url, err, title, if (live) row?.s("k") ?: "" else vodId, if (live) "live" else kind)
+            if (outcome == "non risolto") IspProbe.check(url, err, title, id, if (live) "live" else kind)
         } catch (_: Throwable) {}
     }
 
@@ -364,9 +367,11 @@ class VlcActivity : BaseActivity(), Stoppable {
         vPickAt = mono(); vShown = false; vCapDone = false // 4.1.3: nuovo canale scelto, di nuovo al massimo 8 secondi
         bg {
             val r = Db.one("live", id) ?: return@bg
+            // un canale per adulti si apre solo dall'Area riservata
+            if ((r.l("adult") > 0) != inArea) { ui { if (!isFinishing && id == curId) { spin.visibility = View.GONE; showInfo("Canale non più disponibile", 60 * 60_000L) } }; return@bg }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail)
             if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; spin.visibility = View.GONE; showInfo(Unavail.MSG, 60 * 60_000L) }; return@bg }
-            Unavail.playing(r.s("k"), r.s("name"))
+            if (inArea) Unavail.playing("", "") else Unavail.playing(r.s("k"), r.s("name"))
             val all = Play.liveUrls(r)
             val u = (if (tsFirstId != 0L && id == tsFirstId) all.firstOrNull { !Players.isHls(it) } else null) ?: all.firstOrNull().orEmpty()
             ui {
@@ -375,7 +380,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                 title = r.s("name")
                 info.text = title
                 idx = ids.indexOf(id).coerceAtLeast(0)
-                Pulse.watch(Pulse.Watch("live", "", title, r.s("k"), "", r.s("pl")))
+                Pulse.watch(inArea, Pulse.Watch("live", "", title, r.s("k"), "", r.s("pl")))
                 if (u.isEmpty()) { spin.visibility = View.GONE; showInfo(); return@ui }
                 play(u, 0)
                 showInfo()
@@ -386,7 +391,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun watchVod() {
         info.text = title
         val pl = intent.getStringExtra("recent")?.let { try { JSONObject(it).optString("pl") } catch (_: Exception) { "" } }.orEmpty()
-        Pulse.watch(Pulse.Watch(kind, title, "", vodId, "", pl))
+        Pulse.watch(inArea, Pulse.Watch(kind, title, "", vodId, "", pl))
     }
 
     private fun play(value: String, position: Long) {
@@ -462,7 +467,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     }
 
     private fun zap(delta: Int) {
-        if (!live || ids.isEmpty()) return
+        if (!live || inArea || ids.isEmpty()) return
         idx = (idx + delta).mod(ids.size)
         tune(ids[idx])
     }

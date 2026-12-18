@@ -85,8 +85,10 @@ object Remote {
     val privacy: String? get() = str("privacy")?.takeIf { it == "show" || it == "skip" }
     /** riquadro della qualità nel lettore (voce «qbox»): off = mai, noq = senza la sigla, full = come sempre (vedi [QBox]) */
     val qbox: String get() = QBox.mode(str("qbox"))
-    /** «Blocca contenuti per adulti» deciso dal pannello (voce «o.lockAdult»: true/false), null = decide il cliente (vedi [Parental.on]) */
-    val lockAdult: Boolean? get() = when (str("o.lockAdult")?.lowercase()) { "true", "yes", "on" -> true; "false", "no", "off" -> false; else -> null }
+    /** «Area riservata» (4.1.13): accesa di serie, «off» dal pannello = niente voce e niente contenuti per adulti (vedi [Area]) */
+    val areaOn: Boolean get() = str("x.area") != "off"
+    /** parti di nome delle categorie per adulti che l'app non riconosce da sola (voce «x.areaCat») */
+    val areaCats: String get() = if (rc().isNull("x.areaCat")) "" else rc().optString("x.areaCat", "")
     fun imposed(k: String): Boolean = str(k) != null
     /** voce accesa dal pannello (on) */
     fun flag(k: String): Boolean = str(k) == "on"
@@ -162,6 +164,7 @@ object Remote {
     fun applyRaw(rcStr: String?, rcv: String) {
         if (rcStr == null) return
         apply(try { JSONObject(rcStr) } catch (_: Exception) { JSONObject() }, rcv)
+        if (Area.sig() != Store.areaSig) bg { try { Area.recheck() } catch (t: Throwable) { Log.w("KairosXC", "area", t) } }
     }
 
     /** impostazioni attuali dell'app, con le stesse chiavi del pannello */
@@ -188,6 +191,7 @@ object Remote {
         .put("p.quality", player("p.quality", "auto"))
         .put("p.buffer", player("p.buffer", "mt"))
         .put("x.stab", player("x.stab", "off"))
+        .put("_pin", if (Area.pinIsDefault()) "0" else "1") // Area riservata: 0 = ancora 0000. Mai il PIN
         .put("p.start", player("p.start", "auto"))
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())
@@ -204,8 +208,6 @@ object Remote {
     private val ackPool = Executors.newSingleThreadExecutor { r -> Thread(r, "kx-cmd").apply { isDaemon = true } }
     /** riavvio o chiusura in corso: i comandi che arrivano ora li rimanda il pannello dopo la riapertura */
     private var closing = false
-    /** PIN reimpostato fuori dai menu (durante la visione): la scelta del PIN nuovo compare alla chiusura del lettore */
-    private var pinAsk = false
     /** argomenti dei comandi non ancora conclusi (solo thread principale): id → «a» del pannello, al massimo 20 */
     private val args = object : LinkedHashMap<Long, JSONObject>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, JSONObject>?): Boolean = size > 20
@@ -283,7 +285,6 @@ object Remote {
 
     private val idleR = Runnable {
         if (!closing && menuOn()) {
-            askPin()
             for ((id, c) in book.release(now()) { blocked(it) }) start(id, c)
         }
     }
@@ -399,24 +400,10 @@ object Remote {
         done(id, true, "impostazioni aperte")
     }
 
-    /**
-     * PIN del controllo genitori di nuovo 0000, senza avvisi sul fornitore; ma il blocco non resta a 0000 in silenzio: si
-     * chiede subito di sceglierne uno nuovo (la schermata del primo avvio, con «Più tardi»), nei menu subito, durante la
-     * visione alla chiusura del lettore (vedi [idle]). Come Kairos Pro.
-     */
+    /** «Reimposta PIN»: l'Area riservata torna a 0000, in silenzio. Il PIN nuovo lo sceglie chi entra (niente domande a chi è davanti alla TV) */
     private fun pin(id: Long) {
-        Parental.reset()
+        Area.reset()
         done(id, true, "PIN riportato a 0000")
-        pinAsk = true
-        App.main.postDelayed({ askPin() }, 1_000)
-    }
-
-    /** scelta del PIN nuovo (Parental.firstRun) solo in una schermata dei menu, mai sopra il lettore */
-    private fun askPin() {
-        if (!pinAsk || closing || !menuOn()) return
-        val a = App.top ?: return
-        pinAsk = false
-        Parental.firstRun(a, true)
     }
 
     /**

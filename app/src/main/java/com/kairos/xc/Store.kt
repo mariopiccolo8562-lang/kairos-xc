@@ -185,16 +185,51 @@ object Store {
         get() = s("rotaxLast")
         set(v) = put("rotaxLast", v)
     /** auto | on | max | off (quella imposta dal pannello vince) */
-    /** controllo genitori (attivo di serie), PIN scelto dal cliente (vuoto = 0000) e ultimo rinvio della scelta del PIN */
-    var parental: Boolean
-        get() = p.getBoolean("parental", false) // 6 dicembre 2026: spento di serie, niente PIN chiesto (vedi Parental.on)
-        set(v) = p.edit().putBoolean("parental", v).apply()
+    /** Area riservata: PIN scelto dal cliente (vuoto = 0000), PIN sbagliati di fila, attesa fino a, regola già applicata alle liste */
     var pin: String
         get() = s("pin", "")
         set(v) = put("pin", v)
-    var pinLater: Long
-        get() = p.getLong("pinLater", 0L)
-        set(v) = p.edit().putLong("pinLater", v).apply()
+    var areaFails: Int
+        get() = p.getInt("areaFails", 0)
+        set(v) = p.edit().putInt("areaFails", v).apply()
+    var areaUntil: Long
+        get() = p.getLong("areaUntil", 0L)
+        set(v) = p.edit().putLong("areaUntil", v).apply()
+    var areaSig: String
+        get() = s("areaSig")
+        set(v) = put("areaSig", v)
+
+    /**
+     * Area riservata: via da «Continua a guardare», «Ultimi visti», preferiti, «già visto», posizioni e ultimo canale tutto quello che è
+     * per adulti, in tutti i profili. [adult] = le loro chiavi, per tipo; per i titoli non più in lista decide il nome.
+     */
+    fun forgetAdult(adult: AreaRules.Keys) {
+        val e = p.edit()
+        for ((key, v) in p.all) when {
+            key.startsWith("recent_") && v is String -> try {
+                val a = JSONArray(v); val keep = JSONArray()
+                for (i in 0 until a.length()) a.optJSONObject(i)?.let { if (!adult.watched(it.optString("id")) && it.optString("group") !in adult.series && !AdultFilter.title(it.optString("title"))) keep.put(it) }
+                if (keep.length() != a.length()) e.putString(key, keep.toString())
+            } catch (_: Exception) {}
+            (key.startsWith("recentLive_") || key.startsWith("recentLiveB_") || key.startsWith("seen_")) && v is String -> {
+                val seen = key.startsWith("seen_")
+                val l = v.split('\n'); val keep = l.filter { if (seen) !adult.watched(it) else it !in adult.live }
+                if (keep.size != l.size) e.putString(key, keep.joinToString("\n"))
+            }
+            key.startsWith("fav_") && v is Set<*> -> {
+                val bad = adult.of(key.removePrefix("fav_").substringBefore('_'))
+                val keep = v.filterIsInstance<String>().filter { it !in bad }.toSet()
+                if (keep.size != v.size) e.putStringSet(key, keep)
+            }
+        }
+        if (lastLiveK in adult.live) e.remove("liveK").remove("liveId").remove("liveCat")
+        if (AdultFilter.title(unavName) || unavKey in adult.live) e.remove("unavS").remove("unavN")
+        e.apply()
+        seenCache = null
+        val pe = pos.edit()
+        pos.all.keys.filter { adult.watched(it) }.forEach { pe.remove(it) }
+        pe.apply()
+    }
     /** senza il permesso «lite» del cliente vale quella imposta dal pannello, altrimenti «auto» (la scelta salvata resta per dopo) */
     /** «✨ Migliora la visione» (Tune): valori di prima (JSON, vuoto = non applicato) e ore delle fermate degli ultimi 7 giorni */
     var tunePrev: String

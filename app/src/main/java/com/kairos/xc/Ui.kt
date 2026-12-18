@@ -92,7 +92,7 @@ object Ui {
         return try { b.show() } catch (_: Exception) { null }
     }
 
-    fun input(a: Activity, title: String, hint: String, numeric: Boolean, initial: String = "", onOk: (String) -> Unit) {
+    fun input(a: Activity, title: String, hint: String, numeric: Boolean, initial: String = "", secret: Boolean = false, onOk: (String) -> Unit) {
         if (a.isFinishing) return
         val e = EditText(a)
         e.hint = hint
@@ -100,7 +100,7 @@ object Ui {
         e.setSingleLine()
         e.setTextColor(androidx.core.content.ContextCompat.getColor(a, R.color.text))
         e.setHintTextColor(androidx.core.content.ContextCompat.getColor(a, R.color.dim))
-        if (numeric) e.inputType = InputType.TYPE_CLASS_NUMBER
+        if (numeric) e.inputType = if (secret) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD else InputType.TYPE_CLASS_NUMBER
         val box = LinearLayout(a)
         val pad = dp(a, 20)
         box.setPadding(pad, dp(a, 8), pad, 0)

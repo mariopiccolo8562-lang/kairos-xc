@@ -63,13 +63,13 @@ object Play {
         return r.s("url").ifEmpty { null }?.let { NetPolicy.fix(p.fix(it)) } // 3.5.0: https con «solo https»; in «auto» la scelta la fa il lettore (Http.lineUrl)
     }
 
-    fun vod(a: Activity, kind: String, id: String, title: String, sub: String, url: String, pos: Long, recent: JSONObject, queue: JSONArray?) {
+    fun vod(a: Activity, kind: String, id: String, title: String, sub: String, url: String, pos: Long, recent: JSONObject, queue: JSONArray?, area: Boolean = false) {
         val target = if (Remote.engine(kind) == "vlc") VlcActivity::class.java else PlayerActivity::class.java
         val playlist = K.pl(recent.optString("pl"))
         val resolvedUrl = NetPolicy.fix(playlist?.fix(url) ?: url) // 3.5.0: https con «solo https», in «auto» com'è (sceglie il lettore)
         val i = Intent(a, target)
             .putExtra("kind", kind).putExtra("id", id).putExtra("title", title).putExtra("sub", sub)
-            .putExtra("url", resolvedUrl).putExtra("pos", pos).putExtra("recent", recent.toString())
+            .putExtra("url", resolvedUrl).putExtra("pos", pos).putExtra("recent", recent.toString()).putExtra(Area.EXTRA, area)
         if (queue != null && queue.length() > 0) i.putExtra("queue", queue.toString())
         a.startActivity(i)
     }
@@ -455,7 +455,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         if (live) {
             prev.setOnClickListener { zapBy(-1); bump() }
             next.setOnClickListener { zapBy(1); bump() }
-            hint.text = "▲ ▼ cambia canale   ·   numeri: vai al canale   ·   INDIETRO: lista canali"
+            if (inArea) { prev.visibility = View.GONE; next.visibility = View.GONE; hint.text = "INDIETRO: area riservata" }
+            else hint.text = "▲ ▼ cambia canale   ·   numeri: vai al canale   ·   INDIETRO: lista canali"
             cat = intent.getStringExtra("cat") ?: Db.ALL
             curId = intent.getLongExtra("rowId", 0)
             badge.text = "LIVE"
@@ -482,6 +483,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     override fun onStart() {
         super.onStart()
+        if (inArea && !Area.open) return // BaseActivity la sta chiudendo
         if (vlcHandoff) return
         startPlayback()
     }
@@ -1266,7 +1268,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         // e mai durante i tentativi automatici dopo un ritorno da VLC fallito (niente giro senza fine ExoPlayer → VLC → ExoPlayer)
         if (!VlcBack.allowed(itemKey, mono(), autoRetry = vlcRetry)) return false
         vlcKey = itemKey
-        val i = Intent(this, VlcActivity::class.java).putExtra("fromExo", true) // dopo 3 fallimenti VLC torna qui (RESULT_FAILED)
+        val i = Intent(this, VlcActivity::class.java).putExtra("fromExo", true).putExtra(Area.EXTRA, inArea) // dopo 3 fallimenti VLC torna qui (RESULT_FAILED)
         val fallbackUrl = recent?.optString("pl")?.let { K.pl(it)?.fix(vodUrl) } ?: vodUrl
         if (live) i.putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra("tsFirst", vlcTs)
         else i.putExtra("kind", kind).putExtra("id", vodId).putExtra("title", vodTitle)
@@ -1479,8 +1481,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     /** indirizzo in corso (diretta: formato in uso; film: il file) */
     private fun curUrl(): String = if (live) urls.getOrNull(urlIdx).orEmpty() else vodUrl
-    private fun eventTitle(): String = if (live) (baseRow ?: row)?.s("name") ?: "" else vodTitle
-    private fun eventId(): String = if (live) (baseRow ?: row)?.s("k") ?: "" else vodId
+    private fun eventTitle(): String = if (inArea) Area.NAME else if (live) (baseRow ?: row)?.s("name") ?: "" else vodTitle
+    private fun eventId(): String = if (inArea) "" else if (live) (baseRow ?: row)?.s("k") ?: "" else vodId
     /** chiave del canale per il formato (FmtPref): playlist + canale, uguale per tutte le versioni. Con «Formato TV in diretta»
      *  su HLS gli indirizzi sono al contrario (0 = m3u8): chiave a parte, così i ricordi di «Automatico» non si mescolano */
     private fun fmtKey(): String = (row?.s("pl") ?: "") + "|" + stallKey() + (if (Remote.liveFmt() == "hls") "|hls" else "")
@@ -1811,6 +1813,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
 
     /* ---------------- diretta ---------------- */
     private fun loadIds() {
+        if (inArea) { ids = longArrayOf(curId); idx = 0; return } // un PIN per ogni canale: da qui non si cambia
         val pls = K.activeIds()
         val kids = K.kids
         val favs = Store.favs("live")
@@ -1882,6 +1885,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: elenco aggiornato, scegline un altro."); loadIds() } }
                 return@bg
             }
+            // un canale per adulti si apre solo dall'Area riservata, da qualunque strada arrivi il numero
+            if ((r0.l("adult") > 0) != inArea) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: scegline un altro.") } }; return@bg }
             val vars = if (variant) keepVariants else try { Db.variants(r0) } catch (_: Exception) { emptyList() }
             var r = r0
             var full = r0
@@ -1906,8 +1911,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
             // 3.5.0: VPN «sempre attiva» non su → niente flusso, messaggio e nuovo tentativo tra 5 s (la VPN si riaccende da sola)
             if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail), non si carica
-            if (!variant) Unavail.playing(r0.s("k"), r0.s("name"))
-            val block = if (variant) null else if (Unavail.isBad(r0.s("k"))) Unavail.MSG else Panel.stream("live", r0.s("name"))
+            if (!variant) { if (inArea) Unavail.playing("", "") else Unavail.playing(r0.s("k"), r0.s("name")) }
+            val block = if (variant) null else if (Unavail.isBad(r0.s("k"))) Unavail.MSG else Panel.stream("live", if (inArea) Area.NAME else r0.s("name"))
             val waited = mono() - w0
             ui {
                 if (isFinishing || my != tuneSeq || player == null) return@ui
@@ -1937,7 +1942,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 hlsBrokenDone = false
                 behindLive = 0
                 if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR); pickAt = mono(); pickShown = false; pickOther = false; frzOther = false }
-                Store.setLastLive(curId, r0.s("k"))
+                if (!inArea) Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
                 if (block != null) { player?.stop(); hideSpin(); showMsg(block); return@ui }
@@ -1950,8 +1955,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 pv.setKeepContentOnPlayerReset(variant)
                 startUrl()
                 if (!variant) {
-                    Pulse.watch(Pulse.Watch("live", "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
-                    loadEpg(r0, my)
+                    Pulse.watch(inArea, Pulse.Watch("live", "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
+                    if (!inArea) loadEpg(r0, my)
                 }
             }
         }
@@ -2020,7 +2025,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun zapBy(d: Int) {
-        if (ids.isEmpty()) return
+        if (ids.isEmpty() || inArea) return
         idx = (idx + d).mod(ids.size)
         val id = ids[idx]
         bg {
@@ -2032,6 +2037,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun digit(d: Int) {
+        if (inArea) return
         if (zapBuf.length >= 5) zapBuf = ""
         zapBuf += d.toString()
         zap.text = zapBuf
@@ -2048,13 +2054,12 @@ class PlayerActivity : BaseActivity(), Stoppable {
         resRefresh()
         if (n == null) return
         val pls = K.activeIds()
-        val kids = K.kids
         bg {
             val ph = pls.joinToString(",") { "?" }
             val args = ArrayList(pls)
             args.add(n.toString())
             val id = try {
-                Db.r.rawQuery("SELECT _id FROM live WHERE pl IN ($ph)" + (if (kids) " AND adult = 0" else "") + " AND num = ? ORDER BY _id LIMIT 1", args.toTypedArray()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+                Db.r.rawQuery("SELECT _id FROM live WHERE pl IN ($ph)" + " AND adult = 0 AND num = ? ORDER BY _id LIMIT 1", args.toTypedArray()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
             } catch (_: Exception) { 0L }
             ui {
                 if (id <= 0) { Ui.toast("Canale $n non trovato"); return@ui }
@@ -2078,7 +2083,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         bg {
             val w0 = mono()
             if (!Vpns.awaitForced()) { ui { if (!isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
-            val block = Panel.stream(st, title)
+            val block = Panel.stream(st, if (inArea) Area.NAME else title)
             val waited = mono() - w0
             ui {
                 if (player == null || isFinishing) return@ui
@@ -2094,13 +2099,14 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 stalls.clear()
                 ensureClass()
                 startUrl(startPos.coerceAtLeast(0))
-                Pulse.watch(Pulse.Watch(st, title, "", vodId, "", recent?.optString("pl") ?: ""))
+                Pulse.watch(inArea, Pulse.Watch(st, title, "", vodId, "", recent?.optString("pl") ?: ""))
                 showOverlay()
             }
         }
     }
 
     private fun savePos(force: Boolean) {
+        if (inArea) return // Area riservata: niente cronologia, niente posizione
         val p = player ?: return
         val t = System.currentTimeMillis()
         if (!force && t - lastSave < 10_000) return
@@ -2133,6 +2139,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
     private fun onEnded() {
         closeProblem()
         dropped = 0
+        if (inArea) { finish(); return }
         Store.setPosition(vodId, 0)
         Store.setWatched(vodId, true)
         finishedRecent()

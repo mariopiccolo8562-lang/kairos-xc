@@ -150,6 +150,9 @@ abstract class BaseActivity : Activity() {
         if (App.lite) overridePendingTransition(0, 0)
     }
 
+    /** schermata aperta dall'Area riservata: con l'area chiusa (app andata in sfondo, riavvio) non si riapre */
+    val inArea: Boolean by lazy { intent?.getBooleanExtra(Area.EXTRA, false) == true }
+
     /** schermata non visibile (dopo onStop): entrando nel lettore lascia andare le immagini */
     var stopped = false
         private set
@@ -161,6 +164,7 @@ abstract class BaseActivity : Activity() {
     override fun onStart() {
         super.onStart()
         stopped = false
+        if (inArea && !Area.open && !isFinishing) finish()
         if (imgReleased) {
             imgReleased = false
             window.setBackgroundDrawableResource(R.drawable.app_window)

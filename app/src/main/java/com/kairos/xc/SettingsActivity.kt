@@ -145,15 +145,7 @@ class SettingsActivity : BaseActivity() {
         val liteFixed = Remote.imposed("lite") || !K.liteAllowed()
         val liteVal = when (Store.liteMode) { "on" -> "Sempre"; "max" -> "Leggerissima"; "off" -> "Mai"; else -> "Automatica" } + (if (liteFixed) " · fornitore" else "")
         row(R.drawable.ic_bolt, "Modalità leggera", "Per chiavette e TV vecchie: niente animazioni, immagini e memoria ridotte", liteVal) { if (liteFixed) Ui.toast("Impostazione scelta dal tuo fornitore") else chooseLite() }
-        row(R.drawable.ic_shield, "Controllo genitori", "Le categorie per adulti chiedono il PIN", (if (Parental.on()) "Attivo" else "Spento") + (if ((Remote.lockAdult != null)) " · fornitore" else "")) {
-            if ((Remote.lockAdult != null)) { Ui.toast("Impostazione scelta dal tuo fornitore"); return@row }
-            if (Parental.on()) Parental.ask(this, "PIN per disattivare") { Store.parental = false; Parental.unlocked = false; build() }
-            else { Store.parental = true; Parental.unlocked = false; build(); if (Parental.pinIsDefault()) Parental.choose(this) { build() } }
-        }
-        row(R.drawable.ic_shield, "PIN del controllo genitori", if (Parental.pinIsDefault()) "Ora è 0000: scegline uno tuo" else "Cambia il PIN", if (Parental.pinIsDefault()) "0000" else "••••") {
-            if (Parental.pinIsDefault()) Parental.choose(this) { build() }
-            else Parental.ask(this, "PIN attuale") { Parental.choose(this) { build() } }
-        }
+        if (Area.on()) row(R.drawable.ic_shield, Area.NAME, "Si apre con il PIN", "") { Area.enter(this) }
         val upd = Updater.pending
         // «Aggiornamenti app» decisi dal pannello (UpdGate, 6 dicembre 2026): con «Bloccati» o «Solo con il mio via» niente controllo
         // manuale, si legge «Aggiornamenti gestiti dal fornitore»; una versione già arrivata col via del fornitore si installa come sempre

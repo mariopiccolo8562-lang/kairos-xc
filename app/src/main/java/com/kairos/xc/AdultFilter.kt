@@ -17,6 +17,9 @@ object AdultFilter {
     /** titolo o canale per adulti: solo parole forti (espressione del contratto) */
     private val TITLE = Regex("""(\bxxx\b|\bporn|hentai|brazzers|playboy\s*tv|hustler\s*tv|dorcel|only\s*fans|\b18\s*\+|\+\s*18\b)""")
 
+    /** pezzi di nome per scegliere in fretta nell'archivio le righe da controllare con [title] (LIKE: maiuscole ASCII non contano) */
+    val HINTS = listOf("xxx", "porn", "hentai", "brazzers", "playboy", "hustler", "dorcel", "only%fans", "18%+", "+%18")
+
     /** eccezione del contratto: «Adult Swim» (cartoni animati) non è una categoria per adulti */
     private val SWIM = Regex("""adult\s*swim""")
 

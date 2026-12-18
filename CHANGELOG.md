@@ -1,5 +1,15 @@
 # Novità di Kairos XC
 
+## 4.1.13 — prova, solo sulla TV del titolare (18 dicembre 2026)
+
+Il titolare: «a me interessa che i film adulti sia solo ed esclusivamente adulto a vederli», «area riservata a tutti con il pin 0000, poi lui
+appena accede chiede di cambiarlo», «non deve restare né le parole e né la cronologia».
+- **Area riservata** (Impostazioni): canali, film e serie per adulti stanno solo lì; nel resto dell'app non compaiono più, con nessun profilo.
+- **PIN**: 0000 la prima volta e va cambiato subito; si rimette per ogni canale, film o episodio. Cinque errori = 5 minuti di attesa.
+- **Nessuna traccia**: niente cronologia, preferiti, posizione o parole cercate; quella vecchia si cancella. Al pannello solo «Area riservata».
+- Voci del pannello: `x.area` (off = niente area e niente adulti), `x.areaCat` (altre categorie da nascondere). Il vecchio «Controllo genitori»
+  (`o.lockAdult`) non serve più da questa versione.
+
 ## 4.1.12 — per tutti (18 dicembre 2026)
 
 Il titolare: «controlla perché alcuni non gli arriva l'aggiornamento», «la scorta della Pro posso scegliere io», «niente prova, fai e pubblica».

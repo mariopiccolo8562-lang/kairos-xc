@@ -190,7 +190,7 @@ class HomeActivity : BaseActivity() {
                 else Db.cards("vod", Db.NEW, pls, kids, emptySet(), 12).filter { it.img.startsWith("http") }.take(5).map { Art(it.img, "Novità · ${it.name}") }
             val s = if (ts.size >= 3) ts.mapIndexed { i, c -> Art(c.img, "N. ${i + 1} · ${c.name}") }
                 else Db.cards("series", Db.NEW, pls, kids, emptySet(), 12).filter { it.img.startsWith("http") }.take(5).map { Art(it.img, "Novità · ${it.name}") }
-            val row = lastK.takeIf { it.isNotEmpty() }?.let { Db.oneByK("live", it) }
+            val row = lastK.takeIf { it.isNotEmpty() }?.let { Db.oneByK("live", it) }?.takeIf { it.l("adult") == 0L }
             val prog = row?.let { try { Epg.now(K.pl(it.s("pl")), it.s("sid"), it.s("epg"), it.s("name")) } catch (_: Exception) { null } }
             val l = row?.let { Art(it.s("logo"), prog?.title?.takeIf { t -> t.isNotBlank() }?.let { t -> "Ora · $t" } ?: it.s("name")) }
             ui {

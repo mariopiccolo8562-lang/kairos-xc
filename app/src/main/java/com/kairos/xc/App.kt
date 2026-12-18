@@ -66,7 +66,7 @@ class App : Application() {
             override fun onActivityPaused(a: Activity) { if (top === a) top = null }
             override fun onActivityStopped(a: Activity) {
                 started--
-                if (started <= 0) { started = 0; Pulse.foreground(false) }
+                if (started <= 0) { started = 0; Area.close(); Pulse.foreground(false) }
             }
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) { alive.remove(a) }

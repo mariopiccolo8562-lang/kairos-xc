@@ -13,7 +13,16 @@ object Db {
     private const val NAME = "lib.db"
     // 2: versioni dei canali · 3: colonna arch · 4: indice per le liste canali grandi · 5: indici per portale (liste già in ordine)
     // 6: guida XMLTV (programmi letti in sottofondo; le liste scaricate restano)
-    private const val VERSION = 6
+    // 7: contenuti per adulti solo nell'Area riservata (riconosciuti di nuovo, indici con la colonna adult; le liste restano)
+    private const val VERSION = 7
+    /** il conteggio delle categorie legge solo l'indice anche con il filtro degli adulti */
+    private val V7 = listOf(
+        "DROP INDEX IF EXISTS vod_pc",
+        "DROP INDEX IF EXISTS series_pc",
+        "CREATE INDEX IF NOT EXISTS live_pca ON live(pl, cat, adult)",
+        "CREATE INDEX IF NOT EXISTS vod_pca ON vod(pl, cat, adult)",
+        "CREATE INDEX IF NOT EXISTS series_pca ON series(pl, cat, adult)",
+    )
     private val V6 = listOf(
         "CREATE TABLE IF NOT EXISTS prog (ch TEXT, start INTEGER, stop INTEGER, title TEXT, descr TEXT)",
         "CREATE INDEX IF NOT EXISTS prog_ch_stop ON prog(ch, stop)",
@@ -52,7 +61,7 @@ object Db {
         "CREATE INDEX series_k ON series(k)",
         "CREATE TABLE ep (_id INTEGER PRIMARY KEY, series INTEGER, season INTEGER, num INTEGER, title TEXT, url TEXT)",
         "CREATE INDEX ep_s ON ep(series)",
-    ) + V5.filter { it.startsWith("CREATE") } + V6
+    ) + V5.filter { it.startsWith("CREATE") } + V6 + V7
 
     /** l'archivio si apre (e si aggiorna) solo dai thread di lavoro: le liste, il caricamento delle playlist */
     private class H(c: Context) : SQLiteOpenHelper(c, NAME, null, VERSION) {
@@ -60,10 +69,12 @@ object Db {
         override fun onCreate(db: SQLiteDatabase) { SCHEMA.forEach { db.execSQL(it) } }
         override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {
             // 3 → 4 → 5: solo indici; 6: tabelle della guida XMLTV. Le liste scaricate restano
-            if (oldV in 3..5) {
+            if (oldV in 3..6) {
                 if (oldV == 3) db.execSQL("CREATE INDEX IF NOT EXISTS live_pcn ON live(pl, cat, num)")
                 if (oldV == 3 || oldV == 4) V5.forEach { db.execSQL(it) }
-                V6.forEach { db.execSQL(it) }
+                if (oldV < 6) V6.forEach { db.execSQL(it) }
+                V7.forEach { db.execSQL(it) }
+                reflag(db) // prima di qualunque lettura: nessun elenco mostra ancora i vecchi
                 return
             }
             rebuild(db)
@@ -110,7 +121,7 @@ object Db {
     fun eventLiveChannels(pls: List<String>, kids: Boolean): List<EventLiveChannel> {
         if (pls.isEmpty()) return emptyList()
         val where = StringBuilder(if (pls.size == 1) "l.pl = ?" else "l.pl IN (${pls.joinToString(",") { "?" }})")
-        if (kids) where.append(" AND l.adult = 0")
+        where.append(" AND l.adult = 0") // mai gli adulti fuori dall'Area riservata
         val out = ArrayList<EventLiveChannel>()
         r.rawQuery(
             "SELECT l._id, l.k, l.pl, l.sid, l.name, l.logo, l.epg, c.name FROM live l LEFT JOIN cat c ON c.id = l.cat AND c.pl = l.pl WHERE $where ORDER BY l.num, l._id",
@@ -183,10 +194,14 @@ object Db {
      * [byKey]: «+pl» lascia gli indici sul portale a chi cerca per chiave (preferiti, «Continua a guardare») o legge tutto in fila
      * (ricerca nel nome): con l'indice sul portale l'SQLite scorrerebbe l'intero portale riga per riga.
      */
-    private fun base(pls: List<String>, kids: Boolean, byKey: Boolean = false): Q {
+    /**
+     * Dalla 4.1.13 gli adulti sono SEMPRE esclusi, con qualunque profilo: solo l'Area riservata li chiede ([area] = true), e vede
+     * solo quelli. Chi aggiunge una lettura nuova passa da qui.
+     */
+    private fun base(pls: List<String>, @Suppress("UNUSED_PARAMETER") kids: Boolean, byKey: Boolean = false, area: Boolean = false): Q {
         val col = if (byKey) "+pl" else "pl"
         val q = Q(if (pls.size == 1) "$col = ?" else "$col IN (" + pls.joinToString(",") { "?" } + ")", ArrayList(pls))
-        if (kids) q.where += " AND adult = 0"
+        q.where += if (area) " AND adult > 0" else " AND adult = 0"
         return q
     }
 
@@ -249,6 +264,64 @@ object Db {
     fun isEmpty(): Boolean = try {
         r.rawQuery("SELECT EXISTS(SELECT 1 FROM live) OR EXISTS(SELECT 1 FROM vod) OR EXISTS(SELECT 1 FROM series)", null).use { c -> !c.moveToFirst() || c.getLong(0) == 0L }
     } catch (_: Exception) { true }
+
+    /* ---------------- Area riservata (4.1.13) ---------------- */
+    const val AREA_MAX = 3000
+    class AreaCat(val kind: String, val id: String, val name: String, val count: Int)
+
+    /** categorie con almeno un contenuto per adulti, anche quando il resto della categoria è normale */
+    fun areaCats(pls: List<String>): List<AreaCat> {
+        if (pls.isEmpty()) return emptyList()
+        val out = ArrayList<AreaCat>()
+        for (kind in listOf("live", "vod", "series")) {
+            val q = base(pls, false, area = true)
+            val counts = HashMap<String, Int>()
+            r.rawQuery("SELECT cat, COUNT(*) FROM $kind WHERE ${q.where} GROUP BY cat", q.args.toTypedArray()).use { c -> while (c.moveToNext()) counts[c.getString(0) ?: ""] = c.getInt(1) }
+            if (counts.isEmpty()) continue
+            r.rawQuery("SELECT id, name FROM cat WHERE kind = ? AND pl IN (" + pls.joinToString(",") { "?" } + ") ORDER BY ord", arrayOf(kind) + pls.toTypedArray()).use { c ->
+                while (c.moveToNext()) { val id = c.getString(0) ?: continue; counts[id]?.let { out.add(AreaCat(kind, id, c.getString(1) ?: "", it)) } }
+            }
+        }
+        return out
+    }
+
+    fun areaItems(c: AreaCat, pls: List<String>, cancel: android.os.CancellationSignal? = null): List<Hit> {
+        if (pls.isEmpty()) return emptyList()
+        val live = c.kind == "live"
+        val q = base(pls, false, area = true)
+        val out = ArrayList<Hit>()
+        r.rawQuery("SELECT _id, name, ${if (live) "logo" else "img"}, cat, k FROM ${c.kind} WHERE ${q.where} AND cat = ? ORDER BY ${if (live) "num, _id" else "added DESC, _id"} LIMIT $AREA_MAX", (q.args + c.id).toTypedArray(), cancel).use { x ->
+            while (x.moveToNext()) out.add(Hit(c.kind, x.getLong(0), x.getString(1) ?: "", x.getString(2) ?: "", x.getString(3) ?: "", x.getString(4) ?: ""))
+        }
+        return out
+    }
+
+    /** chiavi di tutti i contenuti per adulti: servono a toglierli dalla cronologia ([Store.forgetAdult]) */
+    fun adultKeys(): AreaRules.Keys {
+        fun of(t: String): Set<String> = HashSet<String>().also { out -> r.rawQuery("SELECT k FROM $t WHERE adult > 0", null).use { c -> while (c.moveToNext()) c.getString(0)?.let { out.add(it) } } }
+        return AreaRules.Keys(of("live"), of("vod"), of("series"))
+    }
+
+    /** riconosce di nuovo gli adulti nelle liste già scaricate ([Area.isCat] per le categorie, [AdultFilter.title] per i titoli) */
+    fun reflag(db: SQLiteDatabase) {
+        val on = ArrayList<Long>(); val off = ArrayList<Long>()
+        db.rawQuery("SELECT rowid, name, adult FROM cat", null).use { c ->
+            while (c.moveToNext()) { val ad = Area.isCat(c.getString(1) ?: ""); if (ad != (c.getInt(2) > 0)) (if (ad) on else off).add(c.getLong(0)) }
+        }
+        for (g in on.chunked(400)) db.execSQL("UPDATE cat SET adult = 1 WHERE rowid IN (${g.joinToString(",")})")
+        for (g in off.chunked(400)) db.execSQL("UPDATE cat SET adult = 0 WHERE rowid IN (${g.joinToString(",")})")
+        for (t in listOf("live", "vod", "series")) {
+            val cats = "(SELECT id FROM cat WHERE adult > 0)"
+            db.execSQL("UPDATE $t SET adult = 1 WHERE adult = 0 AND cat IN $cats")
+            val ids = ArrayList<Long>(); val keep = HashSet<Long>()
+            val like = AdultFilter.HINTS.joinToString(" OR ") { "name LIKE '%$it%'" }
+            db.rawQuery("SELECT _id, name FROM $t WHERE $like", null).use { c -> while (c.moveToNext()) if (AdultFilter.title(c.getString(1))) { ids.add(c.getLong(0)); keep.add(c.getLong(0)) } }
+            val drop = ArrayList<Long>()
+            db.rawQuery("SELECT _id FROM $t WHERE adult > 0 AND (cat IS NULL OR cat NOT IN $cats)", null).use { c -> while (c.moveToNext()) c.getLong(0).let { if (it !in keep) drop.add(it) } }
+            for (g in ids.chunked(400)) db.execSQL("UPDATE $t SET adult = 1 WHERE _id IN (${g.joinToString(",")})")
+            for (g in drop.chunked(400)) db.execSQL("UPDATE $t SET adult = 0 WHERE _id IN (${g.joinToString(",")})")
+        }
+    }
 
     /* ---------------- canali ---------------- */
     private const val LIVE_COLS = "_id, k, pl, cat, num, name, logo, sid, url, epg, qkey, q, hevc"
@@ -380,7 +453,7 @@ object Db {
         val key = r.s("qkey")
         if (key.isEmpty()) return emptyList()
         val out = ArrayList<Variant>()
-        this.r.rawQuery("SELECT _id, name, q, hevc FROM live WHERE qkey = ? AND pl = ? AND _id != ? ORDER BY q DESC, _id LIMIT 8", arrayOf(key, r.s("pl"), r.s("_id"))).use { c ->
+        this.r.rawQuery("SELECT _id, name, q, hevc FROM live WHERE qkey = ? AND pl = ? AND _id != ? AND adult = ? ORDER BY q DESC, _id LIMIT 8", arrayOf(key, r.s("pl"), r.s("_id"), r.l("adult").toString())).use { c ->
             while (c.moveToNext()) out.add(Variant(c.getLong(0), c.getString(1) ?: "", c.getInt(2), c.getInt(3) == 1))
         }
         return out
@@ -440,13 +513,13 @@ object Db {
 
     /** [cancel]: la ricerca si ferma a metà se il testo è già cambiato (OperationCanceledException) */
     /** Ricerca per nome: la regola è in [SearchRule] (parole in qualunque ordine; per i canali spazi e trattini non contano). */
-    fun search(text: String, pls: List<String>, kids: Boolean, cancel: android.os.CancellationSignal? = null): List<Hit> {
+    fun search(text: String, pls: List<String>, kids: Boolean, cancel: android.os.CancellationSignal? = null, area: Boolean = false): List<Hit> {
         if (!SearchRule.ok(text) || pls.isEmpty()) return emptyList()
         val words = SearchRule.words(text)
         val out = ArrayList<Hit>()
         // i nomi delle cartelle dei canali: finiscono accanto a ogni canale trovato
         val catName = HashMap<String, String>()
-        val qc = base(pls, kids)
+        val qc = Q(if (pls.size == 1) "pl = ?" else "pl IN (" + pls.joinToString(",") { "?" } + ")", ArrayList(pls))
         r.rawQuery("SELECT id, name FROM cat WHERE kind = 'live' AND ${qc.where}", qc.args.toTypedArray(), cancel).use { c ->
             while (c.moveToNext()) catName[c.getString(0) ?: ""] = c.getString(1) ?: ""
         }
@@ -454,7 +527,7 @@ object Db {
         val wordArgs = words.map { "%" + like(it) + "%" }
         for ((table, img) in listOf("live" to "logo", "vod" to "img", "series" to "img")) {
             val live = table == "live"
-            val q = base(pls, kids, byKey = true) // nome «contiene»: lettura in fila della tabella, come prima
+            val q = base(pls, kids, byKey = true, area = area) // nome «contiene»: lettura in fila della tabella, come prima
             val args = ArrayList(q.args)
             var order = "name"
             if (live) {

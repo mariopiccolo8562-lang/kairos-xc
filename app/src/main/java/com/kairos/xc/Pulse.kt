@@ -99,6 +99,9 @@ object Pulse {
         hbPool.execute { App.main.post(go) }
     }
 
+    /** visione dall'Area riservata: al pannello né titolo né canale né chiave */
+    fun watch(area: Boolean, w: Watch) = watch(if (area) Watch(w.state, Area.NAME, "", "", "", w.pl) else w)
+
     /** chiamato dal player (e dall'anteprima della lista canali) quando inizia o finisce una visione */
     fun watch(w: Watch?) {
         watching = w
