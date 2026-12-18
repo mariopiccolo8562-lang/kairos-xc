@@ -69,7 +69,7 @@ object Area {
     fun isCat(name: String): Boolean = AreaRules.isCat(name, words())
 
     /** regola o parole cambiate: si ricontrollano le liste già scaricate, senza riscaricarle (thread di lavoro) */
-    private const val RULE = "1"
+    private const val RULE = "2"
     fun sig(): String = RULE + "|" + words().joinToString(",")
     private val lock = Any()
     fun recheck(force: Boolean = false) {

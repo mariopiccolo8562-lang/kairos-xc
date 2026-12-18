@@ -27,11 +27,16 @@ class AreaRulesTest {
         assertTrue(k.watched("p:9")); assertTrue(k.watched("p:9#d")); assertTrue(k.watched("ep:p:s5:77")); assertTrue(k.watched("ep:p:s5:77#d"))
         assertFalse("il canale 1 per adulti non tocca il film 1", k.watched("p:1")); assertFalse(k.watched("ep:p:s6:77"))
     }
-    /** ogni titolo riconosciuto deve passare anche dalla scelta veloce dell'archivio (LIKE) */
-    @Test fun scelta_veloce() {
+    /** solo il porno: esempi comuni a XC, STB, Pro e pannello */
+    @Test fun solo_porno() {
+        val v = org.json.JSONObject(File("src/test/resources/hard-vectors.json").readText())
+        fun l(k: String) = v.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } }
+        for (s in l("cat_yes")) assertTrue(s, AreaRules.hardCat(s)); for (s in l("cat_no")) assertFalse(s, AreaRules.hardCat(s))
+        for (s in l("live_yes")) assertTrue(s, AreaRules.hardTitle(s, true)); for (s in l("live_no")) assertFalse(s, AreaRules.hardTitle(s, true))
+        for (s in l("vod_yes")) assertTrue(s, AreaRules.hardTitle(s, false)); for (s in l("vod_no")) assertFalse(s, AreaRules.hardTitle(s, false))
+        // ogni titolo riconosciuto deve passare anche dalla scelta veloce dell'archivio (LIKE)
         val like = AdultFilter.HINTS.map { Regex(it.split("%").joinToString(".*") { p -> Regex.escape(p) }, RegexOption.IGNORE_CASE) }
-        for (t in listOf("XXX Film", "Pornhub TV", "Hentai", "BRAZZERS TV", "Playboy TV", "Hustler TV HD", "Dorcel", "Only Fans", "OnlyFans", "18+ Notte", "18 + Notte", "+18 Notte", "+ 18 Notte"))
-            { assertTrue(t, AdultFilter.title(t)); assertTrue(t, like.any { it.containsMatchIn(t) }) }
+        for (t in l("live_yes") + l("vod_yes")) assertTrue(t, like.any { it.containsMatchIn(t) })
     }
     /** nessuna lettura delle liste salta il filtro degli adulti (tranne quelle che non mostrano niente) */
     @Test fun nessuna_lettura_senza_filtro() {

@@ -54,7 +54,7 @@ object AdultFilter {
      * diventano «#», così \b e \s funzionano come in JavaScript e Dart (lì sono solo ASCII) su tutte le versioni di Android
      * e di Java, dove invece \b conta come lettere anche quelle degli altri alfabeti. Esempio: «XXXфильмы» è per adulti ovunque.
      */
-    private fun ascii(n: String): String {
+    internal fun ascii(n: String): String {
         var i = 0
         while (i < n.length && n[i].code < 0x80) i++
         if (i == n.length) return n

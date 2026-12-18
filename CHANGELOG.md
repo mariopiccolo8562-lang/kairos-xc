@@ -7,6 +7,9 @@ appena accede chiede di cambiarlo», «non deve restare né le parole e né la c
 - **Area riservata** (Impostazioni): canali, film e serie per adulti stanno solo lì; nel resto dell'app non compaiono più, con nessun profilo.
 - **PIN**: 0000 la prima volta e va cambiato subito; si rimette per ogni canale, film o episodio. Cinque errori = 5 minuti di attesa.
 - **Nessuna traccia**: niente cronologia, preferiti, posizione o parole cercate; quella vecchia si cancella. Al pannello solo «Area riservata».
+- **PIN solo sul porno** («cartelle xxx, adulti, insomma solo sui film hard porno»): «Erotici», «Sexy», «Horror VM18», «Animazione per adulti» e
+  il film «xXx» restano nelle liste normali. Altre cartelle si aggiungono dal pannello (`x.areaCat`).
+- Comando del pannello **«Cancella cronologia adulti»** (`adultclr`): via solo i contenuti per adulti, in tutti i profili.
 - Voci del pannello: `x.area` (off = niente area e niente adulti), `x.areaCat` (altre categorie da nascondere). Il vecchio «Controllo genitori»
   (`o.lockAdult`) non serve più da questa versione.
 

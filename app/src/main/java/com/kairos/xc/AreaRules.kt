@@ -25,9 +25,37 @@ object AreaRules {
     /** parole scritte dal titolare nel pannello (parti di nome di categoria); sotto le 3 lettere non valgono: prenderebbero tutto */
     fun words(raw: String): List<String> = raw.split(',', ';', '\n', '\r').map { AdultFilter.norm(it) }.filter { it.length >= 3 }.distinct().take(60)
 
-    /** categoria per adulti: regola comune delle app Kairos, oppure una delle parole del titolare */
+    /*
+     * Che cosa sta nell'area: SOLO il porno (il titolare, 18 dicembre 2026: «il pin solo sui film adulti. Cartelle xxx, adulti, insomma solo
+     * sui film hard porno»). Più stretta di [AdultFilter], che serve alla Home: «Erotici», «Sexy», «Horror VM18», «Animazione per adulti» e il
+     * film «xXx» restano nelle liste normali, senza PIN. Stesse espressioni nella Pro e nel pannello (esempi comuni: hard-vectors.json).
+     */
+    private val HARD = Regex("""\bxxx\b|\bporn|hentai|brazzers|playboy|hustler|dorcel|only\s*fans|\bmilf\b|\bnsfw\b|\bx[\s-]?rated\b|\bhot\s*club\b|red\s*light|private\s*tv|\bhard\s*core\b|\bhard\b(?!\s*(?:rock|dis[ck]|style))|\bsex\b(?!\s*(?:education|and|e\b))""")
+    private val AGE = Regex("""\b18\s*\+|\+\s*18\b|\bv\.?\s*m\.?\s*18\b|vietato ai minori""")
+    private val GENRE = Regex("""horror|thriller|azione|action|commedi|comedy|dramm|drama|crime|guerra|\bwar\b|fantas|sci[\s-]?fi|music|document|\bsport|\bgam(?:e|ing)|gioch""")
+    private val CARTOON = Regex("""\banim(?!e\b)|cartoon|cartoni|\byoung\b""")
+    private val NOT = Regex("""adult\s*swim|\bdie\s+hard\b|adulter[ioy]""")
+    private val T_HARD = Regex("""\bxxx\b|\bporn|hentai|brazzers|playboy\s*tv|hustler\s*tv|dorcel|only\s*fans""")
+    private val T_AGE = Regex("""\b18\s*\+|\+\s*18\b""")
+    /** i film «xXx» con Vin Diesel */
+    private val T_FILM = Regex("""^(?:\W*(?:it|ita|en|4k|hd|fhd|uhd)\b)*\W*xxx(?:\W*(?:it|ita|en|4k|hd|fhd|uhd|hevc)\b)*\W*$|\bxxx\W*(?:2002|2005|2017)\b|\bxxx\b.*(?:\bxander\b|the next level|state of the union)""")
+
+    fun hardCat(name: String?): Boolean {
+        val n = NOT.replace(AdultFilter.ascii(AdultFilter.norm(name)), " ")
+        if (HARD.containsMatchIn(n)) return true
+        if (GENRE.containsMatchIn(n)) return false
+        return AGE.containsMatchIn(n) || ("adult" in n && !CARTOON.containsMatchIn(n))
+    }
+
+    /** canale, film o serie fuori dalle cartelle dell'area: solo i nomi inequivocabili; «18+» vale per i canali, nei film è l'età consigliata */
+    fun hardTitle(name: String?, live: Boolean): Boolean {
+        val n = AdultFilter.ascii(AdultFilter.norm(name))
+        return if (live) T_HARD.containsMatchIn(n) || T_AGE.containsMatchIn(n) else T_HARD.containsMatchIn(n) && !T_FILM.containsMatchIn(n)
+    }
+
+    /** categoria dell'area: regola qui sopra, oppure una delle parole del titolare */
     fun isCat(name: String, words: List<String>): Boolean {
-        if (AdultFilter.cat(name)) return true
+        if (hardCat(name)) return true
         if (words.isEmpty()) return false
         val n = AdultFilter.norm(name)
         return words.any { n.contains(it) }
