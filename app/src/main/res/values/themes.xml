@@ -20,6 +20,13 @@
     <style name="PlayerTheme" parent="@style/AppTheme">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+    <!-- 4.1.14: schermo intero sopra l'anteprima allargata (PlayerOverActivity): il video è della finestra sotto -->
+    <style name="PlayerOverTheme" parent="@style/PlayerTheme">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
     <style name="Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/bg_dialog</item>
         <item name="android:colorAccent">@color/accent</item>

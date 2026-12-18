@@ -87,6 +87,14 @@
             android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/PlayerTheme" />
+        <!-- «behind»: su Android 8.0 una schermata trasparente non può scegliere da sé l'orientamento (chiusura all'apertura) -->
+        <activity
+            android:name=".PlayerOverActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="behind"
+            android:theme="@style/PlayerOverTheme" />
         <activity
             android:name=".TrailerActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"

@@ -217,8 +217,9 @@ object Players {
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val load = if (preview) DefaultLoadControl.Builder()
-            .setBufferDurationsMs(2_500, 8_000, 1_000, 2_000)
-            .setTargetBufferBytes(4 shl 20)
+            // 4.1.14: il lettore dell'anteprima può diventare lo schermo intero (PvLend): stessa partenza, più scorta se arriva
+            .setBufferDurationsMs(if (PvLend.on()) 8_000 else 2_500, if (PvLend.on()) 30_000 else 8_000, 1_000, if (PvLend.on()) 2_500 else 2_000)
+            .setTargetBufferBytes((if (!PvLend.on()) 4 else if (App.tiny) 12 else 24) shl 20)
             .setPrioritizeTimeOverSizeThresholds(false)
             .setBackBuffer(0, false)
             .build()
@@ -282,6 +283,17 @@ object Players {
         // telefoni: cuffie staccate = pausa (niente audio a sorpresa dall'altoparlante)
         p.setHandleAudioBecomingNoisy(true)
         return p
+    }
+
+    /** 4.1.14: il lettore dell'anteprima passa a schermo intero: via i limiti del riquadro, restano quelli della qualità scelta */
+    fun fullLimits(p: ExoPlayer, net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto")) {
+        val cap = when {
+            quality == "1080" || (quality == "auto" && net == Line.WEAK && !App.max) -> 1920 to 1080
+            quality == "720" || (quality == "auto" && App.max) -> 1280 to 720
+            quality == "480" -> 854 to 480
+            else -> Int.MAX_VALUE to Int.MAX_VALUE
+        }
+        try { p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoSize(cap.first, cap.second).setMaxVideoBitrate(maxQualityBitrate(quality, net)).build() } catch (_: Exception) {}
     }
 
     /** il flusso è HLS (segmenti) e non TS / progressivo; [hls] = indirizzo senza estensione che si è rivelato HLS */

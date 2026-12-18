@@ -103,7 +103,7 @@ object Play {
  * Film/serie: ◀▶ 10 secondi, OK pausa, la posizione resta salvata, l'episodio dopo parte da solo.
  */
 @OptIn(UnstableApi::class)
-class PlayerActivity : BaseActivity(), Stoppable {
+open class PlayerActivity : BaseActivity(), Stoppable {
     companion object {
         /** dopo un calo della linea, per 10 minuti i canali partono già nella versione più leggera */
         @Volatile var lighterUntil = 0L
@@ -605,10 +605,30 @@ class PlayerActivity : BaseActivity(), Stoppable {
         }
     }
 
+    /** 4.1.14 (PvLend): lettore dell'anteprima in uso qui; [adopted] = la sua riproduzione è già stata presa in carico */
+    private var loan: PvLend.Loan? = null
+    private var loanUsed = false
+    private var adopted = false
+
     private fun newPlayer() {
         playerCls = Line.cls()
         playerNet = Line.net()
         hlsCap = 0
+        if (live && !loanUsed && this is PlayerOverActivity) {
+            loanUsed = true
+            PvLend.take(curId)?.let { l ->
+                loan = l
+                adopted = false
+                fastUsed = true
+                player = l.player
+                // il video si vede nella finestra sotto: qui niente superficie e niente fondo
+                pv.visibility = View.GONE
+                findViewById<View>(R.id.root).setBackgroundColor(0)
+                return
+            }
+        }
+        pv.visibility = View.VISIBLE
+        findViewById<View>(R.id.root).setBackgroundColor(0xFF000000.toInt())
         // partenza veloce solo per il primo lettore arrivando dall'anteprima (vedi Players.fastStart)
         // 16 dicembre 2026: anche aprendo il canale direttamente, ma solo con internet buono (Players.lineGood); dall'anteprima 1,5 s, diretto 2,5 s
         if (live && !fastUsed) { fastUsed = true; Players.fastStartMs = if (intent.getBooleanExtra("fromPv", false)) Players.FAST_START_MS else Players.FAST_DIRECT_MS }
@@ -625,7 +645,29 @@ class PlayerActivity : BaseActivity(), Stoppable {
         player = null
         pv.player = null
         cushioning = false
+        if (loan != null) {
+            loan = null
+            try { p.removeListener(listener); p.removeAnalyticsListener(analytics) } catch (_: Exception) {}
+            PvLend.end(p) // lo libera la lista canali, che lo ha creato
+            return
+        }
         try { p.removeListener(listener); p.removeAnalyticsListener(analytics); p.release() } catch (_: Exception) {}
+    }
+
+    /** la riproduzione dell'anteprima passa a questa schermata così com'è: si riparte solo con i conti, non con il canale */
+    private fun adopt(l: PvLend.Loan) {
+        val p = l.player
+        adopted = true
+        startCushionArmed = false // il canale va già: niente pausa per fare scorta
+        p.addListener(listener)
+        p.addAnalyticsListener(analytics)
+        if (p.playbackState != Player.STATE_READY && p.playbackState != Player.STATE_BUFFERING) { startUrl(); return } // caduto nel frattempo
+        p.playWhenReady = true
+        if (p.videoSize.height > 0) listener.onVideoSizeChanged(p.videoSize)
+        listener.onPlaybackStateChanged(p.playbackState)
+        if (l.shown()) listener.onRenderedFirstFrame()
+        listener.onIsPlayingChanged(p.isPlaying)
+        if (!lendNoted) { lendNoted = true; wifiInfo("schermo intero: anteprima allargata", "stesso collegamento") }
     }
 
     /** le classi si ricalcolano a ogni avvio: se sono cambiate da quando il lettore è stato costruito, lo si ricrea */
@@ -1883,7 +1925,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
         denyChecked = false
         stopCushion()
         msg.visibility = View.GONE
-        showSpin()
+        val lent = loan?.takeIf { !adopted && !variant && it.id == id }
+        if (lent == null) showSpin()
         val adapt = Remote.player("o.adaptQ", "true") != "false"
         val qSet = Remote.player("p.quality", "auto")
         val lighter = QualityPolicy.lineDowngrades(adapt, qSet) && !variant && mono() < lighterUntil
@@ -1921,6 +1964,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 }
                 r = full
                 if (st.byLine) Db.one("live", st.start.id)?.let { r = it; startReduced = true }
+                // 4.1.14: resta la versione che sta già andando nell'anteprima
+                if (lent != null) { full = Db.one("live", lent.playId) ?: r0; r = full; startReduced = false }
             }
             val list = Play.liveUrls(r).let { l -> if (keepOrigin.isEmpty()) l else K.pl(r.s("pl"))?.let { Portals.keepOrigin(it, l, keepOrigin) } ?: l }
             // attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello): misurata e mandata al pannello («wait»)
@@ -1953,6 +1998,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
                 // 10 dicembre 2026: con «Formato TV in diretta» su TS o HLS si parte sempre dal formato scelto (il primo)
                 urlIdx = if (Remote.liveFmt() != "auto") 0 else FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                if (lent != null && loan === lent) PvLend.urls(list, lent.url).let { urls = it.first; urlIdx = it.second }
                 if (!variant) startAltDone = false
                 altTried = 0
                 forceHls = false
@@ -1963,7 +2009,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
                 if (block != null) { player?.stop(); hideSpin(); showMsg(block); return@ui }
-                if (list.isEmpty()) { hideSpin(); showMsg("Indirizzo del canale non valido."); return@ui }
+                if (urls.isEmpty()) { hideSpin(); showMsg("Indirizzo del canale non valido."); return@ui }
                 // classe effettiva ricalcolata a ogni avvio di canale: se è cambiata il lettore si ricrea. Mai in un cambio di
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie
                 // lasciava l'immagine ferma sulle chiavette; la classe nuova vale dal canale successivo
@@ -1980,6 +2026,8 @@ class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun startUrl(pos: Long? = null) {
+        // 4.1.14: il lettore dell'anteprima vale solo per il canale già partito: per riaprire qualcosa se ne crea uno di questa schermata
+        if (loan != null && adopted) { releasePlayer(); newPlayer() }
         val p = player ?: return
         if (blocked || kicked) return
         val u = if (live) urls.getOrNull(urlIdx) else vodUrl
@@ -2008,6 +2056,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
         // «tolleranza ai cali»: si riattacca solo il TS in onda ([StitchSource]); a ogni apertura si torna a velocità normale
         Solid.liveTs = if (live && fmt == "ts" && Remote.solid()) u else ""; Solid.joins = 0; joinsSeen = 0
         if (p.playbackParameters.speed != 1f) p.setPlaybackSpeed(1f)
+        loan?.let { adopt(it); return }
         if (live) p.setMediaItem(Players.item(u, forceHls))
         else p.setMediaItem(Players.item(u, forceHls), maxOf(pos ?: (if (p.currentPosition > 0) p.currentPosition else lastGoodPos), 0L))
         p.prepare()
@@ -2400,6 +2449,12 @@ class PlayerActivity : BaseActivity(), Stoppable {
 }
 
 /** codice HTTP del server dietro l'errore del lettore, 0 se non c'è */
+/** 4.1.14: lo stesso schermo intero, trasparente sopra l'anteprima allargata della lista canali (vedi [PvLend]) */
+class PlayerOverActivity : PlayerActivity()
+
+/** detto al pannello una volta per apertura dell'app */
+@Volatile private var lendNoted = false
+
 internal fun httpCode(e: Throwable?): Int {
     var c = e; var n = 0
     while (c != null && n++ < 8) {

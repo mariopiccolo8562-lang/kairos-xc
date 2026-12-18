@@ -1,5 +1,14 @@
 # Novità di Kairos XC
 
+## 4.1.14 — prova, solo per la TV scelta dal titolare (18 dicembre 2026)
+
+Un cliente con una Fire TV vede l'anteprima, ma a schermo intero l'immagine resta ferma; con altre app sulla stessa chiavetta va.
+- **Un lettore solo**: al 2° OK il riquadro dell'anteprima si allarga a tutto schermo. Stesso lettore, stesso collegamento al server, stessa
+  versione del canale: prima si chiudeva tutto e si riapriva da capo. Cambio canale e rimedi ai blocchi restano quelli di sempre (`PvLend`).
+- Si spegne dal pannello con `x.unico` = `off`. Con VLC scelto dal pannello resta tutto come prima.
+- Di conseguenza un canale FHD o 4K con la sua versione HD, aperto dall'anteprima, resta in HD anche a schermo intero.
+- Contiene tutta la 4.1.13.
+
 ## 4.1.13 — prova, solo sulla TV del titolare (18 dicembre 2026)
 
 Il titolare: «a me interessa che i film adulti sia solo ed esclusivamente adulto a vederli», «area riservata a tutti con il pin 0000, poi lui

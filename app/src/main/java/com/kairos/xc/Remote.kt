@@ -55,6 +55,7 @@ object Remote {
         "p.solid" to listOf("off", "on"),
         // «Visione stabile» (4.1.12, 18 dicembre 2026; il titolare: «la scorta della Pro posso scegliere io»): voce «x.stab», le scelte della «stab»
         // della Kairos Pro, spenta di serie. q = senza scorta; 10/20/30 = secondi di scorta, riempimento veloce (3%) o dolce (l, 1%)
+        "x.unico" to listOf("on", "off"), // 4.1.14: l'anteprima si allarga a schermo intero senza riaprire il canale (PvLend)
         "x.stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
         // il formato che ha funzionato sul canale, FmtPref); ts / hls = si parte sempre da quel formato, l'altro resta la scorta
