@@ -191,6 +191,7 @@ object Remote {
         .put("p.quality", player("p.quality", "auto"))
         .put("p.buffer", player("p.buffer", "mt"))
         .put("x.stab", player("x.stab", "off"))
+        .put("x.area", if (areaOn) "on" else "off")
         .put("_pin", if (Area.pinIsDefault()) "0" else "1") // Area riservata: 0 = ancora 0000. Mai il PIN
         .put("p.start", player("p.start", "auto"))
         .put("p.solid", player("p.solid", "off"))
