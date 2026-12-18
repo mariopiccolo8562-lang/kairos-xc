@@ -57,7 +57,8 @@ for m in ('mirko','max'):
     d,a=moving(m+'-muto'); t=txt(); ok(d>1,m+': il canale riparte da solo',d); ok(not any('non disponibile' in q for q in t),m+': nessun messaggio',t); back()
     # canale rifiutato dal server: 4 tentativi, poi il messaggio
     b=len(times('12')); tap('Canale Rifiuta',5); tap('Canale Rifiuta',3); t0=time.time(); seen=False
-    while time.time()-t0<70 and not seen: seen=any('non disponibile' in q for q in txt())
+    while time.time()-t0<70 and not seen: seen=any('Canale non disponibile' in q for q in txt())
+    ok('Player' in cur(),m+': rifiuta, schermo intero',cur())
     x=times('12')[b:]; gaps=[round(q[1]-p[1],1) for p,q in zip(x,x[1:])]; print('   rifiuta',x,gaps,round(time.time()-t0),'s'); shot(m+'-rifiuta'); ok(seen,m+': alla fine il messaggio',txt())
     if m=='mirko': ok(any('m3u8' in q[0] for q in x) and any('.ts' in q[0] for q in x),'mirko: HLS e TS a turno',x)
     else: ok(any(g>=6 for g in gaps),'max: aspetta sempre di piu',gaps)
@@ -67,5 +68,6 @@ for m in ('mirko','max'):
         open('cade.txt','w').write('1'); b=len(times('13')); tap('Canale Cade',5); tap('Canale Cade',5); time.sleep(16); open('cade.txt','w').write('0'); time.sleep(30); x=times('13')[b:]; t=txt(); print('   cade',len(x),t[:6]); time.sleep(1); ok(len(x)>=7 and not any('non disponibile' in q for q in t),'mirko: dopo che e partito riprova senza limite',[len(x),t[:8]])
         import os; os.remove('cade.txt'); time.sleep(8); d,a=moving('cade-torna'); ok(d>1,'mirko: quando il server torna, il canale torna',d); back()
 s=open('srv.log').read(); print('   eventi',sorted(set(re.findall(r'"action":"(riaperto[^"]*|canale non disp[^"]*)"',s)))); ok('come MirkoTeam' in s and 'come MaxPlayer' in s,'riaperture dette al pannello')
+for m in ('mirko','max'): pass
 cr=sh('logcat -d -b crash'); ok(P not in cr,'nessuna chiusura improvvisa',cr[:2500]); open('logcat.log','w').write(sh('logcat -d -t 6000'))
 print('ERRORI:',bad); sys.exit(1 if bad else 0)
