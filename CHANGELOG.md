@@ -10,6 +10,8 @@ appena accede chiede di cambiarlo», «non deve restare né le parole e né la c
 - **PIN solo sul porno** («cartelle xxx, adulti, insomma solo sui film hard porno»): «Erotici», «Sexy», «Horror VM18», «Animazione per adulti» e
   il film «xXx» restano nelle liste normali. Altre cartelle si aggiungono dal pannello (`x.areaCat`).
 - Comando del pannello **«Cancella cronologia adulti»** (`adultclr`): via solo i contenuti per adulti, in tutti i profili.
+- **Immagine ferma in diretta**: se dopo l'altra versione l'immagine è ancora ferma (audio che va), si prova VLC prima di «Canale non disponibile».
+  Vale anche con il lettore su «ExoPlayer», tranne sulle chiavette da 1 GB.
 - Voci del pannello: `x.area` (off = niente area e niente adulti), `x.areaCat` (altre categorie da nascondere). Il vecchio «Controllo genitori»
   (`o.lockAdult`) non serve più da questa versione.
 

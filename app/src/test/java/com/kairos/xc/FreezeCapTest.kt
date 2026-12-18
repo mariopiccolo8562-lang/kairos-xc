@@ -12,4 +12,8 @@ class FreezeCapTest {
         assertEquals("stop", FreezeCap.decide(true, 30_000L))
         assertEquals("4.1.2: dopo 2 minuti buoni si ricomincia", "other", FreezeCap.decide(true, 121_000L))
     }
+    @Test fun poi_vlc() {
+        assertEquals(true, FreezeCap.vlc("auto", 900)); assertEquals(true, FreezeCap.vlc("exo", 1300)); assertEquals(true, FreezeCap.vlc("exo", 0))
+        assertEquals("1 GB con ExoPlayer scelto: resta il messaggio", false, FreezeCap.vlc("exo", 950))
+    }
 }
