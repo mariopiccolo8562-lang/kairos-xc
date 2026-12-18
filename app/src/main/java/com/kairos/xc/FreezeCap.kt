@@ -17,4 +17,7 @@ object FreezeCap {
      * [otherTried] = per questo canale è già stato fatto il cambio; [sinceOtherMs] = da quanto (millisecondi)
      */
     fun decide(otherTried: Boolean, sinceOtherMs: Long = 0L): String = if (otherTried && sinceOtherMs < FRESH_MS) "stop" else "other"
+
+    /** 4.1.13: prima del messaggio si passa a VLC? Con «ExoPlayer» scelto (a mano o da Velocizza) non sulle chiavette da 1 GB: VLC vuole più memoria */
+    fun vlc(engine: String, ramMb: Int): Boolean = engine == "auto" || (engine == "exo" && ramMb !in 1..1100)
 }

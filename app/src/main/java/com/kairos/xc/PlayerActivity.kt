@@ -1018,9 +1018,9 @@ class PlayerActivity : BaseActivity(), Stoppable {
                     if (applyFix("alt")) { event("freeze", "formato alternativo ($why, 4 s)", "applicato", why); return }
                     // 4.1.2: canale senza altre versioni né altro formato: prima una ricarica (spesso basta), il messaggio solo se si ferma ancora
                     if (applyFix("reload")) { event("freeze", "ricaricato ($why, 4 s)", "applicato", why); return }
-                    capStop(why)
+                    if (!freezeToVlc(why)) capStop(why)
                 }
-                else -> capStop(why)
+                else -> if (!freezeToVlc(why)) capStop(why)
             }
             return
         }
@@ -1261,8 +1261,25 @@ class PlayerActivity : BaseActivity(), Stoppable {
         } else showMsg(if (live) GiveUp.FINAL_LIVE else GiveUp.FINAL_VOD)
     }
 
-    private fun fallbackToVlc(): Boolean {
-        if (Remote.engine(if (live) "live" else kind) != "auto") return false
+    /**
+     * 4.1.13 (18 dicembre 2026; due Fire Stick 4K con l'audio che va e l'immagine ferma su tutti i canali; il titolare: «Sì, aggiungila»):
+     * prima di «Canale non disponibile» per immagine ferma o nera si prova VLC, una volta (VlcBack: 3 minuti dopo un ritorno fallito).
+     * Vale anche con il lettore su «ExoPlayer», tranne sulle chiavette da 1 GB (FreezeCap.vlc). Se neanche VLC mostra un'immagine
+     * entro StartCap.CAP_MS il messaggio lo scrive lui.
+     */
+    private fun freezeToVlc(why: String): Boolean {
+        if (!FreezeCap.vlc(Remote.engine("live"), Line.ramMb())) return false
+        val was = problem; val wasErr = problemErr
+        problem = "freeze"; problemErr = why
+        if (!fallbackToVlc(freeze = true)) { problem = was; problemErr = wasErr; return false }
+        bufferingSince = 0L; gaveUp = true // qui non si tenta più niente: ora tocca a VLC
+        App.main.removeCallbacks(retryR)
+        try { player?.stop() } catch (_: Exception) {} // linee da una connessione: il canale si lascia prima che VLC lo riapra
+        return true
+    }
+
+    private fun fallbackToVlc(freeze: Boolean = false): Boolean {
+        if (!freeze && Remote.engine(if (live) "live" else kind) != "auto") return false
         val itemKey = if (live) "live:${row?.s("pl").orEmpty()}:$curId" else "$kind:${recent?.optString("pl").orEmpty()}:$vodId"
         // 3.5.2: bloccato solo per poco dopo un ritorno da VLC fallito, non per tutta la sessione (VlcBack)
         // e mai durante i tentativi automatici dopo un ritorno da VLC fallito (niente giro senza fine ExoPlayer → VLC → ExoPlayer)
@@ -1275,7 +1292,7 @@ class PlayerActivity : BaseActivity(), Stoppable {
             .putExtra("sub", vodSub).putExtra("url", fallbackUrl)
             .putExtra("pos", maxOf(player?.currentPosition ?: 0L, lastGoodPos))
             .putExtra("recent", recent?.toString().orEmpty()).putExtra("queue", rebaseQueue(queue).toString())
-        event(problem, if (vlcTs) "lista HLS rotta: TS in VLC" else "passato a VLC", "risolto", problemErr)
+        event(problem, if (vlcTs) "lista HLS rotta: TS in VLC" else "passato a VLC", if (freeze) "applicato" else "risolto", problemErr)
         problem = ""
         sendEvents()
         // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
