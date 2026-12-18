@@ -40,7 +40,7 @@ def full(a): # immagine fino ai bordi: la mira di prova non ha angoli neri
     c=[a[0],a[31],a[17*32],a[17*32+31]]; return c
 
 MODI={'mirko':{'o.adaptQ':False,'o.drainQ':False,'p.buffer':'balanced','p.quality':'auto','o.simple':'off','o.engLive':'exo','o.liveFmt':'ts'},
- 'max':{'o.adaptQ':False,'o.drainQ':False,'p.buffer':'balanced','p.quality':'max','o.engLive':'auto','o.liveFmt':'ts'}}
+ 'max':{'o.adaptQ':False,'o.drainQ':False,'p.buffer':'balanced','p.quality':'max','o.simple':'on','p.start':'auto','p.solid':'off','o.engLive':'auto','o.liveFmt':'ts'}}
 def times(i): return [(a,float(t)) for a,t in re.findall(r'^APRE (\S+) (\S+)',open('srv.log').read(),re.M) if a.split('.')[0]==i]
 def back():
     for _ in range(3):
