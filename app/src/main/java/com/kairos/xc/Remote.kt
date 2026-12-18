@@ -53,9 +53,9 @@ object Remote {
         "p.start" to listOf("auto", "3", "5", "6", "7", "8"),
         // «Tolleranza ai cali del server» (14 dicembre 2026), spenta di serie: vedi [Solid]
         "p.solid" to listOf("off", "on"),
-        // «Visione stabile» (4.1.12, 18 dicembre 2026; il titolare: «la scorta della Pro posso scegliere io»): la stessa voce «stab»
+        // «Visione stabile» (4.1.12, 18 dicembre 2026; il titolare: «la scorta della Pro posso scegliere io»): voce «x.stab», le scelte della «stab»
         // della Kairos Pro, spenta di serie. q = senza scorta; 10/20/30 = secondi di scorta, riempimento veloce (3%) o dolce (l, 1%)
-        "stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
+        "x.stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
         // il formato che ha funzionato sul canale, FmtPref); ts / hls = si parte sempre da quel formato, l'altro resta la scorta
         "o.liveFmt" to listOf("ts", "hls", "auto"),
@@ -114,11 +114,11 @@ object Remote {
     fun startSec(): Int = (player("p.start", "auto").toIntOrNull() ?: 0).let { if (it in 1..7 && WifiWatch.boost) 8 else it } // 4.0.0: Wi-Fi debole → 8 s
     fun solid(): Boolean = player("p.solid", "off") == "on"
     /** «Visione stabile» (voce «stab», come la Pro): accesa? Vedi [Steady] */
-    fun stabOn(): Boolean = player("stab", "off") != "off"
+    fun stabOn(): Boolean = player("x.stab", "off") != "off"
     /** secondi di scorta (10, 20, 30); 0 = spenta o «senza scorta» */
-    fun stabSec(): Int = Steady.sec(player("stab", "off"))
+    fun stabSec(): Int = Steady.sec(player("x.stab", "off"))
     /** riempimento: 1 = dolce (1%), 3 = veloce (3%) */
-    fun stabPct(): Int = if (player("stab", "off").endsWith("l")) 1 else 3
+    fun stabPct(): Int = if (player("x.stab", "off").endsWith("l")) 1 else 3
     /** «Formato TV in diretta»: ts | hls | auto (di serie, il comportamento di sempre) */
     fun liveFmt(): String = player("o.liveFmt", "auto")
     /** nome con cui l'app si presenta al server delle linee, alle guide e allo speed test (voce «o.ua» del pannello; vuoto = quello
@@ -187,7 +187,7 @@ object Remote {
         .put("o.drainQ", player("o.drainQ", "true"))
         .put("p.quality", player("p.quality", "auto"))
         .put("p.buffer", player("p.buffer", "mt"))
-        .put("stab", player("stab", "off"))
+        .put("x.stab", player("x.stab", "off"))
         .put("p.start", player("p.start", "auto"))
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())

@@ -6,7 +6,7 @@ Il titolare: «controlla perché alcuni non gli arriva l'aggiornamento», «la s
 - **Perché l'aggiornamento non arriva**: a ogni battito l'app dice al pannello a che punto è (sta scaricando, download non riuscito e
   perché, pronta e in attesa di «Installa», permesso mancante, spazio libero). Solo uno stato da un elenco chiuso: niente indirizzi.
 - **Download che riprova**: dopo tre download non riusciti si riprova da capo dopo 2 ore (prima solo alla riapertura dell'app).
-- **Visione stabile** (voce `stab`, la stessa della Pro, spenta di serie): senza scorta, o scorta di 10, 20, 30 secondi con
+- **Visione stabile** (voce `x.stab`, le stesse scelte della Pro, spenta di serie): senza scorta, o scorta di 10, 20, 30 secondi con
   riempimento dolce (1%) o veloce (3%); con la linea veloce la qualità non scende per i blocchi del canale.
 
 ## 3.6.12 — per tutti (16 dicembre 2026)

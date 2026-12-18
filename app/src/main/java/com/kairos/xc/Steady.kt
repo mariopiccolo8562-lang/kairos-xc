@@ -1,7 +1,7 @@
 package com.kairos.xc
 
 /**
- * «Visione stabile» — voce «stab» del pannello, SPENTA di serie (Kairos XC 4.1.12, 18 dicembre 2026; il titolare: «la scorta della
+ * «Visione stabile» — voce «x.stab» del pannello (le scelte della «stab» della Pro), SPENTA di serie (Kairos XC 4.1.12, 18 dicembre 2026; il titolare: «la scorta della
  * Pro posso scegliere io»). Le stesse regole della Kairos Pro (Steady della Pro, 2.8.11-2.8.12), scritte per la XC:
  *  1. linea veloce ⇒ la qualità non si abbassa per i blocchi (sono del canale, non della linea);
  *  2. scorta di video (10, 20 o 30 s): nel TS in diretta il canale va un poco più lento (1% dolce o 3% veloce) finché la scorta è
