@@ -207,9 +207,9 @@ object Store {
         val e = p.edit()
         for ((key, v) in p.all) when {
             key.startsWith("recent_") && v is String -> try {
-                val a = JSONArray(v); val keep = JSONArray()
+                val a = JSONArray(s(key)); val keep = JSONArray() // cifrato sul disco (vaulted): si apre con s(), mai il testo di p.all
                 for (i in 0 until a.length()) a.optJSONObject(i)?.let { if (!adult.watched(it.optString("id")) && it.optString("group") !in adult.series && !AdultFilter.title(it.optString("title"))) keep.put(it) }
-                if (keep.length() != a.length()) e.putString(key, keep.toString())
+                if (keep.length() != a.length()) keep.toString().let { e.putString(key, Vault.seal(it) ?: it) }
             } catch (_: Exception) {}
             (key.startsWith("recentLive_") || key.startsWith("recentLiveB_") || key.startsWith("seen_")) && v is String -> {
                 val seen = key.startsWith("seen_")
