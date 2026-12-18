@@ -9,7 +9,7 @@ http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('e
   if (p.endsWith('/heartbeat')) { const o = { ok: true, rc: JSON.stringify(rc()), rcv: ver() }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
   s.end('{"ok":true}'); }); }).listen(8807);
 const cats = { live: [['1', 'Generali'], ['2', 'XXX Adulti'], ['3', 'Notte Rosa']], vod: [['11', 'Film Azione'], ['12', '+18 Film'], ['13', 'Erotici'], ['14', 'Horror VM18']], series: [['21', 'Serie TV'], ['22', 'Serie XXX']] };
-const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1']];
+const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1'], [7, 'Canale Fermo', '1']];
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
 http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), J = (o) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(o)); };
@@ -21,5 +21,5 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     if (a === 'get_series_info') return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String(900 + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
     return J({ info: {} }); }
   const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop());
-  const d = readFileSync(f), r = /bytes=(\d+)-/.exec(q.headers.range || ''); const from = r ? +r[1] : 0; s.writeHead(r ? 206 : 200, { 'Content-Type': f === 'v.ts' ? 'video/mp2t' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - from, ...(r ? { 'Content-Range': `bytes ${from}-${d.length - 1}/${d.length}` } : {}) }); s.end(d.subarray(from));
+  const d = readFileSync(f === 'v.ts' && /\/7(\.\w+)?$/.test(u.pathname) ? 'fermo.ts' : f), r = /bytes=(\d+)-/.exec(q.headers.range || ''); const from = r ? +r[1] : 0; s.writeHead(r ? 206 : 200, { 'Content-Type': f === 'v.ts' ? 'video/mp2t' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - from, ...(r ? { 'Content-Range': `bytes ${from}-${d.length - 1}/${d.length}` } : {}) }); s.end(d.subarray(from));
 }).listen(8808, () => console.log('pronto'));
