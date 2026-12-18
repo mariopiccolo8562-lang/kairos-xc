@@ -93,7 +93,7 @@ for _ in range(9): seen|=set(txt()); sh('input swipe 800 800 800 300 400'); time
 shot('spenta'); ok('Area riservata' not in seen,'spenta dal pannello: voce sparita'); home(); tap('live',5); t=txt(); ok(not leak(t),'spenta: nessun adulto',leak(t)); ok(any('Notte Rosa' in x for x in t),'parola tolta: la categoria torna',t)
 # «Cancella cronologia adulti»: si rimette a mano una traccia vecchia, il comando la toglie e lascia il resto
 home(); sh(f'am force-stop {P}'); time.sleep(2)
-print('   traccia', sh(f"cd /data/data/{P}/shared_prefs; grep -l recentLive_ *.xml; sed -i '/recentLive_/s/>p1:2/>p1:3\\&#10;p1:2/' $(grep -l recentLive_ *.xml); grep recentLive_ *.xml"))
+print('   traccia', sh(f"cd /data/data/{P}/shared_prefs; grep -l recentLive_ *.xml; sed -i '/"recentLive_/s/">p1:/">p1:3\\&#10;p1:/' $(grep -l recentLive_ *.xml); grep recentLive_ *.xml"))
 home(); time.sleep(20); pr=sh(f'cat /data/data/{P}/shared_prefs/*.xml'); ok('p1:3' in pr,'traccia vecchia rimessa',[x for x in pr.split('\n') if 'recentLive' in x])
 json.dump([{'id':76,'c':'adultclr'}],open('cmd.json','w')); time.sleep(75); pr=sh(f'cat /data/data/{P}/shared_prefs/*.xml'); ok('p1:3' not in pr and 'p1:2' in pr,'comando: via gli adulti, i normali restano',[x for x in pr.split('\n') if 'p1:' in x])
 ok('cronologia adulti cancellata' in open('srv.log').read(),'comando confermato al pannello')
