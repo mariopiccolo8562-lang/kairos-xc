@@ -39,6 +39,8 @@ object Updater {
 
     private val busy = AtomicBoolean(false)
     private val checking = AtomicBoolean(false)
+    /** «Aggiorna ora» premuto, controllo in corso: un secondo tocco non apre due volte l'installazione */
+    private val nowBusy = AtomicBoolean(false)
     /** versione nuova trovata e non ancora installata */
     @Volatile var pending: Upd? = null
         private set
@@ -464,6 +466,7 @@ object Updater {
     fun now(a: Activity) {
         if (!UpdGate.canOffer(Store.updMode)) { Ui.toast(UpdGate.MANAGED); return } // «Bloccati» (UpdGate): il pannello non lo chiede, ma per sicurezza
         if (busy.get()) { installWhenReady = true; Ui.toast("La versione nuova si sta già scaricando: l'installazione parte appena è pronta"); return }
+        if (!nowBusy.compareAndSet(false, true)) return // già premuto: si sta controllando il file
         Ui.toast("Cerco la versione nuova…")
         bg {
             val apk = try { Panel.update()?.optJSONObject("apk") } catch (_: Exception) { null }
@@ -471,7 +474,11 @@ object Updater {
             val url = apk?.optString("url", "") ?: ""
             val ver = apk?.optString("version", "") ?: ""
             val sha = UpdFeed.sha(apk?.optString("sha256", ""))
+            // 4.1.13: file già scaricato → si controlla qui, in sottofondo. Prima sul thread principale: sulle chiavette lente l'app restava
+            // ferma anche 8 secondi proprio sulla schermata dell'aggiornamento. Se intanto si sta scaricando il file non si tocca
+            val done = if (code > BuildConfig.VERSION_CODE && url.startsWith("https://") && !busy.get()) try { staged(Upd(code, ver, url, sha)) } catch (_: Throwable) { null } else null
             ui {
+                nowBusy.set(false)
                 if (a.isFinishing) return@ui
                 if (code > BuildConfig.VERSION_CODE && url.startsWith("https://")) {
                     val u = Upd(code, ver, url, sha)
@@ -479,7 +486,7 @@ object Updater {
                     if (pending?.code != code || pending?.sha != sha) { ready = null; prefetchFailed = 0 }
                     pending = u
                     Store.saveUpd(u.code, u.ver, u.url, u.sha)
-                    staged(u)?.let { ready = it }
+                    if (done != null) ready = done
                     download(a, url)
                 } else Ui.toast(if (apk == null) "Non riesco a scaricare adesso: controlla la connessione e riprova" else "Hai già l'ultima versione: chiudi e riapri l'app")
             }

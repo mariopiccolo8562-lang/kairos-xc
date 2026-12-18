@@ -12,6 +12,8 @@ appena accede chiede di cambiarlo», «non deve restare né le parole e né la c
 - Comando del pannello **«Cancella cronologia adulti»** (`adultclr`): via solo i contenuti per adulti, in tutti i profili.
 - **Immagine ferma in diretta**: se dopo l'altra versione l'immagine è ancora ferma (audio che va), si prova VLC prima di «Canale non disponibile».
   Vale anche con il lettore su «ExoPlayer», tranne sulle chiavette da 1 GB.
+- **Chiusura improvvisa col DNS cifrato**: un collegamento chiuso a metà («Socket is closed») non chiude più l'app.
+- **Aggiornamento**: il file scaricato si controlla in sottofondo; prima le chiavette lente restavano ferme anche 8 secondi.
 - Voci del pannello: `x.area` (off = niente area e niente adulti), `x.areaCat` (altre categorie da nascondere). Il vecchio «Controllo genitori»
   (`o.lockAdult`) non serve più da questa versione.
 
