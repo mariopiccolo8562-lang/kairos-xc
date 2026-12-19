@@ -48,20 +48,26 @@ def apre(): return re.findall(r'^APRE (\S+) (\S+)',open('srv.log').read(),re.M)
 def bright(b):
     sh('screencap -p /sdcard/s.png'); open('s.png','wb').write(adb('exec-out','cat','/sdcard/s.png'))
     w,h=b[2]-b[0],b[3]-b[1]
-    r=sp.run(['ffmpeg','-v','error','-i','s.png','-vf',f'crop={w//2}:{h//2}:{b[0]+w//4}:{b[1]+h//4},scale=8:8,format=gray','-f','rawvideo','-'],capture_output=True).stdout
-    return sum(r)/max(1,len(r))
+    r=sp.run(['ffmpeg','-v','error','-i','s.png','-vf',f'crop={w//2}:{h//2}:{b[0]+w//4}:{b[1]+h//4},scale=32:18,format=gray','-f','rawvideo','-'],capture_output=True).stdout
+    return r
+def m(r): return sum(r)/max(1,len(r))
 res={}
 for name,x in [('ottimale',{}),('medio',{'p.start':'5'}),('piano',{'p.start':'8','lite':'max'})]:
     start(x); box=[a for a in nodes() if a[1]=='pbox']; print(name,'riquadro',box[:1])
     c=[a for a in nodes() if a[0]=='Canale Due']
     if not box or not c: ok(False,name+': lista',txt()[:30]); continue
-    base=bright(box[0][2]); n0=len(apre()); b=c[0][2]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); t0=None; v=[]
+    base=m(bright(box[0][2])); n0=len(apre()); b=c[0][2]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); t0=None; v=[]
     end=time.time()+30
-    while time.time()<end:
-        q=bright(box[0][2]); v.append(round(q))
-        if abs(q-base)>35 and q>70: t0=time.time(); break
+    f0=None; ti=None
+    while time.time()<end: # prima immagine (ferma, la scorta si riempie), poi il momento in cui il video parte davvero
+        r=bright(box[0][2]); q=m(r); now=time.time()
+        if f0 is None:
+            if abs(q-base)>35 and q>70: f0=r; ti=now
+            continue
+        v.append(round(diff(r,f0),1))
+        if v[-1]>0.4: t0=now; break
     o=apre()[n0:]; res[name]=round(t0-float(o[0][1]),1) if t0 and o else None
-    print('  ',name,'prima immagine dopo',res[name],'s',o,round(base),v[-8:]); shot(name+'-anteprima')
+    print('  ',name,'immagine dopo',round(ti-float(o[0][1]),1) if ti and o else None,'s, parte dopo',res[name],'s',o,round(base),v[-8:]); shot(name+'-anteprima')
     time.sleep(3); tap('Canale Due',6); o2=apre()[n0:]; d,a=moving(name+'-intero')
     ok('PlayerOver' in cur(),name+': schermo intero dall anteprima',cur()); ok(len(o2)==len(o),name+': nessun collegamento nuovo',o2); ok(d>1,name+': si muove',d)
     time.sleep(25); d,a=moving(name+'-dopo'); ok(d>1 and len(apre()[n0:])==len(o),name+': dopo 25 s continua, stesso collegamento',[d,apre()[n0:]])
