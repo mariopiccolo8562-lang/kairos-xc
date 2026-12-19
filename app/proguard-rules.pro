@@ -10,3 +10,8 @@
 
 # App bloccata (Watchdog, 23 novembre 2026): file e riga nelle chiamate mandate al pannello
 -keepattributes SourceFile,LineNumberTable
+
+# VLC (4.1.19, 19 dicembre 2026): libvlcjni cerca per nome queste classi (IMedia$Track, MediaPlayer$Title, Dialog…). Senza questa regola la
+# compattazione le toglieva: con il lettore VLC la libreria non si caricava, l'app moriva e Android la riapriva all'infinito (schermo nero)
+-keep class org.videolan.** { *; }
+-dontwarn org.videolan.**
