@@ -12,12 +12,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** «TEMI» (4.1.17): i sei stili con la loro anteprima e, dalla 4.1.18, i temi con la foto che il titolare lascia scegliere; OK e l'app si
+/** «TEMI» (4.1.17): gli stili con la loro anteprima e, dalla 4.1.18, i temi con la foto che il titolare lascia scegliere; OK e l'app si
  *  ridisegna subito. Vedi [Temi] */
 class TemiActivity : BaseActivity() {
     companion object {
         private val THUMB = mapOf("classico" to R.drawable.th_classico, "fuoco" to R.drawable.th_fuoco, "neon" to R.drawable.th_neon,
-            "orbita" to R.drawable.th_orbita, "titanio" to R.drawable.th_titanio, "matrix" to R.drawable.th_matrix)
+            "orbita" to R.drawable.th_orbita, "titanio" to R.drawable.th_titanio, "matrix" to R.drawable.th_matrix, "horror" to R.drawable.th_horror)
         /** Home da capo, con i colori nuovi; sotto non resta niente disegnato con quelli vecchi */
         fun home(a: Activity) {
             a.startActivity(Intent(a, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))

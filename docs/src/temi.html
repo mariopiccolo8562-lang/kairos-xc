@@ -8,7 +8,8 @@ const TH={
  neon:{a:'#19E3FF',b:'#FF2BD6',tr:'4px',sh:'hex',n:'NEON CITY'},
  orbita:{a:'#7C5CFF',b:'#31C8FF',tr:'20px',sh:'caps',n:'ORBITA'},
  titanio:{a:'#FFD36B',b:'#C98A1E',tr:'2px',sh:'cut',n:'TITANIO ORO'},
- matrix:{a:'#3DFF9A',b:'#00B86B',tr:'0px',sh:'skew',n:'MATRIX'}};
+ matrix:{a:'#3DFF9A',b:'#00B86B',tr:'0px',sh:'skew',n:'MATRIX'},
+ horror:{a:'#FF2A2A',b:'#8D0C12',tr:'26px 26px 7px 7px',sh:'tomb',n:'HORROR'}};
 const t=TH[T],bg=document.getElementById('bg'),b2=document.getElementById('bg2'),o=document.getElementById('o');
 
 if(P==='bg'||P==='app'){
@@ -22,6 +23,10 @@ if(T=='orbita'){bg.style.background='radial-gradient(700px 420px at 78% 12%,#3a2
 if(T=='titanio'){bg.style.background='linear-gradient(115deg,#0c0d10,#1b1d22 45%,#0a0b0d)';let g='';for(let i=0;i<60;i++)g+=`<path d="M${i*34-600} 540L${i*34-60} 0" stroke="#fff" opacity="${i%5?'.018':'.05'}" stroke-width="${i%5?1:9}"/>`;g+='<path d="M0 418L300 418L340 378H620L660 418H960" stroke="#ffd36b" fill=none opacity=".55"/><path d="M0 426L304 426L344 386H616L656 426H960" stroke="#ffd36b" fill=none opacity=".2"/>';svgbg(g)}
 if(T=='matrix'){bg.style.background='radial-gradient(600px 380px at 50% 45%,#063a24,#020a07 75%)';let g='',r=5;for(let c=0;c<64;c++){r=(r*41+19)%997;const n=6+r%16,y0=r%300;for(let k=0;k<n;k++){g+=`<text x=${c*15+2} y=${(y0+k*15)%540} font-size=12 font-family="monospace" fill="#3dff9a" opacity="${(.04+k/n*.28).toFixed(2)}">${'01アカサ7ﾘ3ﾎ9'[(r+k*7)%10]}</text>`}}svgbg(g)}
 
+/* Horror (4.1.19): la foto della città abbandonata già scelta dal titolare (horror.jpg), più buia ai bordi, con nebbia e pipistrelli */
+if(T=='horror'){bg.style.background='radial-gradient(60% 60% at 50% 42%,rgba(150,0,0,.22),rgba(0,0,0,.55) 100%),url(horror.jpg) center/cover';let g='<defs><radialGradient id=n><stop stop-color="#c8c8d2" stop-opacity=".3"/><stop offset=1 stop-color="#c8c8d2" stop-opacity="0"/></radialGradient></defs><ellipse cx=240 cy=455 rx=420 ry=70 fill="url(#n)"/><ellipse cx=700 cy=468 rx=460 ry=62 fill="url(#n)"/>';
+ for(const[x,y,s,r]of[[410,92,1.15,-8],[475,70,.75,10],[550,104,.95,6],[345,118,.65,-14]])g+=`<path transform="translate(${x} ${y}) rotate(${r}) scale(${s})" opacity=".85" fill="#050305" d="M20 6l2-3 1 3c4-5 10-5 17-3-4 2-5 5-5 8-3-2-6-1-8 1-2-1-5 0-7 4-2-4-5-5-7-4-2-2-5-3-8-1 0-3-1-6-5-8 7-2 13-2 17 3l1-3z"/>`;svgbg(g)}
+
  if(P==='app'){document.body.style.background='#000';for(const e of[bg,b2]){e.style.filter='blur(14px) saturate(.8)';e.style.opacity=e===bg?.42:.28;e.style.inset='-30px'}}
 }else{
 const G=`<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${t.a}"/><stop offset="1" stop-color="${t.b}"/></linearGradient></defs>`;
@@ -32,13 +37,18 @@ const BI=[big('<path stroke="url(#g)" d="M14 18h30l8 8v20H20l-8-8V20z" fill="#ff
 const CL={hex:'polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)',cut:'polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)',skew:'polygon(16% 0,100% 0,84% 100%,0 100%)'};
 const RAD={round:'34px',caps:'100px'};
 
-const S={round:[196,206],hex:[208,232],caps:[178,250],cut:[210,206],skew:[236,206]}[t.sh];
-if(P==='card'){const[w,h]=S,f=F,cl=CL[t.sh]?`clip-path:${CL[t.sh]}`:`border-radius:${RAD[t.sh]}`;
+const S={round:[196,206],hex:[208,232],caps:[178,250],cut:[210,206],skew:[236,206],tomb:[200,226]}[t.sh];
+/* lapide: arco in alto, base più larga; sangue che cola dal bordo e due crepe. Stesse misure di Temi.path("horror") */
+if(P==='card'&&t.sh==='tomb'){const[w,h]=S,f=F,X=v=>(w*v).toFixed(1),Y=v=>(h*v).toFixed(1);
+ const p=`M${X(.035)} ${Y(.905)}V${Y(.36)}C${X(.035)} ${Y(.08)} ${X(.28)} 0 ${X(.5)} 0C${X(.72)} 0 ${X(.965)} ${Y(.08)} ${X(.965)} ${Y(.36)}V${Y(.905)}H${w}V${h}H0V${Y(.905)}Z`;
+ let d='';for(const[x,L,r]of f?[[.2,30,3.4],[.27,17,2.3],[.35,38,3],[.43,22,2.2],[.5,44,3.8],[.58,20,2.4],[.65,33,3.2],[.73,15,2.2],[.8,36,3.2]]:[[.22,20,2.8],[.33,27,2.4],[.46,15,2.2],[.55,30,3],[.68,17,2.4],[.79,25,2.8]]){const u=Math.abs(x-.5)/.465,y=h*.36*(1-Math.sqrt(1-u*u))*.86,c=w*x;d+=`<path d="M${c-r*2.6} -6L${c+r*2.6} -6L${c+r*2.6} ${y+1}Q${c+r} ${y+5} ${c+r} ${y+L}A${r} ${r} 0 0 1 ${c-r} ${y+L}Q${c-r} ${y+5} ${c-r*2.6} ${y+1}Z"/><circle cx="${c-r*.3}" cy="${y+L}" r="${r*.35}" fill="#fff" opacity=".35"/>`}
+ o.innerHTML=`<div style="position:absolute;left:24px;top:24px;filter:drop-shadow(0 0 ${f?16:7}px ${f?'#ff2a2abb':'#000000cc'})"><svg width=${w} height=${h} style="overflow:visible"><defs><clipPath id=k><path d="${p}"/></clipPath><linearGradient id=q x2=0 y2=1><stop stop-color="${f?'#8d0c12':'#2c2a30'}"/><stop offset=1 stop-color="${f?'#2a0608':'#0c0a0d'}"/></linearGradient></defs><path d="${p}" fill="url(#q)" opacity=".97"/><g clip-path="url(#k)"><g fill="${f?'#e3121a':'#8e1016'}">${d}</g><path d="M${X(.87)} ${Y(.44)}l-9 13 6 9-11 16M${X(.12)} ${Y(.6)}l9 10-4 12" stroke="#000" stroke-opacity=".6" stroke-width="1.500" fill="none"/></g><path d="${p}" fill="none" stroke="${f?'#ff3232':'#8a1a1e'}" stroke-width="${f?3:2}"/></svg></div>`}
+else if(P==='card'){const[w,h]=S,f=F,cl=CL[t.sh]?`clip-path:${CL[t.sh]}`:`border-radius:${RAD[t.sh]}`;
  o.innerHTML=`<div style="position:absolute;left:24px;top:24px;width:${w}px;height:${h}px;filter:drop-shadow(0 0 ${f?16:7}px ${t.a}${f?'bb':'44'})"><div style="position:absolute;inset:0;${cl};background:linear-gradient(135deg,${t.a},${t.b});opacity:${f?1:.6}"></div><div style="position:absolute;inset:2.5px;${cl};background:${f?`linear-gradient(160deg,color-mix(in srgb,${t.a} 42%,#0a0612),color-mix(in srgb,${t.b} 34%,#0a0612))`:'linear-gradient(170deg,#1a1626f2,#0a0812f2)'}"></div></div>`}
-if(P==='tile'){const k=t.sh==='skew'?'polygon(6% 0,100% 0,94% 100%,0 100%)':['cut','hex'].includes(t.sh)?'polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)':'';
+if(P==='tile'){const k=t.sh==='skew'?'polygon(6% 0,100% 0,94% 100%,0 100%)':['cut','hex'].includes(t.sh)?'polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)':'',tb=t.sh==='tomb';
  const c=k?`clip-path:${k}`:`border-radius:${t.tr}`;
- o.innerHTML=`<div style="position:absolute;inset:1px;${c};background:${F?`linear-gradient(135deg,#fff,${t.a})`:k?`linear-gradient(${t.a}77,${t.b}55)`:'#ffffff40'}"></div><div style="position:absolute;inset:${F?3:2}px;${c};background:${F?`linear-gradient(160deg,color-mix(in srgb,${t.a} 55%,#0a0612),color-mix(in srgb,${t.b} 50%,#0a0612))`:k?`linear-gradient(color-mix(in srgb,${t.a} 28%,#0a0612e6),color-mix(in srgb,${t.b} 20%,#0a0612e6))`:'linear-gradient(#2b2735e6,#15121ce6)'}"></div>`}
-if(P==='ic'){let x=BI[N];if(F&&T==='classico')x=x.replaceAll('url(#g)','#fff').replace('fill="#ffffff10"','fill="#00000022"');
+ o.innerHTML=`<div style="position:absolute;inset:1px;${c};background:${F?`linear-gradient(135deg,#fff,${t.a})`:k||tb?`linear-gradient(${t.a}77,${t.b}55)`:'#ffffff40'}"></div><div style="position:absolute;inset:${F?3:2}px;${c};background:${F?`linear-gradient(160deg,color-mix(in srgb,${t.a} 55%,#0a0612),color-mix(in srgb,${t.b} 50%,#0a0612))`:k||tb?`linear-gradient(color-mix(in srgb,${t.a} 28%,#0a0612e6),color-mix(in srgb,${t.b} 20%,#0a0612e6))`:'linear-gradient(#2b2735e6,#15121ce6)'}"></div>`}
+if(P==='ic'){let x=BI[N];if(F&&T==='classico')x=x.replaceAll('url(#g)','#fff').replace('fill="#ffffff10"','fill="#00000022"');if(T==='horror')x=x.replaceAll('url(#g)','#fff'); // rosso su rosso non si leggerebbe
  o.innerHTML=`<div style="position:absolute;inset:6px;filter:drop-shadow(0 0 5px ${F&&T==='classico'?'#00000088':t.a+'aa'})">${x.replace('<svg','<svg width=84 height=84')}</div>`}
 }
 </script>

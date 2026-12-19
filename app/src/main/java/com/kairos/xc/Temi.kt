@@ -26,6 +26,7 @@ object Temi {
         T("orbita", "Orbita", 903, 226, 298, 42),
         T("titanio", "Titanio oro", 904, 258, 254, 34),
         T("matrix", "Matrix", 905, 284, 254, 14),
+        T("horror", "Horror", 906, 248, 274, 30), // 4.1.19 (il titolare: «nella xc mi proponi un tema horror»): tre lapidi
     )
     const val GLOW = 24
 
@@ -85,6 +86,11 @@ object Temi {
             "neon" -> poly(.5f, 0f, 1f, .25f, 1f, .75f, .5f, 1f, 0f, .75f, 0f, .25f)
             "titanio" -> poly(.14f, 0f, .86f, 0f, 1f, .14f, 1f, .86f, .86f, 1f, .14f, 1f, 0f, .86f, 0f, .14f)
             "matrix" -> poly(.16f, 0f, 1f, 0f, .84f, 1f, 0f, 1f)
+            "horror" -> { // lapide: arco in alto, base più larga (stesse misure di temi.html)
+                fun x(f: Float) = l + w * f; fun y(f: Float) = t + h * f
+                p.moveTo(x(.035f), y(.905f)); p.lineTo(x(.035f), y(.36f)); p.cubicTo(x(.035f), y(.08f), x(.28f), y(0f), x(.5f), y(0f))
+                p.cubicTo(x(.72f), y(0f), x(.965f), y(.08f), x(.965f), y(.36f)); p.lineTo(x(.965f), y(.905f)); p.lineTo(x(1f), y(.905f)); p.lineTo(x(1f), y(1f)); p.lineTo(x(0f), y(1f)); p.lineTo(x(0f), y(.905f)); p.close()
+            }
             else -> { val k = (if (id == "orbita") 100f else 34f) * dp; val q = minOf(k, w / 2, h / 2); p.addRoundRect(android.graphics.RectF(l, t, r, b), q, q, Path.Direction.CW) }
         }
         return p

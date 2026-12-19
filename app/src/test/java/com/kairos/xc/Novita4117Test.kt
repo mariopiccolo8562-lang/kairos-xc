@@ -10,7 +10,7 @@ class Novita4117Test {
     @Test fun temiSpentiDiSerieNelleUfficiali() {
         assertFalse(Temi.on(null, false)); assertTrue(Temi.on(null, true))
         assertTrue(Temi.on("on", false)); assertFalse(Temi.on("off", true))
-        assertEquals(6, Temi.ALL.size); assertEquals(6, Temi.ALL.map { it.mcc }.toSet().size)
+        assertEquals(7, Temi.ALL.size); assertEquals(906, Temi.of("horror").mcc); assertEquals(7, Temi.ALL.map { it.mcc }.toSet().size)
         assertEquals("classico", Temi.of("sconosciuto").id); assertEquals(902, Temi.of("neon").mcc)
     }
     @Test fun chiusuraDaSola() {

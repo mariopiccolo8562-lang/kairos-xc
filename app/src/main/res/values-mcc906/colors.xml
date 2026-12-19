@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tema «horror» (generato da docs/src/temi.py) -->
+<resources>
+    <color name="bg">#100A0B</color>
+    <color name="surface">#E61A1111</color>
+    <color name="surface2">#231617</color>
+    <color name="surface3">#2D1D1E</color>
+    <color name="line">#352223</color>
+    <color name="text2">#EFECEC</color>
+    <color name="muted">#C4B6B7</color>
+    <color name="dim">#967E80</color>
+    <color name="accent">#FF3B3B</color>
+    <color name="accent2">#C4161C</color>
+    <color name="on_accent_soft">#EBE6E7</color>
+    <color name="live">#FF2D6F</color>
+    <color name="overlay">#E6100A0B</color>
+    <color name="badge">#CC100A0B</color>
+    <color name="fill1">#A8141A</color>
+    <color name="fill2">#6E0C10</color>
+    <color name="accent_glow">#CCFF3B3B</color>
+    <color name="accent_half">#80FF3B3B</color>
+    <color name="fill_edge">#FF630C0F</color>
+    <color name="p_00170a14">#00100A0B</color>
+    <color name="p_b3170a14">#B3100A0B</color>
+    <color name="p_e61e101a">#E6160E0F</color>
+    <color name="p_e6402638">#E6322021</color>
+    <color name="p_f2170a14">#F2100A0B</color>
+    <color name="p_f2221320">#F21A1111</color>
+    <color name="p_f2301b2c">#F2251718</color>
+    <color name="p_ff120810">#FF0D0808</color>
+    <color name="p_ff170a14">#FF100A0B</color>
+    <color name="p_ff20121d">#FF181010</color>
+    <color name="p_ff241420">#FF1B1112</color>
+    <color name="p_ff2e1b2b">#FF241718</color>
+    <color name="p_ff331c2c">#FF271919</color>
+    <color name="p_ff3a2336">#FF2D1D1E</color>
+    <color name="p_ff4a2a40">#FF392425</color>
+    <color name="p_ff8a7a86">#FF8E7677</color>
+    <color name="p_ffc7b3c0">#FFC4B6B7</color>
+    <color name="p_ffe6dde3">#FFE4DFDF</color>
+</resources>
