@@ -24,6 +24,9 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1));
   const ch = u.pathname.split('/').pop().split('.')[0];
+  if (process.env.CASI === 'livelli' && f === 'v.ts') { // velocita vera: un secondo di video al secondo
+    const v = readFileSync('v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
+    const it = setInterval(() => { if (o >= v.length || s.destroyed) { clearInterval(it); return s.end(); } s.write(v.subarray(o, o + step)); o += step; }, 1000); q.on('close', () => clearInterval(it)); return; }
   if (ch === '12') { s.writeHead(451); return s.end(); }
   if (ch === '13' && existsSync('cade.txt') && readFileSync('cade.txt', 'utf8') === '0') { s.writeHead(512); return s.end(); }
   if (ch === '13' && existsSync('cade.txt')) { // va a velocita vera, poi il server lo rifiuta
