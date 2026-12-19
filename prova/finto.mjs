@@ -27,7 +27,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   const ch = u.pathname.split('/').pop().split('.')[0];
   if (process.env.CASI === 'blocchi' && f === 'v.ts' && ch !== '12') { // velocita vera; 11 = la prima volta tace dopo 20 s; 31 = tace 9 s ogni 15
     globalThis.volte = globalThis.volte || {}; const k = volte[ch] = (volte[ch] || 0) + 1, v = readFileSync('v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = 0, sec = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
-    const it = setInterval(() => { sec++; if (o >= v.length || s.destroyed) { clearInterval(it); return s.end(); } if (ch === '11' && k === 1 && sec > 20) return; if (ch === '31' && sec % 24 >= 15) return; const n = sec === 1 ? 4 : 1; s.write(v.subarray(o, o + step * n)); o += step * n; }, 1000); q.on('close', () => clearInterval(it)); return; }
+    const it = setInterval(() => { sec++; if (o >= v.length || s.destroyed) { clearInterval(it); return s.end(); } if (ch === '11' && k === 1 && sec > 20) return; if (ch === '31' && sec % 35 >= 15) return; const n = sec === 1 ? 4 : 1; s.write(v.subarray(o, o + step * n)); o += step * n; }, 1000); q.on('close', () => clearInterval(it)); return; }
   if (process.env.CASI === 'livelli' && f === 'v.ts') { // velocita vera: un secondo di video al secondo
     const v = readFileSync('v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
     const it = setInterval(() => { if (o >= v.length || s.destroyed) { clearInterval(it); return s.end(); } s.write(v.subarray(o, o + step)); o += step; }, 1000); q.on('close', () => clearInterval(it)); return; }
