@@ -390,6 +390,13 @@ object Panel {
         c in 200..299 && j?.optBoolean("ok", false) == true
     } catch (_: Exception) { false }
 
+    /** «Chiedi al fornitore»: act = list | send. Solleva [Err] con il testo del pannello se non va */
+    fun chat(act: String, text: String = ""): List<Chat.Msg> {
+        val (c, j) = post("/api/player/chat", auth().put("act", act).put("text", text.take(300)), 8_000, 12_000)
+        if (c !in 200..299 || j == null) throw Err(j?.optString("error")?.ifEmpty { null } ?: "Il fornitore non è raggiungibile adesso: riprova tra poco")
+        return Chat.parse(j)
+    }
+
     /** limite di visioni contemporanee: null = si può guardare, altrimenti il messaggio */
     fun stream(state: String, title: String): String? {
         val acc = this.state?.account ?: return null

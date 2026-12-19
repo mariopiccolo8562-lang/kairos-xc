@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tema «orbita» (generato da docs/src/temi.py) -->
+<resources>
+    <color name="bg">#070918</color>
+    <color name="surface">#E60C0F28</color>
+    <color name="surface2">#0F1435</color>
+    <color name="surface3">#141A44</color>
+    <color name="line">#171E50</color>
+    <color name="text2">#E9EAF2</color>
+    <color name="muted">#ADB1CD</color>
+    <color name="dim">#6D75A7</color>
+    <color name="accent">#9B82FF</color>
+    <color name="accent2">#31C8FF</color>
+    <color name="on_accent_soft">#E3E4EE</color>
+    <color name="live">#FF2D6F</color>
+    <color name="overlay">#E6070918</color>
+    <color name="badge">#CC070918</color>
+    <color name="fill1">#6446E8</color>
+    <color name="fill2">#1C78B8</color>
+    <color name="accent_glow">#CC9B82FF</color>
+    <color name="accent_half">#809B82FF</color>
+    <color name="fill_edge">#FF3B2988</color>
+    <color name="p_00170a14">#00070918</color>
+    <color name="p_b3170a14">#B3070918</color>
+    <color name="p_e61e101a">#E60A0D22</color>
+    <color name="p_e6402638">#E6161D4B</color>
+    <color name="p_f2170a14">#F2070918</color>
+    <color name="p_f2221320">#F20B0F27</color>
+    <color name="p_f2301b2c">#F2101537</color>
+    <color name="p_ff120810">#FF060713</color>
+    <color name="p_ff170a14">#FF070918</color>
+    <color name="p_ff20121d">#FF0B0E25</color>
+    <color name="p_ff241420">#FF0C1029</color>
+    <color name="p_ff2e1b2b">#FF101536</color>
+    <color name="p_ff331c2c">#FF11163A</color>
+    <color name="p_ff3a2336">#FF141A44</color>
+    <color name="p_ff4a2a40">#FF192155</color>
+    <color name="p_ff8a7a86">#FF636BA1</color>
+    <color name="p_ffc7b3c0">#FFADB1CD</color>
+    <color name="p_ffe6dde3">#FFDADCE9</color>
+</resources>

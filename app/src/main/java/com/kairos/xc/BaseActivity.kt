@@ -142,6 +142,14 @@ abstract class BaseActivity : Activity() {
     /** lo stato dal pannello è cambiato: prima lo scudo, poi la schermata */
     fun stateChanged() { shieldRefresh(); onStateChanged() }
 
+    /** tema scelto dal cliente (vedi [Temi]): colori e immagini di tutta la schermata */
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        try { Temi.config()?.let { applyOverrideConfiguration(it) } } catch (_: Throwable) {}
+    }
+
+    override fun onUserInteraction() { super.onUserInteraction(); Idle.touch() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // dopo una chiusura forzata di Android (poca memoria) si riparte dall'ultimo stato salvato

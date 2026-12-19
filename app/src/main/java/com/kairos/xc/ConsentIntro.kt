@@ -24,8 +24,7 @@ object ConsentIntro {
                 .setCancelable(false)
                 .setOnDismissListener { showing = false }
                 .setPositiveButton("Continua") { d, _ -> d.dismiss(); launch() }
-                .show()
-                .getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus()
+                .show().also { Ui.buttons(it) }
         } catch (_: Exception) { launch() }
     }
 }

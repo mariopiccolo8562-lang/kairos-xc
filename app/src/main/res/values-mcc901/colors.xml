@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tema «fuoco» (generato da docs/src/temi.py) -->
+<resources>
+    <color name="bg">#140A13</color>
+    <color name="surface">#E621101F</color>
+    <color name="surface2">#2C1629</color>
+    <color name="surface3">#391C34</color>
+    <color name="line">#43213D</color>
+    <color name="text2">#F0EBEF</color>
+    <color name="muted">#C7B3C4</color>
+    <color name="dim">#9C7896</color>
+    <color name="accent">#FF8A2B</color>
+    <color name="accent2">#FF2D6F</color>
+    <color name="on_accent_soft">#ECE5EB</color>
+    <color name="live">#FF2D6F</color>
+    <color name="overlay">#E6140A13</color>
+    <color name="badge">#CC140A13</color>
+    <color name="fill1">#E65A12</color>
+    <color name="fill2">#E0265F</color>
+    <color name="accent_glow">#CCFF8A2B</color>
+    <color name="accent_half">#80FF8A2B</color>
+    <color name="fill_edge">#FF87350B</color>
+    <color name="p_00170a14">#00140A13</color>
+    <color name="p_b3170a14">#B3140A13</color>
+    <color name="p_e61e101a">#E61C0E1A</color>
+    <color name="p_e6402638">#E63F1F3A</color>
+    <color name="p_f2170a14">#F2140A13</color>
+    <color name="p_f2221320">#F221101E</color>
+    <color name="p_f2301b2c">#F22E172A</color>
+    <color name="p_ff120810">#FF10080F</color>
+    <color name="p_ff170a14">#FF140A13</color>
+    <color name="p_ff20121d">#FF1F0F1C</color>
+    <color name="p_ff241420">#FF231120</color>
+    <color name="p_ff2e1b2b">#FF2D1629</color>
+    <color name="p_ff331c2c">#FF31182D</color>
+    <color name="p_ff3a2336">#FF391C35</color>
+    <color name="p_ff4a2a40">#FF482342</color>
+    <color name="p_ff8a7a86">#FF956F8F</color>
+    <color name="p_ffc7b3c0">#FFC7B3C4</color>
+    <color name="p_ffe6dde3">#FFE6DDE5</color>
+</resources>

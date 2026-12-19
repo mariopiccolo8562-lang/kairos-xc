@@ -90,6 +90,10 @@ object Remote {
     val areaOn: Boolean get() = str("x.area") != "off"
     /** parti di nome delle categorie per adulti che l'app non riconosce da sola (voce «x.areaCat») */
     val areaCats: String get() = if (rc().isNull("x.areaCat")) "" else rc().optString("x.areaCat", "")
+    /** 4.1.17: temi, «Chiedi al fornitore» e chiusura da sola. Nelle versioni ufficiali li accende il pannello, TV per TV */
+    val temi: Boolean get() = Temi.on(str("x.temi"), BuildConfig.PROVA)
+    val chiedi: Boolean get() = str("x.chiedi") == "on"
+    val idleMin: Int get() = Idle.minutes(str("x.idle"), BuildConfig.PROVA)
     fun imposed(k: String): Boolean = str(k) != null
     /** voce accesa dal pannello (on) */
     fun flag(k: String): Boolean = str(k) == "on"
@@ -197,6 +201,8 @@ object Remote {
         .put("p.start", player("p.start", "auto"))
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())
+        .put("theme", Temi.cur.id)
+        .put("x.temi", if (temi) "on" else "off").put("x.chiedi", if (chiedi) "on" else "off").put("x.idle", if (idleMin > 0) "$idleMin" else "off")
         .put("inst", if (canInstall()) "on" else "off")
 
     /* ---------------- comandi ---------------- */
@@ -225,6 +231,7 @@ object Remote {
         // «Pulizia automatica» del pannello (voce «clean», ogni tot giorni): mai mentre si guarda (vedi AutoClean)
         try { AutoClean.tick(App.I, str("clean"), Pulse.watching != null || App.isPlayer(App.top)) } catch (_: Throwable) {}
         // «Invia aggiornamento» dal pannello (o aggiornamento automatico scelto dal fornitore)
+        if (j.has("chat")) Chat.beat(j.optLong("chat", 0))
         val upd = j.optLong("upd", 0)
         if (upd > 0 && upd != Store.updSeen) { Store.updSeen = upd; Updater.fromPanel() }
         val cmds = j.optJSONArray("cmds") ?: return
@@ -382,6 +389,9 @@ object Remote {
         try { App.I.startActivity(i) } catch (t: Throwable) { Log.w("KairosXC", "restart", t); closing = false; return }
         App.main.postDelayed({ exitProcess(0) }, 200)
     }
+
+    /** chiusura decisa dall'app ([Idle]): come il comando «exit» del pannello, prima il «vado via» */
+    fun exitNow() { if (closing) return; Pulse.leave(1_500) { quit() } }
 
     /** chiusura: tutte le schermate, poi il processo (con una schermata rimasta aperta Android riaprirebbe l'app) */
     private fun quit() {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icone nuove dei cerchi (4.1.17, docs/src/temi.html): bianche sul cerchio arancione selezionato -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:drawable="@drawable/hn_0_1" />
+    <item android:state_pressed="true" android:drawable="@drawable/hn_0_1" />
+    <item android:drawable="@drawable/hn_0_0" />
+</selector>

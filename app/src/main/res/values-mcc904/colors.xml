@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tema «titanio» (generato da docs/src/temi.py) -->
+<resources>
+    <color name="bg">#0E0F11</color>
+    <color name="surface">#E617191C</color>
+    <color name="surface2">#1F2126</color>
+    <color name="surface3">#272A30</color>
+    <color name="line">#2E3138</color>
+    <color name="text2">#EDEDEE</color>
+    <color name="muted">#BABCC0</color>
+    <color name="dim">#85888F</color>
+    <color name="accent">#FFD36B</color>
+    <color name="accent2">#E0A63A</color>
+    <color name="on_accent_soft">#E7E8EA</color>
+    <color name="live">#FF2D6F</color>
+    <color name="overlay">#E60E0F11</color>
+    <color name="badge">#CC0E0F11</color>
+    <color name="fill1">#9A6A12</color>
+    <color name="fill2">#6E470B</color>
+    <color name="accent_glow">#CCFFD36B</color>
+    <color name="accent_half">#80FFD36B</color>
+    <color name="fill_edge">#FF5B3E0B</color>
+    <color name="p_00170a14">#000E0F11</color>
+    <color name="p_b3170a14">#B30E0F11</color>
+    <color name="p_e61e101a">#E6141518</color>
+    <color name="p_e6402638">#E62C2E35</color>
+    <color name="p_f2170a14">#F20E0F11</color>
+    <color name="p_f2221320">#F217181C</color>
+    <color name="p_f2301b2c">#F2202227</color>
+    <color name="p_ff120810">#FF0B0C0E</color>
+    <color name="p_ff170a14">#FF0E0F11</color>
+    <color name="p_ff20121d">#FF15171A</color>
+    <color name="p_ff241420">#FF18191D</color>
+    <color name="p_ff2e1b2b">#FF1F2126</color>
+    <color name="p_ff331c2c">#FF222429</color>
+    <color name="p_ff3a2336">#FF282A31</color>
+    <color name="p_ff4a2a40">#FF32353D</color>
+    <color name="p_ff8a7a86">#FF7C8088</color>
+    <color name="p_ffc7b3c0">#FFBABCC0</color>
+    <color name="p_ffe6dde3">#FFE0E1E3</color>
+</resources>

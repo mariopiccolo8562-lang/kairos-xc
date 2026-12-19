@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf8><!-- Immagini dei temi di Kairos XC (4.1.17): sfondo, cornici e icone. Le scatta temi-img.sh -->
+<style>*{box-sizing:border-box;margin:0}html,body{overflow:hidden;background:transparent}#bg,#bg2{position:absolute;inset:0;background-size:cover}svg{display:block}</style>
+<body><div id=bg></div><div id=bg2></div><div id=o></div><script>
+const Q=new URLSearchParams(location.search),T=Q.get('t'),P=Q.get('p'),F=Q.get('f')==='1',N=+Q.get('i')||0;
+const TH={
+ classico:{a:'#FF6A1F',b:'#FF2D6F',tr:'16px',n:'CLASSICO',bg:'url(home_bg.jpg)'},
+ fuoco:{a:'#FF8A2B',b:'#FF2D6F',tr:'14px',sh:'round',n:'FUOCO',bg:'url(home_bg.jpg)'},
+ neon:{a:'#19E3FF',b:'#FF2BD6',tr:'4px',sh:'hex',n:'NEON CITY'},
+ orbita:{a:'#7C5CFF',b:'#31C8FF',tr:'20px',sh:'caps',n:'ORBITA'},
+ titanio:{a:'#FFD36B',b:'#C98A1E',tr:'2px',sh:'cut',n:'TITANIO ORO'},
+ matrix:{a:'#3DFF9A',b:'#00B86B',tr:'0px',sh:'skew',n:'MATRIX'}};
+const t=TH[T],bg=document.getElementById('bg'),b2=document.getElementById('bg2'),o=document.getElementById('o');
+
+if(P==='bg'||P==='app'){
+const svgbg=(x)=>{b2.innerHTML=`<svg width="960" height="540" viewBox="0 0 960 540">${x}</svg>`};
+if(T=='neon'){bg.style.background='linear-gradient(#07061c,#170a3a 48%,#3b0b52 60%,#0a0518 61%)';let g='<defs><linearGradient id=s x2=0 y2=1><stop stop-color="#ffd36b"/><stop offset=1 stop-color="#ff2bd6"/></linearGradient></defs>';
+ g+='<circle cx=480 cy=300 r=120 fill="url(#s)" opacity=".55"/>';for(let i=0;i<6;i++)g+=`<rect x=350 y=${290+i*8-i*i*-1.2} width=260 height=${2+i*.8} fill="#2a0c48"/>`;
+ let x=0,r=7;while(x<960){r=(r*31+17)%97;const w=26+r%34,h=30+(r*7)%120;g+=`<rect x=${x} y=${328-h} width=${w} height=${h} fill="#0b0626" stroke="#19e3ff55" stroke-width=".8"/>`;for(let k=0;k<6;k++)if((r*k)%3)g+=`<rect x=${x+5+(k*9)%(w-8)} y=${334-h+((k*23+r)%Math.max(8,h-14))} width=3 height=4 fill="${k%2?'#ff2bd6':'#19e3ff'}" opacity=".7"/>`;x+=w+2}
+ g+='<rect y=328 width=960 height=212 fill="#08041a"/>';for(let i=0;i<9;i++)g+=`<path d="M0 ${329+i*i*3.2}H960" stroke="#ff2bd6" opacity="${.75-i*.04}"/>`;for(let i=-14;i<15;i++)g+=`<path d="M${480+i*22} 328L${480+i*130} 540" stroke="#19e3ff" opacity=".4"/>`;svgbg(g)}
+if(T=='orbita'){bg.style.background='radial-gradient(700px 420px at 78% 12%,#3a2aa0aa,transparent),radial-gradient(600px 400px at 10% 100%,#0b63a8aa,transparent),#050716';let g='',r=11;for(let i=0;i<150;i++){r=(r*73+29)%9973;const x=r%960,y=(r*13)%540;g+=`<circle cx=${x} cy=${y} r=${.4+(r%10)/9} fill="#fff" opacity="${.25+(r%7)/10}"/>`}
+ g+='<defs><radialGradient id=p cx=.35 cy=.3><stop stop-color="#8f7bff"/><stop offset=1 stop-color="#140c3c"/></radialGradient></defs><circle cx=850 cy=470 r=170 fill="url(#p)" opacity=".75"/><g fill=none stroke="#31c8ff"><ellipse cx=850 cy=470 rx=300 ry=60 transform="rotate(-18 850 470)" opacity=".5"/><ellipse cx=850 cy=470 rx=330 ry=72 transform="rotate(-18 850 470)" opacity=".25"/><ellipse cx=480 cy=270 rx=470 ry=150 opacity=".16"/></g>';svgbg(g)}
+if(T=='titanio'){bg.style.background='linear-gradient(115deg,#0c0d10,#1b1d22 45%,#0a0b0d)';let g='';for(let i=0;i<60;i++)g+=`<path d="M${i*34-600} 540L${i*34-60} 0" stroke="#fff" opacity="${i%5?'.018':'.05'}" stroke-width="${i%5?1:9}"/>`;g+='<path d="M0 418L300 418L340 378H620L660 418H960" stroke="#ffd36b" fill=none opacity=".55"/><path d="M0 426L304 426L344 386H616L656 426H960" stroke="#ffd36b" fill=none opacity=".2"/>';svgbg(g)}
+if(T=='matrix'){bg.style.background='radial-gradient(600px 380px at 50% 45%,#063a24,#020a07 75%)';let g='',r=5;for(let c=0;c<64;c++){r=(r*41+19)%997;const n=6+r%16,y0=r%300;for(let k=0;k<n;k++){g+=`<text x=${c*15+2} y=${(y0+k*15)%540} font-size=12 font-family="monospace" fill="#3dff9a" opacity="${(.04+k/n*.28).toFixed(2)}">${'01アカサ7ﾘ3ﾎ9'[(r+k*7)%10]}</text>`}}svgbg(g)}
+
+ if(P==='app'){document.body.style.background='#000';for(const e of[bg,b2]){e.style.filter='blur(14px) saturate(.8)';e.style.opacity=e===bg?.42:.28;e.style.inset='-30px'}}
+}else{
+const G=`<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${t.a}"/><stop offset="1" stop-color="${t.b}"/></linearGradient></defs>`;
+const big=(x)=>`<svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4">${G}${x}</svg>`;
+const BI=[big('<path stroke="url(#g)" d="M14 18h30l8 8v20H20l-8-8V20z" fill="#ffffff10"/><path d="M27 25l14 8-14 8z" fill="url(#g)"/><path stroke="#fff" opacity=".9" d="M24 52h16M32 46v6M22 6c3 2.5 5 5 7 9M42 6c-3 2.5-5 5-7 9"/><path stroke="url(#g)" d="M4 24c-2 6-2 12 0 18M60 24c2 6 2 12 0 18" opacity=".8"/>'),
+ big('<path stroke="url(#g)" d="M8 26h48v24l-6 6H14l-6-6z" fill="#ffffff10"/><path stroke="#fff" d="M8 25L54 12l-2-6L6 19z" fill="#ffffff14"/><path stroke="#fff" d="M17 22l-3-5.500M28 19l-3-5.500M39 16l-3-5.500" opacity=".9"/><path d="M28 33l12 7.500-12 7.500z" fill="url(#g)"/>'),
+ big('<path stroke="#fff" opacity=".45" d="M20 8h34l4 4v22"/><path stroke="#fff" opacity=".75" d="M14 15h34l4 4v22"/><path stroke="url(#g)" d="M6 24h36l4 4v24l-4 4H10l-4-4z" fill="#ffffff10"/><path d="M20 32l14 8-14 8z" fill="url(#g)"/>')];
+const CL={hex:'polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)',cut:'polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)',skew:'polygon(16% 0,100% 0,84% 100%,0 100%)'};
+const RAD={round:'34px',caps:'100px'};
+
+const S={round:[196,206],hex:[208,232],caps:[178,250],cut:[210,206],skew:[236,206]}[t.sh];
+if(P==='card'){const[w,h]=S,f=F,cl=CL[t.sh]?`clip-path:${CL[t.sh]}`:`border-radius:${RAD[t.sh]}`;
+ o.innerHTML=`<div style="position:absolute;left:24px;top:24px;width:${w}px;height:${h}px;filter:drop-shadow(0 0 ${f?16:7}px ${t.a}${f?'bb':'44'})"><div style="position:absolute;inset:0;${cl};background:linear-gradient(135deg,${t.a},${t.b});opacity:${f?1:.6}"></div><div style="position:absolute;inset:2.5px;${cl};background:${f?`linear-gradient(160deg,color-mix(in srgb,${t.a} 42%,#0a0612),color-mix(in srgb,${t.b} 34%,#0a0612))`:'linear-gradient(170deg,#1a1626f2,#0a0812f2)'}"></div></div>`}
+if(P==='tile'){const k=t.sh==='skew'?'polygon(12% 0,100% 0,88% 100%,0 100%)':['cut','hex'].includes(t.sh)?'polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)':'';
+ const c=k?`clip-path:${k}`:`border-radius:${t.tr}`;
+ o.innerHTML=`<div style="position:absolute;inset:1px;${c};background:${F?`linear-gradient(135deg,#fff,${t.a})`:k?`linear-gradient(${t.a}77,${t.b}55)`:'#ffffff40'}"></div><div style="position:absolute;inset:${F?3:2}px;${c};background:${F?`linear-gradient(160deg,color-mix(in srgb,${t.a} 55%,#0a0612),color-mix(in srgb,${t.b} 50%,#0a0612))`:k?`linear-gradient(color-mix(in srgb,${t.a} 28%,#0a0612e6),color-mix(in srgb,${t.b} 20%,#0a0612e6))`:'linear-gradient(#2b2735e6,#15121ce6)'}"></div>`}
+if(P==='ic'){let x=BI[N];if(F&&T==='classico')x=x.replaceAll('url(#g)','#fff').replace('fill="#ffffff10"','fill="#00000022"');
+ o.innerHTML=`<div style="position:absolute;inset:6px;filter:drop-shadow(0 0 5px ${F&&T==='classico'?'#00000088':t.a+'aa'})">${x.replace('<svg','<svg width=84 height=84')}</div>`}
+}
+</script>
