@@ -162,7 +162,7 @@ class LiveActivity : BaseActivity() {
         if (handoff) handoffEnd() // di ritorno dallo schermo intero prima del suo primo fotogramma: l'anteprima si spegne
         App.main.removeCallbacks(openTick); App.main.post(openTick)
         favSet = Store.favs("live")
-        // 4.1.15: uscito dall'app con questa lista aperta e poi rientrato: si riparte da «Tutti i canali», in cima. Di ritorno dallo
+        // 4.1.15: uscito dall'app con questa lista aperta e poi rientrato (4.1.16: o passato dalla ricerca): si riparte da «Tutti i canali», in cima. Di ritorno dallo
         // schermo intero no: si resta sul canale appena guardato (restoreK, da onActivityResult)
         if (visit != LiveStart.visit) {
             visit = LiveStart.visit
