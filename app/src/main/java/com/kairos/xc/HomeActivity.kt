@@ -243,7 +243,7 @@ class HomeActivity : BaseActivity() {
     }
 
     /** tema con cui è stata disegnata questa Home */
-    private val themed by lazy { Temi.cur }
+    private val themed: Temi.T get() = look
     /** foto mostrata adesso sullo sfondo ("" = quello dello stile) */
     private var shownPhoto = ""
     private var photoReq = 0
@@ -387,6 +387,11 @@ class HomeActivity : BaseActivity() {
         if (evOn()) App.main.postDelayed(evTick, 2_500L)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !isFinishing && Temi.cur !== themed) TemiActivity.home(this)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         Sync.unlisten(syncL)
@@ -412,8 +417,8 @@ class HomeActivity : BaseActivity() {
     override fun onStateChanged() {
         super.onStateChanged()
         // il pannello ha spento i temi (o li ha accesi con un tema già scelto): la Home si ridisegna
-        if (Temi.cur !== themed) { TemiActivity.home(this); return }
-        paintPhoto() // stesso stile, altra foto
+        // con una finestra aperta sopra (permesso, aggiornamento, messaggio) si aspetta che il cliente la chiuda: vedi onWindowFocusChanged
+        if (Temi.cur !== themed) { if (hasWindowFocus()) { TemiActivity.home(this); return } } else paintPhoto() // stesso stile, altra foto
         fill()
         newMessages()
         fillEvents() // il fornitore può aver cambiato gli sport da mostrare
