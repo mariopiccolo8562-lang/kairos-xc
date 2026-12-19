@@ -28,6 +28,11 @@ object Quiet {
     fun handles(sdk: Int, canInstall: Boolean, tried: Int, code: Int, ready: Boolean, willFetch: Boolean): Boolean =
         sdk >= 31 && canInstall && tried != code && (ready || willFetch)
 
+    /** 4.1.20: aggiornamento OBBLIGATORIO con il cliente nei menu: si prova da solo, senza la schermata «Installa». Una volta al giorno
+     *  per versione ([doneToday]), mai mentre guarda; se Android chiede la conferma si torna alla schermata di sempre */
+    fun mustNow(sdk: Int, canInstall: Boolean, doneToday: Boolean, ready: Boolean, watching: Boolean, vpnOk: Boolean): Boolean =
+        sdk >= 31 && canInstall && !doneToday && ready && !watching && vpnOk
+
     /** una VPN accesa che serve anche ad altre app non si spegne installando (quella solo di questa app sì: al ritorno riparte) */
     fun vpnOk(active: Boolean, appOnly: Boolean): Boolean = !active || appOnly
 
@@ -102,8 +107,9 @@ class QuietDone : BroadcastReceiver() {
                 // Android vuole comunque la conferma: con il cliente fuori dall'app non si mostra nulla, resta la proposta di sempre
                 val sid = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
                 if (sid >= 0) try { ctx.packageManager.packageInstaller.abandonSession(sid) } catch (_: Throwable) {}
+                Updater.quietNo()
             }
-            else -> try { Store.quietFailed(i.getIntExtra("code", 0), st) } catch (_: Throwable) {}
+            else -> { try { Store.quietFailed(i.getIntExtra("code", 0), st) } catch (_: Throwable) {}; Updater.quietNo() }
         }
     }
 }

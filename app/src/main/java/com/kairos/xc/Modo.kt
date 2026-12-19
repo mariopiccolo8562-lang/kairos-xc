@@ -44,6 +44,10 @@ object Modo {
         else -> Players.Buf(8_000, 25_000, 1_500, 3_000, 32, 0)
     }
 
+    /** 4.1.20: scorta del lettore dell'anteprima, che al 2° OK diventa lo schermo intero ([PvLend]). Con i secondi scelti dal titolare
+     *  ([sec]: «MirkoTeam Medio» 5, «MirkoTeam Piano» 8) vale quella scorta anche qui; prima entrando dall'anteprima non contava */
+    fun preview(m: Int, tiny: Boolean, sec: Int, cls: Int): Players.Buf = if (sec > 0) Players.secBuf(cls, sec, tiny) else buf(m, tiny)
+
     /** attesa prima di riaprire un canale fermo, o che non parte, senza nessun errore */
     fun waitMs(fmt: String): Long = if (fmt == "hls") 15_000L else 25_000L
     /** immagine ferma con l'audio che va avanti */

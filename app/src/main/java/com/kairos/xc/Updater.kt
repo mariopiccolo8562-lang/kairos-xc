@@ -419,6 +419,28 @@ object Updater {
         go() // 3.6.19: niente proposta prima di un film o di un episodio, si guarda e basta
     }
 
+    /** schermata che aspetta l'esito dell'installazione da sola (4.1.20): se Android dice di no si apre «Installa» come prima */
+    @Volatile private var quietFor: java.lang.ref.WeakReference<Activity>? = null
+
+    /** obbligatorio, cliente nei menu, Android 12+: si installa senza chiedere niente. Vero = tentativo partito */
+    private fun quietMust(a: Activity, u: Upd, f: File): Boolean {
+        if (!Quiet.mustNow(Build.VERSION.SDK_INT, Remote.canInstall(), quietDoneToday(u.code), f.exists(), watching(), Quiet.vpnOk(KxVpn.active(), KxVpn.appOnly))) return false
+        Store.quietTried = u.code; Store.quietAt = System.currentTimeMillis()
+        quietFor = java.lang.ref.WeakReference(a)
+        Ui.toast("Aggiornamento ${u.ver} in corso: se l'app si chiude, riaprila")
+        bg { if (Quiet.install(App.I, f, u.code) { !watching() }) UpdState.set("ask", u.ver, "da sola") else quietNo() }
+        return true
+    }
+
+    /** Android non l'ha installata da sola: con il cliente ancora davanti al blocco si apre la schermata «Installa» di sempre */
+    fun quietNo() {
+        ui {
+            val a = quietFor?.get(); quietFor = null
+            val f = ready
+            if (a != null && !a.isFinishing && !a.isDestroyed && App.started > 0 && must() && f != null && f.exists() && !busy.get()) install(a, f)
+        }
+    }
+
     @Volatile private var lock: AlertDialog? = null
     @Volatile private var lockAuto = false
 
@@ -442,7 +464,7 @@ object Updater {
             lock = d
             try { d.show(); Ui.buttons(d) } catch (_: Exception) {}
             // 3.6.19: l'aggiornamento parte da solo (una volta per apertura): il cliente vede solo «Installa» di Android
-            if (!lockAuto) { lockAuto = true; if (r != null && r.exists()) install(a, r) else if (!busy.get()) download(a, u.url) }
+            if (!lockAuto) { lockAuto = true; if (r != null && r.exists()) { if (!quietMust(a, u, r)) install(a, r) } else if (!busy.get()) download(a, u.url) }
             return
         }
         // «Più tardi» (o INDIETRO): parte il contenuto che aspettava la risposta, se c'è

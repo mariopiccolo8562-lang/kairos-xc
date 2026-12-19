@@ -38,4 +38,12 @@ class ModoTest {
         assertFalse(Modo.stop(false, 3)); assertTrue(Modo.stop(false, 4))
         assertFalse("era partito: si riprova sempre", Modo.stop(true, 500))
     }
+
+    @Test fun scortaAncheDallAnteprima() {
+        for (tiny in listOf(true, false)) {
+            val o = Modo.preview(Modo.MIRKO, tiny, 0, Line.GOOD); val b = Modo.buf(Modo.MIRKO, tiny)
+            org.junit.Assert.assertEquals("Ottimale resta com'era", listOf(b.min, b.max, b.start, b.rebuffer, b.mb, b.back), listOf(o.min, o.max, o.start, o.rebuffer, o.mb, o.back))
+            for (s in listOf(5, 8)) { val x = Modo.preview(Modo.MIRKO, tiny, s, Line.GOOD); org.junit.Assert.assertEquals(listOf(s * 1000, s * 1000), listOf(x.start, x.rebuffer)); org.junit.Assert.assertTrue(x.max > x.start && x.min >= x.start) }
+        }
+    }
 }
