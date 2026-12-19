@@ -52,6 +52,7 @@ class LiveActivity : BaseActivity() {
     private var curRow: Db.Row? = null
     private var curPos = -1
     private var restoreK = ""
+    private var visit = LiveStart.visit
     private var favSet: Set<String> = emptySet()
     private var seq = 0
     private var loadedSig = ""
@@ -148,8 +149,8 @@ class LiveActivity : BaseActivity() {
         channels.adapter = chAdapter
         guard = ListGuard(channels, findViewById<View>(R.id.back).parent as View).also { it.attach() }
 
-        curCat = intent.getStringExtra("cat") ?: Store.lastLiveCat.ifEmpty { Db.ALL }
-        restoreK = Store.lastLiveK
+        curCat = intent.getStringExtra("cat") ?: LiveStart.cat.ifEmpty { Db.ALL } // 4.1.15: uscito e rientrato = dall'inizio
+        restoreK = LiveStart.k
         favSet = Store.favs("live")
         Sync.listen(syncL)
         loadCats()
@@ -161,6 +162,17 @@ class LiveActivity : BaseActivity() {
         if (handoff) handoffEnd() // di ritorno dallo schermo intero prima del suo primo fotogramma: l'anteprima si spegne
         App.main.removeCallbacks(openTick); App.main.post(openTick)
         favSet = Store.favs("live")
+        // 4.1.15: uscito dall'app con questa lista aperta e poi rientrato: si riparte da «Tutti i canali», in cima. Di ritorno dallo
+        // schermo intero no: si resta sul canale appena guardato (restoreK, da onActivityResult)
+        if (visit != LiveStart.visit) {
+            visit = LiveStart.visit
+            if (restoreK.isEmpty() && loadedSig.isNotEmpty() && !intent.hasExtra("cat")) {
+                curCat = Db.ALL; curRow = null; curPos = 0; lastFullK = ""
+                cats.scrollToPosition(0)
+                loadCats()
+                return
+            }
+        }
         // portale o profilo cambiati mentre si guardava (pannello, Impostazioni): elenco del portale giusto
         // (di ritorno dal lettore resta il canale guardato, già indicato in onActivityResult)
         if (loadedSig.isNotEmpty() && sig() != loadedSig) { if (restoreK.isEmpty()) curRow?.let { restoreK = it.s("k") }; loadCats(refresh = true); return }
@@ -233,7 +245,7 @@ class LiveActivity : BaseActivity() {
         val changed = c.id != curCat
         pendingCat = null
         curCat = c.id
-        if (!intent.hasExtra("cat")) Store.lastLiveCat = c.id // aperta da «Preferiti»: non cambia l'apertura normale
+        if (!intent.hasExtra("cat")) { Store.lastLiveCat = c.id; LiveStart.folder(c.id) } // aperta da «Preferiti»: non cambia l'apertura normale
         val i = catAdapter.items.indexOfFirst { it.id == c.id }
         if (i >= 0) catAdapter.select(i)
         catName.text = "· " + c.name
@@ -507,6 +519,7 @@ class LiveActivity : BaseActivity() {
             releaseVideo() // un solo decoder alla volta: l'anteprima si chiude prima dello schermo intero
         }
         Store.setLastLive(id, k)
+        LiveStart.channel(k)
         lastFullK = k
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("byTs", Play.liveByTs()).putExtra("fromPv", fromPv), 7)
@@ -532,6 +545,7 @@ class LiveActivity : BaseActivity() {
         growBox()
         Players.fullLimits(p)
         Store.setLastLive(id, k)
+        LiveStart.channel(k)
         lastFullK = k
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(this, PlayerOverActivity::class.java).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("fromPv", true), 7)
@@ -602,7 +616,7 @@ class LiveActivity : BaseActivity() {
         if (requestCode == 7) {
             lendEnd()
             val k = data?.getStringExtra("chK").orEmpty()
-            if (k.isNotEmpty()) { lastFullK = k; restoreK = k }
+            if (k.isNotEmpty()) { lastFullK = k; restoreK = k; LiveStart.channel(k) }
             // in «Ultimi visti» l'elenco si rilegge sempre: il canale appena guardato è salito in testa
             if (k.isNotEmpty() || curCat == Db.REC) { pendingCat = catAdapter.items.find { it.id == curCat }; loadChannels() }
             refreshRecent()
