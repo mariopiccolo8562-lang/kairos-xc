@@ -100,7 +100,7 @@ object Ui {
      */
     fun buttons(d: AlertDialog, safe: Boolean = false, focus: Boolean = true) {
         try {
-            val ids = intArrayOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE)
+            val ids = listOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE)
             val all = ids.mapNotNull { i -> d.getButton(i)?.takeIf { it.visibility == View.VISIBLE && it.text.isNotEmpty() } }
             for (b in all) {
                 b.setBackgroundResource(R.drawable.bg_dlg_btn)
