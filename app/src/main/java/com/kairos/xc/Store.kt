@@ -426,6 +426,14 @@ object Store {
     var theme: String
         get() = s("theme", "classico")
         set(v) = put("theme", v)
+    /** tema con la foto scelto dal cliente: «stile|versione»; vuoto = uno dei sei stili (4.1.18) */
+    var themeX: String
+        get() = s("themeX")
+        set(v) = put("themeX", v)
+    /** impronta del tema del titolare quando il cliente ha scelto il suo: cambiata l'impronta, torna quello del titolare */
+    var themeStamp: String
+        get() = s("themeStamp")
+        set(v) = put("themeStamp", v)
     /** ultima risposta del fornitore già annunciata sulla Home (vedi [Chat]) */
     var chatTold: Long
         get() = s("chatTold", "0").toLongOrNull() ?: 0L

@@ -397,6 +397,27 @@ object Panel {
         return Chat.parse(j)
     }
 
+    /** temi fra cui può scegliere il cliente, oltre ai sei stili: id, nome, stile, versione, miniatura (indirizzo o data:) */
+    class ThemeItem(val id: String, val name: String, val base: String, val v: Long, val mini: String)
+    fun themeList(): List<ThemeItem> {
+        val (c, j) = post("/api/player/tema", auth().put("act", "list"), 8_000, 12_000)
+        val a = if (c in 200..299) j?.optJSONArray("items") else null
+        return if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            .map { ThemeItem(it.optString("id"), it.optString("n"), it.optString("b"), it.optLong("v"), it.optString("m")) }.filter { it.id.isNotEmpty() && it.v > 0 }
+    }
+    /** foto di un tema (JPEG, PNG o WebP); null = non c'è o non è per questa TV */
+    fun themePhoto(id: String): ByteArray? {
+        val (c, j) = post("/api/player/tema", auth().put("act", "img").put("id", id), 10_000, 30_000)
+        val s = if (c in 200..299) j?.optString("img").orEmpty() else ""
+        return dataImage(s)
+    }
+    /** «data:image/…;base64,…» → byte; null se non è un'immagine */
+    fun dataImage(s: String): ByteArray? {
+        val i = s.indexOf(";base64,")
+        if (i < 0 || !s.startsWith("data:image/")) return null
+        return try { android.util.Base64.decode(s.substring(i + 8), android.util.Base64.DEFAULT).takeIf { it.size > 100 } } catch (_: IllegalArgumentException) { null }
+    }
+
     /** limite di visioni contemporanee: null = si può guardare, altrimenti il messaggio */
     fun stream(state: String, title: String): String? {
         val acc = this.state?.account ?: return null
