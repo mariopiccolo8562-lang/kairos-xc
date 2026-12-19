@@ -1696,7 +1696,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val f = player?.videoFormat
             val o = JSONObject().put("t", System.currentTimeMillis()).put("problem", "block").put("outcome", e.end).put("action", e.kind).put("err", e.why)
                 .put("dur", Math.round(e.ms / 1000.0)).put("tries", e.tries).put("title", eventTitle()).put("id", eventId()).put("k", if (live) "live" else kind)
-                .put("engine", "exo").put("fmt", fmt).put("line", Line.line()).put("dev", Line.device())
+                .put("engine", "exo").put("fmt", fmt).put("line", Line.line()).put("dev", Line.device()).put("net", Net.type()).put("rssi", Net.rssi())
             if (f != null && f.height > 0) o.put("res", "${f.width}x${f.height}").put("codec", codecName(f.sampleMimeType ?: ""))
             if (decoderName.isNotEmpty()) o.put("dec", if (swDecoder()) "sw" else "hw")
             if (Line.bw > 0) o.put("bw", Math.round(Line.bw / 100_000.0) / 10.0)
