@@ -12,4 +12,9 @@ class StallSeenTest {
         assertFalse("avvio lento: è un errore, non un blocco", StallSeen.seen(false, false, 10_000, 20_000))
         assertFalse("nessuna attesa", StallSeen.seen(true, false, 0, 20_000))
     }
+
+    @Test fun mandareAvantiUnFilmNonEUnBlocco() {
+        org.junit.Assert.assertFalse(StallSeen.seen(true, false, 1_000, 9_000, moving = true))
+        org.junit.Assert.assertTrue(StallSeen.seen(true, false, 1_000, 9_000, moving = false))
+    }
 }

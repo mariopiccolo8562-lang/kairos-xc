@@ -37,4 +37,14 @@ class QuietTest {
         assertEquals("altra versione", "", Quiet.hint(119, 2, 120, "samsung"))
         assertEquals("nessuna versione", "", Quiet.hint(0, 2, 0, "samsung"))
     }
+
+    @Test fun obbligatorioDaSoloNeiMenu() {
+        assertTrue(Quiet.mustNow(31, true, false, true, false, true))
+        assertFalse("Fire Stick e Android 11", Quiet.mustNow(30, true, false, true, false, true))
+        assertFalse("senza permesso", Quiet.mustNow(34, false, false, true, false, true))
+        assertFalse("già provato oggi", Quiet.mustNow(34, true, true, true, false, true))
+        assertFalse("non scaricato", Quiet.mustNow(34, true, false, false, false, true))
+        assertFalse("sta guardando", Quiet.mustNow(34, true, false, true, true, true))
+        assertFalse("VPN di altre app", Quiet.mustNow(34, true, false, true, false, false))
+    }
 }

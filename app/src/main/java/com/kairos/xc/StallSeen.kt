@@ -13,8 +13,9 @@ object StallSeen {
     /**
      * @param started la visione era già partita (primo fotogramma visto): l'avvio lento non è un blocco
      * @param already questa attesa è già stata contata come vista
+     * @param moving il cliente ha mandato avanti o indietro, o ha cambiato traccia: quell'attesa l'ha chiesta lui (4.1.20)
      * @param sinceMs inizio dell'attesa (0 = nessuna attesa)
      */
-    fun seen(started: Boolean, already: Boolean, sinceMs: Long, nowMs: Long): Boolean =
-        started && !already && sinceMs > 0 && nowMs - sinceMs >= MS
+    fun seen(started: Boolean, already: Boolean, sinceMs: Long, nowMs: Long, moving: Boolean = false): Boolean =
+        started && !already && !moving && sinceMs > 0 && nowMs - sinceMs >= MS
 }

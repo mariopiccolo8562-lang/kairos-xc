@@ -1,5 +1,12 @@
 # Novità di Kairos XC
 
+## 4.1.19 — per tutti i clienti (19 dicembre 2026; il titolare: «pubblica la .19 per tutti»)
+
+Contiene tutte le prove dalla 4.1.13 alla 4.1.18, più:
+- **VLC**: la compattazione toglieva la libreria e con VLC l'app si chiudeva e si riapriva all'infinito (schermo nero). Corretto.
+- **Uscita al primo OK**, abbonamento sotto il nome, icone nuove.
+- Temi (anche Horror), «Chiedi al fornitore» e chiusura da sola nei menu: spenti di serie, li accende il pannello.
+
 ## 4.1.16 — prova, solo per la TV scelta dal titolare (19 dicembre 2026)
 
 Il titolare: «quando ritorna nel menu o nella ricerca apre la cartella che aveva aperto precedentemente».

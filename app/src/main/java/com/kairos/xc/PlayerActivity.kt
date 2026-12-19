@@ -1638,7 +1638,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val p = player ?: return
         val now = mono()
         if (bufferingSince == 0L || p.playbackState != Player.STATE_BUFFERING) { stallSeenNow = false; return }
-        if (StallSeen.seen(firstReady, stallSeenNow, bufferingSince, now)) { stallSeenNow = true; stallsSeen.add(now) }
+        if (StallSeen.seen(firstReady, stallSeenNow, bufferingSince, now, seeking)) { stallSeenNow = true; stallsSeen.add(now) }
     }
 
     private fun checkCap() {

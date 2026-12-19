@@ -217,7 +217,7 @@ object Players {
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val mode = if (live) Modo.now() else Modo.OFF
-        val load = if (preview && mode != Modo.OFF && PvLend.on()) Modo.buf(mode, App.tiny).let { b ->
+        val load = if (preview && mode != Modo.OFF && PvLend.on()) Modo.preview(mode, App.tiny, Remote.startSec(), cls).let { b ->
             DefaultLoadControl.Builder().setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer).setTargetBufferBytes(b.mb shl 20)
                 .setPrioritizeTimeOverSizeThresholds(false).setBackBuffer(0, false).build()
         }
