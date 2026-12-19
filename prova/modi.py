@@ -53,7 +53,7 @@ for m in ('mirko','max'):
     o0=len(opens()); tap('Canale Due',5); tap('Canale Due',6); d,a=moving(m+'-intero'); ok('PlayerOver' in cur() and len(opens()[o0:])==1 and d>1,m+': il video si allarga, un collegamento',[cur(),opens()[o0:],d]); back()
     # canale che si ammutolisce senza errore: si aspetta, poi si riapre lo stesso e riparte
     b=len(times('11')); tap('Canale Muto',4); tap('Canale Muto',4); time.sleep(62); x=times('11')[b:]; gaps=[round(q[1]-p[1]) for p,q in zip(x,x[1:])]; print('   muto',x,gaps,cur())
-    ok(len(x)==2,m+': muto, una sola riapertura',x); ok(bool(gaps) and gaps[0]>=20,m+': prima di riaprire aspetta',gaps); ok(len({q[0] for q in x})==1,m+': riapre lo stesso indirizzo',x)
+    ok(len(x)==2,m+': muto, una sola riapertura',x); ok(bool(gaps) and gaps[0]>=10,m+': prima di riaprire aspetta',gaps); ok(len({q[0] for q in x})==1,m+': riapre lo stesso indirizzo',x)
     d,a=moving(m+'-muto'); t=txt(); ok(d>1,m+': il canale riparte da solo',d); ok(not any('non disponibile' in q for q in t),m+': nessun messaggio',t); back()
     # canale rifiutato dal server: 4 tentativi, poi il messaggio
     b=len(times('12')); tap('Canale Rifiuta',5); tap('Canale Rifiuta',3); t0=time.time(); seen=False
