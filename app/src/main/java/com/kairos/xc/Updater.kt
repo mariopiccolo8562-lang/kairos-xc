@@ -448,12 +448,12 @@ object Updater {
         // «Più tardi» (o INDIETRO): parte il contenuto che aspettava la risposta, se c'è
         val later = { offerDlg = null; val g = afterLater; afterLater = null; g?.invoke(); Unit }
         offerDlg = if (r != null && r.exists()) {
-            Ui.dialog(a, "Aggiornamento ${u.ver} pronto", "La versione nuova di ${a.getString(R.string.app_name)} è già scaricata e verificata: premi Installa e conferma nella schermata di Android. Ci vuole meno di un minuto." + Quiet.hint(Store.quietFailCode, Store.quietFailSt, u.code, Build.MANUFACTURER ?: ""), "Installa ora", "Più tardi", later) {
+            Ui.dialog(a, "Aggiornamento ${u.ver} pronto", "La versione nuova di ${a.getString(R.string.app_name)} è già scaricata e verificata: premi Installa e conferma nella schermata di Android. Ci vuole meno di un minuto." + Quiet.hint(Store.quietFailCode, Store.quietFailSt, u.code, Build.MANUFACTURER ?: ""), "Installa ora", "Più tardi", onCancel = later) {
                 offerDlg = null; afterLater = null
                 install(a, r)
             }
         } else {
-            Ui.dialog(a, "Nuova versione disponibile", "È pronta la versione ${u.ver} di ${a.getString(R.string.app_name)}. L'aggiornamento richiede meno di un minuto.", "Aggiorna ora", "Più tardi", later) {
+            Ui.dialog(a, "Nuova versione disponibile", "È pronta la versione ${u.ver} di ${a.getString(R.string.app_name)}. L'aggiornamento richiede meno di un minuto.", "Aggiorna ora", "Più tardi", onCancel = later) {
                 offerDlg = null; afterLater = null
                 download(a, u.url)
             }
