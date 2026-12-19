@@ -35,7 +35,7 @@ const RAD={round:'34px',caps:'100px'};
 const S={round:[196,206],hex:[208,232],caps:[178,250],cut:[210,206],skew:[236,206]}[t.sh];
 if(P==='card'){const[w,h]=S,f=F,cl=CL[t.sh]?`clip-path:${CL[t.sh]}`:`border-radius:${RAD[t.sh]}`;
  o.innerHTML=`<div style="position:absolute;left:24px;top:24px;width:${w}px;height:${h}px;filter:drop-shadow(0 0 ${f?16:7}px ${t.a}${f?'bb':'44'})"><div style="position:absolute;inset:0;${cl};background:linear-gradient(135deg,${t.a},${t.b});opacity:${f?1:.6}"></div><div style="position:absolute;inset:2.5px;${cl};background:${f?`linear-gradient(160deg,color-mix(in srgb,${t.a} 42%,#0a0612),color-mix(in srgb,${t.b} 34%,#0a0612))`:'linear-gradient(170deg,#1a1626f2,#0a0812f2)'}"></div></div>`}
-if(P==='tile'){const k=t.sh==='skew'?'polygon(12% 0,100% 0,88% 100%,0 100%)':['cut','hex'].includes(t.sh)?'polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)':'';
+if(P==='tile'){const k=t.sh==='skew'?'polygon(6% 0,100% 0,94% 100%,0 100%)':['cut','hex'].includes(t.sh)?'polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)':'';
  const c=k?`clip-path:${k}`:`border-radius:${t.tr}`;
  o.innerHTML=`<div style="position:absolute;inset:1px;${c};background:${F?`linear-gradient(135deg,#fff,${t.a})`:k?`linear-gradient(${t.a}77,${t.b}55)`:'#ffffff40'}"></div><div style="position:absolute;inset:${F?3:2}px;${c};background:${F?`linear-gradient(160deg,color-mix(in srgb,${t.a} 55%,#0a0612),color-mix(in srgb,${t.b} 50%,#0a0612))`:k?`linear-gradient(color-mix(in srgb,${t.a} 28%,#0a0612e6),color-mix(in srgb,${t.b} 20%,#0a0612e6))`:'linear-gradient(#2b2735e6,#15121ce6)'}"></div>`}
 if(P==='ic'){let x=BI[N];if(F&&T==='classico')x=x.replaceAll('url(#g)','#fff').replace('fill="#ffffff10"','fill="#00000022"');

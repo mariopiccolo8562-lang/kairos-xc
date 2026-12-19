@@ -28,8 +28,8 @@ class TemiActivity : BaseActivity() {
         val k = resources.displayMetrics.heightPixels / 540f
         fun d(v: Int) = (v * k).toInt()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(d(24), d(20), d(24), d(12)); clipChildren = false; clipToPadding = false }
-        box.addView(TextView(this, null, 0, R.style.T_Title).apply { text = "Scegli il tema" })
-        box.addView(TextView(this, null, 0, R.style.T_Small).apply { text = "Premi OK: cambia subito. Puoi cambiarlo quando vuoi."; setPadding(0, d(2), 0, d(10)) })
+        box.addView(TextView(this, null, 0, R.style.T_Title).apply { text = "Scegli il tema"; gravity = Gravity.CENTER })
+        box.addView(TextView(this, null, 0, R.style.T_Small).apply { text = "Premi OK: cambia subito. Puoi cambiarlo quando vuoi."; gravity = Gravity.CENTER; setPadding(0, d(2), 0, d(10)) })
         val cur = Temi.cur
         var first: View? = null
         for (r in 0 until 2) {
@@ -56,6 +56,7 @@ class TemiActivity : BaseActivity() {
             box.addView(row)
         }
         setContentView(box)
-        first?.requestFocus()
+        // si parte dal tema in uso; dopo il primo disegno, perché aprendo la pagina Android dà il fuoco al primo riquadro
+        first?.let { f -> f.requestFocus(); f.post { f.requestFocus() } }
     }
 }
