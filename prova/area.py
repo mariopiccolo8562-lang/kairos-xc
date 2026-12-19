@@ -33,7 +33,7 @@ def pin(p,wait=2.5):
 def home():
     sh(f'am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
 def cur(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity|mResumedActivity"').strip().split('/')[-1][:40]
-home(); time.sleep(20); t=txt(); shot('home'); tap('DOPO',3) if 'DOPO' in t else None; print(cur(),t[:40]); ok(not leak(t),'Home senza adulti',leak(t))
+home(); time.sleep(20); t=txt(); shot('home'); tap('DOPO',3) if 'DOPO' in [x.upper() for x in t] else None; print(cur(),t[:40]); ok(not leak(t),'Home senza adulti',leak(t))
 def section(i,name):
     if not tap(i,5): return
     allc=set(); t=txt(); shot(name); allc|=set(t); ok(not leak(t),name+': elenco e categorie',leak(t)); print('   ',t[:30]); return t

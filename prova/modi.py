@@ -46,7 +46,7 @@ def back():
     for _ in range(3):
         if 'Player' in cur() or 'Vlc' in cur(): key('KEYCODE_BACK',3)
 json.dump(MODI['mirko'],open('rc.json','w'))
-home(); time.sleep(20); t=txt(); tap('DOPO',3) if 'DOPO' in t else None
+home(); time.sleep(20); t=txt(); tap('DOPO',3) if 'DOPO' in [x.upper() for x in t] else None
 for m in ('mirko','max'):
     print('=====',m); json.dump(MODI[m],open('rc.json','w')); open('muto.txt','w').write('1'); home(); time.sleep(75); home(); tap('live',5)
     # schermo intero: stesso video, sempre ExoPlayer

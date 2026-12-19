@@ -45,7 +45,7 @@ def back():
     if 'Player' in cur(): key('KEYCODE_BACK')
 def prefs(): return sh(f'cat /data/data/{P}/shared_prefs/*.xml')
 adb('root'); time.sleep(4)
-home(); time.sleep(25); t=txt(); print(cur(),t[:20]); tap('DOPO',3) if 'DOPO' in t else None
+home(); time.sleep(25); t=txt(); print(cur(),t[:20]); tap('DOPO',3) if 'DOPO' in [x.upper() for x in t] else None
 home(); tap('live',5); tap('XXX Adulti',3); tap('Rosso Adulti Uno',3); tap('Rosso Adulti Uno',20); print('  ',cur()); back(); home()
 tap('live',5); tap('Generali',3); tap('Canale Uno HD',3); tap('Canale Uno HD',20); back(); home()
 for c,f in (('Film Azione','Azione Pura (2024)'),('+18 Film','Film Riservato Uno')):

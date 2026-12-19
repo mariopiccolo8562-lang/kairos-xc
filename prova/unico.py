@@ -38,7 +38,7 @@ def moving(name):
     a=gray(name); time.sleep(2); b=gray(name+'-2'); return diff(a,b),a
 def full(a): # immagine fino ai bordi: la mira di prova non ha angoli neri
     c=[a[0],a[31],a[17*32],a[17*32+31]]; return c
-home(); time.sleep(20); t=txt(); tap('DOPO',3) if 'DOPO' in t else None
+home(); time.sleep(20); t=txt(); tap('DOPO',3) if 'DOPO' in [x.upper() for x in t] else None
 tap('live',5)
 # 1) stesso canale: un solo collegamento prima e dopo
 o0=len(opens()); tap('Canale Due',6); o1=opens()[o0:]; d,a=moving('anteprima'); print('   anteprima',o1,round(d,1)); ok(len(o1)>=1,'anteprima: canale aperto',o1)

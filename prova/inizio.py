@@ -48,7 +48,7 @@ def guarda():
 def back():
     for _ in range(3):
         if 'Player' in cur() or 'Vlc' in cur(): key('KEYCODE_BACK',3)
-home(); time.sleep(20); t=txt(); tap('DOPO',3) if 'DOPO' in t else None
+home(); time.sleep(20); t=txt(); tap('DOPO',3) if 'DOPO' in [x.upper() for x in t] else None
 tap('live',5); top('prima apertura: inizio'); guarda(); back(); stay('tornato dal video: stessa cartella')
 key('KEYCODE_BACK',3); tap('live',5); top('menu e di nuovo lista: inizio')
 guarda(); back(); stay('tornato dal video, secondo giro'); tap('search',4); print('    ricerca',cur()); ok('SearchActivity' in cur(),'ricerca aperta',cur())
