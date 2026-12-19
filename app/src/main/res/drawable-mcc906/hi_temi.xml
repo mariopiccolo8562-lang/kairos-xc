@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TEMI nel tema Horror: un teschio -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M4.2,11.2a7.8,7.8 0 1,1 15.6,0v3.6l-3.2,1.5v3.9H7.400v-3.900l-3.200,-1.500zM10.400,20.200v-2.400M13.600,20.200v-2.400" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M7.400,11.600a1.700,1.700 0 1,0 3.400,0a1.700,1.700 0 1,0 -3.400,0M13.200,11.600a1.700,1.700 0 1,0 3.400,0a1.700,1.700 0 1,0 -3.400,0" android:fillColor="#FFFFFFFF" />
+</vector>

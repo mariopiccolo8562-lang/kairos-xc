@@ -282,6 +282,8 @@ class HomeActivity : BaseActivity() {
             val label = (icon.parent as android.view.ViewGroup).getChildAt(1) as TextView
             label.text = arrayOf("DIRETTA", "FILM", "SERIE")[i]
             label.textSize = 16f * scale
+            // Horror: carattere con le grazie del sistema, largo; niente file in più nell'app
+            if (themed.id == "horror") { label.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD); label.letterSpacing = .14f; label.textSize = 18f * scale }
             findViewById<TextView>(intArrayOf(R.id.liveNow, R.id.filmNow, R.id.seriesNow)[i]).setTextColor(0xCCFFFFFF.toInt())
         }
     }
