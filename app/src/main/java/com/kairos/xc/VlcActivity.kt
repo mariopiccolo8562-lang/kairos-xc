@@ -212,7 +212,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         try {
             Telemetry.add(JSONObject().put("t", System.currentTimeMillis()).put("problem", "block").put("outcome", e.end).put("action", e.kind).put("err", e.why)
                 .put("dur", Math.round(e.ms / 1000.0)).put("tries", e.tries).put("title", if (inArea) Area.NAME else title).put("id", if (inArea) "" else if (live) row?.s("k") ?: "" else vodId)
-                .put("k", if (live) "live" else kind).put("engine", "vlc").put("fmt", if (live) (if (Players.isHls(url)) "hls" else "ts") else "vod").put("line", Line.line()).put("dev", Line.device()))
+                .put("k", if (live) "live" else kind).put("engine", "vlc").put("fmt", if (live) (if (Players.isHls(url)) "hls" else "ts") else "vod").put("line", Line.line()).put("dev", Line.device()).put("net", Net.type()).put("rssi", Net.rssi()))
         } catch (_: Throwable) {}
     }
 
