@@ -6,7 +6,7 @@ package com.kairos.xc
  *
  *                              Come MirkoTeam                        Come MaxPlayer
  *  schermo intero              lo stesso video si allarga ([PvLend]), in tutti e due
- *  fermo senza errore          si aspetta (15 s in HLS, 25 s in TS), poi si riapre lo stesso canale
+ *  fermo senza errore          si aspetta (15 s in HLS, 25 s in TS; 10 s se in TS non arriva più niente), poi si riapre lo stesso canale
  *  errore                      si riapre subito, HLS e TS a turno,   si riprova aspettando ogni volta di più (2, 4, 8… 30 s)
  *                              senza limite
  *  «Canale non disponibile»    solo se il video non parte dopo [TRIES] tentativi
@@ -50,8 +50,12 @@ object Modo {
 
     /** attesa prima di riaprire un canale fermo, o che non parte, senza nessun errore */
     fun waitMs(fmt: String): Long = if (fmt == "hls") 15_000L else 25_000L
+    /** 4.1.20: in TS, a visione partita, il server non manda più NIENTE da così tanto: aspettare non serve, si riapre. Se i dati arrivano
+     *  piano si aspetta [waitMs] come prima. In HLS i pezzi arrivano ogni 6-10 secondi: lì vale sempre [waitMs] */
+    const val DEAD_MS = 10_000L
+    fun dead(fmt: String, started: Boolean, stuckMs: Long, noDataMs: Long): Boolean = fmt == "ts" && started && stuckMs >= DEAD_MS && noDataMs >= DEAD_MS
     /** immagine ferma con l'audio che va avanti */
-    const val FREEZE_SEC = 15
+    const val FREEZE_SEC = 10 // 4.1.20: era 15
 
     /** pausa prima di riaprire dopo [fails] tentativi falliti di fila (1 = il primo). Mai zero: una linea con un solo collegamento
      *  deve vedere chiuso quello di prima, e un server che rifiuta non va martellato */
@@ -62,6 +66,17 @@ object Modo {
     /** basta: solo se il video non è mai partito davvero */
     fun stop(played: Boolean, fails: Int): Boolean = !played && fails >= TRIES
 
-    /** indirizzo del prossimo tentativo: MirkoTeam alterna i formati, ma solo dopo un errore */
-    fun nextIdx(m: Int, error: Boolean, idx: Int, size: Int): Int = if (m == MIRKO && error && size > 1) (idx + 1) % size else idx
+    /** indirizzo del prossimo tentativo: MirkoTeam alterna i formati dopo un errore; 4.1.20: anche quando riaprire lo stesso canale non è
+     *  bastato ([fails] = tentativi di fila, 2 = il secondo) */
+    fun nextIdx(m: Int, error: Boolean, idx: Int, size: Int, fails: Int = 1): Int = if (m == MIRKO && size > 1 && (error || fails % 2 == 0)) (idx + 1) % size else idx
+
+    /* 4.1.20, regola n. 1 del titolare («meglio scendere di qualità che bloccarsi»): con MirkoTeam, se il canale si blocca di continuo, una
+       versione più leggera dello stesso canale (FHD → HD), se c'è. Solo dopo blocchi veri e solo per quel canale: scegliendolo di nuovo
+       riparte dalla versione di prima. «Come MaxPlayer» resta sulla qualità scelta, come l'app vera */
+    const val LIGHT_FAILS = 3
+    const val LIGHT_EPS = 3
+    const val LIGHT_WIN_MS = 5 * 60_000L
+    const val LIGHT_MAX = 2
+    /** [fails] riaperture di fila, [eps] blocchi visti negli ultimi 5 minuti, [downs] discese già fatte su questo canale */
+    fun lighter(m: Int, played: Boolean, fails: Int, eps: Int, downs: Int): Boolean = m == MIRKO && played && downs < LIGHT_MAX && (fails >= LIGHT_FAILS || eps >= LIGHT_EPS)
 }

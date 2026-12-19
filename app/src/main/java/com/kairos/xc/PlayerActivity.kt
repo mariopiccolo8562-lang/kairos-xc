@@ -165,9 +165,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var blocked = false
     private var reconnects = 0
     private var bufferingSince = 0L
-    // 4.1.10: blocchi visti dal cliente nell'ultima ora (StallSeen) e se l'attesa in corso è già stata contata
+    // 4.1.10: blocchi visti dal cliente nell'ultima ora (dal 4.1.20 li conta [Diario])
     private val stallsSeen = ArrayList<Long>()
-    private var stallSeenNow = false
+    /** 4.1.20: un blocco = il video non va avanti, dall'inizio alla fine, una riga sola al pannello ([Diario]) */
+    private val diario = Diario()
+    private var diaN = -1
+    private var diaPos = -1L
     /** secondi senza video che va avanti (rotellina, attese brevi a ripetizione): si azzera dopo 5 s di visione buona */
     private var stuckSec = 0
     /** rotellina a singhiozzo: niente conteggio fino a quest'ora (orologio monotono), dopo un cambio di fonte (21 novembre 2026) */
@@ -406,7 +409,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 checkStartGuard()
                 checkCap()
             }
-            checkSeen()
+            checkDiario()
             checkFmtGood()
             checkWifi()
             if (live) measureFps()
@@ -566,6 +569,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             player?.let { p -> if (p.currentPosition > 0) startPos = p.currentPosition }
         }
         // problema in corso e il cliente è uscito
+        diario.leave(mono(), if (vlcHandoff) "passato a VLC" else "uscito")?.let { seen(it) }
         closeProblem()
         sendEvents()
         releasePlayer()
@@ -590,7 +594,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // 6 dicembre 2026: VLC ha fallito 3 volte e torna qui: si resta su ExoPlayer con «Riprovo tra poco» (vedi onStart)
             if (resultCode == VlcActivity.RESULT_FAILED) {
                 VlcBack.failed(vlcKey, mono()) // per 3 minuti niente rimando a VLC, poi sì (VlcBack)
-                event("error", "VLC non parte: torno a ExoPlayer", "non risolto", data?.getStringExtra("err") ?: "vlc")
+                event("error", "VLC non parte: torno a ExoPlayer", "applicato", data?.getStringExtra("err") ?: "vlc") // 4.1.20: si continua, non è «non risolto»
                 if (player != null) {
                     // 3.5.2: schermata ricreata mentre VLC era aperto (poca memoria): onStart ha già riaperto il contenuto. Nessun
                     // segno «VLC fallito» da usare dopo (un ritorno successivo mostrava «non risponde» senza aprire niente):
@@ -786,6 +790,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val p = player ?: return
             val code = error.errorCode
             var name = error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.ROOT) + httpSuffix(error)
+            diario.error(name)
             val cur = curUrl()
             // 3.5.0: nome del server non risolto (blocco DNS dell'operatore): lo scudo DNS lo viene a sapere anche dal
             // lettore (prima solo dalle liste, Http.kt) e il pannello riceve l'evento «dns»
@@ -1013,7 +1018,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         bufferingSince = 0L
         stallsHour.add(mono()); lastStallAt = mono()
         if (firstReady) Line.stall(stallKey())
-        if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "chiuso", problemErr); problem = ""; fixAt = 0L }
+        if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "applicato", problemErr); problem = ""; fixAt = 0L }
         if (firstReady) stuckQuietUntil = mono() + 20_000L
         recover("stall", if (firstReady) "rotellina per oltre $limit s" else "avvio lento", long = true)
     }
@@ -1031,7 +1036,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             stallMs += d
             if (firstReady) Line.stall(stallKey())
             // una serie di blocchi brevi era già in cura: il blocco lungo ha la sua scala (ricarica per prima)
-            if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "chiuso", problemErr); problem = ""; fixAt = 0L }
+            if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "applicato", problemErr); problem = ""; fixAt = 0L }
             recover("stall", if (firstReady) "blocco di oltre ${limit / 1000} s" else "avvio lento", long = true)
         }
     }
@@ -1046,6 +1051,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var modeFrozen = 0
     private var modeN = -1
     private var modePos = 0L
+    /** 4.1.20: fin dove arriva il video scaricato e da quando non cresce (server muto); discese di versione e blocchi su questo canale */
+    private var modeBuf = -1L
+    private var modeBufAt = 0L
+    private var modeDowns = 0
+    private val modeEps = ArrayList<Long>()
 
     /** una volta al secondo: si guarda e basta; si riapre solo dopo un'attesa lunga */
     private fun checkMode() {
@@ -1065,7 +1075,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         modeN = n; modePos = pos
         if (moving) { if (++modeGood >= Modo.GOOD_SEC) { modePlayed = true; modeFails = 0 } } else modeGood = 0
         val wait = Modo.waitMs(fmt)
+        val got = p.bufferedPosition
+        if (got != modeBuf || modeBufAt == 0L) { modeBuf = got; modeBufAt = now }
+        val stuck = if (p.playbackState == Player.STATE_BUFFERING && bufferingSince > 0L) now - bufferingSince else 0L
         when {
+            Modo.dead(fmt, firstReady || modePlayed, stuck, now - modeBufAt) -> modeFail("stall", "il server non manda più dati da ${Modo.DEAD_MS / 1000} s")
             modeFrozen >= Modo.FREEZE_SEC -> modeFail("freeze", if (chanShown) "immagine ferma da ${Modo.FREEZE_SEC} s" else "video nero da ${Modo.FREEZE_SEC} s")
             p.playbackState == Player.STATE_BUFFERING && bufferingSince > 0L && now - bufferingSince >= wait ->
                 modeFail("stall", (if (firstReady) "fermo da " else "non parte in ") + "${wait / 1000} s")
@@ -1080,7 +1094,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (kind != "error") { stallsHour.add(mono()); lastStallAt = mono() }
         if (Modo.stop(modePlayed, modeFails)) { capStop("non parte dopo ${Modo.TRIES} tentativi · $why"); return }
         val was = urlIdx
-        urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size)
+        diario.reopened(why)
+        if (kind != "error" && modeLighter(why)) return
+        urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
         // al pannello le prime riaperture di fila, non una riga ogni due secondi
         if (modeFails <= 3) event(kind, (if (urlIdx != was) "riaperto con l'altro formato" else "riaperto lo stesso canale") + " (${Modo.label(mode)})", "applicato", why)
         bufferingSince = 0L
@@ -1089,6 +1105,22 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         try { player?.stop() } catch (_: Exception) {}
         App.main.removeCallbacks(retryR)
         App.main.postDelayed(retryR, Modo.delayMs(mode, modeFails))
+    }
+
+    /** 4.1.20: il canale si blocca di continuo: una versione più leggera dello stesso canale, se c'è ([Modo.lighter]) */
+    private fun modeLighter(why: String): Boolean {
+        val now = mono()
+        modeEps.removeAll { now - it > Modo.LIGHT_WIN_MS }
+        if (!live || blocked || kicked || gaveUp || isFinishing || !Modo.lighter(mode, modePlayed, modeFails, modeEps.size, modeDowns)) return false
+        val r = row ?: return false
+        if (baseRow?.l("_id") != curId) return false
+        val v = lighterThan(r) ?: return false
+        modeDowns++; modeFails = 0; modeEps.clear()
+        reduced = true; reducedAt = now; reducedByLine = true; stayReduced = true
+        event("stall", "versione più leggera dello stesso canale (${Modo.label(mode)})", "applicato", why)
+        modeWait = true; bufferingSince = 0L // fino alla riapertura non si conta un altro tentativo (startUrl lo toglie)
+        tune(v.id, variant = true)
+        return true
     }
 
     /** immagine ferma con l'audio che va avanti: nessun fotogramma nuovo per 8 secondi mentre il tempo avanza (non sotto i 5 fps: radio, immagini fisse) */
@@ -1289,7 +1321,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     /** chiude il problema in corso (il cliente ha cambiato canale, episodio o è uscito) */
     private fun closeProblem() {
-        if (problem.isNotEmpty()) event(problem, lastAction.ifEmpty { "nessuna" }, "chiuso", problemErr)
+        // 4.1.20: un rimedio a metà quando il cliente cambia canale non è un errore: se ha visto un blocco lo dice il diario
+        if (problem.isNotEmpty()) event(problem, lastAction.ifEmpty { "nessuna" }, "applicato", problemErr)
         problem = ""
         fixAt = 0L
         lastKind = ""
@@ -1339,7 +1372,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
         // blocchi brevi ripetuti: il video va, anche se a scatti: niente stop, alla prossima serie si riparte dal primo passo
         if (problem == "stall" && !longStall) {
-            event(problem, lastAction.ifEmpty { "nessuna" }, "non risolto", problemErr)
+            event(problem, lastAction.ifEmpty { "nessuna" }, "applicato", problemErr) // 4.1.20: il canale va ancora: quanto si è fermato lo dice il diario
             problem = ""
             fixAt = 0L
             lastKind = ""
@@ -1633,12 +1666,44 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     /** 4.0.7 (StartCap): al massimo 15 secondi dalla scelta del canale, prima un'altra versione, poi «Canale non disponibile» */
-    /** 4.1.10: un'attesa a visione partita che dura almeno StallSeen.MS è un blocco visto dal cliente (una volta per attesa) */
-    private fun checkSeen() {
+    /** una volta al secondo: il video è andato avanti? ([Diario]) */
+    private fun checkDiario() {
         val p = player ?: return
         val now = mono()
-        if (bufferingSince == 0L || p.playbackState != Player.STATE_BUFFERING) { stallSeenNow = false; return }
-        if (StallSeen.seen(firstReady, stallSeenNow, bufferingSince, now, seeking)) { stallSeenNow = true; stallsSeen.add(now) }
+        val c = p.videoDecoderCounters
+        c?.ensureUpdated()
+        val n = c?.renderedOutputBufferCount ?: 0
+        val pos = p.currentPosition
+        val fps = p.videoFormat?.frameRate ?: 0f
+        // radio e immagini fisse: conta il tempo che va avanti, non i fotogrammi
+        val plain = (fps > 0f && fps <= 5f) || (p.playbackState == Player.STATE_READY && hasVideoTrack() == false)
+        val moving = p.isPlaying && pos != diaPos && (n != diaN || plain)
+        val how = if (!p.isPlaying) Diario.SPIN else if (n <= 0 || !chanShown) Diario.BLACK else Diario.STILL
+        diaN = n; diaPos = pos
+        // ultimi secondi di un film: la traccia video finisce spesso prima dell'audio
+        val tail = !live && p.duration > 0 && p.duration - pos < 10_000
+        // la pausa è del cliente; il cuscinetto ferma il lettore da solo e per chi guarda è una rotellina
+        val on = (p.playWhenReady || cushioning) && !(seeking && !live) && !blocked && !kicked && !tail
+        if (gaveUp) { diario.leave(now, "non disponibile")?.let { seen(it) }; return } // il messaggio è a video
+        if (!moving && Net.type() == "none") diario.error("internet di casa assente")
+        diario.tick(now, on, moving, how)?.let { seen(it); if (live && it.kind != Diario.START) { modeEps.add(now); modeLighter("${Modo.LIGHT_EPS} blocchi in 5 minuti") } }
+        if (diario.justSeen(now)) stallsSeen.add(now)
+    }
+
+    /** un blocco visto dal cliente, finito: una riga per il pannello, con quello che serve a capirne la causa */
+    private fun seen(e: Diario.Ep) {
+        try {
+            val f = player?.videoFormat
+            val o = JSONObject().put("t", System.currentTimeMillis()).put("problem", "block").put("outcome", e.end).put("action", e.kind).put("err", e.why)
+                .put("dur", Math.round(e.ms / 1000.0)).put("tries", e.tries).put("title", eventTitle()).put("id", eventId()).put("k", if (live) "live" else kind)
+                .put("engine", "exo").put("fmt", fmt).put("line", Line.line()).put("dev", Line.device())
+            if (f != null && f.height > 0) o.put("res", "${f.width}x${f.height}").put("codec", codecName(f.sampleMimeType ?: ""))
+            if (decoderName.isNotEmpty()) o.put("dec", if (swDecoder()) "sw" else "hw")
+            if (Line.bw > 0) o.put("bw", Math.round(Line.bw / 100_000.0) / 10.0)
+            if (live) o.put("var", variantLabel())
+            if (App.memTight) o.put("mem", 1)
+            Telemetry.add(o)
+        } catch (_: Throwable) {}
     }
 
     private fun checkCap() {
@@ -1705,7 +1770,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 guardNaDone = true
                 bufferingSince = 0L
                 stallsHour.add(now); lastStallAt = now
-                if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "chiuso", problemErr); problem = ""; fixAt = 0L }
+                if (problem == "stall" && !longStall) { event(problem, lastAction.ifEmpty { "nessuna" }, "applicato", problemErr); problem = ""; fixAt = 0L }
                 recover("stall", FixLadder.SLOW_START, long = true)
             }
         }
@@ -1981,7 +2046,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant) clearUpgraded = false
         startCushionArmed = !variant
         mode = if (live) Modo.now() else Modo.OFF
-        if (!variant) { modeFails = 0; modePlayed = false; modeGood = 0; modeWait = false }
+        if (!variant) { modeFails = 0; modePlayed = false; modeGood = 0; modeWait = false; modeDowns = 0; modeEps.clear() }
+        // diario dei blocchi: si chiude quello del canale lasciato e se ne apre uno nuovo; un'altra versione dello stesso canale continua
+        if (variant) diario.reopened("") else if (!retry) { diario.leave(mono(), "cambiato canale")?.let { seen(it) }; diario.open(mono()) }
         simple = live && mode == Modo.OFF && Remote.simple() // 16 dicembre 2026: la modalità semplice vale solo per la TV in diretta (film neri con «Migliora»)
         sameTries = 0
         App.main.removeCallbacks(retryR)
@@ -2093,7 +2160,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun startUrl(pos: Long? = null) {
         // 4.1.14: il lettore dell'anteprima vale solo per il canale già partito: per riaprire qualcosa se ne crea uno di questa schermata
         if (loan != null && adopted) { releasePlayer(); newPlayer() }
-        modeWait = false; modeFrozen = 0; modeN = -1
+        modeWait = false; modeFrozen = 0; modeN = -1; modeBuf = -1L; modeBufAt = 0L; diaN = -1
         val p = player ?: return
         if (blocked || kicked) return
         val u = if (live) urls.getOrNull(urlIdx) else vodUrl
@@ -2230,6 +2297,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 lastGoodPos = startPos.coerceAtLeast(0)
                 stalls.clear()
                 ensureClass()
+                diario.open(mono())
                 startUrl(startPos.coerceAtLeast(0))
                 Pulse.watch(inArea, Pulse.Watch(st, title, "", vodId, "", recent?.optString("pl") ?: ""))
                 showOverlay()
@@ -2269,6 +2337,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun onEnded() {
+        diario.leave(mono(), "finito")?.let { seen(it) }
         closeProblem()
         dropped = 0
         if (inArea) { finish(); return }
@@ -2316,6 +2385,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         vlcRetry = false
         step = 0; lastKind = ""
         modeFails = 0; modePlayed = false; modeGood = 0
+        diario.open(mono())
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
         showSpin()
         if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
