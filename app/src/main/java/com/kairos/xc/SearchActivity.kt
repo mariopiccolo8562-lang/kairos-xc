@@ -14,6 +14,9 @@ import androidx.recyclerview.widget.RecyclerView
 
 /** Ricerca unica su canali, film e serie (archivio locale, istantanea). La regola dei nomi è in [SearchRule]. */
 class SearchActivity : BaseActivity() {
+    /** 4.1.16: di ritorno dalla ricerca la TV in diretta riparte dall'inizio */
+    override fun onResume() { super.onResume(); LiveStart.menu() }
+
     private lateinit var query: EditText
     private lateinit var empty: TextView
     private lateinit var summary: TextView

@@ -271,6 +271,7 @@ class HomeActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        LiveStart.menu() // 4.1.16: dal menu la TV in diretta riparte dall'inizio
         if (isFinishing) return
         // aggiornamenti: Android chiede al cliente il permesso una volta; lo guidiamo noi (al massimo una volta a settimana)
         if (!isFinishing && PermAsk.due(Remote.canInstall(), ViaStore.available(this), Store.permAskT, System.currentTimeMillis())) {

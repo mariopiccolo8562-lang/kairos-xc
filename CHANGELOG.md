@@ -1,5 +1,12 @@
 # Novità di Kairos XC
 
+## 4.1.16 — prova, solo per la TV scelta dal titolare (19 dicembre 2026)
+
+Il titolare: «quando ritorna nel menu o nella ricerca apre la cartella che aveva aperto precedentemente».
+- **Dal menu e dalla ricerca si riparte dall'inizio**: chi torna alla Home dell'app o apre la ricerca e poi rientra nella TV in diretta trova
+  «Tutti i canali», in cima. Solo di ritorno da un canale resta nella sua cartella. «Ultimo canale» in Home non cambia.
+- Contiene tutta la 4.1.15.
+
 ## 4.1.15 — prova, solo per la TV scelta dal titolare (19 dicembre 2026)
 
 Il titolare: «quando spengo e poi riapro l'app mi ritorna all'ultimo canale aperto, invece voglio che torna all'inizio della lista».
