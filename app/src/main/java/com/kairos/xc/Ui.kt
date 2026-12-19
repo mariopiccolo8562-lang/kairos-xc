@@ -108,6 +108,7 @@ object Ui {
                 b.isAllCaps = false
                 b.setPadding(dp(d.context, 20), dp(d.context, 8), dp(d.context, 20), dp(d.context, 8))
                 (b.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.leftMargin = dp(d.context, 10); b.layoutParams = it }
+                (b.parent as? View)?.let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, dp(d.context, 14)) }
                 var p = b.parent
                 while (p is ViewGroup) { if (p is android.widget.ScrollView || p is android.widget.HorizontalScrollView) p.isFocusable = false; p = p.parent }
             }
