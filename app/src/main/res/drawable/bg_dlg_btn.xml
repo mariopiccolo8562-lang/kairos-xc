@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pulsanti delle finestre (4.1.17): quello scelto col telecomando si vede bene -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true"><shape><gradient android:angle="0" android:startColor="@color/fill1" android:endColor="@color/fill2" /><corners android:radius="12dp" /><stroke android:width="1.5dp" android:color="#B3FFFFFF" /></shape></item>
+    <item android:state_pressed="true"><shape><gradient android:angle="0" android:startColor="@color/fill1" android:endColor="@color/fill2" /><corners android:radius="12dp" /></shape></item>
+    <item><shape><solid android:color="#1FFFFFFF" /><corners android:radius="12dp" /></shape></item>
+</selector>

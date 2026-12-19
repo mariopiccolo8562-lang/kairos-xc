@@ -140,6 +140,7 @@ class HomeActivity : BaseActivity() {
         // «Leggerissima»: niente immagine di sfondo (memoria minima)
         if (App.max) findViewById<ImageView>(R.id.bg).setImageDrawable(null)
         sizeCircles()
+        dress()
 
         val live = findViewById<View>(R.id.live)
         live.setOnClickListener { open(LiveActivity::class.java) }
@@ -156,14 +157,17 @@ class HomeActivity : BaseActivity() {
         findViewById<View>(R.id.account).setOnClickListener { portals() }
         findViewById<View>(R.id.favorite).setOnClickListener { favorites() }
         findViewById<View>(R.id.settings).setOnClickListener { open(SettingsActivity::class.java) }
+        findViewById<View>(R.id.temi).setOnClickListener { open(TemiActivity::class.java) }
+        findViewById<View>(R.id.chiedi).setOnClickListener { open(ChiediActivity::class.java) }
 
         for (id in listOf(R.id.live, R.id.film, R.id.series)) Ui.zoom(findViewById(id), 1.08f)
-        for (id in listOf(R.id.events, R.id.lastCh, R.id.search, R.id.vpn, R.id.dns, R.id.msg, R.id.update, R.id.account, R.id.favorite, R.id.settings)) Ui.zoom(findViewById(id), 1.08f)
+        for (id in listOf(R.id.events, R.id.lastCh, R.id.search, R.id.vpn, R.id.dns, R.id.msg, R.id.update, R.id.account, R.id.favorite, R.id.settings, R.id.temi, R.id.chiedi)) Ui.zoom(findViewById(id), 1.08f)
 
         Sync.listen(syncL)
         live.requestFocus()
         for (id in intArrayOf(R.id.liveArt, R.id.filmArt, R.id.seriesArt)) {
-            findViewById<ImageView>(id).apply {
+            if (themed.mcc != 0) findViewById<ArtView>(id).shape = themed.id // cornici dei temi: ritaglio con la loro forma
+            else findViewById<ImageView>(id).apply {
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: android.graphics.Outline) { outline.setOval(0, 0, view.width, view.height) }
                 }
@@ -237,6 +241,40 @@ class HomeActivity : BaseActivity() {
         App.main.removeCallbacks(evTick) // «Eventi ora»: fuori dalla Home non si legge niente
     }
 
+    /** tema con cui è stata disegnata questa Home */
+    private val themed by lazy { Temi.cur }
+
+    /** icone e scritte dei riquadri grandi nei temi (4.1.17); nel classico restano i cerchi con due righe */
+    private fun dress() {
+        if (themed.mcc == 0) return
+        val scale = resources.displayMetrics.heightPixels / resources.displayMetrics.density / 540f
+        for ((i, p) in listOf(R.id.liveIcon to R.drawable.hn_0_0, R.id.filmIcon to R.drawable.hn_1_0, R.id.seriesIcon to R.drawable.hn_2_0).withIndex()) {
+            val icon = findViewById<ImageView>(p.first)
+            icon.setImageResource(p.second)
+            val label = (icon.parent as android.view.ViewGroup).getChildAt(1) as TextView
+            label.text = arrayOf("DIRETTA", "FILM", "SERIE")[i]
+            label.textSize = 16f * scale
+            findViewById<TextView>(intArrayOf(R.id.liveNow, R.id.filmNow, R.id.seriesNow)[i]).setTextColor(0xCCFFFFFF.toInt())
+        }
+    }
+
+    /** TEMI e CHIEDI AL FORNITORE: ci sono solo se accesi dal pannello (vedi [Remote.temi], [Remote.chiedi]) */
+    private fun extraTiles() {
+        findViewById<View>(R.id.temi).visibility = if (Remote.temi) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.chiediBox).visibility = if (Remote.chiedi) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.chiediDot).visibility = if (Remote.chiedi && Chat.unread > 0) View.VISIBLE else View.GONE
+    }
+
+    /** è arrivata una risposta del fornitore: pallino e, una volta sola per risposta, l'avviso. Solo sulla Home, mai sopra il video */
+    fun chatChanged() {
+        if (isFinishing) return
+        extraTiles()
+        val n = Chat.unread
+        if (!Remote.chiedi || n <= 0 || n == Store.chatTold || App.top !== this) return
+        Store.chatTold = n
+        Ui.dialog(this, "Il tuo fornitore ti ha risposto", "Vuoi leggere la risposta adesso?", "Leggi", "Dopo") { open(ChiediActivity::class.java) }
+    }
+
     /** cerchi grandi quanto lo schermo permette (TV, chiavette e telefoni in orizzontale) */
     private fun sizeCircles() {
         val dm = resources.displayMetrics
@@ -244,6 +282,7 @@ class HomeActivity : BaseActivity() {
         val vis = minOf(dm.heightPixels * 0.38f, dm.widthPixels * 0.2f)
         val size = (vis / 0.80f).toInt()
         val gap = 0
+        if (themed.mcc != 0) { sizeCards(dm); return }
         for ((i, id) in listOf(R.id.live, R.id.film, R.id.series).withIndex()) {
             val v = findViewById<View>(id)
             val lp = v.layoutParams as android.widget.LinearLayout.LayoutParams
@@ -252,8 +291,8 @@ class HomeActivity : BaseActivity() {
             lp.leftMargin = if (i == 0) 0 else gap
             v.layoutParams = lp
             val icon = findViewById<View>(when (id) { R.id.live -> R.id.liveIcon; R.id.film -> R.id.filmIcon; else -> R.id.seriesIcon })
-            icon.layoutParams.width = (vis * 0.26f).toInt()
-            icon.layoutParams.height = (vis * 0.26f).toInt()
+            icon.layoutParams.width = (vis * 0.42f).toInt()
+            icon.layoutParams.height = (vis * 0.42f).toInt()
             // la locandina sta dentro l'anello (il cerchio visibile è l'80 %; l'anello ne prende un altro poco)
             val art = findViewById<View>(when (id) { R.id.live -> R.id.liveArt; R.id.film -> R.id.filmArt; else -> R.id.seriesArt })
             val inset = (size * 0.135f).toInt()
@@ -266,6 +305,27 @@ class HomeActivity : BaseActivity() {
         val rowTop = hDp - (resources.getDimension(R.dimen.home_ev_bottom) + resources.getDimension(R.dimen.home_ev_h)) / dm.density
         evRoom = EventNow.fits(hDp / 2f + vis / dm.density / 2f, rowTop)
         // tre voci più la scritta «EVENTI ORA» devono stare nella larghezza dello schermo
+        evChipW = ((dm.widthPixels - 2 * resources.getDimension(R.dimen.home_pad)) * 0.27f).toInt()
+    }
+
+    /** i tre riquadri dei temi: stesse misure delle immagini (alone compreso), in proporzione all'altezza dello schermo */
+    private fun sizeCards(dm: android.util.DisplayMetrics) {
+        val k = dm.heightPixels / 540f // pixel per ogni dp del disegno
+        for ((i, id) in listOf(R.id.live, R.id.film, R.id.series).withIndex()) {
+            val v = findViewById<View>(id)
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            lp.width = (themed.w * k).toInt(); lp.height = (themed.h * k).toInt()
+            lp.leftMargin = if (i == 0) 0 else ((themed.gap - 2 * Temi.GLOW) * k).toInt() // gli aloni si sovrappongono
+            v.layoutParams = lp
+            val icon = findViewById<View>(intArrayOf(R.id.liveIcon, R.id.filmIcon, R.id.seriesIcon)[i])
+            icon.layoutParams.width = (92 * k).toInt(); icon.layoutParams.height = (92 * k).toInt()
+            val m = ((Temi.GLOW + 3) * k).toInt()
+            (findViewById<View>(intArrayOf(R.id.liveArt, R.id.filmArt, R.id.seriesArt)[i]).layoutParams as android.widget.FrameLayout.LayoutParams).setMargins(m, m, m, m)
+            findViewById<TextView>(intArrayOf(R.id.liveNow, R.id.filmNow, R.id.seriesNow)[i]).maxWidth = ((themed.w - 2 * Temi.GLOW) * 0.7f * k).toInt()
+        }
+        val hDp = dm.heightPixels / dm.density
+        val rowTop = hDp - (resources.getDimension(R.dimen.home_ev_bottom) + resources.getDimension(R.dimen.home_ev_h)) / dm.density
+        evRoom = EventNow.fits(hDp / 2f + (themed.h / 2f - Temi.GLOW) * 1.08f * k / dm.density, rowTop)
         evChipW = ((dm.widthPixels - 2 * resources.getDimension(R.dimen.home_pad)) * 0.27f).toInt()
     }
 
@@ -284,6 +344,7 @@ class HomeActivity : BaseActivity() {
         Sync.start()
         showSync()
         newMessages()
+        chatChanged()
         loadArt()
         App.main.removeCallbacks(artRotate)
         if (artOn() && !App.lite) App.main.postDelayed(artRotate, 8_000L)
@@ -317,6 +378,8 @@ class HomeActivity : BaseActivity() {
 
     override fun onStateChanged() {
         super.onStateChanged()
+        // il pannello ha spento i temi (o li ha accesi con un tema già scelto): la Home si ridisegna
+        if (Temi.cur !== themed) { TemiActivity.home(this); return }
         fill()
         newMessages()
         fillEvents() // il fornitore può aver cambiato gli sport da mostrare
@@ -346,6 +409,7 @@ class HomeActivity : BaseActivity() {
         vpn.alpha = if (vOn || KxVpn.state == "connecting") 1f else 0.75f
         findViewById<View>(R.id.msgDot).visibility = if (K.unseenMessages().isNotEmpty()) View.VISIBLE else View.GONE
         onDnsChanged()
+        extraTiles()
     }
 
     /** tessera «DNS»: c'è quando il fornitore ha acceso il DNS cifrato; colore e frase in [DnsBadge] */
@@ -448,10 +512,10 @@ class HomeActivity : BaseActivity() {
             "\n\nD'ora in poi controllo da solo ogni giorno e quando la visione si ferma. Ti consiglio di lasciarlo così."
         val tv = TextView(this).apply { text = txt; textSize = 16f; gravity = android.view.Gravity.START; setPadding(56, 20, 56, 12); setLineSpacing(0f, 1.15f) }
         val sv = android.widget.ScrollView(this).apply { addView(tv) }
-        try { android.app.AlertDialog.Builder(this).setTitle("✨ Fatto").setView(sv).setPositiveButton("OK", null).show() } catch (_: Exception) {}
+        try { android.app.AlertDialog.Builder(this).setTitle("✨ Fatto").setView(sv).setPositiveButton("OK", null).show().also { Ui.buttons(it) } } catch (_: Exception) {}
     }
     private fun tuneUndo() {
-        Ui.dialog(this, "↩ Come prima", "Rimetto le impostazioni che avevi prima?\n\nCosì l'app non si regola più da sola: la visione potrebbe fermarsi di più. Ti consigliamo di lasciare attivo «Velocizza la tua app».", "Sì, come prima", "No, lascia attivo") {
+        Ui.dialog(this, "↩ Come prima", "Rimetto le impostazioni che avevi prima?\n\nCosì l'app non si regola più da sola: la visione potrebbe fermarsi di più. Ti consigliamo di lasciare attivo «Velocizza la tua app».", "Sì, come prima", "No, lascia attivo", safe = true) {
             Tune.undo(); tuneTile(); Ui.toast("Impostazioni di prima rimesse")
         }
     }

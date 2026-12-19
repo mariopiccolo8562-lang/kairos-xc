@@ -18,4 +18,28 @@
     <color name="live">#FF2D6F</color>
     <color name="overlay">#E6170A14</color>
     <color name="badge">#CC170A14</color>
+    <!-- riempimenti con il testo bianco sopra (nei temi piu scuri dell'accento) e prugna scritti prima nelle grafiche: cosi ogni tema li cambia (temi.py) -->
+    <color name="fill1">#FF6A1F</color>
+    <color name="fill2">#FF2D6F</color>
+    <color name="accent_glow">#CCFF6A1F</color>
+    <color name="accent_half">#80FF6A1F</color>
+    <color name="fill_edge">#FF9A2A16</color>
+    <color name="p_00170a14">#00170A14</color>
+    <color name="p_b3170a14">#B3170A14</color>
+    <color name="p_e61e101a">#E61E101A</color>
+    <color name="p_e6402638">#E6402638</color>
+    <color name="p_f2170a14">#F2170A14</color>
+    <color name="p_f2221320">#F2221320</color>
+    <color name="p_f2301b2c">#F2301B2C</color>
+    <color name="p_ff120810">#FF120810</color>
+    <color name="p_ff170a14">#FF170A14</color>
+    <color name="p_ff20121d">#FF20121D</color>
+    <color name="p_ff241420">#FF241420</color>
+    <color name="p_ff2e1b2b">#FF2E1B2B</color>
+    <color name="p_ff331c2c">#FF331C2C</color>
+    <color name="p_ff3a2336">#FF3A2336</color>
+    <color name="p_ff4a2a40">#FF4A2A40</color>
+    <color name="p_ff8a7a86">#FF8A7A86</color>
+    <color name="p_ffc7b3c0">#FFC7B3C0</color>
+    <color name="p_ffe6dde3">#FFE6DDE3</color>
 </resources>

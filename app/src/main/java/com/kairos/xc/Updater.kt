@@ -38,6 +38,8 @@ object Updater {
     class Upd(val code: Int, val ver: String, val url: String, val sha: String = "")
 
     private val busy = AtomicBoolean(false)
+    /** sta scaricando o preparando un aggiornamento (vedi [Idle]) */
+    val working: Boolean get() = busy.get()
     private val checking = AtomicBoolean(false)
     /** «Aggiorna ora» premuto, controllo in corso: un secondo tocco non apre due volte l'installazione */
     private val nowBusy = AtomicBoolean(false)
@@ -438,7 +440,7 @@ object Updater {
             d.setOwnerActivity(a)
             d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { val rr = ready; if (rr != null && rr.exists()) install(a, rr) else download(a, u.url) } } // la finestra resta finché l'installer non riavvia l'app
             lock = d
-            try { d.show() } catch (_: Exception) {}
+            try { d.show(); Ui.buttons(d) } catch (_: Exception) {}
             // 3.6.19: l'aggiornamento parte da solo (una volta per apertura): il cliente vede solo «Installa» di Android
             if (!lockAuto) { lockAuto = true; if (r != null && r.exists()) install(a, r) else if (!busy.get()) download(a, u.url) }
             return

@@ -121,12 +121,12 @@ class ProfilesActivity : BaseActivity() {
             }
             .setNegativeButton("Annulla", null)
         if (p != null) b.setNeutralButton("Elimina") { _, _ ->
-            Ui.dialog(this, "Eliminare ${p.name}?", "Il profilo viene tolto da tutte le TV collegate.", "Elimina", "Annulla") {
+            Ui.dialog(this, "Eliminare ${p.name}?", "Il profilo viene tolto da tutte le TV collegate.", "Elimina", "Annulla", safe = true) {
                 if (Store.profileId == p.id) Store.profileId = ""
                 save(profiles().filter { it.id != p.id })
             }
         }
-        try { b.show(); name.requestFocus() } catch (_: Exception) {}
+        try { Ui.buttons(b.show(), focus = false); name.requestFocus() } catch (_: Exception) {}
     }
 
     private fun save(list: List<Profile>) {

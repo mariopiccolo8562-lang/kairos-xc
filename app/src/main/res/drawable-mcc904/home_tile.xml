@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pulsanti della Home nei temi: immagini con la forma del tema (docs/src/temi.html) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:enterFadeDuration="0" android:exitFadeDuration="0">
+    <item android:state_focused="true" android:drawable="@drawable/tile_f" />
+    <item android:state_pressed="true" android:drawable="@drawable/tile_f" />
+    <item android:drawable="@drawable/tile_n" />
+</selector>

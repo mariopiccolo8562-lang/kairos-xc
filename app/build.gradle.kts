@@ -38,6 +38,8 @@ android {
         versionCode = env("VERSION_CODE")?.toInt() ?: 2
         versionName = env("VERSION_NAME") ?: "1.0.1"
         resValue("string", "app_name", env("XC_APP_NAME") ?: "Kairos XC")
+        // compilazione di prova (non una release): le novità ancora spente per tutti qui si vedono da sole
+        buildConfigField("boolean", "PROVA", if (env("IS_RELEASE").isNullOrEmpty()) "true" else "false")
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
         buildConfigField("String", "SERVER_URL_OLD", "\"${serverUrlOld.joinToString(",")}\"")
         buildConfigField("String", "PANEL_HOSTS", "\"$panelHosts\"")

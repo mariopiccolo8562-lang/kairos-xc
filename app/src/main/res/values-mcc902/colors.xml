@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tema «neon» (generato da docs/src/temi.py) -->
+<resources>
+    <color name="bg">#0A0619</color>
+    <color name="surface">#E6100A2A</color>
+    <color name="surface2">#150D37</color>
+    <color name="surface3">#1B1147</color>
+    <color name="line">#201353</color>
+    <color name="text2">#EBE9F2</color>
+    <color name="muted">#B2ABCF</color>
+    <color name="dim">#7669AB</color>
+    <color name="accent">#19E3FF</color>
+    <color name="accent2">#FF2BD6</color>
+    <color name="on_accent_soft">#E5E2EF</color>
+    <color name="live">#FF2D6F</color>
+    <color name="overlay">#E60A0619</color>
+    <color name="badge">#CC0A0619</color>
+    <color name="fill1">#0B83A6</color>
+    <color name="fill2">#A8168F</color>
+    <color name="accent_glow">#CC19E3FF</color>
+    <color name="accent_half">#8019E3FF</color>
+    <color name="fill_edge">#FF064D62</color>
+    <color name="p_00170a14">#000A0619</color>
+    <color name="p_b3170a14">#B30A0619</color>
+    <color name="p_e61e101a">#E60E0823</color>
+    <color name="p_e6402638">#E61E124E</color>
+    <color name="p_f2170a14">#F20A0619</color>
+    <color name="p_f2221320">#F2100A29</color>
+    <color name="p_f2301b2c">#F2160E3A</color>
+    <color name="p_ff120810">#FF080514</color>
+    <color name="p_ff170a14">#FF0A0619</color>
+    <color name="p_ff20121d">#FF0F0926</color>
+    <color name="p_ff241420">#FF110A2B</color>
+    <color name="p_ff2e1b2b">#FF160D38</color>
+    <color name="p_ff331c2c">#FF180E3D</color>
+    <color name="p_ff3a2336">#FF1C1148</color>
+    <color name="p_ff4a2a40">#FF231559</color>
+    <color name="p_ff8a7a86">#FF6D5FA5</color>
+    <color name="p_ffc7b3c0">#FFB2ABCF</color>
+    <color name="p_ffe6dde3">#FFDDD9EA</color>
+</resources>

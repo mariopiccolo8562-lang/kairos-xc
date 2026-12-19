@@ -84,12 +84,38 @@ object Ui {
     fun img(v: ImageView, url: String?, w: Int, h: Int, kind: Int = Img.LOGO) = Img.load(v, url, w, h, kind)
 
     /** [onCancel]: «[cancel]» o INDIETRO (es. «Più tardi» sulla proposta di aggiornamento, poi parte il contenuto che aspettava) */
-    fun dialog(a: Activity, title: String, msg: String, ok: String = "OK", cancel: String? = null, onCancel: (() -> Unit)? = null, onOk: (() -> Unit)? = null): AlertDialog? {
+    fun dialog(a: Activity, title: String, msg: String, ok: String = "OK", cancel: String? = null, safe: Boolean = false, onCancel: (() -> Unit)? = null, onOk: (() -> Unit)? = null): AlertDialog? {
         if (a.isFinishing) return null
         val b = AlertDialog.Builder(a).setTitle(title).setMessage(msg).setPositiveButton(ok) { _, _ -> onOk?.invoke() }
         if (cancel != null) b.setNegativeButton(cancel, if (onCancel == null) null else android.content.DialogInterface.OnClickListener { _, _ -> onCancel() })
         if (onCancel != null) b.setOnCancelListener { onCancel() }
-        return try { b.show() } catch (_: Exception) { null }
+        return try { b.show().also { buttons(it, safe) } } catch (_: Exception) { null }
+    }
+
+    /**
+     * Finestre col telecomando (4.1.17; il titolare: «clicco ok per uscire e mi ritorna alla home e devo uscire di nuovo»). Android
+     * dava il fuoco al riquadro che contiene i pulsanti: il primo OK andava su «Annulla» e il secondo lo premeva. Ora il fuoco parte
+     * dal pulsante giusto ([safe] = quello che non cambia niente, per le eliminazioni), si vede quale è scelto, e il riquadro non
+     * prende più il fuoco. [focus] false = solo l'aspetto (finestre con un campo o un elenco).
+     */
+    fun buttons(d: AlertDialog, safe: Boolean = false, focus: Boolean = true) {
+        try {
+            val ids = intArrayOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE)
+            val all = ids.mapNotNull { i -> d.getButton(i)?.takeIf { it.visibility == View.VISIBLE && it.text.isNotEmpty() } }
+            for (b in all) {
+                b.setBackgroundResource(R.drawable.bg_dlg_btn)
+                b.setTextColor(androidx.core.content.ContextCompat.getColor(d.context, R.color.text))
+                b.isAllCaps = false
+                b.setPadding(dp(d.context, 20), dp(d.context, 8), dp(d.context, 20), dp(d.context, 8))
+                (b.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.leftMargin = dp(d.context, 10); b.layoutParams = it }
+                var p = b.parent
+                while (p is ViewGroup) { if (p is android.widget.ScrollView || p is android.widget.HorizontalScrollView) p.isFocusable = false; p = p.parent }
+            }
+            if (!focus) return
+            val b = (if (safe) d.getButton(AlertDialog.BUTTON_NEGATIVE) else null)?.takeIf { it in all } ?: d.getButton(AlertDialog.BUTTON_POSITIVE)
+            b?.requestFocus()
+            b?.post { if (!b.isFocused) b.requestFocus() }
+        } catch (_: Throwable) {}
     }
 
     fun input(a: Activity, title: String, hint: String, numeric: Boolean, initial: String = "", secret: Boolean = false, onOk: (String) -> Unit) {
@@ -108,7 +134,7 @@ object Ui {
         try {
             AlertDialog.Builder(a).setTitle(title).setView(box)
                 .setPositiveButton("OK") { _, _ -> onOk(e.text.toString().trim()) }
-                .setNegativeButton("Annulla", null).show()
+                .setNegativeButton("Annulla", null).show().also { buttons(it, focus = false) }
             e.requestFocus()
         } catch (_: Exception) {}
     }
@@ -118,7 +144,7 @@ object Ui {
         try {
             AlertDialog.Builder(a).setTitle(title)
                 .setSingleChoiceItems(items, checked) { d, i -> d.dismiss(); onPick(i) }
-                .setNegativeButton("Annulla", null).show()
+                .setNegativeButton("Annulla", null).show().also { buttons(it, focus = false) }
         } catch (_: Exception) {}
     }
 

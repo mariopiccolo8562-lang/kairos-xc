@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tema «matrix» (generato da docs/src/temi.py) -->
+<resources>
+    <color name="bg">#07140E</color>
+    <color name="surface">#E60B2017</color>
+    <color name="surface2">#0E2B1F</color>
+    <color name="surface3">#123728</color>
+    <color name="line">#16412F</color>
+    <color name="text2">#EAF1EE</color>
+    <color name="muted">#AECCBF</color>
+    <color name="dim">#70A48E</color>
+    <color name="accent">#3DFF9A</color>
+    <color name="accent2">#00D67E</color>
+    <color name="on_accent_soft">#E3EEE9</color>
+    <color name="live">#FF2D6F</color>
+    <color name="overlay">#E607140E</color>
+    <color name="badge">#CC07140E</color>
+    <color name="fill1">#0C8450</color>
+    <color name="fill2">#065C38</color>
+    <color name="accent_glow">#CC3DFF9A</color>
+    <color name="accent_half">#803DFF9A</color>
+    <color name="fill_edge">#FF074E2F</color>
+    <color name="p_00170a14">#0007140E</color>
+    <color name="p_b3170a14">#B307140E</color>
+    <color name="p_e61e101a">#E6091C14</color>
+    <color name="p_e6402638">#E6143D2C</color>
+    <color name="p_f2170a14">#F207140E</color>
+    <color name="p_f2221320">#F20B2017</color>
+    <color name="p_f2301b2c">#F20F2D20</color>
+    <color name="p_ff120810">#FF05100B</color>
+    <color name="p_ff170a14">#FF07140E</color>
+    <color name="p_ff20121d">#FF0A1E16</color>
+    <color name="p_ff241420">#FF0B2218</color>
+    <color name="p_ff2e1b2b">#FF0F2C20</color>
+    <color name="p_ff331c2c">#FF102F22</color>
+    <color name="p_ff3a2336">#FF133828</color>
+    <color name="p_ff4a2a40">#FF174632</color>
+    <color name="p_ff8a7a86">#FF669E86</color>
+    <color name="p_ffc7b3c0">#FFAECCBF</color>
+    <color name="p_ffe6dde3">#FFDBE8E3</color>
+</resources>

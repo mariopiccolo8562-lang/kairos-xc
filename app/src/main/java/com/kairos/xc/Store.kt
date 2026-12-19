@@ -422,6 +422,14 @@ object Store {
         get() = s("liveCat")
         set(v) = put("liveCat", v)
     /** ultimo canale guardato, per chiave stabile (portale:numero) */
+    /** tema scelto dal cliente (vedi [Temi]) */
+    var theme: String
+        get() = s("theme", "classico")
+        set(v) = put("theme", v)
+    /** ultima risposta del fornitore già annunciata sulla Home (vedi [Chat]) */
+    var chatTold: Long
+        get() = s("chatTold", "0").toLongOrNull() ?: 0L
+        set(v) = put("chatTold", v.toString())
     var lastLiveK: String
         get() = s("liveK")
         set(v) = put("liveK", v)
