@@ -139,6 +139,7 @@ class HomeActivity : BaseActivity() {
         Events.listen(evL)
         // «Leggerissima»: niente immagine di sfondo (memoria minima)
         if (App.max) findViewById<ImageView>(R.id.bg).setImageDrawable(null)
+        paintPhoto()
         sizeCircles()
         dress()
 
@@ -243,6 +244,33 @@ class HomeActivity : BaseActivity() {
 
     /** tema con cui è stata disegnata questa Home */
     private val themed by lazy { Temi.cur }
+    /** foto mostrata adesso sullo sfondo ("" = quello dello stile) */
+    private var shownPhoto = ""
+    private var photoReq = 0
+
+    /** sfondo con la foto del tema (4.1.18): si legge dal dispositivo fuori dal thread principale; se manca si scarica e intanto resta lo stile */
+    private fun paintPhoto() {
+        val p = Temi.now
+        val want = if (p.photo && !App.max) p.key else ""
+        val token = ++photoReq
+        if (want.isEmpty()) {
+            if (shownPhoto.isNotEmpty()) { shownPhoto = ""; findViewById<View>(R.id.bgShade).visibility = View.GONE; if (!App.max) findViewById<ImageView>(R.id.bg).setImageResource(R.drawable.home_bg) }
+            return
+        }
+        if (want == shownPhoto) return
+        if (Foto.file(p) == null) { Foto.want(p) { if (!isFinishing && !isDestroyed && !imagesReleased) paintPhoto() }; return }
+        net {
+            val b = Foto.bitmap(p)
+            ui {
+                if (token != photoReq || isFinishing || isDestroyed || imagesReleased || b == null) return@ui
+                shownPhoto = want
+                val bg = findViewById<ImageView>(R.id.bg)
+                bg.setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, b))
+                findViewById<View>(R.id.bgShade).visibility = View.VISIBLE
+                if (!App.lite) { bg.alpha = 0.3f; bg.animate().alpha(1f).setDuration(350).start() }
+            }
+        }
+    }
 
     /** icone e scritte dei riquadri grandi nei temi (4.1.17); nel classico restano i cerchi con due righe */
     private fun dress() {
@@ -333,6 +361,8 @@ class HomeActivity : BaseActivity() {
         super.onResume()
         LiveStart.menu() // 4.1.16: dal menu la TV in diretta riparte dall'inizio
         if (isFinishing) return
+        if (Temi.cur !== themed) { TemiActivity.home(this); return } // 4.1.18: il tema è cambiato mentre si guardava o si era in un'altra pagina
+        paintPhoto()
         // aggiornamenti: Android chiede al cliente il permesso una volta; lo guidiamo noi (al massimo una volta a settimana)
         if (!isFinishing && PermAsk.due(Remote.canInstall(), ViaStore.available(this), Store.permAskT, System.currentTimeMillis())) {
             Store.permAskT = System.currentTimeMillis()
@@ -366,12 +396,15 @@ class HomeActivity : BaseActivity() {
     // sotto il lettore: via lo sfondo (1280×720) e i cerchi (360×360), tornano appena la Home si rivede
     override fun releaseImages() {
         findViewById<ImageView>(R.id.bg).setImageDrawable(null)
+        shownPhoto = ""; photoReq++
         for (id in CIRCLES) findViewById<View>(id).background = null
         for (id in intArrayOf(R.id.liveArt, R.id.filmArt, R.id.seriesArt)) findViewById<ImageView>(id).let { Img.clear(it); it.setImageDrawable(null) }
     }
 
     override fun restoreImages() {
+        findViewById<View>(R.id.bgShade).visibility = View.GONE
         if (!App.max) findViewById<ImageView>(R.id.bg).setImageResource(R.drawable.home_bg)
+        paintPhoto()
         for (id in CIRCLES) findViewById<View>(id).setBackgroundResource(R.drawable.home_circle)
         if (artShown) showArt(false)
     }
@@ -380,6 +413,7 @@ class HomeActivity : BaseActivity() {
         super.onStateChanged()
         // il pannello ha spento i temi (o li ha accesi con un tema già scelto): la Home si ridisegna
         if (Temi.cur !== themed) { TemiActivity.home(this); return }
+        paintPhoto() // stesso stile, altra foto
         fill()
         newMessages()
         fillEvents() // il fornitore può aver cambiato gli sport da mostrare

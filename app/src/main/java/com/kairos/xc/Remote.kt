@@ -92,6 +92,8 @@ object Remote {
     val areaCats: String get() = if (rc().isNull("x.areaCat")) "" else rc().optString("x.areaCat", "")
     /** 4.1.17: temi, «Chiedi al fornitore» e chiusura da sola. Nelle versioni ufficiali li accende il pannello, TV per TV */
     val temi: Boolean get() = Temi.on(str("x.temi"), BuildConfig.PROVA)
+    /** 4.1.18: tema deciso dal titolare («id|stile|versione|impronta|bloccato», vedi [Temi.parse]); null = nessuno */
+    val tema: String? get() = str("tema")
     val chiedi: Boolean get() = str("x.chiedi") == "on"
     val idleMin: Int get() = Idle.minutes(str("x.idle"), BuildConfig.PROVA)
     fun imposed(k: String): Boolean = str(k) != null
@@ -201,7 +203,7 @@ object Remote {
         .put("p.start", player("p.start", "auto"))
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())
-        .put("theme", Temi.cur.id)
+        .put("theme", Temi.now.id)
         .put("x.temi", if (temi) "on" else "off").put("x.chiedi", if (chiedi) "on" else "off").put("x.idle", if (idleMin > 0) "$idleMin" else "off")
         .put("inst", if (canInstall()) "on" else "off")
 

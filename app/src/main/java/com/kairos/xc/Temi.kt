@@ -32,7 +32,42 @@ object Temi {
     fun of(id: String): T = ALL.firstOrNull { it.id == id } ?: ALL[0]
     /** accesi? Dal pannello (on/off); senza scelta del pannello solo nelle versioni di prova */
     fun on(rc: String?, prova: Boolean): Boolean = if (rc == "on") true else if (rc == "off") false else prova
-    val cur: T get() = if (Remote.temi) of(Store.theme) else ALL[0]
+
+    /* ---- tema deciso dal pannello e foto (4.1.18, 19 dicembre 2026; il titolare: «le immagini ed i temi fammeli scegliere dal pannello e
+       arrivano ai clienti, anche il cliente può scegliere il tema, posso anche scegliere ogni quanto fargli cambiare temi… temi stagionali»).
+       Quale tema, per chi e fino a quando lo decide il server (voce «tema» = id|stile|versione della foto|impronta|1 se bloccato).
+       Un tema con la foto è uno dei sei stili con un altro sfondo nella Home: la foto si scarica una volta e resta sul dispositivo ([Foto]).
+       Se il cliente può cambiarlo, la sua scelta vale finché l'impronta resta quella: al cambio dopo torna il tema del titolare. */
+    /** [id] = stile oppure foto («tema-natale», «mia-1»); [base] = stile di riquadri e colori; [v] = versione della foto, 0 = niente foto */
+    class Pick(val id: String, val base: T, val v: Long, val stamp: String = "", val lock: Boolean = false) {
+        val photo: Boolean get() = v > 0 && id != base.id
+        val key: String get() = if (photo) "$id-$v" else id
+    }
+    private val ID = Regex("[a-z0-9][a-z0-9-]{1,39}")
+    /** voce «tema» del pannello; null = il titolare non ha deciso niente (o è scritta male) */
+    fun parse(s: String?): Pick? {
+        val p = s?.split('|') ?: return null
+        if (p.size < 5 || !ID.matches(p[0]) || ALL.none { it.id == p[1] }) return null
+        val v = p[2].toLongOrNull()?.takeIf { it >= 0 } ?: return null
+        return Pick(p[0], of(p[1]), v, p[3].take(16), p[4] == "1")
+    }
+    /** quale tema si vede: [panel] = quello del titolare, [mine] = la scelta del cliente fatta con l'impronta [myStamp] */
+    fun decide(panel: Pick?, temi: Boolean, mine: Pick, myStamp: String): Pick = when {
+        panel != null && (panel.lock || myStamp != panel.stamp) -> panel
+        temi -> mine
+        else -> Pick("classico", ALL[0], 0)
+    }
+    /** scelta del cliente salvata: id + «stile|versione» per le foto */
+    fun mine(id: String, extra: String): Pick {
+        val x = extra.split('|'); val v = x.getOrNull(1)?.toLongOrNull() ?: 0L
+        return if (v > 0 && ID.matches(id)) Pick(id, of(x[0]), v) else of(id).let { Pick(it.id, it, 0) }
+    }
+    val now: Pick get() = decide(parse(Remote.tema), Remote.temi, mine(Store.theme, Store.themeX), Store.themeStamp)
+    /** il cliente ha scelto [id]: vale fino al prossimo cambio deciso dal titolare */
+    fun choose(id: String, base: String = "", v: Long = 0) {
+        Store.theme = id; Store.themeX = if (v > 0) "$base|$v" else ""; Store.themeStamp = parse(Remote.tema)?.stamp ?: ""
+    }
+    val cur: T get() = now.base
 
     /** configurazione della schermata con il tema scelto; null = classico, non si tocca niente */
     fun config(): Configuration? {
@@ -54,6 +89,54 @@ object Temi {
         }
         return p
     }
+}
+
+/**
+ * Foto dei temi (4.1.18): si chiedono al pannello una volta, con il codice e il segreto della TV, e restano in una cartella dell'app (al massimo
+ * tre). Solo dalla Home, mai mentre si guarda. Senza foto (rete assente, non ancora arrivata) resta lo sfondo dello stile: la Home è sempre intera.
+ */
+object Foto {
+    private const val KEEP = 3
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var retryAt = 0L
+    private fun dir() = java.io.File(App.I.filesDir, "temi")
+    fun file(p: Temi.Pick): java.io.File? = if (!p.photo) null else java.io.File(dir(), p.key + ".img").takeIf { it.length() > 0 }
+
+    /** scarica adesso la foto di [p] (thread di rete); true = è sul dispositivo */
+    fun fetch(p: Temi.Pick): Boolean {
+        if (!p.photo || file(p) != null) return true
+        val data = Panel.themePhoto(p.id) ?: return false
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, o)
+        if (o.outWidth !in 320..4096 || o.outHeight !in 180..4096) return false
+        val d = dir().apply { mkdirs() }; val tmp = java.io.File(d, "tmp"); val out = java.io.File(d, p.key + ".img")
+        tmp.writeBytes(data)
+        if (!tmp.renameTo(out)) { tmp.delete(); return false }
+        d.listFiles()?.filter { it.name.endsWith(".img") && it != out }?.sortedByDescending { it.lastModified() }?.drop(KEEP - 1)?.forEach { it.delete() }
+        return true
+    }
+    /** la foto del tema in uso manca: si scarica in silenzio, poi [done] sul thread principale. Dopo un errore si riprova tra un minuto */
+    fun want(p: Temi.Pick, done: () -> Unit) {
+        if (!p.photo || App.max || file(p) != null || System.currentTimeMillis() < retryAt || !busy.compareAndSet(false, true)) return
+        net { try { if (fetch(p)) ui(done) else retryAt = System.currentTimeMillis() + 60_000 } catch (_: Throwable) { retryAt = System.currentTimeMillis() + 60_000 } finally { busy.set(false) } }
+    }
+    /** quante volte rimpicciolire mentre si legge il file (potenza di 2), per non superare [maxW] */
+    fun sample(w: Int, maxW: Int): Int { var s = 1; while (w / (s * 2) >= maxW) s *= 2; return s }
+    /** foto pronta da mettere nello sfondo: due byte per punto, al massimo 1280 punti (960 sulle TV leggere); null = niente */
+    fun bitmap(p: Temi.Pick): android.graphics.Bitmap? = try {
+        file(p)?.let { f ->
+            val max = if (App.lite) 960 else 1280
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.path, o)
+            val w = o.outWidth; val h = o.outHeight
+            if (w <= 0 || h <= 0) null else {
+                o.inJustDecodeBounds = false; o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565; o.inSampleSize = sample(w, max)
+                // misura giusta già mentre si legge: mai due copie in memoria
+                if (w / o.inSampleSize > max) { o.inScaled = true; o.inDensity = w / o.inSampleSize; o.inTargetDensity = max }
+                android.graphics.BitmapFactory.decodeFile(f.path, o)?.apply { density = android.graphics.Bitmap.DENSITY_NONE }
+            }
+        }
+    } catch (_: Throwable) { null }
 }
 
 /** locandina dentro un riquadro grande della Home, ritagliata con la forma del tema */

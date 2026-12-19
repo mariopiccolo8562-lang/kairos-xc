@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- velo sopra la foto di un tema nella Home (4.1.18): più scuro in alto (nome e icone) e in basso (pulsanti) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="#4D05070C" /></shape></item>
+    <item><shape android:shape="rectangle"><gradient android:angle="270" android:startColor="#A605070C" android:centerColor="#0005070C" android:endColor="#B805070C" /></shape></item>
+</layer-list>

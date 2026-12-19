@@ -12,6 +12,14 @@
         android:scaleType="centerCrop"
         android:src="@drawable/home_bg" />
 
+    <!-- velo scuro sopra la foto di un tema (4.1.18): nomi e icone si leggono su qualunque foto. Con gli sfondi dell'app non c'è -->
+    <View
+        android:id="@+id/bgShade"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_shade"
+        android:visibility="gone" />
+
     <!-- in alto (23 novembre 2026, il titolare: «le icone della pagina home coprono il nome dell'abbonamento»): una riga sola,
          logo | nome dell'abbonamento nello spazio che resta (si accorcia con i puntini) | icone. Prima i tre pezzi erano
          sovrapposti e con CRIPTO DNS e ROTAX DNS le icone finivano sopra al nome. -->
