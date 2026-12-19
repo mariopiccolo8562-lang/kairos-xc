@@ -14,7 +14,7 @@ def nodes():
     return r
 def txt(): return [a[0] for a in nodes() if a[0]]
 def shot(name):
-    global n; n+=1; open(f'{n:02d}-{name}.png','wb').write(adb('exec-out','screencap','-p'))
+    global n; n+=1; name=re.sub(r'[^\w -]','',name); open(f'{n:02d}-{name}.png','wb').write(adb('exec-out','screencap','-p'))
 def tap(what,wait=2.5,part=False):
     for _ in range(3):
         for a in nodes():
@@ -31,7 +31,7 @@ def cur(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity
 def home(): sh(f'am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
 def opens(): return re.findall(r'^APRE (\S+)',open('srv.log').read(),re.M)
 def gray(name):
-    shot(name); f=f'{n:02d}-{name}.png'
+    shot(name); f=f'{n:02d}-'+re.sub(r'[^\w -]','',name)+'.png'
     return sp.run(['ffmpeg','-v','error','-i',f,'-vf','scale=32:18,format=gray','-f','rawvideo','-'],capture_output=True).stdout
 def diff(a,b): return sum(abs(x-y) for x,y in zip(a,b))/max(1,len(a))
 def moving(name):
@@ -50,7 +50,12 @@ def back():
         if 'Player' in cur() or 'Vlc' in cur(): key('KEYCODE_BACK',3)
 home(); time.sleep(20); t=txt(); tap('DOPO',3) if 'DOPO' in t else None
 tap('live',5); top('prima apertura: inizio'); guarda(); back(); stay('tornato dal video: stessa cartella')
-key('KEYCODE_BACK',3); tap('live',5); stay('Home e di nuovo lista, senza uscire: stessa cartella')
+key('KEYCODE_BACK',3); tap('live',5); top('menu e di nuovo lista: inizio')
+guarda(); back(); stay('tornato dal video, secondo giro'); tap('search',4); print('    ricerca',cur()); ok('SearchActivity' in cur(),'ricerca aperta',cur())
+for _ in range(3):
+    if 'SearchActivity' in cur(): key('KEYCODE_BACK',3)
+print('    dopo la ricerca',cur()); ok('LiveActivity' in cur(),'indietro dalla ricerca: lista',cur()); top('dalla ricerca alla lista: inizio')
+guarda(); back(); stay('dopo la ricerca la cartella funziona ancora'); key('KEYCODE_BACK',3); ok('HomeActivity' in cur(),'indietro: menu',cur()); tap('live',5); top('menu, terzo giro: inizio')
 key('KEYCODE_HOME',5); home(); tap('live',5); top('uscito con Home e rientrato: inizio')
 guarda(); key('KEYCODE_HOME',5); home(); time.sleep(3); back(); tap('live',5) if 'HomeActivity' in cur() else None; top('uscito mentre guardava e rientrato: inizio')
 guarda(); back(); sh('am force-stop '+P); time.sleep(2); home(); time.sleep(5); tap('live',5); top('app chiusa e riaperta: inizio')
