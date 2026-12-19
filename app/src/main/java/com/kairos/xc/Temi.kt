@@ -87,7 +87,8 @@ object Temi {
             "titanio" -> poly(.14f, 0f, .86f, 0f, 1f, .14f, 1f, .86f, .86f, 1f, .14f, 1f, 0f, .86f, 0f, .14f)
             "matrix" -> poly(.16f, 0f, 1f, 0f, .84f, 1f, 0f, 1f)
             "horror" -> { // lapide: arco in alto, base più larga (stesse misure di temi.html)
-                fun x(f: Float) = l + w * f; fun y(f: Float) = t + h * f
+                fun x(f: Float) = l + w * f
+                fun y(f: Float) = t + h * f
                 p.moveTo(x(.035f), y(.905f)); p.lineTo(x(.035f), y(.36f)); p.cubicTo(x(.035f), y(.08f), x(.28f), y(0f), x(.5f), y(0f))
                 p.cubicTo(x(.72f), y(0f), x(.965f), y(.08f), x(.965f), y(.36f)); p.lineTo(x(.965f), y(.905f)); p.lineTo(x(1f), y(.905f)); p.lineTo(x(1f), y(1f)); p.lineTo(x(0f), y(1f)); p.lineTo(x(0f), y(.905f)); p.close()
             }
