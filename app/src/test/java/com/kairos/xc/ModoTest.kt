@@ -34,6 +34,28 @@ class ModoTest {
         assertEquals(listOf(2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), (1..6).map { Modo.delayMs(Modo.MAX, it) })
         assertTrue((1..50).all { Modo.delayMs(Modo.MIRKO, it) in 800L..2_000L })
     }
+    /** 4.1.20 */
+    @Test fun serverMuto() {
+        assertTrue(Modo.dead("ts", true, 10_000, 10_000))
+        assertFalse("i dati arrivano piano: si aspetta", Modo.dead("ts", true, 20_000, 2_000))
+        assertFalse("non ancora partito", Modo.dead("ts", false, 20_000, 20_000))
+        assertFalse("HLS a pezzi", Modo.dead("hls", true, 12_000, 12_000))
+    }
+    @Test fun altroFormatoSeRiaprireNonBasta() {
+        assertEquals(0, Modo.nextIdx(Modo.MIRKO, false, 0, 2, 1)); assertEquals(1, Modo.nextIdx(Modo.MIRKO, false, 0, 2, 2)); assertEquals(1, Modo.nextIdx(Modo.MIRKO, false, 1, 2, 3))
+        assertEquals("MaxPlayer resta", 0, Modo.nextIdx(Modo.MAX, false, 0, 2, 2)); assertEquals(0, Modo.nextIdx(Modo.MIRKO, false, 0, 1, 2))
+    }
+    @Test fun versionePiuLeggeraSoloSeSiBloccaDavvero() {
+        assertFalse(Modo.lighter(Modo.MIRKO, true, 2, 2, 0)); assertTrue(Modo.lighter(Modo.MIRKO, true, 3, 0, 0)); assertTrue(Modo.lighter(Modo.MIRKO, true, 0, 3, 1))
+        assertFalse("al massimo due volte", Modo.lighter(Modo.MIRKO, true, 9, 9, 2)); assertFalse("mai partito", Modo.lighter(Modo.MIRKO, false, 9, 0, 0)); assertFalse("Max resta sulla qualità scelta", Modo.lighter(Modo.MAX, true, 9, 9, 0))
+    }
+    @Test fun scortaIn4K() {
+        assertEquals("chiavetta da 1 GB, memoria buona", 38, SafeLoad.capMb(16, 12_000, 384, 260, false))
+        assertEquals("memoria già poca: come prima", 16, SafeLoad.capMb(16, 12_000, 384, 260, true))
+        assertEquals("poca memoria libera", 24, SafeLoad.capMb(16, 12_000, 384, 120, false)); assertEquals("mai meno di prima", 16, SafeLoad.capMb(16, 12_000, 64, 20, false))
+        assertTrue(SafeLoad.capMb(32, 60_000, 512, 2_000, false) <= 80)
+    }
+
     @Test fun nonDisponibileSoloSeNonParte() {
         assertFalse(Modo.stop(false, 3)); assertTrue(Modo.stop(false, 4))
         assertFalse("era partito: si riprova sempre", Modo.stop(true, 500))

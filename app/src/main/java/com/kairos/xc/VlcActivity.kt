@@ -75,6 +75,10 @@ class VlcActivity : BaseActivity(), Stoppable {
     private var vShown = false
     private var vCapDone = false
     private var buffers = 0
+    /** 4.1.20: diario dei blocchi anche in VLC ([Diario]); qui si vede solo se il tempo va avanti */
+    private val diario = Diario()
+    private var diaT = -1L
+    private val stallsSeen = ArrayList<Long>()
     private var errors = 0
     @Volatile private var released = false
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kx-vlc").apply { isDaemon = true } }
@@ -84,6 +88,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         override fun run() {
             checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
             checkTimers()
+            checkDiario()
             App.main.postDelayed(this, 1_000)
         }
     }
@@ -180,12 +185,36 @@ class VlcActivity : BaseActivity(), Stoppable {
         } else {
             watchVod()
             showInfo()
+            diario.open(mono())
             play(url, startPos)
         }
         Pulse.stats = { stats() }
     }
 
-    private fun stats(): JSONObject = JSONObject().put("engine", "vlc").put("buffers", buffers).put("errors", errors)
+    private fun stats(): JSONObject {
+        val now = mono(); stallsSeen.removeAll { now - it > 3_600_000L }
+        return JSONObject().put("engine", "vlc").put("buffers", buffers).put("errors", errors).put("stallsVis", stallsSeen.size)
+            .put("fmt", if (live) (if (Players.isHls(url)) "hls" else "ts") else "vod")
+    }
+
+    private fun checkDiario() {
+        if (isFinishing || released || url.isEmpty()) return
+        val now = mono()
+        if (vCapDone || (errTries >= 3 && giveUps > 0)) { diario.leave(now, "non disponibile")?.let { seen(it) }; return }
+        val plays = try { mp.isPlaying } catch (_: Throwable) { false }
+        val moving = plays && playedOnce && lastTime != diaT
+        diaT = lastTime
+        diario.tick(now, !vpnHalted, moving, Diario.SPIN)?.let { seen(it) }
+        if (diario.justSeen(now)) stallsSeen.add(now)
+    }
+
+    private fun seen(e: Diario.Ep) {
+        try {
+            Telemetry.add(JSONObject().put("t", System.currentTimeMillis()).put("problem", "block").put("outcome", e.end).put("action", e.kind).put("err", e.why)
+                .put("dur", Math.round(e.ms / 1000.0)).put("tries", e.tries).put("title", if (inArea) Area.NAME else title).put("id", if (inArea) "" else if (live) row?.s("k") ?: "" else vodId)
+                .put("k", if (live) "live" else kind).put("engine", "vlc").put("fmt", if (live) (if (Players.isHls(url)) "hls" else "ts") else "vod").put("line", Line.line()).put("dev", Line.device()))
+        } catch (_: Throwable) {}
+    }
 
     override fun onResume() {
         super.onResume()
@@ -220,6 +249,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         super.onStop()
         App.main.removeCallbacks(tick)
         App.main.removeCallbacks(retryR)
+        diario.leave(mono(), "uscito")?.let { seen(it) }
         if (!live && !inArea && vodId.isNotEmpty()) Store.setPosition(vodId, mp.time.coerceAtLeast(0L), mp.length.coerceAtLeast(0L))
         Pulse.stats = null
         Pulse.watch(null)
@@ -283,6 +313,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         if (isFinishing || released) return
         if (vCapDone) return // 4.1.3: «Canale non disponibile» già a video: un errore che arriva dopo lo stop non riapre niente
         errors++
+        diario.reopened(why)
         openingAt = 0L; bufferingSince = 0L
         App.main.removeCallbacks(retryR)
         io.execute { try { mp.stop() } catch (_: Exception) {} }
@@ -331,7 +362,8 @@ class VlcActivity : BaseActivity(), Stoppable {
             } catch (_: Throwable) { /* lettore normale non apribile: si continua con i messaggi di sempre */ }
         }
         if (fromExo) {
-            vev("error", "VLC non parte: torno a ExoPlayer", "non risolto", why)
+            vev("error", "VLC non parte: torno a ExoPlayer", "applicato", why) // 4.1.20: si continua nel lettore normale
+            try { IspProbe.check(url, why, title, if (inArea) "" else if (live) row?.s("k") ?: "" else vodId, if (live) "live" else kind) } catch (_: Throwable) {}
             setResult(RESULT_FAILED, Intent().putExtra("err", why))
             finish()
             return
@@ -361,6 +393,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun resumePos(): Long = if (live) 0L else lastTime.coerceAtLeast(0L)
 
     private fun tune(id: Long) {
+        diario.leave(mono(), "cambiato canale")?.let { seen(it) }; diario.open(mono())
         curId = id
         App.main.removeCallbacks(retryR)
         errTries = 0; giveUps = 0

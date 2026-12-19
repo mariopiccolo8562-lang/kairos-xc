@@ -121,6 +121,13 @@ object Players {
         else -> maxBitrate(net)
     }
 
+    /** 4.1.20: scorta dei profili MirkoTeam e MaxPlayer: gli stessi secondi anche in 4K, con il freno sulla memoria ([SafeLoad]) */
+    private fun safeLoad(b: Buf): DefaultLoadControl {
+        val free = try { (App.I.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { m -> android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) } }.let { if (it.lowMemory) 0 else (it.availMem shr 20).toInt() } } catch (_: Throwable) { 0 }
+        val cap = SafeLoad.capMb(b.mb, b.max, (Runtime.getRuntime().maxMemory() shr 20).toInt(), free, App.memTight)
+        return SafeLoad(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), b, cap, b.mb shl 20) { App.memTight }
+    }
+
     /** memoria della scorta del lettore in diretta con la «tolleranza ai cali» (riempimento dolce, [Solid.slow]) */
     @Volatile var alloc: DefaultAllocator? = null
     @Volatile var allocCap = 0L
@@ -217,10 +224,7 @@ object Players {
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val mode = if (live) Modo.now() else Modo.OFF
-        val load = if (preview && mode != Modo.OFF && PvLend.on()) Modo.preview(mode, App.tiny, Remote.startSec(), cls).let { b ->
-            DefaultLoadControl.Builder().setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer).setTargetBufferBytes(b.mb shl 20)
-                .setPrioritizeTimeOverSizeThresholds(false).setBackBuffer(0, false).build()
-        }
+        val load = if (preview && mode != Modo.OFF && PvLend.on()) Modo.preview(mode, App.tiny, Remote.startSec(), cls).let { b -> safeLoad(Buf(b.min, b.max, b.start, b.rebuffer, b.mb, 0)) }
         else if (preview) DefaultLoadControl.Builder()
             // 4.1.14: il lettore dell'anteprima può diventare lo schermo intero (PvLend): stessa partenza, più scorta se arriva
             .setBufferDurationsMs(if (PvLend.on()) 8_000 else 2_500, if (PvLend.on()) 30_000 else 8_000, 1_000, if (PvLend.on()) 2_500 else 2_000)
@@ -236,7 +240,8 @@ object Players {
             val b = if (stabS > 0) Buf(b1.min, Steady.maxBufferMs(b1.max, stabS), b1.start, b1.rebuffer, maxOf(b1.mb, buf(false, cls).mb), b1.back) else b1
             stabMaxMs = if (stabS > 0) b.max else 0
             fastStartMs = 0
-            DefaultLoadControl.Builder()
+            if (mode != Modo.OFF && !solid && stabS <= 0) safeLoad(b)
+            else DefaultLoadControl.Builder()
                 // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
                 .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)
                 .setTargetBufferBytes(b.mb shl 20)

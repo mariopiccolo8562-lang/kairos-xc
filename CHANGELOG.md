@@ -1,5 +1,17 @@
 # Novità di Kairos XC
 
+## 4.1.20 — prova, solo per la TV scelta dal titolare (20 dicembre 2026)
+
+Il titolare: «mettiamoci dentro tutto quello che può servire per eliminare i blocchi e soprattutto i falsi errori».
+- **Diario dei blocchi**: un blocco = il video non va avanti, dall'inizio alla fine, una riga sola con durata, canale, lettore, TS o HLS e com'è
+  finita. Pausa, film mandato avanti, TV in standby e attese sotto i 3 secondi non sono blocchi. Vale anche con VLC.
+- **Niente errori falsi**: un rimedio riuscito o interrotto da un cambio di canale non è più «non risolto» o «chiuso».
+- **Scorta in 4K** con «Come MirkoTeam» e «Come MaxPlayer»: gli stessi secondi del FHD (prima si fermava a 16-32 MB), con il freno se la
+  memoria sta finendo.
+- **Canale muto** in TS: si riapre dopo 10 secondi senza dati invece di 25; immagine ferma dopo 10 invece di 15.
+- **MirkoTeam, canale che si blocca di continuo**: al secondo tentativo l'altro formato (TS/HLS), al terzo una versione più leggera se c'è.
+- Scorta di MirkoTeam Medio e Piano anche entrando dall'anteprima; aggiornamento obbligatorio da solo nei menu su Android 12 e successivi.
+
 ## 4.1.19 — per tutti i clienti (19 dicembre 2026; il titolare: «pubblica la .19 per tutti»)
 
 Contiene tutte le prove dalla 4.1.13 alla 4.1.18, più:
