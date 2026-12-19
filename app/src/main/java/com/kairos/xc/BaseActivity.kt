@@ -145,8 +145,12 @@ abstract class BaseActivity : Activity() {
     /** tema scelto dal cliente (vedi [Temi]): colori e immagini di tutta la schermata */
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
-        try { Temi.config()?.let { applyOverrideConfiguration(it) } } catch (_: Throwable) {}
+        // letto una volta sola: se il tema del pannello arriva mentre la schermata si apre, colori e misure restano dello stesso stile
+        try { look = Temi.cur; Temi.config(look)?.let { applyOverrideConfiguration(it) } } catch (_: Throwable) {}
     }
+    /** stile con cui è nata questa schermata */
+    protected var look: Temi.T = Temi.ALL[0]
+        private set
 
     override fun onUserInteraction() { super.onUserInteraction(); Idle.touch() }
 

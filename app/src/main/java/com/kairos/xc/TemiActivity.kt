@@ -89,6 +89,7 @@ class TemiActivity : BaseActivity() {
     /** [photo]: prima si scarica la foto (pochi secondi), così la Home si apre già con lei; se non arriva si apre lo stesso, con lo stile */
     private fun pick(name: String, photo: Temi.Pick? = null, save: () -> Unit) {
         if (busy) return
+        if (!Remote.temi) { Ui.toast("Il tema lo sceglie il tuo fornitore"); finish(); return } // bloccato dal pannello mentre la pagina era aperta
         busy = true
         fun go() { if (isFinishing || isDestroyed) return; save(); Ui.toast("Tema: $name"); home(this) }
         if (photo == null || App.max) { go(); return }

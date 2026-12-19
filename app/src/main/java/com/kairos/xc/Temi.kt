@@ -70,8 +70,8 @@ object Temi {
     val cur: T get() = now.base
 
     /** configurazione della schermata con il tema scelto; null = classico, non si tocca niente */
-    fun config(): Configuration? {
-        val m = cur.mcc
+    fun config(t: T): Configuration? {
+        val m = t.mcc
         if (m == 0) return null
         // fontScale 0 = «non detto»: con il valore di serie (1) si perderebbe la grandezza dei caratteri scelta dal cliente
         return Configuration().apply { fontScale = 0f; mcc = m }
