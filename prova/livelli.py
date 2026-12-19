@@ -48,7 +48,7 @@ def apre(): return re.findall(r'^APRE (\S+) (\S+)',open('srv.log').read(),re.M)
 def bright(b):
     sh('screencap -p /sdcard/s.png'); open('s.png','wb').write(adb('exec-out','cat','/sdcard/s.png'))
     w,h=b[2]-b[0],b[3]-b[1]
-    r=sp.run(['ffmpeg','-v','error','-i','s.png','-vf',f'crop={w//2}:{h//2}:{b[0]+w//4}:{b[1]+h//4},scale=32:18,format=gray','-f','rawvideo','-'],capture_output=True).stdout
+    r=sp.run(['ffmpeg','-v','error','-i','s.png','-vf',f'crop={w//4}:{h*3//4}:{b[0]+w//8}:{b[1]+h//8},scale=32:36,format=gray','-f','rawvideo','-'],capture_output=True).stdout
     return r
 def m(r): return sum(r)/max(1,len(r))
 res={}
@@ -64,10 +64,10 @@ for name,x in [('ottimale',{}),('medio',{'p.start':'5'}),('piano',{'p.start':'8'
         if f0 is None:
             if abs(q-base)>35 and q>70: f0=r; ti=now
             continue
-        v.append(round(diff(r,f0),1))
-        if v[-1]>0.4: t0=now; break
+        v.append((round(now-float(apre()[n0][1]),1),round(diff(r,f0),1)))
+        if v[-1][1]>1.5: t0=now; break
     o=apre()[n0:]; res[name]=round(t0-float(o[0][1]),1) if t0 and o else None
-    print('  ',name,'immagine dopo',round(ti-float(o[0][1]),1) if ti and o else None,'s, parte dopo',res[name],'s',o,round(base),v[-8:]); shot(name+'-anteprima')
+    print('  ',name,'immagine dopo',round(ti-float(o[0][1]),1) if ti and o else None,'s, parte dopo',res[name],'s',o,round(base),v[-14:]); shot(name+'-anteprima')
     time.sleep(3); tap('Canale Due',6); o2=apre()[n0:]; d,a=moving(name+'-intero')
     ok('PlayerOver' in cur(),name+': schermo intero dall anteprima',cur()); ok(len(o2)==len(o),name+': nessun collegamento nuovo',o2); ok(d>1,name+': si muove',d)
     time.sleep(25); d,a=moving(name+'-dopo'); ok(d>1 and len(apre()[n0:])==len(o),name+': dopo 25 s continua, stesso collegamento',[d,apre()[n0:]])
