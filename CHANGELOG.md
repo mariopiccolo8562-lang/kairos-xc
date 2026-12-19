@@ -1,5 +1,12 @@
 # Novità di Kairos XC
 
+## 4.1.15 — prova, solo per la TV scelta dal titolare (19 dicembre 2026)
+
+Il titolare: «quando spengo e poi riapro l'app mi ritorna all'ultimo canale aperto, invece voglio che torna all'inizio della lista».
+- **TV in diretta dall'inizio**: chi esce dall'app e rientra trova «Tutti i canali», in cima alla lista. Finché resta nell'app ritrova la
+  cartella e il canale che stava guardando, come prima. «Ultimo canale» in Home e «Ultimi visti» non cambiano (`LiveStart`).
+- Contiene tutta la 4.1.14.
+
 ## 4.1.14 — prova, solo per la TV scelta dal titolare (18 dicembre 2026)
 
 Un cliente con una Fire TV vede l'anteprima, ma a schermo intero l'immagine resta ferma; con altre app sulla stessa chiavetta va.
