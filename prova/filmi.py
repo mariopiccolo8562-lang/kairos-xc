@@ -11,5 +11,10 @@ for nm in ('base','mt','mtm','mtp','mxp','mt+tune','mt+d','mt+q','mt+a','mt+v','
     tap('Guarda',9) if 'Guarda' in t else tap('Riprendi',9); d,_=moving('video-'+nm.replace('+','-')); o=[q[0] for q in apre()[a:]]; print('  ',nm,cur(),o,'movimento',round(d,1)); ok(d>1,nm+': il film si vede',(d,cur(),txt()[:15]))
     for _ in range(4):
         if 'Home' not in cur(): key('KEYCODE_BACK',2)
-    home(); tap('serie',6); ok(viola('serie-'+nm.replace('+','-'))>60,nm+': locandine delle serie a video',txt()[:20]); key('KEYCODE_BACK',2); ok(not crash(),nm+': nessuna chiusura',sh('logcat -d -b crash')[:1200])
+    home(); ok(tap('series',6),nm+': si apre Serie',txt()[:20]); ok(viola('serie-'+nm.replace('+','-'))>60,nm+': locandine delle serie a video',txt()[:20])
+    a=len(apre()); ok(tap('Serie Normale',6),nm+': si apre la serie',txt()[:20]); t=txt(); shot('serie-scheda-'+nm.replace('+','-')); ok(any('Episodio' in x for x in t),nm+': si vedono gli episodi',t[:25])
+    if tap('Episodio 1',10,True): d,_=moving('episodio-'+nm.replace('+','-')); print('  ',nm,'episodio',cur(),[q[0] for q in apre()[a:]],round(d,1)); ok(d>1,nm+': l episodio si vede',(d,cur(),txt()[:15]))
+    for _ in range(4):
+        if 'Home' not in cur(): key('KEYCODE_BACK',2)
+    key('KEYCODE_BACK',2); ok(not crash(),nm+': nessuna chiusura',sh('logcat -d -b crash')[:1200])
 open('logcat.log','w').write(sh('logcat -d -t 6000')); print('ERRORI:',bad); sys.exit(1 if bad else 0)
