@@ -155,4 +155,11 @@ class AssistRulesTest {
             JSONObject(s)
         }
     }
+
+    @Test fun siPuoScrivere() {
+        assertEquals(false, AskArgs.parse(null).w)
+        assertEquals(true, AskArgs.parse(JSONObject("{\"q\":\"a\",\"o\":[\"Sì\",\"No\"],\"w\":1}")).w)
+        assertEquals("a b", AskArgs.written(" a\n b "))
+        assertEquals(AskArgs.MAX_W, AskArgs.written("x".repeat(400)).length)
+    }
 }

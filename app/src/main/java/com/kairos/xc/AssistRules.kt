@@ -14,7 +14,9 @@ object AskArgs {
     const val MAX_Q = 200
     const val MAX_O = 20
 
-    class Ask(val q: String, val o: List<String>)
+    /** [w]: oltre alle risposte pronte il cliente può scrivere (4.1.21, «Come va?» del pannello) */
+    class Ask(val q: String, val o: List<String>, val w: Boolean = false)
+    const val MAX_W = 180
 
     /** domanda e risposte dagli argomenti del comando (null o sbagliati = quelli di serie) */
     fun parse(a: JSONObject?): Ask {
@@ -22,8 +24,11 @@ object AskArgs {
         val o = try {
             a?.optJSONArray("o")?.let { arr -> (0 until arr.length()).map { arr.opt(it) as? String } }
         } catch (_: Exception) { null }
-        return Ask(question(q), options(o))
+        return Ask(question(q), options(o), try { (a?.optInt("w", 0) ?: 0) == 1 } catch (_: Exception) { false })
     }
+
+    /** testo scritto dal cliente, su una riga */
+    fun written(s: String?): String = clean(s, MAX_W)
 
     fun question(q: String?): String = clean(q, MAX_Q).ifEmpty { DEF_Q }
 

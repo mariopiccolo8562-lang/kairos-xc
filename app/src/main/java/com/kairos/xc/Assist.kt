@@ -32,7 +32,7 @@ object Assist {
     /** la domanda resta aperta al massimo così */
     private const val ASK_MS = 10 * 60_000L
 
-    private class Ask(val id: Long, val q: String, val o: List<String>, val reply: (Boolean, String) -> Unit) {
+    private class Ask(val id: Long, val q: String, val o: List<String>, val w: Boolean, val reply: (Boolean, String) -> Unit) {
         var dlg: AlertDialog? = null
         var host: Activity? = null
         var over = false
@@ -56,7 +56,7 @@ object Assist {
             return
         }
         val args = AskArgs.parse(a)
-        val k = Ask(id, args.q, args.o, reply)
+        val k = Ask(id, args.q, args.o, args.w, reply)
         open[id] = k
         hook()
         App.main.postDelayed(k.timeout, ASK_MS)
@@ -76,7 +76,7 @@ object Assist {
             val pad = Ui.dp(c, 20)
             box.setPadding(pad, Ui.dp(c, 4), pad, Ui.dp(c, 12))
             val btns = ArrayList<TextView>()
-            for (opt in k.o) {
+            for (opt in if (k.w) k.o + WRITE else k.o) {
                 val t = TextView(c)
                 t.text = opt
                 t.textSize = 18f
@@ -89,7 +89,7 @@ object Assist {
                     arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_pressed), intArrayOf()),
                     intArrayOf(color(c, R.color.on_accent), color(c, R.color.on_accent), color(c, R.color.text)),
                 ))
-                t.setOnClickListener { end(k, true, "risposta: $opt") }
+                t.setOnClickListener { if (k.w && opt == WRITE) write(k, box) else end(k, true, "risposta: $opt") }
                 val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 lp.topMargin = Ui.dp(c, 8)
                 box.addView(t, lp)
@@ -112,6 +112,50 @@ object Assist {
             Log.w("KairosXC", "ask", t)
             k.dlg = null
             k.host = null
+        }
+    }
+
+    private const val WRITE = "Scrivi"
+
+    /** «Scrivi» (4.1.21): al posto delle risposte un campo di testo e «Invia»; INDIETRO chiude come sempre */
+    private fun write(k: Ask, box: LinearLayout) {
+        val c = box.context
+        try {
+            val e = android.widget.EditText(c)
+            e.hint = "Scrivi qui"
+            e.textSize = 18f
+            e.maxLines = 3
+            e.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            e.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            e.filters = arrayOf(android.text.InputFilter.LengthFilter(AskArgs.MAX_W))
+            e.setTextColor(color(c, R.color.text))
+            val send = { val x = AskArgs.written(e.text.toString()); if (x.isNotEmpty()) end(k, true, "risposta: $x") else e.requestFocus() }
+            e.setOnEditorActionListener { _, _, _ -> send(); true }
+            val b = TextView(c)
+            b.text = "Invia"
+            b.textSize = 18f
+            b.gravity = Gravity.CENTER
+            b.isFocusable = true
+            b.isClickable = true
+            b.setPadding(Ui.dp(c, 20), Ui.dp(c, 10), Ui.dp(c, 20), Ui.dp(c, 10))
+            b.background = buttonBg(c)
+            b.setTextColor(color(c, R.color.text))
+            b.setOnClickListener { send() }
+            box.removeAllViews()
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = Ui.dp(c, 8)
+            box.addView(e, lp)
+            box.addView(b, LinearLayout.LayoutParams(lp))
+            // la finestra è nata senza campi di testo: senza questo la tastiera non si apre
+            k.dlg?.window?.let {
+                it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+                it.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+            e.requestFocus()
+            e.post { (c.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.showSoftInput(e, 0) }
+        } catch (t: Throwable) {
+            Log.w("KairosXC", "ask write", t)
+            end(k, true, "risposta: vuole scriverti")
         }
     }
 
