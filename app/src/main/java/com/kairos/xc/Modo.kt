@@ -32,12 +32,20 @@ object Modo {
         else -> OFF
     }
 
-    fun now(): Int = of(Remote.engine("live"), Remote.liveFmt(), Remote.player("o.adaptQ", "true"), Remote.player("o.drainQ", "true"),
+    /** 4.1.21 (il titolare: «Mirko rimane intatto aggiungendo solo opzioni»): il profilo detto dal pannello vince sulle voci, così qualità
+     *  adattiva, qualità, buffer, formato e lettore si aggiungono senza toglierlo */
+    fun pick(told: String?, seen: Int): Int = when (told) { "mt" -> MIRKO; "mxp" -> MAX; else -> seen }
+
+    fun now(): Int = pick(Remote.value("x.mode"), seen())
+    private fun seen(): Int = of(Remote.engine("live"), Remote.liveFmt(), Remote.player("o.adaptQ", "true"), Remote.player("o.drainQ", "true"),
         Remote.player("p.buffer", "mt"), Remote.player("p.quality", "auto"))
 
     fun label(m: Int): String = if (m == MIRKO) "come MirkoTeam" else "come MaxPlayer"
 
     /** scorta della diretta; [tiny] = chiavetta da 1 GB */
+    /** la scorta del profilo vale se il pannello non ne ha aggiunta un'altra (Piccola, Grande) o dei secondi suoi */
+    fun ownBuf(m: Int, setting: String, sec: Int): Boolean = m != OFF && sec <= 0 && setting == "balanced"
+
     fun buf(m: Int, tiny: Boolean): Players.Buf = when {
         m == MIRKO -> Players.Buf(10_000, 12_000, 2_500, 5_000, if (tiny) 16 else 24, 0)
         tiny -> Players.Buf(6_000, 18_000, 1_000, 2_500, 16, 0)
@@ -77,6 +85,10 @@ object Modo {
     const val LIGHT_EPS = 3
     const val LIGHT_WIN_MS = 5 * 60_000L
     const val LIGHT_MAX = 2
-    /** [fails] riaperture di fila, [eps] blocchi visti negli ultimi 5 minuti, [downs] discese già fatte su questo canale */
-    fun lighter(m: Int, played: Boolean, fails: Int, eps: Int, downs: Int): Boolean = m == MIRKO && played && downs < LIGHT_MAX && (fails >= LIGHT_FAILS || eps >= LIGHT_EPS)
+    /** [fails] riaperture di fila, [eps] blocchi visti negli ultimi 5 minuti, [downs] discese già fatte su questo canale.
+     *  4.1.21: con la qualità adattiva aggiunta al profilo ([adapt]) scende già al secondo blocco, anche «Come MaxPlayer» */
+    fun lighter(m: Int, played: Boolean, fails: Int, eps: Int, downs: Int, adapt: Boolean = false): Boolean {
+        if (m == OFF || !played || downs >= LIGHT_MAX || (m == MAX && !adapt)) return false
+        return fails >= (if (adapt) 2 else LIGHT_FAILS) || eps >= (if (adapt) 2 else LIGHT_EPS)
+    }
 }

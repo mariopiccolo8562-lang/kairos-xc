@@ -68,4 +68,15 @@ class ModoTest {
             for (s in listOf(5, 8)) { val x = Modo.preview(Modo.MIRKO, tiny, s, Line.GOOD); org.junit.Assert.assertEquals(listOf(s * 1000, s * 1000), listOf(x.start, x.rebuffer)); org.junit.Assert.assertTrue(x.max > x.start && x.min >= x.start) }
         }
     }
+
+    /** 4.1.21: il profilo lo dice il pannello, le voci aggiunte non lo tolgono */
+    @Test fun dettoDalPannello() {
+        org.junit.Assert.assertEquals(Modo.MIRKO, Modo.pick("mt", Modo.OFF)); org.junit.Assert.assertEquals(Modo.MAX, Modo.pick("mxp", Modo.MIRKO))
+        for (m in listOf(Modo.OFF, Modo.MIRKO, Modo.MAX)) org.junit.Assert.assertEquals("pannello che non lo dice: come prima", m, Modo.pick(null, m))
+        // adattiva aggiunta: scende al secondo blocco, anche con Max; senza, tutto come nella 4.1.20
+        org.junit.Assert.assertTrue(Modo.lighter(Modo.MIRKO, true, 0, 2, 0, true)); org.junit.Assert.assertFalse(Modo.lighter(Modo.MIRKO, true, 0, 2, 0))
+        org.junit.Assert.assertTrue(Modo.lighter(Modo.MAX, true, 2, 0, 0, true)); org.junit.Assert.assertFalse(Modo.lighter(Modo.MAX, true, 9, 9, 0)); org.junit.Assert.assertFalse(Modo.lighter(Modo.OFF, true, 9, 9, 0, true))
+        // scorta: quella del profilo, se il pannello non ne aggiunge una
+        org.junit.Assert.assertTrue(Modo.ownBuf(Modo.MIRKO, "balanced", 0)); org.junit.Assert.assertFalse(Modo.ownBuf(Modo.MIRKO, "stable", 0)); org.junit.Assert.assertFalse(Modo.ownBuf(Modo.MAX, "balanced", 8)); org.junit.Assert.assertFalse(Modo.ownBuf(Modo.OFF, "balanced", 0))
+    }
 }
