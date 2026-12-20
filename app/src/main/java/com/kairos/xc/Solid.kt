@@ -37,7 +37,7 @@ object Solid {
     const val STILL_SEC = 5
     private val WAITS = longArrayOf(0, 300, 700, 1_500, 2_500, 3_500)
 
-    /** indirizzo TS in onda: solo quello si riattacca (mai liste HLS, segmenti, film, anteprime) */
+    /** indirizzo TS in onda: solo quello si riattacca (mai liste HLS, segmenti, film) */
     @Volatile var liveTs: String = ""
     /** riattacchi riusciti da quando è aperto il canale */
     @Volatile var joins = 0
