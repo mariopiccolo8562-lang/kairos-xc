@@ -57,6 +57,9 @@ object Remote {
         // della Kairos Pro, spenta di serie. q = senza scorta; 10/20/30 = secondi di scorta, riempimento veloce (3%) o dolce (l, 1%)
         // 4.1.21: il profilo lo dice il pannello (mt = come MirkoTeam, mxp = come MaxPlayer); assente = si riconosce dalle voci ([Modo.of])
         "x.mode" to listOf("mt", "mxp"),
+        // 4.1.24 «come le app vere»: con uno dei due profili, stesso indirizzo dopo un errore, riattacco subito se il server chiude, mai
+        // fermi per la rete, anteprima sul canale scelto (vedi [Vero]). Spenta finché il pannello non manda «on»
+        "x.vero" to listOf("off", "on"),
         "x.unico" to listOf("on", "off"), // 4.1.14: l'anteprima si allarga a schermo intero senza riaprire il canale (PvLend)
         "x.stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
@@ -204,6 +207,7 @@ object Remote {
         .put("_pin", if (Area.pinIsDefault()) "0" else "1") // Area riservata: 0 = ancora 0000. Mai il PIN
         .put("p.start", player("p.start", "auto"))
         .put("x.mode", when (Modo.now()) { Modo.MIRKO -> "mt"; Modo.MAX -> "mxp"; else -> "off" })
+        .put("x.vero", if (Vero.now()) "on" else "off") // 4.1.24: «on» solo se la voce è arrivata dal pannello e c'è uno dei due profili
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())
         .put("theme", Temi.now.id)

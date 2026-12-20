@@ -336,6 +336,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var slotTries = 0
     /** 16 dicembre 2026: accesso al server già controllato dopo un «vietato» su questo canale (vedi DENIED) */
     private var denyChecked = false
+    /** 4.1.24: «vietato» di fila su questo canale prima dell'immagine: il controllo parte solo se si ripete ([PortalReach.repeated]) */
+    private var denyN = 0
     /** partenza veloce dall'anteprima già usata da questo schermo (vale solo per il primo lettore) */
     private var fastUsed = false
     private val slotR = Runnable { if (!isFinishing && player != null) startUrl() }
@@ -569,6 +571,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             hideSpin()
         }
         tuneSeq++ // 3.5.2: un canale ancora in preparazione in sottofondo non parte più a schermata ferma
+        Players.openEnd()
         drainSamples.clear()
         if (!live) {
             savePos(true)
@@ -725,6 +728,27 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         finish()
     }
 
+    /** il pannello ha detto sì al limite di visioni per il canale scelto (o non c'è un limite): da qui si può dire che cosa si guarda */
+    private var limitOk = false
+
+    /** 4.1.24: il pannello ha risposto «limite di visioni raggiunto» a canale già partito: ci si ferma con la sua scritta, come
+     *  quando la risposta arrivava prima dell'avvio. Scegliendo un altro canale si richiede */
+    private fun panelBlock(text: String) {
+        if (isFinishing || kicked || player == null) return
+        blocked = true
+        limitOk = false
+        for (r in arrayOf(retryR, slotR, giveUpR, netWaitR, vpnRetryR)) App.main.removeCallbacks(r)
+        stopCushion()
+        try { player?.stop() } catch (_: Exception) {}
+        hideSpin()
+        Players.openEnd()
+        // seconda verifica: il pannello ha detto no, questa TV non sta guardando niente. Se era in visione il canale di prima i battiti
+        // continuavano a dirlo finché restava la scritta: per il pannello le visioni erano due, e l'altra TV (quella che guardava
+        // davvero) veniva rifiutata al primo cambio di canale
+        Pulse.watch(null)
+        showMsg(text)
+    }
+
     /* ---------------- eventi del lettore ---------------- */
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
@@ -741,7 +765,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                         stallMs += now - bufferingSince
                         stalled()
                     }
-                    if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; if (mode == Modo.OFF) ritorno.clear() } // con un profilo «pronto» non basta: serve visione buona (checkMode)
+                    if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; denyN = 0; Players.openEnd(); if (mode == Modo.OFF) ritorno.clear() } // con un profilo «pronto» non basta: serve visione buona (checkMode)
                     if (startCushionArmed) { startCushionArmed = false; startCushion() }
                     seeking = false
                     if (!firstReady) Players.onFullReady?.let { cb -> Players.onFullReady = null; try { cb() } catch (_: Throwable) {} } // l'anteprima tenuta accesa si spegne
@@ -778,6 +802,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
         override fun onRenderedFirstFrame() {
             chanShown = true
+            Players.openEnd() // 4.1.24: canale aperto, la guida TV può chiedere al fornitore
             if (ttff < 0 && startAt > 0) ttff = mono() - startAt
             if (live) resFlash(6_000) // canale aperto: risoluzione e FPS per qualche secondo
         }
@@ -806,8 +831,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val dnsHost = if (unknownHost(error)) hostOf(cur) else null
             if (dnsHost != null) {
                 name = "dns · nome non risolto · $dnsHost"
-                try { DnsShield.noteFail(dnsHost) } catch (_: Throwable) {}
-                event("dns", "nome non risolto", "applicato", dnsHost)
+                // con «x.vero» le riaperture non finiscono più al quarto tentativo: allo scudo DNS (un thread a ogni avviso) e al
+                // pannello lo si dice per le prime di fila, non a ogni giro per tutto il tempo che il nome non si trova ([Vero.tell])
+                if (!vero || Vero.tell(modeFails)) {
+                    try { DnsShield.noteFail(dnsHost) } catch (_: Throwable) {}
+                    event("dns", "nome non risolto", "applicato", dnsHost)
+                }
             }
             // 3.5.0: flusso in chiaro (http) rifiutato con «solo https» (Players.build): niente rimedi a vuoto, al cliente la frase chiara
             if (NetPolicy.cleartextError(error)) {
@@ -828,7 +857,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 // rimasti fuori dalla finestra della diretta: si torna al bordo, al massimo 3 volte, poi l'altro formato
                 if (++behindLive <= 3) { seeking = true; p.seekToDefaultPosition(); p.prepare(); return }
                 behindLive = 0
-                if (live && urls.size > 1) { urlIdx = (urlIdx + 1) % urls.size; startUrl(); return }
+                if (live && urls.size > 1 && !vero) { urlIdx = (urlIdx + 1) % urls.size; startUrl(); return } // 4.1.24: con «x.vero» il formato non è un rimedio
             }
             // rete assente (Wi-Fi caduto): non si consumano i rimedi, si aspetta che torni
             if (code in 2000..2999 && Net.type() == "none") {
@@ -849,6 +878,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 startUrl(if (live) null else p.currentPosition)
                 return
             }
+            // 4.1.24: i rifiuti di fila su questo canale prima dell'immagine si contano qui, anche quelli assorbiti dalla pausa qui sotto:
+            // i «vietato» del server e, con un profilo (che non ha il passo «server di riserva»), il collegamento che non si apre proprio
+            val denied = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in DENIED
+            val shut = mode != Modo.OFF && (dnsHost != null || FixLadder.connectCode(code))
+            if (live && !firstReady && (denied || shut)) denyN++
             // subito dopo un avvio (cambio di versione o di canale) il fornitore può contare ancora la connessione di prima
             // (linee con una sola connessione): 403/429/458/503/509 prima dell'immagine ⇒ stesso indirizzo dopo 1 - 2 - 3 s,
             // prima di cambiare formato o versione
@@ -867,29 +901,42 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // Se rifiuta anche l'accesso e un DNS di riserva risponde, si passa a quello e il canale riparte da lì. Se l'accesso
             // va (canale tolto, abbonamento che non lo comprende) niente cambio: si prosegue con i rimedi di sempre
             // (4.1.23: con un profilo non per la versione leggera appena provata: si torna subito a quella che andava)
-            if (live && (mode == Modo.OFF || !ritorno.trying) && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && !denyChecked && httpCode(error) in DENIED) {
+            // 4.1.24: solo dopo [PortalReach.DENY_REPEAT] rifiuti di fila su questo canale (un 403 solo può voler dire «linea ancora
+            // occupata»), e senza tenere fermo il canale: la domanda va per conto suo e intanto si continua a riprovare. Prima con un
+            // profilo bastava il primo 403, e il canale aspettava la risposta di player_api (lenta proprio durante le partite).
+            // Le prove di nascosto ogni 10 minuti durante la visione non ci sono più (Pulse): per un server spento a metà visione
+            // resta questa domanda, che lo lascia solo se dice «no» due volte e una riserva risponde (PortalReach.pick)
+            if (live && (mode == Modo.OFF || !ritorno.trying) && !firstReady && !denyChecked && (denied || shut) && PortalReach.repeated(denyN)) {
                 denyChecked = true
                 val r0 = row; val pl0 = r0?.let { K.pl(it.s("pl")) }
                 if (r0 != null && pl0 != null && (pl0.mode == "auto" || pl0.mode == "rot") && Portals.cands(pl0).size > 1) {
-                    showSpin()
-                    val e0 = error
+                    val my = tuneSeq; val what = name
+                    val said = if (denied) "il server rifiuta l'accesso (HTTP ${httpCode(error)})" else "il server non risponde"
                     Thread({
-                        val sw = try { PortalReach.ensure(pl0, why = "vietato") } catch (_: Throwable) { false }
-                        App.main.post {
-                            if (isFinishing || player == null) return@post
-                            if (sw) {
-                                event("error", "il server rifiuta l'accesso (HTTP ${httpCode(e0)}): passo al DNS di riserva", "applicato", name)
-                                urls = Play.liveUrls(r0); urlIdx = 0; slotTries = 0
-                                startUrl()
-                            } else onPlayerError(e0)
+                        val sw = try { PortalReach.ensure(pl0, why = if (denied) "vietato" else "canale") } catch (_: Throwable) { false }
+                        if (sw) App.main.post {
+                            // canale cambiato o già partito nel frattempo: non si tocca (la riserva vale dal prossimo canale)
+                            if (isFinishing || player == null || my != tuneSeq || firstReady || blocked || kicked) return@post
+                            val moved = Play.liveUrls(r0)
+                            if (moved.isEmpty() || moved == urls) return@post // è già sugli indirizzi della riserva (passo «server» dei rimedi)
+                            event("error", "$said: passo al DNS di riserva", "applicato", what)
+                            App.main.removeCallbacks(retryR); App.main.removeCallbacks(slotR); App.main.removeCallbacks(giveUpR)
+                            msg.visibility = View.GONE
+                            showSpin()
+                            urls = moved; urlIdx = 0; slotTries = 0; denyN = 0; refuseN = 0; modeFails = 0 // server nuovo: i tentativi ripartono da capo
+                            startUrl()
                         }
                     }, "kx-deny").apply { isDaemon = true }.start()
-                    return
                 }
             }
             // 4.1.14: con «Come MirkoTeam» e «Come MaxPlayer» un errore ha una sola risposta: si riapre. L'audio che la TV non sa
             // leggere resta ai rimedi più sotto (riaprire non servirebbe a niente)
-            if (live && mode != Modo.OFF && !(code in 4000..5999 && ((error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: "").startsWith("audio/") && !audioOff)) { modeFail("error", name); return }
+            if (live && mode != Modo.OFF && !(code in 4000..5999 && ((error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: "").startsWith("audio/") && !audioOff)) {
+                // con «x.vero»: il TS chiuso dal server prima di mandare video non è «un formato che la TV non sa leggere» ([Vero.early])
+                val early = vero && fmt == "ts" && !firstReady && Vero.early(code, Solid.alien)
+                modeFail("error", name, net = Vero.network(code) || early, refused = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED)
+                return
+            }
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
             if (live && ritorno.trying && !firstReady && drainBack(name.ifEmpty { "errore" })) return
             // il server non ha questo formato (es. m3u8 non abilitato): subito l'altro, senza attese
@@ -1069,6 +1116,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var modeBufAt = 0L
     private var modeDowns = 0
     private val modeEps = ArrayList<Long>()
+    /** 4.1.24 «x.vero» (letta all'apertura del canale, vedi [Vero]); rifiuti chiari di fila (401, 403) e da quando */
+    private var vero = false
+    private var refuseN = 0
+    private var refuseAt = 0L
 
     /** una volta al secondo: si guarda e basta; si riapre solo dopo un'attesa lunga */
     private fun checkMode() {
@@ -1086,7 +1137,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val moving = p.isPlaying && pos != modePos && (n != modeN || still || radio)
         modeFrozen = if (p.isPlaying && pos != modePos && n == modeN && !still && !radio) modeFrozen + 1 else 0
         modeN = n; modePos = pos
-        if (moving) { if (++modeGood >= Modo.GOOD_SEC) { modePlayed = true; modeFails = 0; ritorno.good(row?.l("_id") ?: 0L) } } else modeGood = 0
+        if (moving) { if (++modeGood >= Modo.GOOD_SEC) { modePlayed = true; modeFails = 0; refuseN = 0; ritorno.good(row?.l("_id") ?: 0L) } } else modeGood = 0
         val wait = Modo.waitMs(fmt)
         val got = p.bufferedPosition
         if (got != modeBuf || modeBufAt == 0L) { modeBuf = got; modeBufAt = now }
@@ -1099,26 +1150,40 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
     }
 
-    /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito */
-    private fun modeFail(kind: String, why: String) {
+    /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito.
+     *  4.1.24: la regola è in [Riapri] (la stessa del riquadro dell'anteprima). Con «x.vero»: stesso indirizzo, per un guaio di rete
+     *  ([net]) non ci si ferma mai, e il messaggio finale c'è solo se il server rifiuta di continuo ([refused]: 401, 403) */
+    private fun modeFail(kind: String, why: String, net: Boolean = kind != "freeze", refused: Boolean = false) {
         if (blocked || kicked || gaveUp || modeWait || isFinishing) return
         if (drainBack(why, quiet = kind != "error")) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
         modeFails++
         modeFrozen = 0; modeGood = 0; modeN = -1
         if (kind != "error") { stallsHour.add(mono()); lastStallAt = mono() }
-        if (Modo.stop(modePlayed, modeFails)) { capStop("non parte dopo ${Modo.TRIES} tentativi · $why"); return }
+        val now = mono()
+        if (refused) { if (refuseN++ == 0) refuseAt = now } else refuseN = 0
+        val wait = Riapri.next(mode, vero, modePlayed, modeFails, net, now - startAt, refuseN, now - refuseAt)
+        if (wait == Riapri.STOP) {
+            if (vero && Vero.refusedForGood(refuseN, now - refuseAt)) capStop("il server rifiuta di continuo · $why", Vero.MSG_REFUSED)
+            else capStop("non parte dopo ${Modo.TRIES} tentativi · $why")
+            return
+        }
+        // con «x.vero» qui la 4.1.23 si sarebbe fermata con «Canale non disponibile» e la riga «non risolto», da cui parte il controllo
+        // dell'operatore (IspProbe: «è la rete del cliente che non arriva al server?», avviso solo al titolare). Ora non ci si ferma, e senza
+        // questa riga quel controllo sulla TV in diretta non partiva più: parte lo stesso, in silenzio, senza righe in più al pannello
+        if (vero && net && !modePlayed && modeFails == Modo.TRIES) IspProbe.check(curUrl(), "non parte dopo ${Modo.TRIES} tentativi · $why", eventTitle(), eventId(), "live")
         val was = urlIdx
         diario.reopened(why)
         if (kind != "error" && modeLighter(why)) return
-        urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
+        if (!vero) urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails) // con «x.vero» il formato non è un rimedio: stesso indirizzo
         // al pannello le prime riaperture di fila, non una riga ogni due secondi
         if (modeFails <= 3) event(kind, (if (urlIdx != was) "riaperto con l'altro formato" else "riaperto lo stesso canale") + " (${Modo.label(mode)})", "applicato", why)
         bufferingSince = 0L
         modeWait = true
         showSpin()
         try { player?.stop() } catch (_: Exception) {}
+        if (vero && Vero.note(modeFails)) notice(Vero.NOTE, 4_500) // riga piccola, senza OK: il cliente sa che l'app sta riprovando
         App.main.removeCallbacks(retryR)
-        App.main.postDelayed(retryR, Modo.delayMs(mode, modeFails))
+        App.main.postDelayed(retryR, wait)
     }
 
     /** 4.1.20: il canale si blocca di continuo: una versione più leggera dello stesso canale, se c'è ([Modo.lighter]) */
@@ -1221,7 +1286,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** «Tolleranza ai cali del server»: riempimento dolce della scorta e riattacchi segnati nel registro, senza messaggi al cliente */
     private fun checkSolid() {
         val p = player ?: return
-        if (live && Remote.solid() && sewnStill(p)) return
+        if (live && (Remote.solid() || vero) && sewnStill(p)) return
+        // 4.1.24 «x.vero» senza la tolleranza: il riattacco c'è lo stesso e il primo si segna nel registro
+        if (live && vero && !Remote.solid()) { val j = Solid.joins; if (j > joinsSeen) { if (joinsSeen == 0) event("stall", "flusso riattaccato senza fermarsi", "risolto", "il server ha chiuso il flusso"); joinsSeen = j } }
         if (live && Remote.stabSec() > 0) { checkSteady(p); return }
         if (!live || !Remote.solid()) return
         val now = mono(); val buf = p.totalBufferedDuration; val was = p.playbackParameters.speed != 1f
@@ -1776,7 +1843,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun hasVideoTrack(): Boolean? = try { player?.currentTracks?.groups?.let { g -> if (g.isEmpty()) null else g.any { it.type == C.TRACK_TYPE_VIDEO } } } catch (_: Throwable) { null }
 
     /** 4.0.7: il canale non va: ci si ferma con il messaggio chiaro, niente altri tentativi da soli (OK riprova, o si cambia canale) */
-    private fun capStop(why: String) {
+    private fun capStop(why: String, text: String = Unavail.MSG + "\n(OK per riprovare)") {
         val p = player ?: return
         event(problem.ifEmpty { "stall" }, "canale non disponibile ($why)", "non risolto", problemErr.ifEmpty { why })
         problem = ""; fixAt = 0L; lastKind = ""
@@ -1787,7 +1854,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(giveUpR)
         try { p.stop() } catch (_: Exception) {}
-        showMsg(Unavail.MSG + "\n(OK per riprovare)")
+        Players.openEnd()
+        showMsg(text)
     }
 
     private fun checkStartGuard() {
@@ -2070,6 +2138,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      */
     private fun tune(id: Long, variant: Boolean = false, retry: Boolean = false) {
         if (id <= 0 || kicked) return
+        // seconda verifica: canale fermato con una scritta (limite di visioni del pannello, canale che ha piantato l'app): un cambio di
+        // versione deciso dall'app non lo riapre. Il cliente sceglie un altro canale, o di nuovo questo
+        if (variant && blocked) return
         // cambio canale con l'aggiornamento obbligatorio ormai scaduto: si esce, nel menu c'è il blocco
         if (!variant && Updater.must()) { leave(); return }
         if (!variant) {
@@ -2096,7 +2167,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant) clearUpgraded = false
         startCushionArmed = !variant
         mode = if (live) Modo.now() else Modo.OFF
-        if (!variant) { modeFails = 0; modePlayed = false; modeGood = 0; modeWait = false; modeDowns = 0; modeEps.clear() }
+        vero = live && Vero.now()
+        diario.longTries = if (vero) Modo.TRIES else 0 // con «x.vero» l'attesa lunga di un canale che alla fine parte resta nel diario
+        if (!variant) { modeFails = 0; modePlayed = false; modeGood = 0; modeWait = false; modeDowns = 0; modeEps.clear(); refuseN = 0 }
         // diario dei blocchi: si chiude quello del canale lasciato e se ne apre uno nuovo; un'altra versione dello stesso canale continua
         if (variant) diario.reopened("") else if (!retry) { diario.leave(mono(), "cambiato canale")?.let { seen(it) }; diario.open(mono()) }
         simple = live && mode == Modo.OFF && Remote.simple() // 16 dicembre 2026: la modalità semplice vale solo per la TV in diretta (film neri con «Migliora»)
@@ -2105,10 +2178,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(slotR)
         slotTries = 0
         denyChecked = false
+        denyN = 0
         stopCushion()
         msg.visibility = View.GONE
         val lent = loan?.takeIf { !adopted && !variant && it.id == id }
         if (lent == null) showSpin()
+        // 4.1.24: canale scelto dal cliente che si sta aprendo: fino alla prima immagine la guida TV non chiede niente al fornitore
+        if (!variant && !retry && lent == null) Players.openStart()
         if (!variant && !retry) diaWait = lent == null // l'anteprima allargata è già il canale scelto
         val adapt = Remote.player("o.adaptQ", "true") != "false"
         val qSet = Remote.player("p.quality", "auto")
@@ -2127,14 +2203,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val mem = if (variant) seenRow ?: row else null
         // 3.5.2: versione dello stesso canale dopo il passo «server»: resta sul server scelto, non torna su quello principale lento
         val keepOrigin = if (variant && chanOriginId == curId) chanOrigin else ""
-        bg {
+        // 4.1.24: thread dell'avvio dei canali ([chan]), non quello dell'archivio e delle liste
+        chan {
             val r0 = Db.one("live", id).let { x -> if (base0 == null || mem == null || (x != null && VariantPick.still(x.s("k"), x.s("qkey"), x.s("pl"), seenRow?.s("k"), base0.s("qkey"), base0.s("pl")))) x else mem } ?: run {
                 // le liste sono state aggiornate e questo numero non esiste più: si rilegge l'elenco dei canali
                 ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: elenco aggiornato, scegline un altro."); loadIds() } }
-                return@bg
+                return@chan
             }
             // un canale per adulti si apre solo dall'Area riservata, da qualunque strada arrivi il numero
-            if ((r0.l("adult") > 0) != inArea) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: scegline un altro.") } }; return@bg }
+            if ((r0.l("adult") > 0) != inArea) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: scegline un altro.") } }; return@chan }
             val vars = if (variant) keepVariants else try { Db.variants(r0) } catch (_: Exception) { emptyList() }
             var r = r0
             var full = r0
@@ -2159,13 +2236,20 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello): misurata e mandata al pannello («wait»)
             val w0 = mono()
             // 3.5.0: VPN «sempre attiva» non su → niente flusso, messaggio e nuovo tentativo tra 5 s (la VPN si riaccende da sola)
-            if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
+            if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@chan }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail), non si carica
+            // (4.1.24: solo se è successo due volte sullo stesso canale, vedi Unavail.twice)
             if (!variant) { if (inArea) Unavail.playing("", "") else Unavail.playing(r0.s("k"), r0.s("name")) }
-            val block = if (variant) null else if (Unavail.isBad(r0.s("k"))) Unavail.MSG else Panel.stream("live", if (inArea) Area.NAME else r0.s("name"))
+            // 4.1.24: il limite di visioni del pannello non tiene più fermo il canale: si chiede mentre parte (più sotto, [Limite])
+            // Seconda verifica: se il pannello ha appena detto «limite raggiunto» a questa TV, finché non dice sì il canale aspetta la
+            // risposta come prima della 4.1.24 ([Limite.wary]): una TV oltre il limite non riapre il collegamento con il fornitore a ogni scelta
+            val bad = !variant && Unavail.isBad(r0.s("k"))
+            val first = !variant && !bad && Limite.wary()
+            val block = if (variant) null else if (bad) Unavail.MSG else if (first) Limite.first(if (inArea) "" else r0.s("k"), "live", if (inArea) Area.NAME else r0.s("name")) else null
             val waited = mono() - w0
             ui {
                 if (isFinishing || my != tuneSeq || player == null) return@ui
+                if (variant && blocked) return@ui // cambio di versione preparato prima del «no» del pannello: non riapre il canale
                 waitMs = waited
                 if (!variant) {
                     baseRow = r0
@@ -2187,7 +2271,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 urls = list
                 // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
                 // 10 dicembre 2026: con «Formato TV in diretta» su TS o HLS si parte sempre dal formato scelto (il primo)
-                urlIdx = if (Remote.liveFmt() != "auto") 0 else FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                // 4.1.24: con «x.vero» sempre dal formato scelto (il primo): un formato andato bene un'altra volta non sposta il canale
+                urlIdx = if (Remote.liveFmt() != "auto" || vero) 0 else FmtPref.startIdx(fmtKey(), mono(), list.size).coerceIn(0, (list.size - 1).coerceAtLeast(0))
                 if (lent != null && loan === lent) PvLend.urls(list, lent.url).let { urls = it.first; urlIdx = it.second }
                 if (!variant) startAltDone = false
                 altTried = 0
@@ -2198,8 +2283,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (!inArea) Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
-                if (block != null) { player?.stop(); hideSpin(); showMsg(block); return@ui }
-                if (urls.isEmpty()) { hideSpin(); showMsg("Indirizzo del canale non valido."); return@ui }
+                if (block != null) { player?.stop(); hideSpin(); Players.openEnd(); if (first) { limitOk = false; Pulse.watch(null) }; showMsg(block); return@ui }
+                if (urls.isEmpty()) { hideSpin(); Players.openEnd(); showMsg("Indirizzo del canale non valido."); return@ui }
                 // classe effettiva ricalcolata a ogni avvio di canale: se è cambiata il lettore si ricrea. Mai in un cambio di
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie
                 // lasciava l'immagine ferma sulle chiavette; la classe nuova vale dal canale successivo
@@ -2210,8 +2295,22 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 startUrl()
                 if (held) player?.playWhenReady = false
                 if (!variant) {
-                    Pulse.watch(inArea, Pulse.Watch("live", "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
+                    limitOk = false
                     if (!inArea) loadEpg(r0, my)
+                    // 4.1.24: limite di visioni del pannello, a canale già partito e una volta per canale (l'anteprima l'ha già chiesto).
+                    // Il pannello viene a sapere che cosa si guarda solo dopo il suo sì (subito, se l'abbonamento non ha un limite): una
+                    // TV rifiutata non deve risultare in visione, o fa rifiutare quella che guardava davvero ([Limite]).
+                    // Le risposte valgono per il canale scelto, anche se nel frattempo l'app ne ha cambiato la versione
+                    val asked = curId
+                    val yes: () -> Unit = {
+                        if (curId == asked && !isFinishing && !stopped && !blocked && !kicked && player != null) {
+                            limitOk = true
+                            // la guida può essere arrivata prima del sì: il titolo in onda va con lo stesso annuncio
+                            Pulse.watch(inArea, Pulse.Watch("live", if (inArea) "" else progs.firstOrNull()?.title ?: "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
+                        }
+                    }
+                    // [first]: il sì è già arrivato qui sopra, prima dell'avvio
+                    if (first) yes() else Limite.ask(if (inArea) "" else r0.s("k"), "live", if (inArea) Area.NAME else r0.s("name"), allowed = yes) { no -> if (curId == asked) panelBlock(no) }
                 }
             }
         }
@@ -2249,7 +2348,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         resRefresh()
         // film: si riparte dal punto in cui si era (un errore di rete non fa ricominciare da capo)
         // «tolleranza ai cali»: si riattacca solo il TS in onda ([StitchSource]); a ogni apertura si torna a velocità normale
-        Solid.liveTs = if (live && fmt == "ts" && Remote.solid()) u else ""; Solid.joins = 0; joinsSeen = 0
+        Solid.liveTs = if (live && fmt == "ts" && (Remote.solid() || vero)) u else ""; Solid.joins = 0; joinsSeen = 0; Solid.alien = false
         if (p.playbackParameters.speed != 1f) p.setPlaybackSpeed(1f)
         loan?.let { adopt(it); return }
         if (live) p.setMediaItem(Players.item(u, forceHls))
@@ -2271,17 +2370,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val p = K.pl(r.s("pl"))
         val sid = r.s("sid")
         if ((p?.xt == null || sid.isEmpty()) && Store.epgBuiltAt <= 0L) return
-        net {
-            val list = Epg.get(p, sid, 3, r.s("epg"), r.s("name"))
-            ui {
-                if (r.l("_id") != curId) return@ui // stesso canale anche se è cambiata la versione
-                progs = list
-                val now = list.firstOrNull()
-                subV.text = now?.title ?: ""
-                info.text = list.getOrNull(1)?.let { "Dopo · " + Ui.hm(it.start) + "  " + it.title } ?: ""
-                updateTime()
-                if (now != null) Pulse.watch(Pulse.Watch("live", now.title, r.s("name"), r.s("k"), "", r.s("pl")))
-            }
+        // 4.1.24: una richiesta alla volta, su un thread suo, e solo dopo che il canale si è aperto ([Epg.ask])
+        Epg.ask(p, sid, 3, r.s("epg"), r.s("name")) { list ->
+            if (isFinishing || stopped || player == null || r.l("_id") != curId) return@ask // stesso canale anche se è cambiata la versione
+            progs = list
+            val now = list.firstOrNull()
+            subV.text = now?.title ?: ""
+            info.text = list.getOrNull(1)?.let { "Dopo · " + Ui.hm(it.start) + "  " + it.title } ?: ""
+            updateTime()
+            if (now != null && limitOk) Pulse.watch(Pulse.Watch("live", now.title, r.s("name"), r.s("k"), "", r.s("pl"))) // prima del sì del pannello non si annuncia niente ([Limite])
         }
     }
 
@@ -2446,7 +2543,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         giveUps = 0
         vlcRetry = false
         step = 0; lastKind = ""
-        modeFails = 0; modePlayed = false; modeGood = 0
+        modeFails = 0; modePlayed = false; modeGood = 0; refuseN = 0
         diario.open(mono())
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
         showSpin()

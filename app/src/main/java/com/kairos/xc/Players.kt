@@ -111,6 +111,17 @@ object Players {
         return Buf(min, max, (b.start * scale).toInt().coerceIn(1, min), (b.rebuffer * scale).toInt().coerceIn(1, max), mb, back)
     }
 
+    /** 4.1.24: quanto aspettare un server che non manda più niente prima di lasciarlo. In diretta 10 secondi (8 dove [short]); film e serie 20 */
+    fun liveReadMs(live: Boolean, short: Boolean): Int = if (!live) 20_000 else if (short) 8_000 else 10_000
+
+    /**
+     * Quanto aspettare il server sul collegamento RIATTACCATO ([StitchSource]). Con la tolleranza ai cali ([solid]) 5 secondi, come prima.
+     * Seconda verifica: con la sola «x.vero» restano i secondi del profilo ([readMs]: 8 MirkoTeam, 10 MaxPlayer), come nelle due app.
+     * Quel tempo vale anche per la risposta alla richiesta nuova: un canale che il server sta facendo ripartire risponde spesso dopo 5-8
+     * secondi, e con 5 ogni riattacco veniva lasciato un attimo prima della risposta (tre a vuoto, poi rotellina e canale riaperto da capo).
+     */
+    fun againReadMs(solid: Boolean, readMs: Int): Int = if (solid) 5_000 else readMs
+
     /** tetto di bitrate dell'ABR per classe della LINEA (§4, Line.net): sotto il tetto l'ABR resta attivo */
     fun maxBitrate(net: Int): Int = if (net == Line.WEAK) 5_000_000 else Int.MAX_VALUE
     fun maxQualityBitrate(quality: String, net: Int): Int = when (quality) {
@@ -121,10 +132,12 @@ object Players {
         else -> maxBitrate(net)
     }
 
-    /** 4.1.20: scorta dei profili MirkoTeam e MaxPlayer: gli stessi secondi anche in 4K, con il freno sulla memoria ([SafeLoad]) */
-    private fun safeLoad(b: Buf, keep: Boolean = false): DefaultLoadControl {
+    /** 4.1.20: scorta dei profili MirkoTeam e MaxPlayer: gli stessi secondi anche in 4K, con il freno sulla memoria ([SafeLoad]).
+     *  4.1.24: vale per tutta la TV in diretta (anche con la tolleranza ai cali, con la «Scorta» e senza profilo): contano prima i
+     *  secondi, e se la memoria sta finendo ci si ferma alla misura di prima. [raise] = false: il tetto resta quello di prima, c'è solo il freno */
+    private fun safeLoad(b: Buf, keep: Boolean = false, raise: Boolean = true): DefaultLoadControl {
         val free = try { (App.I.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { m -> android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) } }.let { if (it.lowMemory) 0 else (it.availMem shr 20).toInt() } } catch (_: Throwable) { 0 }
-        val cap = SafeLoad.capMb(b.mb, b.max, (Runtime.getRuntime().maxMemory() shr 20).toInt(), free, App.memTight)
+        val cap = if (raise) SafeLoad.capMb(b.mb, b.max, (Runtime.getRuntime().maxMemory() shr 20).toInt(), free, App.memTight) else b.mb
         val a = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         if (keep) { alloc = a; allocCap = cap.toLong() shl 20 } // «Visione stabile» guarda quanta memoria è già piena ([Steady.slow])
         return SafeLoad(a, b, cap, b.mb shl 20) { App.memTight }
@@ -137,10 +150,19 @@ object Players {
     @Volatile var stabMaxMs = 0
 
     /** le voci del pannello con cui si costruisce il lettore: se cambiano, il prossimo canale ne vuole uno nuovo */
-    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw").joinToString("|") { Remote.value(it) ?: "" }
+    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw", "x.vero").joinToString("|") { Remote.value(it) ?: "" }
 
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
+        set(v) { if (field && !v) App.viewEnded(); field = v } // da qui contano i 15 secondi di menu prima delle prove dei DNS
+
+    /** 4.1.24: un canale scelto dal cliente si sta aprendo (anteprima o schermo intero), dal suo OK al primo fotogramma e al massimo
+     *  [OPENING_MS]: in quel tempo la guida TV non chiede niente al fornitore ([Epg.ask]) */
+    const val OPENING_MS = 10_000L
+    @Volatile private var openingUntil = 0L
+    fun openStart() { openingUntil = android.os.SystemClock.elapsedRealtime() + OPENING_MS }
+    fun openEnd() { openingUntil = 0L }
+    fun isOpening(): Boolean = android.os.SystemClock.elapsedRealtime() < openingUntil
 
     @Volatile private var sharedMeter: DefaultBandwidthMeter? = null
     /** quota della banda usata dall'ABR del lettore aperto (come in [build]) */
@@ -172,6 +194,9 @@ object Players {
         val httpsOnly = NetPolicy.httpsOnly
         // 4.1.22: anche il lettore dell'anteprima, che al 2° OK diventa lo schermo intero ([PvLend]): così con la tolleranza il canale non si riapre
         val solid = live && Remote.solid() && (!preview || PvLend.on())
+        // 4.1.24 «x.vero»: il flusso TS si riattacca da solo sotto il lettore, come con la tolleranza ma senza il resto (niente rallentamento)
+        val vero = live && Vero.now()
+        val stitch = solid || (vero && (!preview || PvLend.on()))
         if (solid && preview) { alloc = null; allocCap = 0L } // la scorta dell'anteprima ha il suo freno ([SafeLoad])
         if (preview) stabMaxMs = 0 // quello del lettore di prima non vale qui: si rimette sotto, se la scorta c'è
         fun plain(readMs: Int) = DefaultHttpDataSource.Factory()
@@ -182,7 +207,9 @@ object Players {
             // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
             .setReadTimeoutMs(readMs)
         // con la tolleranza ai cali: un server muto si lascia dopo 8 s, 5 dopo un riattacco (la scorta copre)
-        val readMs = if ((live && Remote.simple() && Modo.now() == Modo.OFF) || solid) 8_000 else 20_000 // 16 dicembre 2026: film e serie aspettano come sempre
+        // 4.1.24: in diretta un server muto si lascia dopo 10 secondi, non 20 (MaxPlayer 10, MirkoTeam 8): dieci secondi di rotellina in
+        // meno a ogni caduta. Dove erano già 8 restano 8, e 8 anche con «Come MirkoTeam» e «x.vero»
+        val readMs = liveReadMs(live, (Remote.simple() && Modo.now() == Modo.OFF) || solid || (vero && Modo.now() == Modo.MIRKO)) // 16 dicembre 2026: film e serie aspettano come sempre
         val http = plain(readMs)
         // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
         // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)
@@ -213,7 +240,7 @@ object Players {
             DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly)
             else SmartSource.Factory(if (ms == readMs) http else plain(ms), DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly))
         fun net(ms: Int) = DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream(ms), resolver))
-        val dsf = if (solid) StitchSource.Factory(net(readMs), net(5_000)) else net(readMs)
+        val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET
@@ -233,6 +260,9 @@ object Players {
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val mode = if (live) Modo.now() else Modo.OFF
+        // 4.1.24: tetto di memoria più largo solo dove c'è spazio: senza profilo le chiavette e i box in modalità leggera (1 GB compresi)
+        // restano alla misura di prima, con in più il freno
+        val raise = mode != Modo.OFF || !(App.lite || App.tiny || App.max)
         val load = if (preview && PvLend.on() && (mode != Modo.OFF || stabS > 0)) {
             // 4.1.23: con un «Buffer» aggiunto al profilo o con la «Scorta» si parte e si riparte come sempre: cambia quanto si riempie mentre il canale va
             val set = if (mode == Modo.OFF || Modo.ownBuf(mode, Remote.player("p.buffer", "mt"), Remote.startSec())) null else buf(live, cls)
@@ -241,10 +271,12 @@ object Players {
             if (stabS > 0) stabMaxMs = b.max
             safeLoad(Buf(b.min, b.max, b.start, b.rebuffer, b.mb, 0), keep = stabS > 0)
         }
+        // 4.1.14: il lettore dell'anteprima può diventare lo schermo intero (PvLend): stessa partenza, più scorta se arriva
+        // 4.1.24: anche lui con i secondi prima e il freno sulla memoria
+        else if (preview && PvLend.on()) safeLoad(Buf(8_000, 30_000, 1_000, 2_500, if (App.tiny) 12 else 24, 0), raise = raise)
         else if (preview) DefaultLoadControl.Builder()
-            // 4.1.14: il lettore dell'anteprima può diventare lo schermo intero (PvLend): stessa partenza, più scorta se arriva
-            .setBufferDurationsMs(if (PvLend.on()) 8_000 else 2_500, if (PvLend.on()) 30_000 else 8_000, 1_000, if (PvLend.on()) 2_500 else 2_000)
-            .setTargetBufferBytes((if (!PvLend.on()) 4 else if (App.tiny) 12 else 24) shl 20)
+            .setBufferDurationsMs(2_500, 8_000, 1_000, 2_000)
+            .setTargetBufferBytes(4 shl 20)
             .setPrioritizeTimeOverSizeThresholds(false)
             .setBackBuffer(0, false)
             .build()
@@ -256,14 +288,15 @@ object Players {
             val b = if (stabS > 0) Buf(b1.min, Steady.maxBufferMs(b1.max, stabS), b1.start, b1.rebuffer, maxOf(b1.mb, buf(false, cls).mb), b1.back) else b1
             stabMaxMs = if (stabS > 0) b.max else 0
             fastStartMs = 0
-            if (mode != Modo.OFF && !solid && stabS <= 0) safeLoad(b)
+            // 4.1.24: tutta la diretta conta prima i secondi, con il freno sulla memoria (prima solo i due profili, e non con la tolleranza
+            // ai cali né con la «Scorta»). Con quelle due la memoria in uso serve al riempimento dolce ([keep])
+            if (live) safeLoad(b, keep = solid || stabS > 0, raise = raise)
             else DefaultLoadControl.Builder()
                 // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
                 .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)
                 .setTargetBufferBytes(b.mb shl 20)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .setBackBuffer(b.back, false)
-                .also { if (solid || stabS > 0) { val a = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE); it.setAllocator(a); alloc = a; allocCap = (b.mb shl 20).toLong() } }
                 .build()
         }
         val renderers = KxRenderersFactory(ctx)

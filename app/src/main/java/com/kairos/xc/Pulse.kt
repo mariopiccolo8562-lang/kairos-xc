@@ -135,14 +135,18 @@ object Pulse {
             // 6 dicembre 2026: gli eventi del lettore partono a ogni battito (prima solo alla chiusura del lettore, massimo 20)
             try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
             // le prove di nascosto girano su un thread loro (kx-net), una alla volta: il battito non aspetta mai un DNS lento
-            if (rxBusy.compareAndSet(false, true)) net {
+            // 4.1.24: solo fuori dalla visione (né schermo intero né anteprima). Durante le partite player_api può essere lento o rispondere
+            // male mentre i canali vanno: la XC lasciava il DNS buono per una riserva. Le altre app, guardando, al fornitore non chiedono niente
+            // seconda verifica: e solo dopo 15 secondi di menu ([App.calm]): nel passaggio dall'anteprima allo schermo intero c'è un attimo
+            // senza nessuno dei due, e questo battito («anteprima finita») cade proprio lì
+            if (App.calm() && rxBusy.compareAndSet(false, true)) net {
                 try {
                     // 3.6.17: DNS tornati dalla pausa di 30 minuti, provati di nascosto prima di riprenderli (PortalBack)
-                    try { PortalBack.tick() } catch (t: Throwable) { Log.w("KairosXC", "back", t) }
+                    try { if (!App.viewing()) PortalBack.tick() } catch (t: Throwable) { Log.w("KairosXC", "back", t) }
                     // 3.6.18 (il titolare: «la XC deve provare di nascosto il dns ogni tot, se va bene lo cambia altrimenti no, ma sempre di
-                    // nascosto»): ogni 10 minuti per lista, anche durante la visione, si chiede al DNS in uso se fa entrare; se no e una riserva
-                    // sì, il prossimo canale usa la riserva. Il canale in onda non si tocca; le liste si rileggono solo fuori visione
-                    try { if (PortalReach.onOpen(K.active(), check = { PortalReach.ensure(it, why = "controllo") }) && !App.isPlayer(App.top)) Sync.start() } catch (t: Throwable) { Log.w("KairosXC", "chk", t) }
+                    // nascosto»): ogni 10 minuti per lista si chiede al DNS in uso se fa entrare; se dice no due volte e una riserva
+                    // sì, il prossimo canale usa la riserva. Le liste si rileggono solo fuori visione
+                    try { if (!App.viewing() && PortalReach.onOpen(K.active(), check = { PortalReach.ensure(it, why = "controllo", stop = { App.viewing() }) }) && !App.viewing()) Sync.start() } catch (t: Throwable) { Log.w("KairosXC", "chk", t) }
                 } finally { rxBusy.set(false) }
             }
             val (c, j) = r
@@ -251,10 +255,10 @@ object Pulse {
             Sync.start() // mai durante la visione
             // 3.5.0: controllo dei server di riserva fuori visione (Portals.probe, al massimo ogni 6 ore per playlist; prima non
             // lo chiamava nessuno): la riserva è già scelta prima di un blocco. Su un thread suo, non frena le liste
-            net { try { if (!App.isPlayer(App.top) && Vpns.awaitForced()) Portals.probe(K.active()) } catch (_: Throwable) {} }
+            net { try { if (App.calm() && Vpns.awaitForced()) Portals.probe(K.active()) } catch (_: Throwable) {} }
             // 16 dicembre 2026: il server in uso fa ancora entrare questa casa? Se risponde «vietato» e un DNS di riserva no, si passa
             // a quello prima che il cliente apra un canale (PortalReach.onOpen, al massimo ogni 10 minuti)
-            net { try { if (!App.isPlayer(App.top) && Vpns.awaitForced() && PortalReach.onOpen(K.active())) Sync.start() } catch (_: Throwable) {} }
+            net { try { if (App.calm() && Vpns.awaitForced() && PortalReach.onOpen(K.active(), check = { PortalReach.ensure(it, why = "apertura", stop = { App.viewing() }) }) && !App.viewing()) Sync.start() } catch (_: Throwable) {} }
         }
         a?.stateChanged()
         // profilo in uso tolto dal pannello: di nuovo «Chi guarda?» (durante la visione al ritorno nel menu, vedi BaseActivity)

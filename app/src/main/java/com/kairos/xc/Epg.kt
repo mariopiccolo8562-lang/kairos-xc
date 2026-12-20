@@ -246,6 +246,109 @@ object Epg {
         return xmltvCached(epg, name, limit)
     }
 
+    /* ---- 4.1.24: la guida del canale selezionato, una richiesta alla volta ----
+       Prima ogni canale toccato dal cursore chiedeva la sua guida al fornitore (get_short_epg, fino a 10 + 15 secondi) sui due thread
+       di [net], gli stessi da cui partiva l'anteprima. Ora: un thread suo; una richiesta alla volta e solo l'ultima ([Turno]); quella
+       in viaggio si lascia se il cursore si sposta; al massimo [ASK_MS] per collegarsi e altrettanti per leggere; nessuna richiesta
+       parte mentre un canale si sta aprendo ([Players.isOpening]). Quello che c'è già in memoria o nell'archivio arriva subito. */
+    private class Ask(val p: Playlist?, val sid: String, val limit: Int, val epg: String, val name: String, val done: (List<Prog>) -> Unit)
+    private val asks = Turno<Ask>()
+    private val asker = ScheduledThreadPoolExecutor(1) { r ->
+        Thread(r, "kx-guida").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 }
+    }
+    private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** la richiesta in viaggio: il suo numero ([Turno]) e il collegamento, tenuto da quando viene creato (seconda verifica: prima solo da
+     *  quando la risposta cominciava ad arrivare, e una richiesta ferma ad aspettare un server lento non si poteva lasciare) */
+    @Volatile private var flying: Pair<Int, java.net.HttpURLConnection>? = null
+    private const val ASK_MS = 4_000
+    /** una richiesta fallita (server lento) si riprova dopo due minuti, non dieci */
+    private const val FAIL_MS = 2 * 60_000L
+    private const val HOLD_MS = 400L
+
+    /** guida del canale su cui sta il cursore (o che si sta guardando): [done] arriva sul thread principale, e solo se nel frattempo
+     *  non è stata chiesta un'altra guida */
+    fun ask(p: Playlist?, sid: String, limit: Int, epg: String, name: String, done: (List<Prog>) -> Unit) {
+        asks.ask(Ask(p, sid, limit, epg, name, done))
+        cut()
+        wake()
+    }
+
+    /** il cursore si è spostato: la richiesta in attesa e quella in viaggio non servono più */
+    fun drop() { asks.drop(); cut() }
+
+    /** chiude il collegamento della richiesta in viaggio, se non serve più (mai dal thread principale). Vale anche mentre si sta ancora
+     *  collegando o aspetta la risposta: lì un fornitore lento tiene la richiesta più a lungo */
+    private fun cut() {
+        val f = flying ?: return
+        if (asks.fresh(f.first)) return // è già quella del canale nuovo
+        flying = null
+        bg { try { f.second.disconnect() } catch (_: Throwable) {} }
+    }
+
+    private fun wake() {
+        if (asking.compareAndSet(false, true)) try { asker.execute { pump() } } catch (_: Throwable) { asking.set(false) }
+    }
+
+    private fun pump() {
+        while (true) {
+            val next = asks.peek()
+            if (next == null) {
+                asking.set(false)
+                if (asks.peek() != null && asking.compareAndSet(false, true)) continue // arrivata proprio adesso
+                return
+            }
+            // un canale si sta aprendo: al fornitore adesso non si chiede niente, si riguarda fra poco
+            if (needsNet(next) && Players.isOpening()) {
+                try { asker.schedule({ pump() }, HOLD_MS, TimeUnit.MILLISECONDS) } catch (_: Throwable) { asking.set(false) }
+                return
+            }
+            val job = asks.take() ?: continue
+            val list = try { answer(job.first, job.second) } catch (_: Throwable) { null }
+            if (list != null) ui { if (asks.fresh(job.first)) job.second.done(list) }
+        }
+    }
+
+    private fun shortFresh(p: Playlist, sid: String): Boolean {
+        val e = shortCache.get(shortKey(p, sid)) ?: return false
+        return System.currentTimeMillis() - e.t <= CACHE_MS
+    }
+
+    private fun needsNet(a: Ask): Boolean = a.p != null && a.sid.isNotEmpty() && !shortFresh(a.p, a.sid)
+
+    /** quello che c'è già, senza rete: la risposta breve in memoria, altrimenti la guida XMLTV dell'archivio */
+    private fun local(p: Playlist?, sid: String, limit: Int, epg: String, name: String): List<Prog> {
+        val short = shortCached(p, sid, limit)
+        return if (!short.isNullOrEmpty()) short else xmltvCached(epg, name, limit)
+    }
+
+    /** null = richiesta lasciata a metà (il cursore si è spostato): niente in memoria, la prossima volta si richiede */
+    private fun answer(n: Int, a: Ask): List<Prog>? {
+        val p = a.p
+        if (p != null && a.sid.isNotEmpty() && !shortFresh(p, a.sid)) {
+            val url = p.api("get_short_epg", "&stream_id=${a.sid}&limit=${a.limit.coerceIn(1, 60)}")
+            if (url != null) {
+                var items: List<Prog> = emptyList()
+                var failed = false
+                try {
+                    // ogni collegamento di questa richiesta si tiene da quando nasce; se intanto il cursore si è spostato non parte nemmeno
+                    val c = Http.open(url, connectMs = ASK_MS, readMs = ASK_MS, seen = { x -> if (!asks.fresh(n)) throw java.io.IOException("guida non più richiesta"); flying = n to x })
+                    try {
+                        if (!asks.fresh(n)) return null
+                        val body = Capped(Http.stream(c), 2L * 1024 * 1024).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        if (c.responseCode == 200) items = parse(body)
+                    } finally {
+                        flying = null
+                        try { c.disconnect() } catch (_: Throwable) {}
+                    }
+                } catch (_: Exception) { failed = true; flying = null }
+                if (!asks.fresh(n)) return null
+                val now = System.currentTimeMillis()
+                shortCache.put(shortKey(p, a.sid), Entry(if (failed) now - CACHE_MS + FAIL_MS else now, items))
+            }
+        }
+        return local(p, a.sid, a.limit, a.epg, a.name)
+    }
+
     fun fromXmltv(epg: String, name: String, fromSeconds: Long, toSeconds: Long, limit: Int = 120): List<Prog> {
         val keys = channelKeys(epg, name)
         if (keys.isEmpty()) return emptyList()

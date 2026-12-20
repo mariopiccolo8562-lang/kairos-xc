@@ -54,6 +54,11 @@ object Sync {
     private val retryR = Runnable { start() }
     /** una risposta vuota può essere un momento del server: la parte si richiede subito un'altra volta */
     private class EmptyOnce : Exception()
+    /** 4.1.24: è partito un canale mentre la parte si scaricava: si lascia a metà (restano i dati di prima) e si rifà nei menu */
+    private class Viewing : Exception()
+    /** la parte in corso si può lasciare a metà (non i canali del primo caricamento, che servono subito) */
+    @Volatile private var yieldToPlayer = false
+    private fun viewingCheck() { if (yieldToPlayer && App.viewing()) throw Viewing() }
 
     /**
      * true = da scaricare, false = liste pronte, null = da controllare sul disco (una volta per portale: start() si chiama a ogni
@@ -131,6 +136,16 @@ object Sync {
             // indirizzi prima delle liste (una richiesta per indirizzo, una dopo l'altra, fino a 13 s l'una, e sempre allo stesso
             // server). Il DNS di riserva entra solo se il server in uso non risponde (PortalReach qui sotto e il lettore).
             val db = Db.w
+            val myIds = pls.map { it.id }
+            // primo caricamento di questo portale: i canali servono subito; tutto il resto aspetta la fine della visione
+            val firstLoad = !Db.hasData(myIds)
+            // 4.1.24: anche la pulizia dei portali non più in uso riscrive l'archivio: mai mentre si guarda
+            if (!firstLoad) {
+                awaitNoPlayer()
+                // l'attesa può durare ore (una partita): se intanto il pannello ha cambiato portale si lascia perdere qui. La pulizia qui
+                // sotto terrebbe il portale di prima e toglierebbe dal disco le liste di quello appena scelto (parte subito il suo giro, sotto)
+                if (K.activeIds() != myIds) return
+            }
             // sul disco restano il portale in uso e quello usato prima (per tornarci al volo); gli altri si tolgono
             val assigned = K.playlists().map { it.id }
             val keep = (pls.map { it.id } + listOf(Store.plPrev).filter { it in assigned }).distinct()
@@ -151,10 +166,7 @@ object Sync {
             // fine e solo dopo due errori di fila lo stesso server non si insiste (vedi PartPlan)
             val plan = PartPlan()
             val partErr = LinkedHashMap<Pair<Int, String>, String>()
-            val myIds = pls.map { it.id }
             var aborted = false
-            // primo caricamento di questo portale: i canali servono subito; tutto il resto aspetta la fine della visione
-            val firstLoad = !Db.hasData(myIds)
             fun one(n: Int, i: Int, part: String, again: Boolean) {
                 // portale cambiato durante lo scaricamento: si lascia perdere questo e si passa subito al nuovo
                 if (aborted || K.activeIds() != myIds) { aborted = true; return }
@@ -169,11 +181,14 @@ object Sync {
                 val step = { v: Int -> if (!again) setPct(from + v * span / 100) }
                 var tries = 0
                 var emptyTries = 0
+                var halves = 0 // volte che questa parte è stata lasciata a metà per un canale partito
                 val who = if (pls.size > 1) p.name + ": " else ""
                 while (true) {
                 var retry = false
                 var pause = false
+                var calm = false
                 var soft = ""
+                    yieldToPlayer = part != "live" || !firstLoad
                     db.beginTransactionNonExclusive()
                     try {
                         // prima di cancellare le liste vecchie: la linea risponde davvero? (pagina d'errore, linea scaduta…)
@@ -201,18 +216,24 @@ object Sync {
                         plan.ok(p.id); partErr.remove(i to part)
                         if (!p.isXtream) Store.setPlOrigin(p.id, try { Playlist.origin(URL(Playlist.fixUrl(p.url))) } catch (_: Exception) { "" })
                     } catch (t: Throwable) {
-                        if (t is EmptyOnce) { retry = true; pause = true }
+                        // 4.1.24: canale partito a metà: niente errore e niente DNS di riserva, la parte si rifà quando si torna nei menu
+                        if (t is Viewing) { retry = true; calm = true; halves++ }
+                        else if (t is EmptyOnce) { retry = true; pause = true }
                         // il server non risponde: una volta sola si passa a un indirizzo di riserva e si rifà la parte
-                        else if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p) } catch (_: Throwable) { false })) retry = true else {
+                        // (seconda verifica: al primo caricamento, se sono i canali a non arrivare, anche un server che resta muto si lascia
+                        // per la riserva: senza nessuna lista non c'è un canale buono da proteggere, e la TV resterebbe a zero canali)
+                        else if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p, slowIsNo = firstLoad && part == "live") } catch (_: Throwable) { false })) retry = true else {
                             plan.failed(p.id, i, part, p.isXtream)
                             partErr[i to part] = who + (t.message ?: t.javaClass.simpleName)
                         }
                     } finally {
+                        yieldToPlayer = false
                         db.endTransaction()
                     }
                 // senza canali e nessuno da tenere: il resto (film, serie) si scarica lo stesso, ma si riprova presto
                 if (soft.isNotEmpty()) errors.add(who + soft)
                 if (!retry) break
+                if (calm) { awaitNoPlayer(halves); if (K.activeIds() != myIds) { aborted = true; return } }
                 if (pause) try { Thread.sleep(4_000) } catch (_: InterruptedException) {}
                 }
                 if (p.isXtream) bump(part) else parts.forEach { bump(it) }
@@ -280,14 +301,25 @@ object Sync {
 
     /**
      * Niente scaricamenti pesanti (decine di MB) mentre un lettore è attivo, a schermo intero o nel riquadro:
-     * si aspetta la chiusura della visione (controllo ogni 3 s, al massimo 30 minuti), poi si riparte.
+     * si aspetta la chiusura della visione (controllo ogni 3 s), poi si riparte.
+     * 4.1.24: senza più il limite di 30 minuti (dopo mezz'ora di partita le liste partivano lo stesso), e dopo una visione si
+     * aspettano 15 secondi di menu, perché chi chiude un canale spesso ne apre subito un altro (vedi [Calma]).
+     * [halves] = volte che la parte in corso è già stata lasciata a metà: ogni volta si aspettano menu più lunghi ([Calma.quietFor]).
      */
-    private fun awaitNoPlayer() {
-        val until = System.currentTimeMillis() + 30 * 60_000L
-        while ((App.isPlayer(App.top) || Players.previewing) && System.currentTimeMillis() < until) {
-            try { Thread.sleep(3_000) } catch (_: InterruptedException) { return }
-        }
+    private fun awaitNoPlayer(halves: Int = 0) {
+        val c = Calma(Calma.quietFor(halves), watched = halves > 0)
+        try {
+            while (!c.go(App.viewing())) {
+                waiting = true
+                try { Thread.sleep(3_000) } catch (_: InterruptedException) { return }
+            }
+        } finally { waiting = false }
     }
+    /** il caricamento è fermo ad aspettare i menu: in questo momento non scarica e non scrive niente. Senza più il limite di 30 minuti può
+     *  restare così per ore, con [running] acceso: chi guarda [running] per sapere se l'app sta lavorando (la chiusura da sola dopo N
+     *  minuti fermi, [Idle]) guarda anche questo, altrimenti con l'anteprima rimasta accesa non scatterebbe mai */
+    @Volatile var waiting = false
+        private set
 
     /** «Aggiorna liste» dalle Impostazioni (o dal pannello, [quiet]): si riprova subito anche dopo un errore */
     fun force(quiet: Boolean = false) {
@@ -463,12 +495,12 @@ object Sync {
             when (first) {
                 JsonToken.BEGIN_ARRAY -> {
                     r.beginArray()
-                    while (r.hasNext()) { if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
+                    while (r.hasNext()) { viewingCheck(); if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
                     r.endArray()
                 }
                 JsonToken.BEGIN_OBJECT -> {
                     r.beginObject()
-                    while (r.hasNext()) { r.nextName(); if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
+                    while (r.hasNext()) { viewingCheck(); r.nextName(); if (r.peek() == JsonToken.BEGIN_OBJECT) fn(flat(r, m, keys)) else r.skipValue() }
                     r.endObject()
                 }
                 // pagina HTML (blocco, errore del server…) o testo: non è una lista, le liste di prima restano
@@ -545,6 +577,7 @@ object Sync {
                 var n = 0L
                 while (true) {
                     val raw = br.readLine() ?: break
+                    viewingCheck()
                     read += raw.length + 1
                     if (total > 0 && (n and 511L) == 0L) step((read * 100 / total).toInt().coerceIn(0, 99))
                     val l = raw.trim()

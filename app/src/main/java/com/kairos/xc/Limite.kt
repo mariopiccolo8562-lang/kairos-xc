@@ -1,0 +1,77 @@
+package com.kairos.xc
+
+import java.util.concurrent.Executors
+
+/**
+ * 4.1.24: il limite di visioni contemporanee (POST /api/player/stream del pannello) si chiede MENTRE il canale parte, non prima.
+ * Prima il canale aspettava la risposta (fino a 2,5 + 2,5 secondi per ogni indirizzo del pannello) due volte: al primo OK per
+ * l'anteprima e al secondo per lo schermo intero. Ora il canale parte subito; la domanda va su un thread suo, una volta per canale
+ * ([StreamOnce]); se il pannello dice di no, chi ha chiesto lo viene a sapere sul thread principale e ferma il canale con la scritta del
+ * pannello. Nel dubbio (pannello lento, errore) si guarda, come prima. Film e serie restano come prima (Panel.stream).
+ *
+ * Seconda verifica, due cose:
+ *  - con un limite sull'abbonamento la TV dice al pannello «sto guardando» (Pulse.watch) solo DOPO il sì ([ask], allowed). Il pannello
+ *    conta le altre TV dell'abbonamento che risultano in visione: se una TV rifiutata lo avesse già detto, per una quindicina di secondi
+ *    (il battito di «ho smesso» può partire solo 15 secondi dopo quello di prima) la TV che guardava davvero si sarebbe vista rispondere
+ *    «limite raggiunto» al primo cambio di canale. Prima della 4.1.24 il canale rifiutato non veniva mai annunciato;
+ *  - dopo un «no» il canale scelto torna ad aspettare la risposta prima di partire ([wary], [first]), finché il pannello non dice sì:
+ *    una TV oltre il limite non riapre il collegamento con il fornitore a ogni OK (vedi [StreamOnce]).
+ */
+object Limite {
+    private class Req(val key: String, val state: String, val title: String) { val yes = ArrayList<() -> Unit>(); val told = ArrayList<(String) -> Unit>() }
+
+    private val once = StreamOnce()
+    private var wait: Req? = null
+    private var fly: Req? = null
+    private val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "kx-limite").apply { isDaemon = true } }
+    private fun mono(): Long = android.os.SystemClock.elapsedRealtime()
+
+    /**
+     * [key] = canale (vuota per l'Area riservata: si chiede sempre); [refused] = il pannello ha detto no, con la sua scritta;
+     * [allowed] = si può guardare (sì del pannello, nel dubbio, già chiesto da poco, oppure nessun limite): è il momento di dire al
+     * pannello che cosa si guarda. Tutti e due arrivano sul thread principale. Senza limite sull'abbonamento non parte nessuna richiesta.
+     */
+    fun ask(key: String, state: String, title: String, allowed: () -> Unit = {}, refused: (String) -> Unit) {
+        if (!Panel.streamLimited()) { allowed(); return }
+        val now = mono()
+        var joined = false
+        val known = synchronized(this) {
+            // stesso canale già chiesto (anteprima che diventa schermo intero): si aspetta quella risposta
+            val same = listOfNotNull(fly, wait).firstOrNull { key.isNotEmpty() && it.key == key }
+            if (same != null) { same.yes.add(allowed); same.told.add(refused); joined = true; false }
+            else if (!once.need(key, now)) true
+            else {
+                // una richiesta ancora in attesa era per un canale già lasciato: resta solo l'ultima
+                wait = Req(key, state, title).also { it.yes.add(allowed); it.told.add(refused) }
+                false
+            }
+        }
+        if (joined) return
+        if (known) { allowed(); return } // il pannello ha già detto sì a questo canale da meno di due minuti
+        try { pool.execute { run() } } catch (_: Throwable) { allowed() }
+    }
+
+    /** il pannello ha appena detto no a questa TV: il prossimo canale aspetta la risposta prima di partire ([first]) */
+    fun wary(): Boolean = Panel.streamLimited() && synchronized(this) { once.wary(mono()) }
+
+    /**
+     * Da chiamare solo se [wary], e mai dal thread principale: chiede adesso e aspetta la risposta, come prima della 4.1.24.
+     * null = si può guardare (e per questo canale [ask] non richiede più), altrimenti la scritta del pannello.
+     */
+    fun first(key: String, state: String, title: String): String? {
+        val no = try { Panel.stream(state, title) } catch (_: Throwable) { null }
+        synchronized(this) { if (no == null) once.ok(key, mono()) else once.no(key, mono()) }
+        return no
+    }
+
+    private fun run() {
+        val r = synchronized(this) { val x = wait; wait = null; fly = x; x } ?: return
+        val no = try { Panel.stream(r.state, r.title) } catch (_: Throwable) { null }
+        val (yes, told) = synchronized(this) {
+            fly = null
+            if (no == null) once.ok(r.key, mono()) else once.no(r.key, mono())
+            ArrayList(r.yes) to ArrayList(r.told)
+        }
+        ui { if (no == null) yes.forEach { try { it() } catch (_: Throwable) {} } else told.forEach { try { it(no) } catch (_: Throwable) {} } }
+    }
+}

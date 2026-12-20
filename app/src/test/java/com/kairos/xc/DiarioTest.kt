@@ -32,6 +32,17 @@ class DiarioTest {
         d.open(t); go(12, false); go(60, true); assertTrue(out.isEmpty()) // partito piano ma partito
         d.open(t); go(3, false); assertEquals("non disponibile", d.leave(t, "non disponibile")!!.end)
     }
+    /** 4.1.24 «x.vero»: il canale non si ferma più dopo quattro tentativi; se parte dopo un'attesa così, il diario la scrive lo stesso */
+    @Test fun avvioLungoConLaVoceAccesa() {
+        fun riga(longTries: Int, tries: Int, wait: Int): Diario.Ep? { out.clear(); d.longTries = longTries; d.open(t); repeat(tries) { go(wait / tries, false); d.reopened("http 503") }; go(60, true); return out.firstOrNull() }
+        assertNull("voce spenta: partito piano ma partito, come prima", riga(0, 6, 180))
+        val e = riga(Modo.TRIES, 6, 180)!!
+        assertEquals(Diario.START, e.kind); assertEquals("ripartito", e.end); assertEquals(6, e.tries); assertEquals("http 503", e.why); assertEquals(180_000.0, e.ms.toDouble(), 1_100.0)
+        assertNull("meno tentativi di quelli a cui prima ci si fermava: non è un blocco", riga(Modo.TRIES, 3, 30))
+        // dopo l'avvio lungo il canale va: niente altre righe, e un blocco vero dopo si conta come sempre
+        go(18, false); go(5, true); assertEquals(1, out.size); assertEquals(Diario.SPIN, out[0].kind); assertEquals("ripartito", out[0].end)
+        d.longTries = 0
+    }
     /** 4.1.23: si preme CH+ e il pannello risponde piano: a video c'è ancora il canale di prima, che non fa partire il nuovo */
     @Test fun cambioCanaleLento() {
         fun riga(aspetta: Boolean): Int { out.clear(); opened(); go(60, true); d.leave(t, "cambiato canale"); d.open(t); go(2, moving = !aspetta); go(4, false); go(60, true); return out.size }

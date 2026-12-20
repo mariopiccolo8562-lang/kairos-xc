@@ -300,6 +300,12 @@ object Store {
     val unavShow: Boolean get() = p.getBoolean("unavS", false)
     fun unavSet(key: String, name: String, t: Long) { p.edit().putString("unavK", key).putString("unavN", name.take(60)).putLong("unavT", t).putBoolean("unavS", true).commit() }
     fun unavShown() { p.edit().putBoolean("unavS", false).apply() }
+    /** 4.1.24: canale su cui l'app si è piantata l'ultima volta, quando, e se la riga «si è riavviata da sola» va ancora mostrata (Unavail.twice) */
+    val unavHitKey: String get() = p.getString("unavHK", "") ?: ""
+    val unavHitAt: Long get() = p.getLong("unavHT", 0L)
+    val unavSoft: Boolean get() = p.getBoolean("unavHS", false)
+    fun unavHit(key: String, t: Long, soft: Boolean) { p.edit().putString("unavHK", key).putLong("unavHT", t).putBoolean("unavHS", soft).commit() }
+    fun unavSoftShown() { p.edit().putBoolean("unavHS", false).apply() }
     /** 4.0.5: quando l'app appesa durante la visione è ripartita da sola (Rescue); scritto subito (commit): un attimo dopo l'app si chiude */
     fun rescueTimes(): List<Long> = (p.getString("rescueT", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
     fun rescueAdd(t: Long) { p.edit().putString("rescueT", (rescueTimes().takeLast(4) + t).joinToString(",")).commit() }

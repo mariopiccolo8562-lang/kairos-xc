@@ -152,9 +152,9 @@ object Portals {
     }
 
     fun probe(pls: List<Playlist>) {
-        if (App.isPlayer(App.top)) return
+        if (App.viewing()) return // 4.1.24: nemmeno con l'anteprima accesa
         for (p in pls) {
-            if (App.isPlayer(App.top) || (p.mode != "auto" && p.mode != "rot")) continue
+            if (App.viewing() || (p.mode != "auto" && p.mode != "rot")) continue
             val candidates = cands(p)
             if (candidates.size < 2) continue
             val now = System.currentTimeMillis()
@@ -163,7 +163,7 @@ object Portals {
             val order = if (p.mode == "rot") PortalRotation.order(candidates, Store.code) else candidates
             val elapsedByCandidate = linkedMapOf<String, Long>()
             for (candidate in order) {
-                if (App.isPlayer(App.top)) break
+                if (App.viewing()) break
                 if (isBad(candidate)) continue
                 val started = System.nanoTime()
                 try {

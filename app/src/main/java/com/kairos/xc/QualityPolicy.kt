@@ -122,4 +122,22 @@ object QualityPolicy {
         if (lower.isEmpty()) return null
         return lower.filter { it <= 2 }.maxOrNull() ?: lower.minOrNull()
     }
+
+    /**
+     * 4.1.24, con «x.vero» ([chosen]): l'anteprima apre il canale scelto, come MirkoTeam e MaxPlayer, e al 2° OK lo schermo intero
+     * resta su quello. Prima un FHD partiva nella sua versione HD: sulla stessa linea la XC e l'altra app potevano mostrare due flussi
+     * diversi. Resta la versione sotto solo per un 4K su una chiavetta che non lo decodifica ([weak]: 1 GB, «Leggerissima»)
+     */
+    fun previewQ(q0: Int, available: List<Pair<Int, Boolean>>, chosen: Boolean, weak: Boolean): Int? =
+        if (chosen && !(weak && q0 >= 4)) null else previewQ(q0, available)
+
+    /**
+     * 4.1.24, con «x.vero»: «il canale scelto» nel riquadro è quello che aprirebbe lo schermo intero per quel canale ([start]), cioè il
+     * canale scelto con i tetti che il pannello e il cliente hanno messo: «Qualità video» (1080p, 720p, 480p), «Leggerissima» (HD), e con la
+     * qualità adattiva accesa il dispositivo, lo schermo non 4K e la linea debole adesso. Senza quei tetti (i due profili così come sono) è il
+     * canale scelto e basta. Prima con la voce accesa il riquadro, e lo schermo intero allargato da lì, li saltavano tutti: un FHD partiva
+     * in FHD anche con «Leggerissima» o con il tetto a 720p. null = il canale stesso, altrimenti il numero della versione da aprire
+     */
+    fun previewPick(ch: V, sisters: List<V>, adaptOn: Boolean, quality: String, liteMax: Boolean, dev: String, screen4k: Boolean, heavyCap: Int, lineQ: Int): Long? =
+        start(ch, sisters, adaptOn, quality, liteMax, dev, screen4k, heavyCap, lineQ, false).start.id.takeIf { it != ch.id }
 }

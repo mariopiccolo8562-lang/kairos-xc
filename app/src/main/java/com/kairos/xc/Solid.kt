@@ -41,6 +41,9 @@ object Solid {
     @Volatile var liveTs: String = ""
     /** riattacchi riusciti da quando è aperto il canale */
     @Volatile var joins = 0
+    /** 4.1.24: all'indirizzo in onda il server ha risposto con qualcosa che non è un flusso TS (pagina d'errore, lista). Lo segna
+     *  [StitchSource] ai primi byte, si azzera a ogni apertura del canale: distingue «ha chiuso senza mandare video» ([Vero.early]) */
+    @Volatile var alien = false
 
     /** attesa prima del tentativo numero [n] (da 0) di questo buco, -1 = basta */
     fun wait(n: Int, gapMs: Long, in10min: Int): Long = if (gapMs >= GAP_MS || in10min >= MAX_10MIN) -1L else WAITS[n.coerceIn(0, WAITS.size - 1)]
@@ -152,17 +155,23 @@ class TsClock {
     }
 }
 
-/** sorgente che si riattacca da sola allo stesso flusso TS in diretta: chi legge vede un flusso solo */
+/** sorgente che si riattacca da sola allo stesso flusso TS in diretta: chi legge vede un flusso solo.
+ *  4.1.24, [real] = «x.vero»: le attese sono quelle di [Vero.joinWait] (una chiusura pulita si richiede sempre subito, come fanno MirkoTeam
+ *  e MaxPlayer); senza, quelle della tolleranza ai cali ([Solid.wait]), come prima */
 @OptIn(UnstableApi::class)
-class StitchSource(private val first: DataSource.Factory, private val again: DataSource.Factory) : DataSource {
-    class Factory(private val first: DataSource.Factory, private val again: DataSource.Factory) : DataSource.Factory {
-        override fun createDataSource(): DataSource = StitchSource(first, again)
+class StitchSource(private val first: DataSource.Factory, private val again: DataSource.Factory, private val real: Boolean = false) : DataSource {
+    class Factory(private val first: DataSource.Factory, private val again: DataSource.Factory, private val real: Boolean = false) : DataSource.Factory {
+        override fun createDataSource(): DataSource = StitchSource(first, again, real)
     }
     private val listeners = ArrayList<TransferListener>()
     private var cur: DataSource? = null
     private var spec: DataSpec? = null
     private var on = false
+    /** è proprio l'indirizzo in onda, dall'inizio (anche quando la risposta ha una lunghezza e non si riattacca) */
+    private var mine = false
     private var total = 0L
+    /** byte arrivati dal collegamento in corso */
+    private var got = 0L
     private var openedAt = 0L
     private var gapAt = 0L
     private var tries = 0
@@ -179,10 +188,12 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
     private fun fresh(f: DataSource.Factory): DataSource = f.createDataSource().also { s -> listeners.forEach { s.addTransferListener(it) } }
 
     override fun open(dataSpec: DataSpec): Long {
-        val s = fresh(first); cur = s; spec = dataSpec; total = 0L; gapAt = 0L; tries = 0
+        val s = fresh(first); cur = s; spec = dataSpec; total = 0L; got = 0L; gapAt = 0L; tries = 0
         clock = TsClock(); sewn = false; ready = ByteArray(0); readyAt = 0
+        mine = false
         val len = s.open(dataSpec)
-        on = len == C.LENGTH_UNSET.toLong() && dataSpec.position == 0L && dataSpec.uri.toString() == Solid.liveTs
+        mine = dataSpec.position == 0L && dataSpec.uri.toString() == Solid.liveTs
+        on = len == C.LENGTH_UNSET.toLong() && mine
         openedAt = mono()
         return len
     }
@@ -197,8 +208,8 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
                 err = e; C.RESULT_END_OF_INPUT
             }
             if (n > 0) {
-                if (total == 0L && buffer[offset] != 0x47.toByte()) on = false // non è un flusso TS (lista HLS, pagina d'errore)
-                total += n
+                if (total == 0L && buffer[offset] != 0x47.toByte()) { on = false; if (mine) Solid.alien = true } // non è un flusso TS (lista HLS, pagina d'errore)
+                total += n; got += n
                 if (gapAt > 0L && mono() - openedAt > Solid.GOOD_MS) { gapAt = 0L; tries = 0 }
                 if (!sewn) { if (on) clock?.feed(buffer, offset, n, null); return n }
                 out.reset()
@@ -215,16 +226,18 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
     /** true = riattaccato. Le attese si interrompono se il lettore viene chiuso o cambia canale */
     private fun rejoin(): Boolean {
         val s = spec ?: return false
+        if (real && got >= Vero.JOIN_OK_BYTES) { gapAt = 0L; tries = 0 } // il collegamento di prima aveva dato video: questo è un buco nuovo
         if (gapAt == 0L) gapAt = mono()
         while (true) {
             val now = mono(); history.removeAll { now - it > 600_000L }
-            val w = Solid.wait(tries, now - gapAt, history.size); if (w < 0L || s.uri.toString() != Solid.liveTs) return false
+            val w = if (real) Vero.joinWait(tries, now - gapAt, now - openedAt) else Solid.wait(tries, now - gapAt, history.size)
+            if (w < 0L || s.uri.toString() != Solid.liveTs) return false
             tries++; history.add(now)
             try { cur?.close() } catch (_: Exception) {}
             try { if (w > 0L) Thread.sleep(w) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException() }
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
             val d = fresh(again); cur = d
-            try { d.open(s); openedAt = mono(); Solid.joins++; return true } catch (e: IOException) {
+            try { d.open(s); openedAt = mono(); got = 0L; Solid.joins++; return true } catch (e: IOException) {
                 if (e is InterruptedIOException && e !is SocketTimeoutException) throw e
             }
         }
