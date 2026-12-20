@@ -462,7 +462,6 @@ class LiveActivity : BaseActivity() {
                 pview?.visibility = View.VISIBLE
                 Pulse.watch(Pulse.Watch("live", "", r.s("name"), r.s("k"), "", r.s("pl")))
                 previewUrl = url; previewShown = false
-                Solid.liveTs = if (Remote.solid() && PvLend.on() && !Players.isHls(url)) url else ""; Solid.joins = 0 // prima di aprire: la tolleranza vale già dall'anteprima
                 previewPlayId = if (url == full) id else light?.id ?: id
                 p.setMediaItem(Players.item(url))
                 p.prepare()

@@ -165,9 +165,7 @@ object Players {
     fun build(ctx: Context, live: Boolean, soft: Boolean = false, preview: Boolean = false, cls: Int = Line.cls(), net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto"), hw: String = Remote.player("o.hw", "auto")): ExoPlayer {
         // «Solo https» deciso qui, quando si crea la sorgente: vale per tutta la vita di questo lettore (6 dicembre 2026, sera)
         val httpsOnly = NetPolicy.httpsOnly
-        // 4.1.22: anche il lettore dell'anteprima, che al 2° OK diventa lo schermo intero ([PvLend]): così con la tolleranza il canale non si riapre
-        val solid = live && Remote.solid() && (!preview || PvLend.on())
-        if (solid && preview) { alloc = null; allocCap = 0L } // la scorta dell'anteprima ha il suo freno ([SafeLoad])
+        val solid = live && !preview && Remote.solid()
         fun plain(readMs: Int) = DefaultHttpDataSource.Factory()
             .setUserAgent(Remote.streamUa()) // nome anonimo (o quello scelto dal pannello): mai «KairosXC» nei flussi (3.5.0)
             // «auto»: i redirect da https a http si seguono (bilanciatori dei fornitori, come nelle altre app); «solo https»: no
