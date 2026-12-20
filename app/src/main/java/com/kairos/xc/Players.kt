@@ -233,7 +233,7 @@ object Players {
             .setBackBuffer(0, false)
             .build()
         else {
-            val b0 = if (mode != Modo.OFF && Remote.startSec() <= 0) Modo.buf(mode, App.tiny) else buf(live, cls) // i secondi scelti dal titolare vincono
+            val b0 = if (Modo.ownBuf(mode, Remote.player("p.buffer", "mt"), Remote.startSec())) Modo.buf(mode, App.tiny) else buf(live, cls) // i secondi scelti dal titolare vincono
             val fs = fastStartMs
             val b1 = if (live && fs > 0 && lineGood() && mode == Modo.OFF) Buf(b0.min, b0.max, minOf(b0.start, fs), b0.rebuffer, b0.mb, b0.back) else b0
             // 4.1.12 «Visione stabile» (come la Pro): tetto di tempo almeno scorta + 15 s, memoria quella di film e serie della classe

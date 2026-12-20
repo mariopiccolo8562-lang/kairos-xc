@@ -286,6 +286,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     // Kairos Adaptive: classe effettiva con cui è stato costruito il lettore (se cambia al prossimo avvio si ricrea)
     private var playerCls = Line.NORMAL
+    private var playerBuf = ""
     /** classe della linea con cui è stato costruito il lettore (qualità e ABR, Line.net) */
     private var playerNet = Line.NORMAL
     /** versione «piena» per questo dispositivo del canale scelto (tetti di schermo, dispositivo e Qualità video): la risalita torna qui */
@@ -394,7 +395,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             updateTime()
             val m = mode
             checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
-            if (m != Modo.OFF) { checkMode(); checkFill(); checkSolid() } // 4.1.14: regole di MirkoTeam o MaxPlayer al posto dei nostri rimedi
+            if (m != Modo.OFF) { checkMode(); checkFill(); checkSolid(); if (Remote.player("o.drainQ", "true") != "false") checkDrain() } // 4.1.14: regole di MirkoTeam o MaxPlayer al posto dei nostri rimedi
             else {
                 checkStall()
                 checkStuck()
@@ -618,7 +619,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var loanUsed = false
     private var adopted = false
 
+    private fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw").joinToString("|") { Remote.value(it) ?: "" }
     private fun newPlayer() {
+        playerBuf = bufSig()
         playerCls = Line.cls()
         playerNet = Line.net()
         hlsCap = 0
@@ -680,7 +683,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     /** le classi si ricalcolano a ogni avvio: se sono cambiate da quando il lettore è stato costruito, lo si ricrea */
     private fun ensureClass() {
-        if (player == null || (Line.cls() == playerCls && Line.net() == playerNet)) return
+        // 4.1.21: anche se il pannello ha cambiato la scorta: vale dal canale dopo, senza uscire dallo schermo intero
+        if (player == null || (Line.cls() == playerCls && Line.net() == playerNet && bufSig() == playerBuf)) return
         releasePlayer()
         newPlayer()
     }
@@ -1089,6 +1093,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito */
     private fun modeFail(kind: String, why: String) {
         if (blocked || kicked || gaveUp || modeWait || isFinishing) return
+        if (drainFrom > 0L && !firstReady && drainBack(why)) return // 4.1.21: la versione leggera non parte: si torna a quella che andava
         modeFails++
         modeFrozen = 0; modeGood = 0; modeN = -1
         if (kind != "error") { stallsHour.add(mono()); lastStallAt = mono() }
@@ -1108,10 +1113,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     /** 4.1.20: il canale si blocca di continuo: una versione più leggera dello stesso canale, se c'è ([Modo.lighter]) */
+    private fun adaptOn(): Boolean = QualityPolicy.lineDowngrades(Remote.player("o.adaptQ", "true") != "false", Remote.player("p.quality", "auto"))
     private fun modeLighter(why: String): Boolean {
         val now = mono()
         modeEps.removeAll { now - it > Modo.LIGHT_WIN_MS }
-        if (!live || blocked || kicked || gaveUp || isFinishing || !Modo.lighter(mode, modePlayed, modeFails, modeEps.size, modeDowns)) return false
+        if (!live || blocked || kicked || gaveUp || isFinishing || !Modo.lighter(mode, modePlayed, modeFails, modeEps.size, modeDowns, adaptOn())) return false
         val r = row ?: return false
         if (baseRow?.l("_id") != curId) return false
         val v = lighterThan(r) ?: return false
@@ -1686,7 +1692,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val on = (p.playWhenReady || cushioning) && !(seeking && !live) && !blocked && !kicked && !tail
         if (gaveUp) { diario.leave(now, "non disponibile")?.let { seen(it) }; return } // il messaggio è a video
         if (!moving && Net.type() == "none") diario.error("internet di casa assente")
-        diario.tick(now, on, moving, how)?.let { seen(it); if (live && it.kind != Diario.START) { modeEps.add(now); modeLighter("${Modo.LIGHT_EPS} blocchi in 5 minuti") } }
+        diario.tick(now, on, moving, how)?.let { seen(it); if (live && it.kind != Diario.START) { modeEps.add(now); modeLighter("${modeEps.size} blocchi in 5 minuti") } }
         if (diario.justSeen(now)) stallsSeen.add(now)
     }
 
