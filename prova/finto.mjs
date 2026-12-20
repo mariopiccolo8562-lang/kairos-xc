@@ -37,8 +37,9 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (ch === '12') { s.writeHead(451); return s.end(); }
   if (ch === '13' && existsSync('cade.txt') && readFileSync('cade.txt', 'utf8') === '0') { s.writeHead(512); return s.end(); }
   if (ch === '13' && existsSync('cade.txt')) { // va a velocita vera, poi il server lo rifiuta
-    const v = readFileSync('v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
-    const it = setInterval(() => { if (!existsSync('cade.txt') || readFileSync('cade.txt', 'utf8') === '0' || o > v.length) { clearInterval(it); return s.destroy(); } s.write(v.subarray(o, o + step * (o ? 1 : 4))); o += step * (o ? 1 : 4); }, 1000); return; }
+    globalThis.giri = globalThis.giri || { t: Date.now() }; const dopo = existsSync('dopo.txt') ? readFileSync('dopo.txt', 'utf8') : 'zero';
+    const v = readFileSync(dopo === 'altro' ? 'altro.ts' : 'v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = dopo === 'segue' ? step * (Math.floor((Date.now() - giri.t) / 1000) % 60) : dopo === 'meta' ? step * 50 : 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' }); let primo = true;
+    const it = setInterval(() => { if (!existsSync('cade.txt') || readFileSync('cade.txt', 'utf8') === '0' || o > v.length) { clearInterval(it); return s.destroy(); } const n = primo ? 4 : 1; primo = false; s.write(v.subarray(o, o + step * n)); o += step * n; }, 1000); return; }
   if (ch === '11' && existsSync('muto.txt') && readFileSync('muto.txt', 'utf8') === '1') { writeFileSync('muto.txt', '2'); const v = readFileSync('v.ts'); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(v.subarray(0, Math.floor(v.length / 15 / 188) * 188)); return; } // 8 s di video, poi silenzio
   if (ch === '11') { s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   const d = readFileSync(f === 'v.ts' && /\/7(\.\w+)?$/.test(u.pathname) ? 'fermo.ts' : f), r = /bytes=(\d+)-/.exec(q.headers.range || ''); const from = r ? +r[1] : 0; s.writeHead(r ? 206 : 200, { 'Content-Type': f === 'v.ts' ? 'video/mp2t' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - from, ...(r ? { 'Content-Range': `bytes ${from}-${d.length - 1}/${d.length}` } : {}) }); s.end(d.subarray(from));
