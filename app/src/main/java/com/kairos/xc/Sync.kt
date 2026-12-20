@@ -140,7 +140,12 @@ object Sync {
             // primo caricamento di questo portale: i canali servono subito; tutto il resto aspetta la fine della visione
             val firstLoad = !Db.hasData(myIds)
             // 4.1.24: anche la pulizia dei portali non più in uso riscrive l'archivio: mai mentre si guarda
-            if (!firstLoad) awaitNoPlayer()
+            if (!firstLoad) {
+                awaitNoPlayer()
+                // l'attesa può durare ore (una partita): se intanto il pannello ha cambiato portale si lascia perdere qui. La pulizia qui
+                // sotto terrebbe il portale di prima e toglierebbe dal disco le liste di quello appena scelto (parte subito il suo giro, sotto)
+                if (K.activeIds() != myIds) return
+            }
             // sul disco restano il portale in uso e quello usato prima (per tornarci al volo); gli altri si tolgono
             val assigned = K.playlists().map { it.id }
             val keep = (pls.map { it.id } + listOf(Store.plPrev).filter { it in assigned }).distinct()
@@ -176,6 +181,7 @@ object Sync {
                 val step = { v: Int -> if (!again) setPct(from + v * span / 100) }
                 var tries = 0
                 var emptyTries = 0
+                var halves = 0 // volte che questa parte è stata lasciata a metà per un canale partito
                 val who = if (pls.size > 1) p.name + ": " else ""
                 while (true) {
                 var retry = false
@@ -211,10 +217,12 @@ object Sync {
                         if (!p.isXtream) Store.setPlOrigin(p.id, try { Playlist.origin(URL(Playlist.fixUrl(p.url))) } catch (_: Exception) { "" })
                     } catch (t: Throwable) {
                         // 4.1.24: canale partito a metà: niente errore e niente DNS di riserva, la parte si rifà quando si torna nei menu
-                        if (t is Viewing) { retry = true; calm = true }
+                        if (t is Viewing) { retry = true; calm = true; halves++ }
                         else if (t is EmptyOnce) { retry = true; pause = true }
                         // il server non risponde: una volta sola si passa a un indirizzo di riserva e si rifà la parte
-                        else if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p) } catch (_: Throwable) { false })) retry = true else {
+                        // (seconda verifica: al primo caricamento, se sono i canali a non arrivare, anche un server che resta muto si lascia
+                        // per la riserva: senza nessuna lista non c'è un canale buono da proteggere, e la TV resterebbe a zero canali)
+                        else if (tries++ == 0 && p.isXtream && (try { PortalReach.ensure(p, slowIsNo = firstLoad && part == "live") } catch (_: Throwable) { false })) retry = true else {
                             plan.failed(p.id, i, part, p.isXtream)
                             partErr[i to part] = who + (t.message ?: t.javaClass.simpleName)
                         }
@@ -225,7 +233,7 @@ object Sync {
                 // senza canali e nessuno da tenere: il resto (film, serie) si scarica lo stesso, ma si riprova presto
                 if (soft.isNotEmpty()) errors.add(who + soft)
                 if (!retry) break
-                if (calm) { awaitNoPlayer(); if (K.activeIds() != myIds) { aborted = true; return } }
+                if (calm) { awaitNoPlayer(halves); if (K.activeIds() != myIds) { aborted = true; return } }
                 if (pause) try { Thread.sleep(4_000) } catch (_: InterruptedException) {}
                 }
                 if (p.isXtream) bump(part) else parts.forEach { bump(it) }
@@ -296,13 +304,22 @@ object Sync {
      * si aspetta la chiusura della visione (controllo ogni 3 s), poi si riparte.
      * 4.1.24: senza più il limite di 30 minuti (dopo mezz'ora di partita le liste partivano lo stesso), e dopo una visione si
      * aspettano 15 secondi di menu, perché chi chiude un canale spesso ne apre subito un altro (vedi [Calma]).
+     * [halves] = volte che la parte in corso è già stata lasciata a metà: ogni volta si aspettano menu più lunghi ([Calma.quietFor]).
      */
-    private fun awaitNoPlayer() {
-        val c = Calma()
-        while (!c.go(App.viewing())) {
-            try { Thread.sleep(3_000) } catch (_: InterruptedException) { return }
-        }
+    private fun awaitNoPlayer(halves: Int = 0) {
+        val c = Calma(Calma.quietFor(halves), watched = halves > 0)
+        try {
+            while (!c.go(App.viewing())) {
+                waiting = true
+                try { Thread.sleep(3_000) } catch (_: InterruptedException) { return }
+            }
+        } finally { waiting = false }
     }
+    /** il caricamento è fermo ad aspettare i menu: in questo momento non scarica e non scrive niente. Senza più il limite di 30 minuti può
+     *  restare così per ore, con [running] acceso: chi guarda [running] per sapere se l'app sta lavorando (la chiusura da sola dopo N
+     *  minuti fermi, [Idle]) guarda anche questo, altrimenti con l'anteprima rimasta accesa non scatterebbe mai */
+    @Volatile var waiting = false
+        private set
 
     /** «Aggiorna liste» dalle Impostazioni (o dal pannello, [quiet]): si riprova subito anche dopo un errore */
     fun force(quiet: Boolean = false) {

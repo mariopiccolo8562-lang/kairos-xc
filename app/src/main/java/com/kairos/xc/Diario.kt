@@ -46,6 +46,13 @@ class Diario {
     private var tries = 0
     private var why = ""
     private var told = false
+    /**
+     * 4.1.24 «x.vero»: con la voce accesa un canale che non parte per la rete non si ferma più dopo [Modo.TRIES] tentativi (prima lì
+     * compariva «Canale non disponibile» e partiva la riga «avvio · non disponibile»). Se alla fine parte, e l'app ha dovuto riaprirlo
+     * almeno così tante volte, la riga «avvio» si scrive lo stesso, finita con «ripartito»: il cliente quella rotellina l'ha vista.
+     * 0 = mai, come prima: un canale partito piano ma partito non è un blocco
+     */
+    var longTries = 0
     /** un blocco di almeno [MIN_MS] è in corso adesso, da quanti ms (0 = no) */
     fun nowMs(now: Long): Long = if (started && from > 0L && good == 0 && now - from >= MIN_MS) now - from else 0L
 
@@ -76,7 +83,10 @@ class Diario {
             if (good == 0) goodAt = now - HALF // tra un controllo e l'altro: a metà strada
             good++
             if (from > 0L && good >= BACK) {
-                if (!started) { started = true; from = 0L; tries = 0; why = ""; kind = SPIN; return null }
+                if (!started) {
+                    val e = if (longTries > 0 && tries >= longTries && goodAt - from >= START_MS) Ep(START, goodAt - from, "ripartito", tries, why) else null
+                    started = true; from = 0L; tries = 0; why = ""; kind = SPIN; return e
+                }
                 return close(from, goodAt, "ripartito")
             }
             if (!started && good >= BACK) started = true

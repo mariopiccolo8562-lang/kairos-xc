@@ -114,6 +114,14 @@ object Players {
     /** 4.1.24: quanto aspettare un server che non manda più niente prima di lasciarlo. In diretta 10 secondi (8 dove [short]); film e serie 20 */
     fun liveReadMs(live: Boolean, short: Boolean): Int = if (!live) 20_000 else if (short) 8_000 else 10_000
 
+    /**
+     * Quanto aspettare il server sul collegamento RIATTACCATO ([StitchSource]). Con la tolleranza ai cali ([solid]) 5 secondi, come prima.
+     * Seconda verifica: con la sola «x.vero» restano i secondi del profilo ([readMs]: 8 MirkoTeam, 10 MaxPlayer), come nelle due app.
+     * Quel tempo vale anche per la risposta alla richiesta nuova: un canale che il server sta facendo ripartire risponde spesso dopo 5-8
+     * secondi, e con 5 ogni riattacco veniva lasciato un attimo prima della risposta (tre a vuoto, poi rotellina e canale riaperto da capo).
+     */
+    fun againReadMs(solid: Boolean, readMs: Int): Int = if (solid) 5_000 else readMs
+
     /** tetto di bitrate dell'ABR per classe della LINEA (§4, Line.net): sotto il tetto l'ABR resta attivo */
     fun maxBitrate(net: Int): Int = if (net == Line.WEAK) 5_000_000 else Int.MAX_VALUE
     fun maxQualityBitrate(quality: String, net: Int): Int = when (quality) {
@@ -146,6 +154,7 @@ object Players {
 
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
+        set(v) { if (field && !v) App.viewEnded(); field = v } // da qui contano i 15 secondi di menu prima delle prove dei DNS
 
     /** 4.1.24: un canale scelto dal cliente si sta aprendo (anteprima o schermo intero), dal suo OK al primo fotogramma e al massimo
      *  [OPENING_MS]: in quel tempo la guida TV non chiede niente al fornitore ([Epg.ask]) */
@@ -231,7 +240,7 @@ object Players {
             DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly)
             else SmartSource.Factory(if (ms == readMs) http else plain(ms), DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly))
         fun net(ms: Int) = DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream(ms), resolver))
-        val dsf = if (stitch) StitchSource.Factory(net(readMs), net(5_000), vero) else net(readMs)
+        val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET

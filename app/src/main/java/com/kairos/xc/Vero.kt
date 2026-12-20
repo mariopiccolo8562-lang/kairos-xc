@@ -10,7 +10,8 @@ package com.kairos.xc
  *  2. errore: si riapre lo STESSO indirizzo. Il formato (TS o HLS) lo sceglie il pannello, non è mai un rimedio;
  *  3. per un guaio di rete non ci si ferma mai: MirkoTeam riapre subito, MaxPlayer dopo 2, 4, 8, 16 e 30 secondi, con una riga piccola
  *     che non chiede OK. Il messaggio finale resta solo se il server rifiuta di continuo (401, 403);
- *  4. l'anteprima apre il canale scelto, non la sua versione HD.
+ *  4. l'anteprima apre il canale scelto, non la sua versione HD. Valgono i tetti di sempre («Leggerissima», «Qualità video», qualità
+ *     adattiva), come per lo schermo intero aperto senza anteprima ([QualityPolicy.previewPick]).
  * Con la voce spenta tutto resta come nella 4.1.23. Qui solo le regole, senza Android (VeroTest).
  */
 object Vero {
@@ -22,6 +23,12 @@ object Vero {
     /** guaio di rete, dai codici del lettore: collegamento, tempo scaduto, risposta HTTP (2000-2999), fuori dalla finestra della diretta
      *  (1002). Non il decoder né un formato che la TV non sa leggere */
     fun network(code: Int): Boolean = code in 2000..2999 || code == 1002
+
+    /** il server ha risposto ma ha chiuso prima di mandare video che si riconosca (risposta vuota, canale che sta ripartendo, server
+     *  pieno). Il lettore lo chiama errore di formato (3001 «finito prima di cominciare», 3003 «non riconosciuto»), ma è un guaio del
+     *  server: con la voce si riapre come per la rete, senza messaggio. [alien] = è arrivato qualcosa che non è un flusso TS (una pagina
+     *  d'errore): lì resta la regola di prima */
+    fun early(code: Int, alien: Boolean): Boolean = (code == 3001 || code == 3003) && !alien
 
     /** ci si ferma con il messaggio? Per la rete mai. Per il resto come prima: solo se il video non è mai partito ([Modo.stop]) */
     fun stop(played: Boolean, fails: Int, net: Boolean): Boolean = !net && Modo.stop(played, fails)
@@ -45,6 +52,10 @@ object Vero {
     const val NOTE = "Il canale non risponde: riprovo da solo"
     /** la riga piccola compare dal secondo tentativo di fila: un singhiozzo solo non si annuncia */
     fun note(fails: Int): Boolean = fails >= 2
+
+    /** con la voce un canale che non va si riapre senza fine: gli avvisi che partono a ogni errore (evento «dns» al pannello, scudo DNS)
+     *  si danno per i primi quattro errori di fila, come quando al quarto tentativo ci si fermava. [fails] = tentativi già falliti */
+    fun tell(fails: Int): Boolean = fails < Modo.TRIES
 
     /* ---- 1: riattacco sotto il lettore ([StitchSource]) ---- */
     /** un collegamento che ha dato almeno così tanto video era buono: la chiusura dopo è un buco nuovo, si richiede subito */

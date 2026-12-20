@@ -22,6 +22,10 @@ object Idle {
     /** è ora di avvisare? */
     fun due(min: Int, idleMs: Long, player: Boolean, busy: Boolean): Boolean = min > 0 && !player && !busy && idleMs >= min * 60_000L
 
+    /** l'app sta lavorando (scarica le liste o un aggiornamento)? Le liste ferme ad aspettare che finisca la visione non contano: dalla
+     *  4.1.24 aspettano senza limite, e con l'anteprima rimasta accesa l'app non si sarebbe chiusa mai (linea occupata tutta la notte) */
+    fun busy(syncRunning: Boolean, syncWaiting: Boolean, updating: Boolean): Boolean = (syncRunning && !syncWaiting) || updating
+
     /** il cliente ha toccato il telecomando, o è cambiata schermata */
     fun touch() { last = SystemClock.elapsedRealtime() }
 
@@ -31,7 +35,8 @@ object Idle {
             App.main.postDelayed(this, TICK)
             val a = App.top ?: return
             if (App.isPlayer(a)) { touch(); return }
-            if (dlg == null && due(Remote.idleMin, SystemClock.elapsedRealtime() - last, false, Sync.running || Updater.working)) warn(a)
+            // 4.1.24: le liste che aspettano la fine della visione (anteprima compresa) non stanno scaricando: non tengono aperta l'app
+            if (dlg == null && due(Remote.idleMin, SystemClock.elapsedRealtime() - last, false, busy(Sync.running, Sync.waiting, Updater.working))) warn(a)
         }
     }
 

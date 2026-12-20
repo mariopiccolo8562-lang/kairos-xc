@@ -63,7 +63,7 @@ class App : Application() {
                 if (started == 1) { Pulse.foreground(true); Idle.foreground(true) }
             }
             override fun onActivityResumed(a: Activity) { top = a; Idle.touch() }
-            override fun onActivityPaused(a: Activity) { if (top === a) top = null }
+            override fun onActivityPaused(a: Activity) { if (top === a) { if (isPlayer(a)) viewEnded(); top = null } }
             override fun onActivityStopped(a: Activity) {
                 started--
                 if (started <= 0) { started = 0; Area.close(); LiveStart.left(); Idle.foreground(false); Pulse.foreground(false) }
@@ -110,6 +110,11 @@ class App : Application() {
         fun isPlayer(a: Activity?): Boolean = a is PlayerActivity || a is VlcActivity
         /** 4.1.24: si sta guardando qualcosa, a schermo intero o nel riquadro dell'anteprima: liste e prove dei DNS aspettano i menu */
         fun viewing(): Boolean = isPlayer(top) || Players.previewing
+        /** quando è finita l'ultima visione (lettore lasciato, anteprima spenta) */
+        @Volatile private var viewEndAt = 0L
+        fun viewEnded() { viewEndAt = android.os.SystemClock.elapsedRealtime() }
+        /** nei menu da almeno 15 secondi: solo allora le prove dei DNS chiedono qualcosa al fornitore ([Calma.after]) */
+        fun calm(): Boolean = !viewing() && Calma.after(android.os.SystemClock.elapsedRealtime(), viewEndAt)
         /** poca memoria segnalata dal sistema negli ultimi minuti */
         @Volatile private var memTightUntil = 0L
         val memTight: Boolean get() = android.os.SystemClock.elapsedRealtime() < memTightUntil

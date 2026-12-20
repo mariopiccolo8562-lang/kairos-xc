@@ -194,6 +194,27 @@ class QualityPolicyTest {
         for (weak in listOf(true, false)) for (q in 1..4) assertEquals(QualityPolicy.previewQ(q, sisters), QualityPolicy.previewQ(q, sisters, chosen = false, weak = weak))
     }
 
+    /** 4.1.24 «x.vero»: il canale scelto, ma con i tetti che il pannello e il cliente hanno messo (gli stessi dello schermo intero) */
+    @Test
+    fun anteprimaSceltaConITettiDiSempre() {
+        fun pick(ch: V, adaptOn: Boolean = false, quality: String = "auto", liteMax: Boolean = false, dev: String = "N", screen4k: Boolean = true, heavyCap: Int = 4, lineQ: Int = 4) =
+            QualityPolicy.previewPick(ch, listOf(k4, fhd, hd, sd).filter { it.id != ch.id }, adaptOn, quality, liteMax, dev, screen4k, heavyCap, lineQ)
+        assertNull("«Come MirkoTeam» così com'è: il canale scelto", pick(fhd)); assertNull("«Come MaxPlayer» così com'è", pick(fhd, quality = "max"))
+        assertNull("4K scelto, senza tetti", pick(k4)); assertNull("HD e SD restano come sono", pick(hd, liteMax = true))
+        assertEquals("«Leggerissima»: canali in HD", hd.id, pick(fhd, liteMax = true))
+        assertEquals("«Qualità video» 720p", hd.id, pick(fhd, quality = "720")); assertEquals("480p", sd.id, pick(fhd, quality = "480"))
+        assertNull("1080p: il FHD scelto ci sta", pick(fhd, quality = "1080")); assertEquals("1080p su un 4K", fhd.id, pick(k4, quality = "1080"))
+        assertEquals("adattiva aggiunta al profilo e FHD imparato «a scatti»", hd.id, pick(fhd, adaptOn = true, heavyCap = 2))
+        assertEquals("adattiva e schermo non 4K: FHD", fhd.id, pick(k4, adaptOn = true, screen4k = false))
+        assertEquals("adattiva e linea debole adesso", hd.id, pick(fhd, adaptOn = true, lineQ = 2))
+        assertNull("senza adattiva la linea non abbassa niente", pick(fhd, lineQ = 2)); assertNull("né il dispositivo", pick(fhd, heavyCap = 2))
+        // è la stessa versione con cui partirebbe lo schermo intero aperto senza anteprima
+        for (ch in listOf(k4, fhd, hd, sd)) for (adaptOn in listOf(true, false)) for (q in listOf("auto", "max", "1080", "720", "480")) for (lite in listOf(true, false)) for (lq in 1..4) {
+            val full = start(ch, listOf(k4, fhd, hd, sd).filter { it.id != ch.id }, adaptOn = adaptOn, quality = q, liteMax = lite, screen4k = true, lineQ = lq).start
+            assertEquals(full.id, pick(ch, adaptOn = adaptOn, quality = q, liteMax = lite, lineQ = lq) ?: ch.id)
+        }
+    }
+
     @Test
     fun tettoVideoScelto() {
         assertEquals(4, QualityPolicy.settingQ("auto"))

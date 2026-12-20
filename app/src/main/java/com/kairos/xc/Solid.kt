@@ -41,6 +41,9 @@ object Solid {
     @Volatile var liveTs: String = ""
     /** riattacchi riusciti da quando è aperto il canale */
     @Volatile var joins = 0
+    /** 4.1.24: all'indirizzo in onda il server ha risposto con qualcosa che non è un flusso TS (pagina d'errore, lista). Lo segna
+     *  [StitchSource] ai primi byte, si azzera a ogni apertura del canale: distingue «ha chiuso senza mandare video» ([Vero.early]) */
+    @Volatile var alien = false
 
     /** attesa prima del tentativo numero [n] (da 0) di questo buco, -1 = basta */
     fun wait(n: Int, gapMs: Long, in10min: Int): Long = if (gapMs >= GAP_MS || in10min >= MAX_10MIN) -1L else WAITS[n.coerceIn(0, WAITS.size - 1)]
@@ -164,6 +167,8 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
     private var cur: DataSource? = null
     private var spec: DataSpec? = null
     private var on = false
+    /** è proprio l'indirizzo in onda, dall'inizio (anche quando la risposta ha una lunghezza e non si riattacca) */
+    private var mine = false
     private var total = 0L
     /** byte arrivati dal collegamento in corso */
     private var got = 0L
@@ -185,8 +190,10 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
     override fun open(dataSpec: DataSpec): Long {
         val s = fresh(first); cur = s; spec = dataSpec; total = 0L; got = 0L; gapAt = 0L; tries = 0
         clock = TsClock(); sewn = false; ready = ByteArray(0); readyAt = 0
+        mine = false
         val len = s.open(dataSpec)
-        on = len == C.LENGTH_UNSET.toLong() && dataSpec.position == 0L && dataSpec.uri.toString() == Solid.liveTs
+        mine = dataSpec.position == 0L && dataSpec.uri.toString() == Solid.liveTs
+        on = len == C.LENGTH_UNSET.toLong() && mine
         openedAt = mono()
         return len
     }
@@ -201,7 +208,7 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
                 err = e; C.RESULT_END_OF_INPUT
             }
             if (n > 0) {
-                if (total == 0L && buffer[offset] != 0x47.toByte()) on = false // non è un flusso TS (lista HLS, pagina d'errore)
+                if (total == 0L && buffer[offset] != 0x47.toByte()) { on = false; if (mine) Solid.alien = true } // non è un flusso TS (lista HLS, pagina d'errore)
                 total += n; got += n
                 if (gapAt > 0L && mono() - openedAt > Solid.GOOD_MS) { gapAt = 0L; tries = 0 }
                 if (!sewn) { if (on) clock?.feed(buffer, offset, n, null); return n }

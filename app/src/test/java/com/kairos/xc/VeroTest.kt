@@ -32,6 +32,25 @@ class VeroTest {
         for (c in listOf(1000, 1003, 3001, 3003, 4001, 4003, 5001)) assertFalse("$c", Vero.network(c))
     }
 
+    /** seconda verifica: il server risponde 200 e chiude senza video (canale che riparte, server pieno): non è un formato sbagliato */
+    @Test fun chiusoPrimaDelVideoNonEUnFormatoSbagliato() {
+        assertTrue("finito prima di cominciare", Vero.early(3001, alien = false)); assertTrue("risposta vuota", Vero.early(3003, alien = false))
+        assertFalse("pagina d'errore al posto del video: resta la regola di prima", Vero.early(3003, alien = true)); assertFalse(Vero.early(3001, alien = true))
+        for (c in listOf(1000, 2004, 3002, 3004, 4001, 4003, 5001)) assertFalse("$c", Vero.early(c, alien = false))
+        // con la voce conta come la rete: nessun messaggio, si riapre (MirkoTeam al massimo una volta al secondo, MaxPlayer 2, 4, 8… 30 s)
+        for (fails in listOf(1, 4, 5, 60)) {
+            assertEquals(900L, Riapri.next(Modo.MIRKO, true, false, fails, net = true, sinceOpenMs = 100))
+            assertTrue(Riapri.next(Modo.MAX, true, false, fails, net = true, sinceOpenMs = 100) in 2_000L..30_000L)
+        }
+        assertEquals("senza la correzione al quarto tentativo c'era il messaggio con OK", Riapri.STOP, Riapri.next(Modo.MIRKO, true, false, 4, net = false, sinceOpenMs = 100))
+    }
+
+    /** seconda verifica: gli avvisi che partono a ogni errore non diventano una riga al pannello ogni tre secondi */
+    @Test fun avvisiSoloPerLePrimeRiapertureDiFila() {
+        assertEquals("i quattro di quando ci si fermava al quarto tentativo", listOf(true, true, true, true, false, false), (0..5).map { Vero.tell(it) })
+        assertFalse(Vero.tell(5_000))
+    }
+
     @Test fun messaggioFinaleSoloSeIlServerRifiutaDiContinuo() {
         assertTrue(401 in Vero.REFUSED && 403 in Vero.REFUSED); assertFalse(404 in Vero.REFUSED); assertFalse("linea occupata, server pieno", 458 in Vero.REFUSED || 503 in Vero.REFUSED)
         assertFalse("un 403 solo", Vero.refusedForGood(1, 0)); assertFalse("tanti ma in pochi secondi: linea ancora occupata dal canale di prima", Vero.refusedForGood(9, 15_000))

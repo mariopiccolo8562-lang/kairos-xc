@@ -34,6 +34,14 @@ class RiapriTest {
         assertEquals("decoder, video mai visto: come prima", Riapri.STOP, n(Modo.MIRKO, true, false, 4, net = false)); assertEquals(0L, n(Modo.MIRKO, true, true, 40, net = false))
     }
 
+    /** seconda verifica: il riquadro lasciato acceso su un canale spento non riapre per sempre */
+    @Test fun ilRiquadroNonInsistePerSempre() {
+        assertEquals(false, Riapri.previewOver(0)); assertEquals("un server pieno per venti secondi si aspetta", false, Riapri.previewOver(20_000))
+        assertEquals(false, Riapri.previewOver(Riapri.PREVIEW_MAX_MS - 1)); assertEquals(true, Riapri.previewOver(Riapri.PREVIEW_MAX_MS)); assertEquals(true, Riapri.previewOver(3_600_000))
+        // quante riaperture al massimo prima di fermarsi: MirkoTeam con la voce (una ogni 3,3 s con i tentativi della libreria) e senza (dopo che era partito)
+        assertTrue(Riapri.PREVIEW_MAX_MS / 3_300 <= 40); assertTrue(Riapri.PREVIEW_MAX_MS >= 60_000)
+    }
+
     /** senza profilo la regola vale solo per il riquadro dell'anteprima */
     @Test fun riquadroSenzaProfilo() {
         assertEquals(listOf(1_500L, 3_000L, 4_500L, 6_000L, 7_500L, Riapri.STOP), (1..6).map { n(Modo.OFF, false, true, it) })

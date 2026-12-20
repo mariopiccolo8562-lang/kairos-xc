@@ -410,6 +410,8 @@ class LiveActivity : BaseActivity() {
     private var pvBufAt = 0L
     private var pvRefN = 0
     private var pvRefAt = 0L
+    /** da quando il riquadro non mostra video buono (0 = va): oltre [Riapri.PREVIEW_MAX_MS] si ferma */
+    private var pvDownAt = 0L
     private fun pvMono(): Long = android.os.SystemClock.elapsedRealtime()
     private val pvRetryR = Runnable { pvOpen() }
     private val pvTick = object : Runnable { override fun run() { pvCheck(); App.main.postDelayed(this, 1_000) } }
@@ -427,6 +429,7 @@ class LiveActivity : BaseActivity() {
         val p = player ?: return
         if (previewId == 0L || grown || handoff || isFinishing || previewUrl.isEmpty()) return
         pvOpenAt = pvMono(); pvBufAt = 0L
+        Solid.alien = false
         p.setMediaItem(Players.item(previewUrl))
         p.prepare()
         p.playWhenReady = true
@@ -438,7 +441,7 @@ class LiveActivity : BaseActivity() {
         if (previewId == 0L || grown || handoff || pvWait) return
         if (p.isPlaying) {
             pvBufAt = 0L
-            if (++pvGood >= Modo.GOOD_SEC) { pvPlayed = true; pvFails = 0; pvRefN = 0 }
+            if (++pvGood >= Modo.GOOD_SEC) { pvPlayed = true; pvFails = 0; pvRefN = 0; pvDownAt = 0L }
             return
         }
         pvGood = 0
@@ -456,7 +459,9 @@ class LiveActivity : BaseActivity() {
         pvFails++; pvGood = 0; pvBufAt = 0L
         val now = pvMono()
         if (refused) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
-        val wait = Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails, net, now - pvOpenAt, pvRefN, now - pvRefAt)
+        if (pvDownAt == 0L) pvDownAt = now
+        // il riquadro non insiste per sempre: dopo due minuti senza video si ferma con la sua scritta ([Riapri.previewOver])
+        val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails, net, now - pvOpenAt, pvRefN, now - pvRefAt)
         if (wait == Riapri.STOP) {
             pvQuiet()
             try { p.stop() } catch (_: Exception) {}
@@ -499,20 +504,40 @@ class LiveActivity : BaseActivity() {
         // 4.1.24 «x.vero»: nel riquadro il canale scelto, non la sua versione HD (vedi QualityPolicy.previewQ)
         val chosen = Vero.now()
         val weak = App.tiny || App.max || Line.device() == "D"
+        // con «x.vero» il canale scelto passa dagli stessi tetti dello schermo intero (PlayerActivity.tune): «Qualità video», «Leggerissima»,
+        // qualità adattiva. Letti qui, sul thread principale, come fa lo schermo intero
+        val adapt = Remote.player("o.adaptQ", "true") != "false"
+        val qSet = Remote.player("p.quality", "auto")
+        val dev = Line.device()
+        val screen4k = Line.screen4k(this)
+        val heavyCap = Line.heavyCap()
+        val lineQ = QualityPolicy.lineQ(Line.net() == Line.WEAK, Line.bw, Line.bwFresh())
         // 4.1.24: thread dell'avvio dei canali ([chan]). Prima era quello della guida TV, delle prove dei DNS e degli invii al pannello
         chan {
             // canali FHD e 4K: la versione HD dello stesso canale se la playlist ne ha (niente HEVC: pesa di più da decodificare),
             // altrimenti la più leggera; i canali HD e SD restano come sono
             val light = try {
                 val vs = Db.variants(r)
-                QualityPolicy.previewQ(Quality.rank(r.s("name")), vs.map { it.q to it.hevc }, chosen, weak)?.let { q -> vs.firstOrNull { it.q == q && !it.hevc } }
+                val q0 = Quality.rank(r.s("name"))
+                // un 4K che questa TV non regge (chiavetta debole, o congelato qui nelle ultime 12 ore: UhdMemo) resta alla regola di sempre
+                val no4k = q0 >= 4 && (weak || (chosen && UhdMemo.isAvoided(r.s("k"))))
+                if (chosen && !no4k)
+                    QualityPolicy.previewPick(QualityPolicy.V(id, r.l("q").toInt(), r.l("hevc") == 1L), vs.map { QualityPolicy.V(it.id, it.q, it.hevc) }, adapt, qSet, App.max, dev, screen4k, heavyCap, lineQ)
+                        ?.let { pick -> vs.firstOrNull { it.id == pick } }
+                else QualityPolicy.previewQ(q0, vs.map { it.q to it.hevc }, chosen, no4k)?.let { q -> vs.firstOrNull { it.q == q && !it.hevc } }
             } catch (_: Exception) { null }
             val url = light?.let { Db.one("live", it.id) }?.let { Play.liveUrls(it).firstOrNull() } ?: full
             // VPN «sempre attiva»: anche l'anteprima passa dalla VPN. 3.5.0: senza VPN niente anteprima (si riaccende da sola)
             if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@chan }
             if (my != videoSeq) return@chan // nel frattempo si è passati a un altro canale
+            // Seconda verifica: se il pannello ha appena detto «limite raggiunto» a questa TV, finché non dice sì l'anteprima aspetta la
+            // risposta come prima della 4.1.24 ([Limite.wary]): una TV oltre il limite non riapre il collegamento con il fornitore a ogni OK
+            val k = r.s("k")
+            val first = Limite.wary()
+            val block = if (first) Limite.first(k, "live", r.s("name")) else null
             ui {
-                if (isFinishing || my != videoSeq || previewK != r.s("k")) return@ui
+                if (isFinishing || my != videoSeq || previewK != k) return@ui
+                if (block != null) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(block); return@ui }
                 // 4.1.23: il pannello ha cambiato la scorta: il lettore del riquadro si rifà (al 2° OK è lui lo schermo intero)
                 if (player != null && pvSig != Players.bufSig()) releaseVideo()
                 val p = player ?: Players.build(this, true, preview = true).also { pl ->
@@ -535,24 +560,31 @@ class LiveActivity : BaseActivity() {
                         override fun onPlayerError(error: PlaybackException) {
                             if (grown) return // a schermo intero ci pensa la sua schermata
                             // 4.1.24: come lo schermo intero, si riprova ([Riapri]); «Anteprima non disponibile» solo quando lì ci sarebbe il messaggio
-                            pvFail(Vero.network(error.errorCode), error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED)
+                            // con «x.vero»: il TS chiuso dal server prima di mandare video è un guaio del server, si riprova ([Vero.early])
+                            // (solo con la sorgente che si riattacca, [PvLend]: è lei che riconosce una pagina d'errore al posto del video)
+                            val early = Vero.now() && PvLend.on() && !Players.isHls(previewUrl) && Vero.early(error.errorCode, Solid.alien)
+                            pvFail(Vero.network(error.errorCode) || early, error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED)
                         }
                     })
                 }
                 pview?.visibility = View.VISIBLE
-                Pulse.watch(Pulse.Watch("live", "", r.s("name"), r.s("k"), "", r.s("pl")))
                 previewUrl = url; previewShown = false
                 Solid.liveTs = if ((Remote.solid() || chosen) && PvLend.on() && !Players.isHls(url)) url else ""; Solid.joins = 0 // prima di aprire: la tolleranza vale già dall'anteprima
                 previewPlayId = if (url == full) id else light?.id ?: id
-                pvFails = 0; pvPlayed = false; pvGood = 0; pvRefN = 0
+                pvFails = 0; pvPlayed = false; pvGood = 0; pvRefN = 0; pvDownAt = 0L
                 App.main.removeCallbacks(pvRetryR)
                 pvOpen()
                 App.main.removeCallbacks(pvTick)
                 App.main.postDelayed(pvTick, 1_000)
                 // 4.1.24: il limite di visioni del pannello si chiede adesso, a canale già partito: l'anteprima è una visione come le
-                // altre, ma non aspetta più la risposta. Se è un no il riquadro si ferma con la scritta del pannello
-                val k = r.s("k")
-                Limite.ask(k, "live", r.s("name")) { no -> if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); Ui.toast(no) } }
+                // altre, ma non aspetta più la risposta. Se è un no il riquadro si ferma con la scritta del pannello.
+                // Il pannello viene a sapere che cosa si guarda solo dopo il suo sì (subito, se l'abbonamento non ha un limite): vedi [Limite]
+                val w = Pulse.Watch("live", "", r.s("name"), k, "", r.s("pl"))
+                val yes: () -> Unit = { if (!isFinishing && !grown && previewId != 0L && previewK == k) Pulse.watch(w) }
+                // [first]: il sì è già arrivato qui sopra, prima dell'avvio
+                if (first) yes() else Limite.ask(k, "live", r.s("name"), allowed = yes) { no ->
+                    if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); Ui.toast(no) }
+                }
             }
         }
     }

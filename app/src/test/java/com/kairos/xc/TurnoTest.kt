@@ -26,6 +26,18 @@ class TurnoTest {
         assertEquals("quella nuova aspetta il suo turno", "canale 2", t.peek())
     }
 
+    /** seconda verifica: la richiesta in viaggio si lascia (collegamento chiuso) solo se non serve più; mai quella del canale nuovo */
+    @Test fun siChiudeSoloIlCollegamentoCheNonServePiu() {
+        val t = Turno<String>()
+        val a = t.ask("canale 1"); t.take()
+        assertTrue("nessuno ha chiesto altro: il collegamento resta", t.fresh(a))
+        t.ask("canale 2")
+        assertFalse("cursore spostato: quello del canale 1 si chiude, anche se sta ancora aspettando il server", t.fresh(a))
+        val b = t.take()!!.first
+        assertTrue("quello del canale 2, appena partito, non si tocca", t.fresh(b))
+        t.drop(); assertFalse(t.fresh(b))
+    }
+
     @Test fun lasciaStare() {
         val t = Turno<String>()
         val a = t.ask("canale 1"); t.drop()

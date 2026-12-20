@@ -51,10 +51,14 @@ object PortalReach {
      * solo se dice «no» due volte di fila ([pause] fra le due): un «no» solo, o un server lento, non bastano. Poi la prima riserva di
      * [others] non in pausa ([bad]) che risponde «sì». [stop] = nel frattempo è cominciata una visione: si lascia perdere.
      */
-    fun pick(cur: String, others: List<String>, probe: (String) -> Ans, pause: () -> Unit, stop: () -> Boolean = { false }, bad: (String) -> Boolean = { false }): String? {
-        if (probe(cur) != Ans.NO || stop()) return null
+    fun pick(cur: String, others: List<String>, probe: (String) -> Ans, pause: () -> Unit, stop: () -> Boolean = { false }, bad: (String) -> Boolean = { false }, slowIsNo: Boolean = false): String? {
+        // [slowIsNo]: la TV non ha ancora nessuna lista di questo portale e lo scaricamento è appena fallito. Lì un server che accetta il
+        // collegamento e poi resta muto (per esempio dietro un proxy con il server vero spento) conta come «no»: meglio la riserva che zero
+        // canali. In tutti gli altri casi un server lento resta dov'è
+        fun no(a: Ans) = a == Ans.NO || (slowIsNo && a == Ans.SLOW)
+        if (!no(probe(cur)) || stop()) return null
         pause()
-        if (stop() || probe(cur) != Ans.NO) return null
+        if (stop() || !no(probe(cur))) return null
         for (c in others) {
             if (stop()) return null
             if (bad(c)) continue
@@ -64,13 +68,13 @@ object PortalReach {
     }
 
     /** true se ha cambiato server; [probe] = che cosa risponde il server (nei test si finge); [stop] vedi [pick] */
-    fun ensure(p: Playlist, probe: (String) -> Ans = { h -> ask(p, h) }, why: String = "liste", stop: () -> Boolean = { false }): Boolean {
+    fun ensure(p: Playlist, probe: (String) -> Ans = { h -> ask(p, h) }, why: String = "liste", stop: () -> Boolean = { false }, slowIsNo: Boolean = false): Boolean {
         if (p.mode != "auto" && p.mode != "rot") return false
         if (p.xt == null) return false
         val cands = Portals.cands(p)
         if (cands.size < 2) return false
         val cur = Portals.host(p)
-        val to = pick(cur, others(p.mode, cands, cur, Store.code), probe, { try { Thread.sleep(AGAIN_MS) } catch (_: InterruptedException) {} }, stop, { Portals.isBad(it) }) ?: return false
+        val to = pick(cur, others(p.mode, cands, cur, Store.code), probe, { try { Thread.sleep(AGAIN_MS) } catch (_: InterruptedException) {} }, stop, { Portals.isBad(it) }, slowIsNo) ?: return false
         Portals.markBad(cur, BAD_MS)
         Store.setPortalChoice(p.id, to)
         note(p.id, why)

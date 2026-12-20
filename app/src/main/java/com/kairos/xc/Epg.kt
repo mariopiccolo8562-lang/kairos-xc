@@ -257,7 +257,9 @@ object Epg {
         Thread(r, "kx-guida").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 }
     }
     private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
-    @Volatile private var flying: java.net.HttpURLConnection? = null
+    /** la richiesta in viaggio: il suo numero ([Turno]) e il collegamento, tenuto da quando viene creato (seconda verifica: prima solo da
+     *  quando la risposta cominciava ad arrivare, e una richiesta ferma ad aspettare un server lento non si poteva lasciare) */
+    @Volatile private var flying: Pair<Int, java.net.HttpURLConnection>? = null
     private const val ASK_MS = 4_000
     /** una richiesta fallita (server lento) si riprova dopo due minuti, non dieci */
     private const val FAIL_MS = 2 * 60_000L
@@ -274,11 +276,13 @@ object Epg {
     /** il cursore si è spostato: la richiesta in attesa e quella in viaggio non servono più */
     fun drop() { asks.drop(); cut() }
 
-    /** chiude il collegamento della richiesta in viaggio (mai dal thread principale) */
+    /** chiude il collegamento della richiesta in viaggio, se non serve più (mai dal thread principale). Vale anche mentre si sta ancora
+     *  collegando o aspetta la risposta: lì un fornitore lento tiene la richiesta più a lungo */
     private fun cut() {
-        val c = flying ?: return
+        val f = flying ?: return
+        if (asks.fresh(f.first)) return // è già quella del canale nuovo
         flying = null
-        bg { try { c.disconnect() } catch (_: Throwable) {} }
+        bg { try { f.second.disconnect() } catch (_: Throwable) {} }
     }
 
     private fun wake() {
@@ -326,8 +330,8 @@ object Epg {
                 var items: List<Prog> = emptyList()
                 var failed = false
                 try {
-                    val c = Http.open(url, connectMs = ASK_MS, readMs = ASK_MS)
-                    flying = c
+                    // ogni collegamento di questa richiesta si tiene da quando nasce; se intanto il cursore si è spostato non parte nemmeno
+                    val c = Http.open(url, connectMs = ASK_MS, readMs = ASK_MS, seen = { x -> if (!asks.fresh(n)) throw java.io.IOException("guida non più richiesta"); flying = n to x })
                     try {
                         if (!asks.fresh(n)) return null
                         val body = Capped(Http.stream(c), 2L * 1024 * 1024).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -336,7 +340,7 @@ object Epg {
                         flying = null
                         try { c.disconnect() } catch (_: Throwable) {}
                     }
-                } catch (_: Exception) { failed = true }
+                } catch (_: Exception) { failed = true; flying = null }
                 if (!asks.fresh(n)) return null
                 val now = System.currentTimeMillis()
                 shortCache.put(shortKey(p, a.sid), Entry(if (failed) now - CACHE_MS + FAIL_MS else now, items))

@@ -31,6 +31,44 @@ Il titolare: sulle stesse linee MirkoTeam e MaxPlayer vanno, la XC si blocca e f
 - l'anteprima apre il canale scelto, non la sua versione HD (resta la versione sotto solo per un 4K su una chiavetta che non lo decodifica).
 L'app dice al pannello `x.vero` = `on` oppure `off` tra le sue impostazioni: `on` solo se la voce è arrivata e c'è uno dei due profili.
 
+**Dopo le due verifiche** (correzioni a quanto scritto sopra, una riga l'una).
+
+Per tutte le TV:
+- **Limite di visioni**: la TV dice al pannello «sto guardando» solo dopo il suo sì, e se arriva un no dice subito che non guarda più.
+  Prima una TV rifiutata risultava in visione, e la TV che guardava davvero veniva rifiutata al primo cambio di canale. Il no vale
+  per il canale scelto anche se intanto l'app ne ha cambiato la versione, e un cambio di versione non lo riapre (`Limite`).
+- **Dopo un no del pannello** il canale successivo aspetta la risposta prima di partire, come nella 4.1.23, finché il pannello non dice
+  sì (o per 10 minuti). Così una TV oltre il limite non riapre il collegamento con il fornitore a ogni OK: su certe linee con un solo
+  collegamento farebbe cadere il canale di chi sta guardando (`StreamOnce.wary`).
+- **Chiusura da sola** (`x.idle`): le liste ferme ad aspettare i menu non la bloccano più. Prima, con l'anteprima rimasta accesa, l'app non
+  si chiudeva mai e la linea restava occupata (`Idle.busy`).
+- **Anteprima**: dopo due minuti senza video il riquadro si ferma con «Anteprima non disponibile · OK: schermo intero». Prima, con un
+  profilo, una TV lasciata sulla lista con un canale spento riapriva senza fine (`Riapri.previewOver`).
+- **Liste**: una parte lasciata a metà per un canale partito non si ricomincia ogni 15 secondi di menu: ogni volta si aspettano menu più
+  lunghi (30 secondi, 1, 2, 4, al massimo 5 minuti). Se durante l'attesa cambia il portale l'archivio non si tocca (`Calma.quietFor`).
+- **Prove dei DNS**: partono dopo 15 secondi di menu, non nell'attimo fra l'anteprima che si spegne e lo schermo intero che si apre
+  (`App.calm`). Al primo caricamento, se i canali non arrivano, anche un server che resta muto si lascia per la riserva: la TV non
+  resta a zero canali.
+- **Guida TV**: la richiesta si lascia davvero quando il cursore si sposta, anche mentre aspetta un fornitore lento (prima solo quando
+  la risposta era già cominciata).
+
+Con `x.vero` = `on`:
+- il server che risponde e chiude senza mandare video (canale che riparte, server pieno) è un guaio del server: si riapre senza
+  messaggio. Prima al quarto tentativo, dopo 3 secondi, c'era «Canale non disponibile» con OK. Una pagina d'errore al posto del video
+  resta come prima (`Vero.early`);
+- l'anteprima apre il canale scelto ma rispetta «Leggerissima», «Qualità video» e la qualità adattiva, come lo schermo intero aperto
+  senza anteprima. Prima li saltava tutti (`QualityPolicy.previewPick`);
+- dopo un riattacco, senza la tolleranza ai cali, si aspetta il server quanto le due app (8 o 10 secondi), non 5 (`Players.againReadMs`);
+- il controllo dell'operatore («è la rete del cliente che non arriva al server?») parte lo stesso al quarto tentativo fallito: prima
+  partiva solo da «Canale non disponibile», che con la voce non compare più;
+- un canale partito solo dopo quattro o più riaperture resta nel diario dei blocchi come «avvio · ripartito», con la sua durata vera
+  (`Diario.longTries`);
+- l'avviso «nome non risolto» al pannello parte per i primi quattro errori di fila, non a ogni riapertura (`Vero.tell`).
+
+Cose da sapere, non corrette: con un limite di visioni, la TV in più tocca il fornitore una volta (circa un secondo) prima che arrivi
+il no; con `x.vero` e «Come MirkoTeam» un canale spento viene richiesto circa una volta al secondo finché il cliente resta lì; su un server
+muto, quando l'app riapre, il collegamento di prima può restare aperto ancora per qualche secondo.
+
 Contiene tutta la 4.1.23. Mai provata su una TV vera.
 
 ## 4.1.23 — prova (20 dicembre 2026)

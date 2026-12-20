@@ -47,6 +47,15 @@ class PortalReachTest {
         assertNull("nessuno risponde (TV senza rete): non si segna niente", pick(mapOf(cur to listOf(no), alt to listOf(no), alt2 to listOf(no))).first)
     }
 
+    /** solo al primo caricamento, senza nessuna lista: un server che resta muto non lascia la TV a zero canali se una riserva risponde */
+    @Test fun senzaListeIlServerMutoSiLascia() {
+        fun go(a: List<PortalReach.Ans>, slowIsNo: Boolean): String? { var i = 0
+            return PortalReach.pick(cur, listOf(alt), { h -> if (h == cur) a[minOf(i++, a.size - 1)] else yes }, {}, slowIsNo = slowIsNo) }
+        assertNull("con le liste già in casa il server lento resta", go(listOf(slow), false))
+        assertEquals(alt, go(listOf(slow), true)); assertEquals(alt, go(listOf(no, slow), true))
+        assertNull("muto una volta e poi risponde: resta", go(listOf(slow, yes), true))
+    }
+
     @Test fun cominciaUnaVisioneSiLasciaPerdere() {
         assertNull(pick(mapOf(cur to listOf(no), alt to listOf(yes)), stopAt = 1).first)
         assertNull(pick(mapOf(cur to listOf(no), alt to listOf(yes)), stopAt = 3).first)
