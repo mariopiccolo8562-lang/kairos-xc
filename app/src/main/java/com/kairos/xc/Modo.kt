@@ -53,8 +53,10 @@ object Modo {
     }
 
     /** 4.1.20: scorta del lettore dell'anteprima, che al 2° OK diventa lo schermo intero ([PvLend]). Con i secondi scelti dal titolare
-     *  ([sec]: «MirkoTeam Medio» 5, «MirkoTeam Piano» 8) vale quella scorta anche qui; prima entrando dall'anteprima non contava */
-    fun preview(m: Int, tiny: Boolean, sec: Int, cls: Int): Players.Buf = if (sec > 0) Players.secBuf(cls, sec, tiny) else buf(m, tiny)
+     *  ([sec]: «MirkoTeam Medio» 5, «MirkoTeam Piano» 8) vale quella scorta anche qui; prima entrando dall'anteprima non contava.
+     *  20 dicembre 2026 (il titolare: «tra anteprima e schermo intero fa la rotellina, con la 19 no»): i secondi scelti valgono come scorta che si
+     *  riempie mentre il canale va; si parte e si riparte come nella 4.1.19, senza aspettare 5 o 8 secondi */
+    fun preview(m: Int, tiny: Boolean, sec: Int, cls: Int): Players.Buf { val b = buf(m, tiny); if (sec <= 0) return b; val s = Players.secBuf(cls, sec, tiny); return Players.Buf(s.min, s.max, b.start, b.rebuffer, maxOf(s.mb, b.mb), 0) }
 
     /** attesa prima di riaprire un canale fermo, o che non parte, senza nessun errore */
     fun waitMs(fmt: String): Long = if (fmt == "hls") 15_000L else 25_000L
