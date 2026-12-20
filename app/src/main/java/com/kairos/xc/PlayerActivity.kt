@@ -1211,6 +1211,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** «Tolleranza ai cali del server»: riempimento dolce della scorta e riattacchi segnati nel registro, senza messaggi al cliente */
     private fun checkSolid() {
         val p = player ?: return
+        if (live && Remote.solid() && sewnStill(p)) return
         if (live && Remote.stabSec() > 0) { checkSteady(p); return }
         if (!live || !Remote.solid()) return
         val now = mono(); val buf = p.totalBufferedDuration; val was = p.playbackParameters.speed != 1f
@@ -1220,6 +1221,21 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         else if (want && now - slowAt >= Solid.WINDOW_MS) { if (Solid.stuck(buf - slowB0)) { want = false; slowRest = now + Solid.REST_MS } else { slowAt = now; slowB0 = buf } }
         if (want != was) p.setPlaybackSpeed(if (want) Solid.SLOW else 1f)
         val j = Solid.joins; if (j > joinsSeen) { if (joinsSeen == 0) event("stall", "flusso riattaccato senza fermarsi", "risolto", "server caduto o muto"); joinsSeen = j }
+    }
+
+    private var stillN = -1
+    private var stillPos = -1L
+    private var still = 0
+    /** 20 dicembre 2026: dopo un riattacco né l'immagine né il tempo vanno avanti per [Solid.STILL_SEC] secondi: il canale si riapre */
+    private fun sewnStill(p: ExoPlayer): Boolean {
+        val c = p.videoDecoderCounters; c?.ensureUpdated(); val n = c?.renderedOutputBufferCount ?: 0; val pos = p.currentPosition
+        still = if (Solid.joins > 0 && p.isPlaying && !modeWait && n == stillN && pos == stillPos) still + 1 else 0
+        stillN = n; stillPos = pos
+        if (still < Solid.STILL_SEC) return false
+        still = 0
+        val why = "fermo da ${Solid.STILL_SEC} s dopo il riattacco"
+        if (mode != Modo.OFF) modeFail("stall", why) else recover("stall", why)
+        return true
     }
 
     /** 4.1.12 «Visione stabile» (come la Pro, [Steady]): nel TS in diretta un poco più lenti finché la scorta chiesta è piena */
