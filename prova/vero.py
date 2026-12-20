@@ -48,7 +48,7 @@ def giro(tag,rc,vero):
         if len(apre())>a: dt=time.time()-t0; break
         time.sleep(0.4)
     print('  ',tag,'guida lenta: canale chiesto dopo',round(dt,1),'s',apre()[a:a+2]); os.remove('lenta.txt')
-    ok(dt<6,tag+': con la guida lenta il canale si chiede subito',dt); time.sleep(8); d,_=moving(tag+'-guida'); ok(d>1,tag+': e si vede',d)
+    ok(dt<6,tag+': con la guida lenta il canale si chiede subito',dt); time.sleep(6); key('KEYCODE_DPAD_CENTER',6); d,_=moving(tag+'-guida'); ok(d>1,tag+': e si vede a schermo intero',(d,cur()))
     back(); ok(not crash(),tag+': nessuna chiusura',sh('logcat -d -b crash')[:1500])
 if APP=='portal': adb('root'); time.sleep(5)
 shot('avvio'); home(); time.sleep(15)
