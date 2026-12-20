@@ -1,6 +1,8 @@
 # Novità di Kairos XC
 
-## 4.1.24 — prova (20 dicembre 2026)
+## 4.1.24 — per tutti i clienti (20 dicembre 2026; il titolare: «manda aggiornamento della xc a tutti»)
+
+Contiene tutte le prove dalla 4.1.20 alla 4.1.23. «Come le app vere» (`x.vero`) resta spenta finché non la accende il pannello.
 
 Il titolare: sulle stesse linee MirkoTeam e MaxPlayer vanno, la XC si blocca e fa la rotellina. I comportamenti messi a confronto, uno per uno.
 
