@@ -11,6 +11,7 @@ http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('e
 const cats = { live: [['1', 'Generali'], ['2', 'XXX Adulti'], ['3', 'Notte Rosa']], vod: [['11', 'Film Azione'], ['12', '+18 Film'], ['13', 'Erotici'], ['14', 'Horror VM18']], series: [['21', 'Serie TV'], ['22', 'Serie XXX']] };
 const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1'], [7, 'Canale Fermo', '1'], [8, 'Canale Grande FHD', '1'], [9, 'Canale Grande HD', '1']];
 if (process.env.CASI === 'blocchi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [31, 'Canale Salta FHD', '1'], [32, 'Canale Salta HD', '1'], [12, 'Canale Rifiuta', '1']);
+if (process.env.CASI === 'vero') L.splice(0, L.length, [2, 'Canale Due', '1'], [41, 'Canale Chiude', '1'], [42, 'Canale Occupato', '1'], [43, 'Canale Muto', '1']);
 if (process.env.CASI === 'opzioni') L.splice(0, L.length, [2, 'Canale Due', '1'], [13, 'Canale Cade', '1']);
 if (process.env.CASI === 'modi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [12, 'Canale Rifiuta', '1'], [13, 'Canale Cade', '1']);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
@@ -22,6 +23,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     if (a === 'get_vod_streams') return J(V.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c, container_extension: 'mp4', added: String(i), stream_icon: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
     if (a === 'get_series') return J(S.map(([i, n, c]) => ({ series_id: i, name: n, category_id: c, cover: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
     if (a === 'get_series_info') return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String(900 + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
+    if (a === 'get_short_epg' && existsSync('lenta.txt')) { console.log('GUIDA lenta'); return setTimeout(() => J({ epg_listings: [] }), 20000); } // ingresso del fornitore lento, come nelle partite
     return J({ info: {} }); }
   if (u.pathname.startsWith('/loc/')) { console.log('FOTO', u.pathname, q.headers['user-agent']); s.writeHead(200, { 'Content-Type': 'image/png' }); return s.end(readFileSync('loc.png')); }
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
@@ -29,6 +31,12 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (process.env.CASI === 'opzioni' && /\/hs\d+\.ts$/.test(u.pathname)) { s.writeHead(200, { 'Content-Type': 'video/mp2t' }); return s.end(readFileSync(u.pathname.split('/').pop())); }
   const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1));
   const ch = u.pathname.split('/').pop().split('.')[0];
+  if (process.env.CASI === 'vero' && f === 'v.ts') { // 41 = il server chiude ogni 12 s; 42 = «occupato» (503) per i primi 20 s; 43 = la prima volta tace dopo 20 s
+    if (/m3u8$/.test(u.pathname)) { s.writeHead(404); return s.end(); }
+    globalThis.vv = globalThis.vv || {}; let st = vv[ch]; if (!st || Date.now() - st.last > 90000) st = vv[ch] = { n: 0, t0: Date.now() }; st.n++; st.last = Date.now();
+    if (ch === '42' && Date.now() - st.t0 < 20000) { s.writeHead(503); return s.end(); }
+    const v = readFileSync('v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = step * (Math.floor((Date.now() - st.t0) / 1000) % 100), sec = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
+    const it = setInterval(() => { sec++; st.last = Date.now(); if (s.destroyed) return clearInterval(it); if (ch === '41' && sec > 12) { clearInterval(it); return s.end(); } if (ch === '43' && st.n === 1 && sec > 20) return; const n = sec === 1 ? 2 : 1; s.write(v.subarray(o, o + step * n)); o += step * n; if (o >= v.length) o = 0; }, 1000); q.on('close', () => clearInterval(it)); return; }
   if (process.env.CASI === 'blocchi' && ch === '32' && existsSync('morta.txt')) { if (readFileSync('morta.txt', 'utf8') === '404') { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': 'video/mp2t' }); return; } // la versione HD e' morta: 404, oppure muta
   if (process.env.CASI === 'blocchi' && f === 'v.ts' && ch !== '12') { // velocita vera; 11 = la prima volta tace dopo 20 s; 31 = tace 9 s ogni 15
     globalThis.volte = globalThis.volte || {}; const k = volte[ch] = (volte[ch] || 0) + 1, v = readFileSync('v.ts'), step = Math.floor(v.length / 120 / 188) * 188; let o = 0, sec = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
