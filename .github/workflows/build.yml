@@ -128,7 +128,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { p: [blocchi] } }
+    strategy: { fail-fast: false, matrix: { p: [opzioni] } }
     steps:
       - uses: actions/checkout@v4
       - name: Prova
@@ -139,6 +139,7 @@ jobs:
           sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -g 25 -b:v 800k -pix_fmt yuv420p -c:a aac -movflags faststart v.mp4; ffmpeg -hide_banner -loglevel error -y -i v.mp4 -c copy v.ts
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -vf "select='lt(t,8)+not(mod(n,250))'" -fps_mode vfr -c:v libx264 -preset ultrafast -bf 0 -g 1 -pix_fmt yuv420p -c:a aac fermo.ts
+          ffmpeg -hide_banner -loglevel error -y -i v.mp4 -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename 'hs%03d.ts' h.m3u8
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "emulator" "platform-tools" "system-images;android-30;google_apis;x86_64" | tail -1

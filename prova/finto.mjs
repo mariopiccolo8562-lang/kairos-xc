@@ -11,6 +11,7 @@ http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('e
 const cats = { live: [['1', 'Generali'], ['2', 'XXX Adulti'], ['3', 'Notte Rosa']], vod: [['11', 'Film Azione'], ['12', '+18 Film'], ['13', 'Erotici'], ['14', 'Horror VM18']], series: [['21', 'Serie TV'], ['22', 'Serie XXX']] };
 const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1'], [7, 'Canale Fermo', '1'], [8, 'Canale Grande FHD', '1'], [9, 'Canale Grande HD', '1']];
 if (process.env.CASI === 'blocchi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [31, 'Canale Salta FHD', '1'], [32, 'Canale Salta HD', '1'], [12, 'Canale Rifiuta', '1']);
+if (process.env.CASI === 'opzioni') L.splice(0, L.length, [2, 'Canale Due', '1'], [13, 'Canale Cade', '1']);
 if (process.env.CASI === 'modi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [12, 'Canale Rifiuta', '1'], [13, 'Canale Cade', '1']);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
@@ -23,6 +24,8 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     if (a === 'get_series_info') return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String(900 + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
     return J({ info: {} }); }
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
+  if (process.env.CASI === 'opzioni' && /\.m3u8$/.test(u.pathname)) { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); return s.end(readFileSync('h.m3u8')); }
+  if (process.env.CASI === 'opzioni' && /\/hs\d+\.ts$/.test(u.pathname)) { s.writeHead(200, { 'Content-Type': 'video/mp2t' }); return s.end(readFileSync(u.pathname.split('/').pop())); }
   const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1));
   const ch = u.pathname.split('/').pop().split('.')[0];
   if (process.env.CASI === 'blocchi' && f === 'v.ts' && ch !== '12') { // velocita vera; 11 = la prima volta tace dopo 20 s; 31 = tace 9 s ogni 15
