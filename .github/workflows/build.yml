@@ -128,7 +128,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { p: [cadute] } }
+    strategy: { fail-fast: false, matrix: { p: [rapido] } }
     steps:
       - uses: actions/checkout@v4
       - name: Prova
@@ -148,7 +148,7 @@ jobs:
           echo no | avdmanager create avd -f -n tv -k "system-images;android-30;google_apis;x86_64" -d pixel -p "$ANDROID_AVD_HOME/tv.avd"
           (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &)
           for i in $(seq 1 200); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 15
-          echo '{}' > rc.json; (CASI=opzioni node prova/finto.mjs > srv.log 2>&1 &); mv kairos-xc.apk nuova.apk; gh run download "$(cat prova/vecchia.txt)" -p "kairos-xc-apk-*" -D old; adb install -r old/*/kairos-xc.apk
+          echo '{}' > rc.json; (CASI=${{ matrix.p == 'rapido' && 'livelli' || 'opzioni' }} node prova/finto.mjs > srv.log 2>&1 &); mv kairos-xc.apk nuova.apk; gh run download "$(cat prova/vecchia.txt)" -p "kairos-xc-apk-*" -D old; adb install -r old/*/kairos-xc.apk
           adb uninstall com.kairos.xc.locale; echo "{}" > rc.json; rm -f cmd.json; : > srv.log; adb install nuova.apk; python3 -u prova/${{ matrix.p }}.py
       - uses: actions/upload-artifact@v4
         if: always()
