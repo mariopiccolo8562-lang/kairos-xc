@@ -342,6 +342,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** discesa a una versione più leggera: quella a cui tornare se non va ([Ritorno]); versioni leggere che non partivano */
     private val ritorno = Ritorno()
     private val badVariants = HashSet<Long>()
+    /** con un profilo: versione leggera scartata perché muta o nera, e fino a quando ([Modo.QUIET_MS]) */
+    private var quietId = 0L
+    private var quietUntil = 0L
+    /** versioni di questo canale già aperte, com'erano: i numeri dell'elenco cambiano quando le liste si aggiornano (vedi tune) */
+    private val openRows = HashMap<Long, Db.Row>()
     /** rete assente: si aspetta che torni e si riparte da soli */
     private val netWaitR = object : Runnable {
         override fun run() {
@@ -847,12 +852,14 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // subito dopo un avvio (cambio di versione o di canale) il fornitore può contare ancora la connessione di prima
             // (linee con una sola connessione): 403/429/458/503/509 prima dell'immagine ⇒ stesso indirizzo dopo 1 - 2 - 3 s,
             // prima di cambiare formato o versione
-            // 4.1.23: con un profilo solo quando si è appena scesi di versione: un rifiuto subito dopo non vuol dire versione morta
-            if (live && (mode == Modo.OFF || ritorno.trying) && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && slotTries < 3 && httpCode(error) in SLOT_BUSY) {
+            // 4.1.23: con un profilo solo quando si è appena scesi di versione: un rifiuto subito dopo non vuol dire versione morta ([Modo.slotMax])
+            if (live && !modeWait && (mode == Modo.OFF || ritorno.trying) && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && httpCode(error) in SLOT_BUSY && slotTries < Modo.slotMax(mode, httpCode(error))) {
                 slotTries++
+                val pause = 1_000L * slotTries.coerceAtMost(3)
+                ritorno.opened(mono() + pause) // l'attesa non conta nei secondi per partire
                 showSpin()
                 App.main.removeCallbacks(slotR)
-                App.main.postDelayed(slotR, 1_000L * slotTries)
+                App.main.postDelayed(slotR, pause)
                 return
             }
             // 16 dicembre 2026 (Betty: il server del DNS in uso rispondeva «vietato» solo a casa sua): 403/401/451 anche dopo i
@@ -1095,7 +1102,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito */
     private fun modeFail(kind: String, why: String) {
         if (blocked || kicked || gaveUp || modeWait || isFinishing) return
-        if (drainBack(why)) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
+        if (drainBack(why, quiet = kind != "error")) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
         modeFails++
         modeFrozen = 0; modeGood = 0; modeN = -1
         if (kind != "error") { stallsHour.add(mono()); lastStallAt = mono() }
@@ -1284,16 +1291,17 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * la versione leggera non parte (errore, o niente immagine entro 6 s): si torna a quella di prima, che stava ancora andando;
      * su questo canale niente discese anticipate per 10 minuti, e quella versione leggera si salta.
      * 4.1.23: anche con «Come MirkoTeam» e «Come MaxPlayer», e anche se la versione leggera era andata e poi muore ([Ritorno.back]):
-     * in quel caso non si scarta, può essere stato il server
+     * in quel caso non si scarta, può essere stato il server. [quiet] = non ha dato errore, è rimasta muta o nera: con un profilo si
+     * salta per 10 minuti e poi si può riprovare
      */
-    private fun drainBack(why: String): Boolean {
+    private fun drainBack(why: String, quiet: Boolean = false): Boolean {
         val cur = row?.l("_id") ?: 0L
         val from = ritorno.back(cur, modeFails)
         if (from <= 0L) return false
         val tried = ritorno.trying
-        ritorno.clear()
+        ritorno.undo()
         if (baseRow?.l("_id") != curId) return false // nel frattempo il cliente ha cambiato canale
-        if (tried) { badVariants.add(cur); drainUntil = mono() + 10 * 60_000L } else modeDowns = (modeDowns - 1).coerceAtLeast(0)
+        if (tried) { badVariants.add(cur); drainUntil = mono() + 10 * 60_000L; if (quiet && mode != Modo.OFF) { quietId = cur; quietUntil = mono() + Modo.QUIET_MS } } else modeDowns = (modeDowns - 1).coerceAtLeast(0)
         reduced = false
         event("stall", if (tried) "versione leggera non partita: torno a quella di prima" else "versione leggera ferma: torno a quella di prima", "risolto", why)
         if (mode != Modo.OFF) { modeFails = 0; modeFrozen = 0; modeGood = 0; modeWait = true; bufferingSince = 0L } // come in modeLighter: fino alla riapertura non si conta altro
@@ -1307,7 +1315,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // con un profilo i secondi contano solo mentre si prova davvero: non in attesa di riaprire, in pausa o senza internet
         if (mode != Modo.OFF && (modeWait || player?.playWhenReady != true || Net.type() == "none")) { ritorno.opened(now); return }
         val limit = if (mode == Modo.OFF) 6_000L else Modo.lightMs((if (Modo.ownBuf(mode, Remote.player("p.buffer", "mt"), Remote.startSec())) Modo.buf(mode, App.tiny) else Players.buf(true, playerCls)).start)
-        if (ritorno.late(now, limit)) drainBack("avvio oltre ${limit / 1000} s")
+        if (ritorno.late(now, limit)) drainBack("avvio oltre ${limit / 1000} s", quiet = true)
     }
 
     /** fill-ratio dei primi 10 s: secondi di video che arrivano per ogni secondo reale (sul TS: > 1 la linea regge il canale) */
@@ -1718,7 +1726,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val tail = !live && p.duration > 0 && p.duration - pos < 10_000
         // la pausa è del cliente; il cuscinetto ferma il lettore da solo e per chi guarda è una rotellina
         val on = (p.playWhenReady || cushioning) && !(seeking && !live) && !blocked && !kicked && !tail && !(diaWait && msg.visibility == View.VISIBLE)
-        if (gaveUp) { diario.leave(now, "non disponibile")?.let { seen(it) }; return } // il messaggio è a video
+        // il messaggio è a video. 4.1.23: se il cliente ha già scelto un altro canale era di quello di prima, non del nuovo
+        if (gaveUp && !diaWait) { diario.leave(now, "non disponibile")?.let { seen(it) }; return }
         if (!moving && Net.type() == "none") diario.error("internet di casa assente")
         diario.tick(now, on, moving, how)?.let { seen(it) }
         if (!diario.justSeen(now)) return
@@ -1846,6 +1855,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun lighterThan(r: Db.Row): Db.Variant? {
+        if (quietId > 0L && mono() >= quietUntil) { badVariants.remove(quietId); quietId = 0L }
         val q = r.l("q").toInt()
         val hv = r.l("hevc") == 1L
         return variants.filter { it.q < q && (!it.hevc || hv) && it.id !in badVariants }.maxByOrNull { it.q }
@@ -2066,6 +2076,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             drainSamples.clear()
             ritorno.clear()
             badVariants.clear()
+            quietId = 0L
             closeProblem() // problema del canale di prima: il cliente è passato oltre
             setSoft(false, null)
             audioOn()
@@ -2109,10 +2120,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val heavyCap = Line.heavyCap()
         val lineQ = QualityPolicy.lineQ(Line.net() == Line.WEAK, Line.bw, Line.bwFresh())
         val keepVariants = variants
+        // 4.1.23: cambio di versione deciso dall'app dopo un aggiornamento delle liste a visione aperta: lo stesso numero può essere ormai
+        // un altro canale, o nessuno. Vale solo se è ancora lo stesso canale; se no la versione che si era già aperta, o quella in onda
+        val base0 = if (variant) baseRow else null
+        val seenRow = if (variant) openRows[id] else null
+        val mem = if (variant) seenRow ?: row else null
         // 3.5.2: versione dello stesso canale dopo il passo «server»: resta sul server scelto, non torna su quello principale lento
         val keepOrigin = if (variant && chanOriginId == curId) chanOrigin else ""
         bg {
-            val r0 = Db.one("live", id) ?: run {
+            val r0 = Db.one("live", id).let { x -> if (base0 == null || mem == null || (x != null && VariantPick.still(x.s("k"), x.s("qkey"), x.s("pl"), seenRow?.s("k"), base0.s("qkey"), base0.s("pl")))) x else mem } ?: run {
                 // le liste sono state aggiornate e questo numero non esiste più: si rilegge l'elenco dei canali
                 ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: elenco aggiornato, scegline un altro."); loadIds() } }
                 return@bg
@@ -2166,6 +2182,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (startReduced && !reducedNoticed) { reducedNoticed = true } // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
                 }
                 row = r
+                if (!variant) openRows.clear()
+                openRows[r.l("_id")] = r
                 urls = list
                 // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
                 // 10 dicembre 2026: con «Formato TV in diretta» su TS o HLS si parte sempre dal formato scelto (il primo)
@@ -2188,7 +2206,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (!variant) ensureClass()
                 // cambio di versione: resta l'ultima immagine finché arriva la nuova (niente schermo nero); fra i canali no
                 pv.setKeepContentOnPlayerReset(variant)
+                val held = variant && mode != Modo.OFF && player?.playWhenReady == false // 4.1.23: pausa premuta mentre l'app cambiava versione: resta in pausa
                 startUrl()
+                if (held) player?.playWhenReady = false
                 if (!variant) {
                     Pulse.watch(inArea, Pulse.Watch("live", "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
                     if (!inArea) loadEpg(r0, my)

@@ -36,6 +36,8 @@ class Diario {
     data class Ep(val kind: String, val ms: Long, val end: String, val tries: Int, val why: String)
 
     private var started = false
+    /** il contenuto è partito davvero */
+    val began: Boolean get() = started
     private var from = 0L
     private var good = 0
     private var goodAt = 0L

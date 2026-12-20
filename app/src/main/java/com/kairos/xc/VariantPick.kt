@@ -16,6 +16,10 @@ object VariantPick {
         (if (curQ >= 4) all.filter { it.id != curId && it.id !in bad && it.q == 3 }.minWithOrNull(compareBy<V>({ if (it.hevc) 1 else 0 }, { it.id }))?.id else null)
             ?: other(all, curId, curQ, curHevc, bad)
 
+    /** 4.1.23: la riga letta adesso ([k], [key], [pl]) è ancora la versione che si voleva? Se era già stata aperta ([seen] = la sua chiave) deve
+     *  essere proprio lei; se no basta che sia una versione dello stesso canale ([key0], [pl0]) */
+    fun still(k: String, key: String, pl: String, seen: String?, key0: String, pl0: String): Boolean = if (seen != null) k == seen else key == key0 && pl == pl0
+
     fun other(all: List<V>, curId: Long, curQ: Int, curHevc: Boolean, bad: Set<Long>): Long? =
         all.filter { it.id != curId && it.id !in bad && (!it.hevc || curHevc) }
             .minWithOrNull(compareBy<V>({ kotlin.math.abs(it.q - curQ) }, { if (it.q > curQ) 1 else 0 }, { it.id }))?.id

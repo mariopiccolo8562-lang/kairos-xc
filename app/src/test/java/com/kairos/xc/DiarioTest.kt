@@ -42,7 +42,8 @@ class DiarioTest {
         val len = 5_400_000L
         assertTrue(Diario.tail(len, len - 9_000)); assertFalse(Diario.tail(len, len - 11_000)); assertFalse("durata ignota", Diario.tail(0, 5_000))
         assertTrue(Diario.finished(len, len - 1_000)); assertTrue(Diario.finished(0, 5_000)); assertFalse("a metà è il server che ha chiuso", Diario.finished(len, len / 2))
-        opened(); go(600, true); go(9, false, on = false); assertNull(d.leave(t, "finito")); assertTrue(out.isEmpty())
+        opened(); assertTrue(d.began); go(600, true); go(9, false, on = false); assertNull(d.leave(t, "finito")); assertTrue(out.isEmpty())
+        d.open(t); go(12, false); assertFalse("mai partito: la fine del flusso non è un film finito", d.began); assertEquals(Diario.START, d.leave(t, "uscito")!!.kind)
     }
     @Test fun bloccoContinuo() { opened(); repeat(4) { go(5, false); go(20, true) }; assertEquals(4, out.size) }
     @Test fun immagineNera() { opened(); go(15, false, how = Diario.BLACK); go(3, true); assertEquals(Diario.BLACK, out[0].kind) }

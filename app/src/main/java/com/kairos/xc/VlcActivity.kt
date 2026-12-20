@@ -164,7 +164,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                 }
                 MediaPlayer.Event.Vout -> if (e.voutCount > 0) ui { vShown = true } // 4.1.3: un'immagine vera sullo schermo
                 MediaPlayer.Event.EncounteredError -> ui { fail("errore del lettore") }
-                MediaPlayer.Event.EndReached -> ui { if (live) fail("il flusso si è chiuso") else if (Diario.finished(vodLen, lastTime)) { ended = true; diario.leave(mono(), "finito")?.let { seen(it) } } }
+                MediaPlayer.Event.EndReached -> ui { if (live) fail("il flusso si è chiuso") else if (Diario.finished(vodLen, lastTime) && (vodLen > 0L || diario.began)) { ended = true; diario.leave(mono(), "finito")?.let { seen(it) } } }
             }
         }
         if (live) {

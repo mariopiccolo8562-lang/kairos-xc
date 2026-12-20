@@ -94,6 +94,12 @@ object Modo {
     /** 4.1.23: la versione più leggera ha 6 secondi per partire, poi si torna a quella che andava ([Ritorno]). Se il titolare ha chiesto
      *  più scorta prima di partire ([startMs]: Medio 5 s, Piano 8 s) quei secondi si aggiungono */
     fun lightMs(startMs: Int): Long = 6_000L + (startMs - 2_500).coerceAtLeast(0)
+    /** 4.1.23: rifiuti di fila ([http]) da aspettare subito dopo una discesa, prima di dire che la versione leggera non va. 429, 458 e 509 dicono
+     *  proprio «linea già occupata»: con un solo collegamento certi fornitori contano quello di prima anche per 15 secondi, e tornare indietro
+     *  non servirebbe, sarebbe occupata anche lì. 403 e 503 possono voler dire altro: tre volte, come sempre */
+    fun slotMax(m: Int, http: Int): Int = if (m != OFF && (http == 429 || http == 458 || http == 509)) 6 else 3
+    /** 4.1.23: una versione leggera rimasta muta o nera si salta per così tanto, non per sempre: può essere stato il server, giù per tutte */
+    const val QUIET_MS = 10 * 60_000L
     /** [fails] riaperture di fila, [eps] blocchi visti negli ultimi 5 minuti, [downs] discese già fatte su questo canale.
      *  4.1.21: con la qualità adattiva aggiunta al profilo ([adapt]) scende già al secondo blocco, anche «Come MaxPlayer» */
     fun lighter(m: Int, played: Boolean, fails: Int, eps: Int, downs: Int, adapt: Boolean = false): Boolean {
