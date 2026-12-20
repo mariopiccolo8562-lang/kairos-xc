@@ -122,10 +122,12 @@ object Players {
     }
 
     /** 4.1.20: scorta dei profili MirkoTeam e MaxPlayer: gli stessi secondi anche in 4K, con il freno sulla memoria ([SafeLoad]) */
-    private fun safeLoad(b: Buf): DefaultLoadControl {
+    private fun safeLoad(b: Buf, keep: Boolean = false): DefaultLoadControl {
         val free = try { (App.I.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { m -> android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) } }.let { if (it.lowMemory) 0 else (it.availMem shr 20).toInt() } } catch (_: Throwable) { 0 }
         val cap = SafeLoad.capMb(b.mb, b.max, (Runtime.getRuntime().maxMemory() shr 20).toInt(), free, App.memTight)
-        return SafeLoad(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), b, cap, b.mb shl 20) { App.memTight }
+        val a = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+        if (keep) { alloc = a; allocCap = cap.toLong() shl 20 } // «Visione stabile» guarda quanta memoria è già piena ([Steady.slow])
+        return SafeLoad(a, b, cap, b.mb shl 20) { App.memTight }
     }
 
     /** memoria della scorta del lettore in diretta con la «tolleranza ai cali» (riempimento dolce, [Solid.slow]) */
@@ -133,6 +135,9 @@ object Players {
     @Volatile var allocCap = 0L
     /** 4.1.12: tetto di tempo del lettore in diretta con «Visione stabile» accesa (0 = spenta) */
     @Volatile var stabMaxMs = 0
+
+    /** le voci del pannello con cui si costruisce il lettore: se cambiano, il prossimo canale ne vuole uno nuovo */
+    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw").joinToString("|") { Remote.value(it) ?: "" }
 
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
@@ -168,6 +173,7 @@ object Players {
         // 4.1.22: anche il lettore dell'anteprima, che al 2° OK diventa lo schermo intero ([PvLend]): così con la tolleranza il canale non si riapre
         val solid = live && Remote.solid() && (!preview || PvLend.on())
         if (solid && preview) { alloc = null; allocCap = 0L } // la scorta dell'anteprima ha il suo freno ([SafeLoad])
+        if (preview) stabMaxMs = 0 // quello del lettore di prima non vale qui: si rimette sotto, se la scorta c'è
         fun plain(readMs: Int) = DefaultHttpDataSource.Factory()
             .setUserAgent(Remote.streamUa()) // nome anonimo (o quello scelto dal pannello): mai «KairosXC» nei flussi (3.5.0)
             // «auto»: i redirect da https a http si seguono (bilanciatori dei fornitori, come nelle altre app); «solo https»: no
@@ -211,7 +217,8 @@ object Players {
         val sources = DefaultMediaSourceFactory(dsf, extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET
-        val stabS = if (live && !preview) Remote.stabSec() else 0
+        // 4.1.23: la «Scorta» vale anche per il lettore dell'anteprima, che al 2° OK è lo schermo intero: prima sul primo canale non faceva niente
+        val stabS = if (live && (!preview || PvLend.on())) Remote.stabSec() else 0
         if (stabS > 0) { sources.setLiveTargetOffsetMs(minOf(stabS, 20) * 1000L).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = minOf(stabS, 20) * 1000L; hlsMin = 1f; hlsMax = 1f }
         else if (live && !preview) {
             when (cls) {
@@ -226,7 +233,14 @@ object Players {
         // memoria per il video: il tetto in byte è la vera protezione dagli OOM sulle chiavette (con «true» il lettore
         // lo ignorerebbe finché non raggiunge minBuffer). Anteprima: pochi secondi, si guarda per qualche istante
         val mode = if (live) Modo.now() else Modo.OFF
-        val load = if (preview && mode != Modo.OFF && PvLend.on()) Modo.preview(mode, App.tiny, Remote.startSec(), cls).let { b -> safeLoad(Buf(b.min, b.max, b.start, b.rebuffer, b.mb, 0)) }
+        val load = if (preview && PvLend.on() && (mode != Modo.OFF || stabS > 0)) {
+            // 4.1.23: con un «Buffer» aggiunto al profilo o con la «Scorta» si parte e si riparte come sempre: cambia quanto si riempie mentre il canale va
+            val set = if (mode == Modo.OFF || Modo.ownBuf(mode, Remote.player("p.buffer", "mt"), Remote.startSec())) null else buf(live, cls)
+            val b0 = if (mode != Modo.OFF) Modo.preview(mode, App.tiny, Remote.startSec(), cls, set) else Buf(8_000, 30_000, 1_000, 2_500, if (App.tiny) 12 else 24, 0)
+            val b = Modo.previewStab(b0, stabS)
+            if (stabS > 0) stabMaxMs = b.max
+            safeLoad(Buf(b.min, b.max, b.start, b.rebuffer, b.mb, 0), keep = stabS > 0)
+        }
         else if (preview) DefaultLoadControl.Builder()
             // 4.1.14: il lettore dell'anteprima può diventare lo schermo intero (PvLend): stessa partenza, più scorta se arriva
             .setBufferDurationsMs(if (PvLend.on()) 8_000 else 2_500, if (PvLend.on()) 30_000 else 8_000, 1_000, if (PvLend.on()) 2_500 else 2_000)

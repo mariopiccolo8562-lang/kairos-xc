@@ -69,6 +69,23 @@ class ModoTest {
         }
     }
 
+    /** 4.1.23: «Scorta» e «Buffer» aggiunti al profilo valgono anche sul primo canale aperto dall'anteprima */
+    @Test fun scortaAggiuntaDallAnteprima() {
+        for (m in listOf(Modo.MIRKO, Modo.MAX)) for (tiny in listOf(true, false)) {
+            val b = Modo.preview(m, tiny, 0, Line.GOOD)
+            org.junit.Assert.assertSame("senza scorta niente cambia", b, Modo.previewStab(b, 0))
+            for (s in listOf(10, 20, 30)) {
+                val x = Modo.previewStab(b, s)
+                org.junit.Assert.assertEquals("si parte e si riparte come prima", listOf(b.min, b.start, b.rebuffer, b.mb), listOf(x.min, x.start, x.rebuffer, x.mb))
+                org.junit.Assert.assertEquals("la scorta chiesta ci sta", s * 1_000L, Steady.targetMs(s, x.max))
+            }
+            val set = Players.Buf(24_000, 96_000, 1_280, 4_800, 38, 0)
+            val g = Modo.preview(m, tiny, 0, Line.GOOD, set)
+            org.junit.Assert.assertEquals("Buffer Grande", listOf(24_000, 96_000, b.start, b.rebuffer), listOf(g.min, g.max, g.start, g.rebuffer)); org.junit.Assert.assertTrue(g.mb >= 38)
+            org.junit.Assert.assertEquals("i secondi scelti dal titolare vincono", Modo.preview(m, tiny, 5, Line.GOOD).max, Modo.preview(m, tiny, 5, Line.GOOD, set).max)
+        }
+    }
+
     /** 4.1.21: il profilo lo dice il pannello, le voci aggiunte non lo tolgono */
     @Test fun dettoDalPannello() {
         org.junit.Assert.assertEquals(Modo.MIRKO, Modo.pick("mt", Modo.OFF)); org.junit.Assert.assertEquals(Modo.MAX, Modo.pick("mxp", Modo.MIRKO))

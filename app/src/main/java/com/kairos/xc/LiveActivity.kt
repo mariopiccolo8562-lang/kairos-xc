@@ -102,6 +102,8 @@ class LiveActivity : BaseActivity() {
     private var previewPlayId = 0L
     private var previewUrl = ""
     private var previewShown = false
+    /** voci del pannello con cui è stato costruito il lettore del riquadro ([Players.bufSig]) */
+    private var pvSig = ""
     /** nome sul riquadro mentre l'anteprima va (resta quello del canale in onda) */
     private var previewLabel = ""
     private var videoSeq = 0
@@ -430,8 +432,11 @@ class LiveActivity : BaseActivity() {
             ui {
                 if (isFinishing || my != videoSeq || previewK != r.s("k")) return@ui
                 if (block != null) { previewId = 0; Players.previewing = false; pspin.visibility = View.GONE; idleHint(); Ui.toast(block); return@ui }
+                // 4.1.23: il pannello ha cambiato la scorta: il lettore del riquadro si rifà (al 2° OK è lui lo schermo intero)
+                if (player != null && pvSig != Players.bufSig()) releaseVideo()
                 val p = player ?: Players.build(this, true, preview = true).also { pl ->
                     player = pl
+                    pvSig = Players.bufSig()
                     val v = PlayerView(this)
                     v.useController = false
                     v.setShutterBackgroundColor(0)

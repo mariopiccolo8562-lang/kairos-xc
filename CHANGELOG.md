@@ -1,5 +1,22 @@
 # Novità di Kairos XC
 
+## 4.1.23 — prova (20 dicembre 2026)
+
+Correzioni trovate dalla revisione, tutte sulla TV in diretta con «Come MirkoTeam» e «Come MaxPlayer» tranne le ultime due.
+- **Versione più leggera morta**: se l'HD o l'SD scelto dall'app dà errore, resta muto, nero o fermo, si torna da soli alla versione che andava
+  (`Ritorno`). Prima la rotellina girava senza fine. Un rifiuto subito dopo il cambio (linea con un solo collegamento) si riprova dopo 1, 2 e 3 secondi.
+- **Discesa di qualità a canale fermo**: si scende mentre il cliente vede la rotellina, mai sopra un'immagine ripartita né in pausa, e la
+  riapertura non conta come un altro blocco.
+- **Scorta e Buffer** aggiunti al profilo valgono anche sul primo canale aperto dall'anteprima; si parte veloci come prima.
+- **Blocchi falsi**: cambiando canale con il pannello lento il video di prima non conta più per il canale nuovo.
+- **VLC**: un film finito non conta più un blocco fino a «Indietro».
+- **Seconda verifica**: con tre versioni si ricorda tutta la strada del ritorno (FHD → HD → SD morta → HD che muore → FHD). Con «linea già
+  occupata» (429, 458, 509) si aspetta fino a 15 secondi prima di scartare la versione leggera. Una rimasta muta o nera si salta per 10 minuti,
+  non per sempre: può essere stato il server.
+- **Liste aggiornate mentre si guarda**: il cambio di versione deciso dall'app non apre mai un altro canale.
+- **Altri blocchi falsi**: dopo «Canale non disponibile» il canale scelto dopo non prende più la riga di quello di prima; un film che in VLC non
+  parte non passa per finito. La pausa premuta mentre l'app cambia versione resta.
+
 ## 4.1.20 — prova, solo per la TV scelta dal titolare (20 dicembre 2026)
 
 Il titolare: «mettiamoci dentro tutto quello che può servire per eliminare i blocchi e soprattutto i falsi errori».

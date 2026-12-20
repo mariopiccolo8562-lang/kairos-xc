@@ -32,6 +32,19 @@ class DiarioTest {
         d.open(t); go(12, false); go(60, true); assertTrue(out.isEmpty()) // partito piano ma partito
         d.open(t); go(3, false); assertEquals("non disponibile", d.leave(t, "non disponibile")!!.end)
     }
+    /** 4.1.23: si preme CH+ e il pannello risponde piano: a video c'è ancora il canale di prima, che non fa partire il nuovo */
+    @Test fun cambioCanaleLento() {
+        fun riga(aspetta: Boolean): Int { out.clear(); opened(); go(60, true); d.leave(t, "cambiato canale"); d.open(t); go(2, moving = !aspetta); go(4, false); go(60, true); return out.size }
+        assertEquals("contando il video di prima: un blocco che non c'è stato", 1, riga(false)); assertEquals(0, riga(true))
+    }
+    /** 4.1.23: in VLC un film finito contava un blocco fino a «Indietro» */
+    @Test fun filmFinito() {
+        val len = 5_400_000L
+        assertTrue(Diario.tail(len, len - 9_000)); assertFalse(Diario.tail(len, len - 11_000)); assertFalse("durata ignota", Diario.tail(0, 5_000))
+        assertTrue(Diario.finished(len, len - 1_000)); assertTrue(Diario.finished(0, 5_000)); assertFalse("a metà è il server che ha chiuso", Diario.finished(len, len / 2))
+        opened(); assertTrue(d.began); go(600, true); go(9, false, on = false); assertNull(d.leave(t, "finito")); assertTrue(out.isEmpty())
+        d.open(t); go(12, false); assertFalse("mai partito: la fine del flusso non è un film finito", d.began); assertEquals(Diario.START, d.leave(t, "uscito")!!.kind)
+    }
     @Test fun bloccoContinuo() { opened(); repeat(4) { go(5, false); go(20, true) }; assertEquals(4, out.size) }
     @Test fun immagineNera() { opened(); go(15, false, how = Diario.BLACK); go(3, true); assertEquals(Diario.BLACK, out[0].kind) }
     @Test fun contoVisti() {

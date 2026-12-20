@@ -171,6 +171,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private val diario = Diario()
     private var diaN = -1
     private var diaPos = -1L
+    /** canale nuovo scelto ma non ancora aperto: il lettore sta ancora mostrando quello di prima */
+    private var diaWait = false
     /** secondi senza video che va avanti (rotellina, attese brevi a ripetizione): si azzera dopo 5 s di visione buona */
     private var stuckSec = 0
     /** rotellina a singhiozzo: niente conteggio fino a quest'ora (orologio monotono), dopo un cambio di fonte (21 novembre 2026) */
@@ -337,10 +339,14 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** partenza veloce dall'anteprima già usata da questo schermo (vale solo per il primo lettore) */
     private var fastUsed = false
     private val slotR = Runnable { if (!isFinishing && player != null) startUrl() }
-    /** discesa anticipata in corso: versione da cui si è scesi (0 = nessuna) e quando; versioni leggere che non partivano */
-    private var drainFrom = 0L
-    private var drainAt = 0L
+    /** discesa a una versione più leggera: quella a cui tornare se non va ([Ritorno]); versioni leggere che non partivano */
+    private val ritorno = Ritorno()
     private val badVariants = HashSet<Long>()
+    /** con un profilo: versione leggera scartata perché muta o nera, e fino a quando ([Modo.QUIET_MS]) */
+    private var quietId = 0L
+    private var quietUntil = 0L
+    /** versioni di questo canale già aperte, com'erano: i numeri dell'elenco cambiano quando le liste si aggiornano (vedi tune) */
+    private val openRows = HashMap<Long, Db.Row>()
     /** rete assente: si aspetta che torni e si riparte da soli */
     private val netWaitR = object : Runnable {
         override fun run() {
@@ -395,7 +401,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             updateTime()
             val m = mode
             checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
-            if (m != Modo.OFF) { checkMode(); checkFill(); checkSolid(); if (Remote.player("o.drainQ", "true") != "false") checkDrain() } // 4.1.14: regole di MirkoTeam o MaxPlayer al posto dei nostri rimedi
+            if (m != Modo.OFF) { checkMode(); checkFill(); checkSolid(); if (Remote.player("o.drainQ", "true") != "false") checkDrain(); checkDrainStart() } // 4.1.14: regole di MirkoTeam o MaxPlayer al posto dei nostri rimedi
             else {
                 checkStall()
                 checkStuck()
@@ -619,9 +625,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var loanUsed = false
     private var adopted = false
 
-    private fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw").joinToString("|") { Remote.value(it) ?: "" }
     private fun newPlayer() {
-        playerBuf = bufSig()
+        playerBuf = Players.bufSig()
         playerCls = Line.cls()
         playerNet = Line.net()
         hlsCap = 0
@@ -684,7 +689,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** le classi si ricalcolano a ogni avvio: se sono cambiate da quando il lettore è stato costruito, lo si ricrea */
     private fun ensureClass() {
         // 4.1.21: anche se il pannello ha cambiato la scorta: vale dal canale dopo, senza uscire dallo schermo intero
-        if (player == null || (Line.cls() == playerCls && Line.net() == playerNet && bufSig() == playerBuf)) return
+        if (player == null || (Line.cls() == playerCls && Line.net() == playerNet && Players.bufSig() == playerBuf)) return
         releasePlayer()
         newPlayer()
     }
@@ -736,7 +741,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                         stallMs += now - bufferingSince
                         stalled()
                     }
-                    if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; drainFrom = 0L }
+                    if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; if (mode == Modo.OFF) ritorno.clear() } // con un profilo «pronto» non basta: serve visione buona (checkMode)
                     if (startCushionArmed) { startCushionArmed = false; startCushion() }
                     seeking = false
                     if (!firstReady) Players.onFullReady?.let { cb -> Players.onFullReady = null; try { cb() } catch (_: Throwable) {} } // l'anteprima tenuta accesa si spegne
@@ -847,18 +852,22 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // subito dopo un avvio (cambio di versione o di canale) il fornitore può contare ancora la connessione di prima
             // (linee con una sola connessione): 403/429/458/503/509 prima dell'immagine ⇒ stesso indirizzo dopo 1 - 2 - 3 s,
             // prima di cambiare formato o versione
-            if (live && mode == Modo.OFF && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && slotTries < 3 && httpCode(error) in SLOT_BUSY) {
+            // 4.1.23: con un profilo solo quando si è appena scesi di versione: un rifiuto subito dopo non vuol dire versione morta ([Modo.slotMax])
+            if (live && !modeWait && (mode == Modo.OFF || ritorno.trying) && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && httpCode(error) in SLOT_BUSY && slotTries < Modo.slotMax(mode, httpCode(error))) {
                 slotTries++
+                val pause = 1_000L * slotTries.coerceAtMost(3)
+                ritorno.opened(mono() + pause) // l'attesa non conta nei secondi per partire
                 showSpin()
                 App.main.removeCallbacks(slotR)
-                App.main.postDelayed(slotR, 1_000L * slotTries)
+                App.main.postDelayed(slotR, pause)
                 return
             }
             // 16 dicembre 2026 (Betty: il server del DNS in uso rispondeva «vietato» solo a casa sua): 403/401/451 anche dopo i
             // tentativi qui sopra ⇒ una volta per canale si chiede al server se fa ancora ENTRARE (player_api, PortalReach.ensure).
             // Se rifiuta anche l'accesso e un DNS di riserva risponde, si passa a quello e il canale riparte da lì. Se l'accesso
             // va (canale tolto, abbonamento che non lo comprende) niente cambio: si prosegue con i rimedi di sempre
-            if (live && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && !denyChecked && httpCode(error) in DENIED) {
+            // (4.1.23: con un profilo non per la versione leggera appena provata: si torna subito a quella che andava)
+            if (live && (mode == Modo.OFF || !ritorno.trying) && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && !denyChecked && httpCode(error) in DENIED) {
                 denyChecked = true
                 val r0 = row; val pl0 = r0?.let { K.pl(it.s("pl")) }
                 if (r0 != null && pl0 != null && (pl0.mode == "auto" || pl0.mode == "rot") && Portals.cands(pl0).size > 1) {
@@ -882,7 +891,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // leggere resta ai rimedi più sotto (riaprire non servirebbe a niente)
             if (live && mode != Modo.OFF && !(code in 4000..5999 && ((error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: "").startsWith("audio/") && !audioOff)) { modeFail("error", name); return }
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
-            if (live && drainFrom > 0L && !firstReady && drainBack(name.ifEmpty { "errore" })) return
+            if (live && ritorno.trying && !firstReady && drainBack(name.ifEmpty { "errore" })) return
             // il server non ha questo formato (es. m3u8 non abilitato): subito l'altro, senza attese
             if (live && (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS || code == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) && urls.size > 1 && altTried < urls.size - 1) {
                 altTried++
@@ -1077,7 +1086,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val moving = p.isPlaying && pos != modePos && (n != modeN || still || radio)
         modeFrozen = if (p.isPlaying && pos != modePos && n == modeN && !still && !radio) modeFrozen + 1 else 0
         modeN = n; modePos = pos
-        if (moving) { if (++modeGood >= Modo.GOOD_SEC) { modePlayed = true; modeFails = 0 } } else modeGood = 0
+        if (moving) { if (++modeGood >= Modo.GOOD_SEC) { modePlayed = true; modeFails = 0; ritorno.good(row?.l("_id") ?: 0L) } } else modeGood = 0
         val wait = Modo.waitMs(fmt)
         val got = p.bufferedPosition
         if (got != modeBuf || modeBufAt == 0L) { modeBuf = got; modeBufAt = now }
@@ -1093,7 +1102,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito */
     private fun modeFail(kind: String, why: String) {
         if (blocked || kicked || gaveUp || modeWait || isFinishing) return
-        if (drainFrom > 0L && !firstReady && drainBack(why)) return // 4.1.21: la versione leggera non parte: si torna a quella che andava
+        if (drainBack(why, quiet = kind != "error")) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
         modeFails++
         modeFrozen = 0; modeGood = 0; modeN = -1
         if (kind != "error") { stallsHour.add(mono()); lastStallAt = mono() }
@@ -1117,11 +1126,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun modeLighter(why: String): Boolean {
         val now = mono()
         modeEps.removeAll { now - it > Modo.LIGHT_WIN_MS }
-        if (!live || blocked || kicked || gaveUp || isFinishing || !Modo.lighter(mode, modePlayed, modeFails, modeEps.size, modeDowns, adaptOn())) return false
+        if (!live || blocked || kicked || gaveUp || isFinishing || Net.type() == "none" || !Modo.lighter(mode, modePlayed, modeFails, modeEps.size, modeDowns, adaptOn())) return false
         val r = row ?: return false
         if (baseRow?.l("_id") != curId) return false
         val v = lighterThan(r) ?: return false
         modeDowns++; modeFails = 0; modeEps.clear()
+        ritorno.down(r.l("_id"), now)
         reduced = true; reducedAt = now; reducedByLine = true; stayReduced = true
         event("stall", "versione più leggera dello stesso canale (${Modo.label(mode)})", "applicato", why)
         modeWait = true; bufferingSince = 0L // fino alla riapertura non si conta un altro tentativo (startUrl lo toglie)
@@ -1271,32 +1281,41 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val r = row ?: return
         val from = r.l("_id")
         if (lighterThan(r) == null || !switchLighter(byLine = true, carry = false)) return
-        drainFrom = from
-        drainAt = now
+        ritorno.down(from, now)
         drainSamples.clear()
         drainUntil = now + 60_000L
         event("stall", "qualità ridotta in anticipo", "risolto", "buffer in calo")
     }
 
     /**
-     * la versione leggera della discesa anticipata non parte (errore, o niente immagine entro 6 s): si torna a quella di prima,
-     * che stava ancora andando; su questo canale niente discese anticipate per 10 minuti, e quella versione leggera si salta
+     * la versione leggera non parte (errore, o niente immagine entro 6 s): si torna a quella di prima, che stava ancora andando;
+     * su questo canale niente discese anticipate per 10 minuti, e quella versione leggera si salta.
+     * 4.1.23: anche con «Come MirkoTeam» e «Come MaxPlayer», e anche se la versione leggera era andata e poi muore ([Ritorno.back]):
+     * in quel caso non si scarta, può essere stato il server. [quiet] = non ha dato errore, è rimasta muta o nera: con un profilo si
+     * salta per 10 minuti e poi si può riprovare
      */
-    private fun drainBack(why: String): Boolean {
-        val from = drainFrom
+    private fun drainBack(why: String, quiet: Boolean = false): Boolean {
+        val cur = row?.l("_id") ?: 0L
+        val from = ritorno.back(cur, modeFails)
         if (from <= 0L) return false
-        drainFrom = 0L
+        val tried = ritorno.trying
+        ritorno.undo()
         if (baseRow?.l("_id") != curId) return false // nel frattempo il cliente ha cambiato canale
-        row?.l("_id")?.let { badVariants.add(it) }
-        drainUntil = mono() + 10 * 60_000L
+        if (tried) { badVariants.add(cur); drainUntil = mono() + 10 * 60_000L; if (quiet && mode != Modo.OFF) { quietId = cur; quietUntil = mono() + Modo.QUIET_MS } } else modeDowns = (modeDowns - 1).coerceAtLeast(0)
         reduced = false
-        event("stall", "versione leggera non partita: torno a quella di prima", "risolto", why)
+        event("stall", if (tried) "versione leggera non partita: torno a quella di prima" else "versione leggera ferma: torno a quella di prima", "risolto", why)
+        if (mode != Modo.OFF) { modeFails = 0; modeFrozen = 0; modeGood = 0; modeWait = true; bufferingSince = 0L } // come in modeLighter: fino alla riapertura non si conta altro
         tune(from, variant = true)
         return true
     }
 
     private fun checkDrainStart() {
-        if (drainFrom > 0L && !firstReady && mono() - drainAt >= 6_000L) drainBack("avvio oltre 6 s")
+        if (!ritorno.trying || firstReady) return
+        val now = mono()
+        // con un profilo i secondi contano solo mentre si prova davvero: non in attesa di riaprire, in pausa o senza internet
+        if (mode != Modo.OFF && (modeWait || player?.playWhenReady != true || Net.type() == "none")) { ritorno.opened(now); return }
+        val limit = if (mode == Modo.OFF) 6_000L else Modo.lightMs((if (Modo.ownBuf(mode, Remote.player("p.buffer", "mt"), Remote.startSec())) Modo.buf(mode, App.tiny) else Players.buf(true, playerCls)).start)
+        if (ritorno.late(now, limit)) drainBack("avvio oltre ${limit / 1000} s", quiet = true)
     }
 
     /** fill-ratio dei primi 10 s: secondi di video che arrivano per ogni secondo reale (sul TS: > 1 la linea regge il canale) */
@@ -1699,17 +1718,24 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val fps = p.videoFormat?.frameRate ?: 0f
         // radio e immagini fisse: conta il tempo che va avanti, non i fotogrammi
         val plain = (fps > 0f && fps <= 5f) || (p.playbackState == Player.STATE_READY && hasVideoTrack() == false)
-        val moving = p.isPlaying && pos != diaPos && (n != diaN || plain)
+        // 4.1.23: finché il canale nuovo non si apre a video c'è ancora quello di prima: non è lui che va avanti
+        val moving = !diaWait && p.isPlaying && pos != diaPos && (n != diaN || plain)
         val how = if (!p.isPlaying) Diario.SPIN else if (n <= 0 || !chanShown) Diario.BLACK else Diario.STILL
         diaN = n; diaPos = pos
         // ultimi secondi di un film: la traccia video finisce spesso prima dell'audio
         val tail = !live && p.duration > 0 && p.duration - pos < 10_000
         // la pausa è del cliente; il cuscinetto ferma il lettore da solo e per chi guarda è una rotellina
-        val on = (p.playWhenReady || cushioning) && !(seeking && !live) && !blocked && !kicked && !tail
-        if (gaveUp) { diario.leave(now, "non disponibile")?.let { seen(it) }; return } // il messaggio è a video
+        val on = (p.playWhenReady || cushioning) && !(seeking && !live) && !blocked && !kicked && !tail && !(diaWait && msg.visibility == View.VISIBLE)
+        // il messaggio è a video. 4.1.23: se il cliente ha già scelto un altro canale era di quello di prima, non del nuovo
+        if (gaveUp && !diaWait) { diario.leave(now, "non disponibile")?.let { seen(it) }; return }
         if (!moving && Net.type() == "none") diario.error("internet di casa assente")
-        diario.tick(now, on, moving, how)?.let { seen(it); if (live && it.kind != Diario.START) { modeEps.add(now); modeLighter("${modeEps.size} blocchi in 5 minuti") } }
-        if (diario.justSeen(now)) stallsSeen.add(now)
+        diario.tick(now, on, moving, how)?.let { seen(it) }
+        if (!diario.justSeen(now)) return
+        stallsSeen.add(now)
+        /* 4.1.23: il blocco si conta mentre il cliente lo sta vedendo (3 secondi), non quando è finito: così se sono troppi la versione più
+           leggera si apre a canale fermo, mai sopra un'immagine ripartita né in pausa, e la riapertura resta dentro lo stesso blocco. La
+           rotellina di una discesa appena fatta dall'app non conta */
+        if (live && !(ritorno.trying && !firstReady)) { modeEps.add(now); modeLighter("${modeEps.size} blocchi in 5 minuti") }
     }
 
     /** un blocco visto dal cliente, finito: una riga per il pannello, con quello che serve a capirne la causa */
@@ -1829,6 +1855,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun lighterThan(r: Db.Row): Db.Variant? {
+        if (quietId > 0L && mono() >= quietUntil) { badVariants.remove(quietId); quietId = 0L }
         val q = r.l("q").toInt()
         val hv = r.l("hevc") == 1L
         return variants.filter { it.q < q && (!it.hevc || hv) && it.id !in badVariants }.maxByOrNull { it.q }
@@ -2047,8 +2074,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant && Updater.must()) { leave(); return }
         if (!variant) {
             drainSamples.clear()
-            drainFrom = 0L
+            ritorno.clear()
             badVariants.clear()
+            quietId = 0L
             closeProblem() // problema del canale di prima: il cliente è passato oltre
             setSoft(false, null)
             audioOn()
@@ -2081,6 +2109,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         msg.visibility = View.GONE
         val lent = loan?.takeIf { !adopted && !variant && it.id == id }
         if (lent == null) showSpin()
+        if (!variant && !retry) diaWait = lent == null // l'anteprima allargata è già il canale scelto
         val adapt = Remote.player("o.adaptQ", "true") != "false"
         val qSet = Remote.player("p.quality", "auto")
         val lighter = QualityPolicy.lineDowngrades(adapt, qSet) && !variant && mono() < lighterUntil
@@ -2091,10 +2120,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val heavyCap = Line.heavyCap()
         val lineQ = QualityPolicy.lineQ(Line.net() == Line.WEAK, Line.bw, Line.bwFresh())
         val keepVariants = variants
+        // 4.1.23: cambio di versione deciso dall'app dopo un aggiornamento delle liste a visione aperta: lo stesso numero può essere ormai
+        // un altro canale, o nessuno. Vale solo se è ancora lo stesso canale; se no la versione che si era già aperta, o quella in onda
+        val base0 = if (variant) baseRow else null
+        val seenRow = if (variant) openRows[id] else null
+        val mem = if (variant) seenRow ?: row else null
         // 3.5.2: versione dello stesso canale dopo il passo «server»: resta sul server scelto, non torna su quello principale lento
         val keepOrigin = if (variant && chanOriginId == curId) chanOrigin else ""
         bg {
-            val r0 = Db.one("live", id) ?: run {
+            val r0 = Db.one("live", id).let { x -> if (base0 == null || mem == null || (x != null && VariantPick.still(x.s("k"), x.s("qkey"), x.s("pl"), seenRow?.s("k"), base0.s("qkey"), base0.s("pl")))) x else mem } ?: run {
                 // le liste sono state aggiornate e questo numero non esiste più: si rilegge l'elenco dei canali
                 ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: elenco aggiornato, scegline un altro."); loadIds() } }
                 return@bg
@@ -2148,6 +2182,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (startReduced && !reducedNoticed) { reducedNoticed = true } // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
                 }
                 row = r
+                if (!variant) openRows.clear()
+                openRows[r.l("_id")] = r
                 urls = list
                 // formato buono di recente per QUESTO canale (ts o m3u8), saltando quelli falliti da poco (FmtPref); di serie il primo (TS)
                 // 10 dicembre 2026: con «Formato TV in diretta» su TS o HLS si parte sempre dal formato scelto (il primo)
@@ -2170,7 +2206,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (!variant) ensureClass()
                 // cambio di versione: resta l'ultima immagine finché arriva la nuova (niente schermo nero); fra i canali no
                 pv.setKeepContentOnPlayerReset(variant)
+                val held = variant && mode != Modo.OFF && player?.playWhenReady == false // 4.1.23: pausa premuta mentre l'app cambiava versione: resta in pausa
                 startUrl()
+                if (held) player?.playWhenReady = false
                 if (!variant) {
                     Pulse.watch(inArea, Pulse.Watch("live", "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
                     if (!inArea) loadEpg(r0, my)
@@ -2183,6 +2221,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // 4.1.14: il lettore dell'anteprima vale solo per il canale già partito: per riaprire qualcosa se ne crea uno di questa schermata
         if (loan != null && adopted) { releasePlayer(); newPlayer() }
         modeWait = false; modeFrozen = 0; modeN = -1; modeBuf = -1L; modeBufAt = 0L; diaN = -1
+        modeGood = 0; diaWait = false
         val p = player ?: return
         if (blocked || kicked) return
         val u = if (live) urls.getOrNull(urlIdx) else vodUrl
@@ -2194,6 +2233,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         startAt = mono(); playStartAt = 0L; ttff = -1L; fill = -1.0; fillT0 = 0L
         stuckSec = 0; playSec = 0
         bufferingSince = startAt // il tempo di avvio si conta da qui (il lettore può restare in caricamento)
+        ritorno.opened(startAt)
         firstReady = false
         gaveUp = false
         // StartGuard: ogni apertura ha i suoi 10 s (3.5.2), anche l'altro formato chiesto da StartGuard stesso
