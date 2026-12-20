@@ -78,6 +78,9 @@ class VlcActivity : BaseActivity(), Stoppable {
     /** 4.1.20: diario dei blocchi anche in VLC ([Diario]); qui si vede solo se il tempo va avanti */
     private val diario = Diario()
     private var diaT = -1L
+    /** 4.1.23: film o episodio finito: niente diario finché non si apre altro (prima contava un blocco fino a «Indietro») */
+    private var ended = false
+    private var vodLen = 0L
     private val stallsSeen = ArrayList<Long>()
     private var errors = 0
     @Volatile private var released = false
@@ -161,7 +164,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                 }
                 MediaPlayer.Event.Vout -> if (e.voutCount > 0) ui { vShown = true } // 4.1.3: un'immagine vera sullo schermo
                 MediaPlayer.Event.EncounteredError -> ui { fail("errore del lettore") }
-                MediaPlayer.Event.EndReached -> ui { if (live) fail("il flusso si è chiuso") }
+                MediaPlayer.Event.EndReached -> ui { if (live) fail("il flusso si è chiuso") else if (Diario.finished(vodLen, lastTime)) { ended = true; diario.leave(mono(), "finito")?.let { seen(it) } } }
             }
         }
         if (live) {
@@ -198,13 +201,14 @@ class VlcActivity : BaseActivity(), Stoppable {
     }
 
     private fun checkDiario() {
-        if (isFinishing || released || url.isEmpty()) return
+        if (isFinishing || released || url.isEmpty() || ended) return
         val now = mono()
         if (vCapDone || (errTries >= 3 && giveUps > 0)) { diario.leave(now, "non disponibile")?.let { seen(it) }; return }
         val plays = try { mp.isPlaying } catch (_: Throwable) { false }
         val moving = plays && playedOnce && lastTime != diaT
         diaT = lastTime
-        diario.tick(now, !vpnHalted, moving, Diario.SPIN)?.let { seen(it) }
+        if (!live) try { mp.length.takeIf { it > 0L }?.let { vodLen = it } } catch (_: Throwable) {}
+        diario.tick(now, !vpnHalted && !(playedOnce && Diario.tail(vodLen, lastTime)), moving, Diario.SPIN)?.let { seen(it) }
         if (diario.justSeen(now)) stallsSeen.add(now)
     }
 
@@ -469,6 +473,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         openingAt = mono()
         bufferingSince = 0L
         playedOnce = false
+        ended = false; vodLen = 0L
         io.execute {
             if (released) return@execute
             try {

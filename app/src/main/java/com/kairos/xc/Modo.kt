@@ -56,7 +56,11 @@ object Modo {
      *  ([sec]: «MirkoTeam Medio» 5, «MirkoTeam Piano» 8) vale quella scorta anche qui; prima entrando dall'anteprima non contava.
      *  20 dicembre 2026 (il titolare: «tra anteprima e schermo intero fa la rotellina, con la 19 no»): i secondi scelti valgono come scorta che si
      *  riempie mentre il canale va; si parte e si riparte come nella 4.1.19, senza aspettare 5 o 8 secondi */
-    fun preview(m: Int, tiny: Boolean, sec: Int, cls: Int): Players.Buf { val b = buf(m, tiny); if (sec <= 0) return b; val s = Players.secBuf(cls, sec, tiny); return Players.Buf(s.min, s.max, b.start, b.rebuffer, maxOf(s.mb, b.mb), 0) }
+    /** 4.1.23: [set] = scorta di un «Buffer» aggiunto al profilo (Piccola, Grande…), null = quella del profilo: stessa regola dei secondi */
+    fun preview(m: Int, tiny: Boolean, sec: Int, cls: Int, set: Players.Buf? = null): Players.Buf { val b = buf(m, tiny); val s = (if (sec > 0) Players.secBuf(cls, sec, tiny) else set) ?: return b; return Players.Buf(s.min, s.max, minOf(b.start, s.min), minOf(b.rebuffer, s.min), maxOf(s.mb, b.mb), 0) }
+
+    /** 4.1.23: «Scorta» (x.stab) nel lettore dell'anteprima: si parte e si riparte come prima, cresce solo quanto si può mettere da parte */
+    fun previewStab(b: Players.Buf, sec: Int): Players.Buf = if (sec <= 0) b else Players.Buf(b.min, Steady.maxBufferMs(b.max, sec), b.start, b.rebuffer, b.mb, b.back)
 
     /** attesa prima di riaprire un canale fermo, o che non parte, senza nessun errore */
     fun waitMs(fmt: String): Long = if (fmt == "hls") 15_000L else 25_000L
@@ -87,6 +91,9 @@ object Modo {
     const val LIGHT_EPS = 3
     const val LIGHT_WIN_MS = 5 * 60_000L
     const val LIGHT_MAX = 2
+    /** 4.1.23: la versione più leggera ha 6 secondi per partire, poi si torna a quella che andava ([Ritorno]). Se il titolare ha chiesto
+     *  più scorta prima di partire ([startMs]: Medio 5 s, Piano 8 s) quei secondi si aggiungono */
+    fun lightMs(startMs: Int): Long = 6_000L + (startMs - 2_500).coerceAtLeast(0)
     /** [fails] riaperture di fila, [eps] blocchi visti negli ultimi 5 minuti, [downs] discese già fatte su questo canale.
      *  4.1.21: con la qualità adattiva aggiunta al profilo ([adapt]) scende già al secondo blocco, anche «Come MaxPlayer» */
     fun lighter(m: Int, played: Boolean, fails: Int, eps: Int, downs: Int, adapt: Boolean = false): Boolean {

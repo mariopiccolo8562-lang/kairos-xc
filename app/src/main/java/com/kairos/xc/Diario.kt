@@ -26,6 +26,10 @@ class Diario {
         const val STILL = "ferma"
         const val BLACK = "nero"
         const val START = "avvio"
+        /** ultimi secondi di un film: la traccia video finisce spesso prima dell'audio */
+        fun tail(len: Long, pos: Long): Boolean = len > 0L && len - pos < 10_000L
+        /** film arrivato in fondo: prima del 90% è il server che ha chiuso, e il cliente resta davvero fermo (come ExoPlayer) */
+        fun finished(len: Long, pos: Long): Boolean = len <= 0L || pos >= len * 9 / 10
     }
 
     /** un blocco finito: [kind] com'era, [ms] quanto è durato, [end] com'è finito, [tries] riaperture fatte dall'app */
