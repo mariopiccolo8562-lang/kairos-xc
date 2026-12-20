@@ -7,10 +7,18 @@ package com.kairos.xc
  *   per [KEEP_MS]: se il cliente lo riapre non si carica, compare subito [MSG] (niente nero, niente blocco di nuovo).
  * - Dopo la ripartenza, alla prima schermata, il cliente legge che quel canale non è disponibile e ne sceglie un altro: per lui è un
  *   problema del canale, non dell'app.
- * Solo la diretta. Logica pura in [bad] e [pending] (UnavailTest); il resto legge e scrive le preferenze.
+ * Solo la diretta. Logica pura in [bad], [pending] e [twice] (UnavailTest); il resto legge e scrive le preferenze.
+ *
+ * 4.1.24: la prima volta che l'app si pianta su un canale il canale non si incolpa. Può essere stato un momento pesante della chiavetta,
+ * e per mezz'ora il cliente non poteva più aprire il canale della partita. Si ricorda soltanto; resta «non disponibile» per [KEEP_MS]
+ * solo se succede di nuovo sullo stesso canale entro [TWICE_MS].
  */
 object Unavail {
     const val KEEP_MS = 30 * 60_000L
+    /** due volte sullo stesso canale in così poco tempo: è il canale */
+    const val TWICE_MS = 60 * 60_000L
+    /** riga dopo una ripartenza senza colpa: non chiede OK */
+    const val RESTARTED = "L'app si è riavviata da sola. Puoi riaprire il canale."
     /** il messaggio dopo la ripartenza vale se la ripartenza è recente (altrimenti il cliente ha già fatto altro) */
     const val SHOW_MS = 3 * 60_000L
     const val MSG = "Canale non disponibile in questo momento.\nProva un altro canale."
@@ -28,8 +36,25 @@ object Unavail {
 
     fun isBad(key: String, now: Long = System.currentTimeMillis()): Boolean = bad(Store.unavKey, Store.unavAt, key, now)
 
-    /** l'app si è piantata su questo canale: si ricorda (scritto subito: un attimo dopo l'app si chiude) */
-    fun markNow(now: Long = System.currentTimeMillis()) { if (nowKey.isNotEmpty()) Store.unavSet(nowKey, nowName, now) }
+    /** l'app si era già piantata su [key] ([hitKey], [hitAt]) da meno di [TWICE_MS]? */
+    fun twice(hitKey: String, hitAt: Long, key: String, now: Long): Boolean =
+        key.isNotEmpty() && key == hitKey && hitAt > 0 && now - hitAt in 0 until TWICE_MS
+
+    /** l'app si è piantata su questo canale: si ricorda (scritto subito: un attimo dopo l'app si chiude). Solo alla seconda volta
+     *  sullo stesso canale resta «non disponibile» */
+    fun markNow(now: Long = System.currentTimeMillis()) {
+        if (nowKey.isEmpty()) return
+        val again = twice(Store.unavHitKey, Store.unavHitAt, nowKey, now)
+        Store.unavHit(nowKey, now, soft = !again)
+        if (again) Store.unavSet(nowKey, nowName, now)
+    }
+
+    /** dopo una ripartenza senza colpa del canale: una riga sola, una volta sola */
+    fun takeRestart(now: Long = System.currentTimeMillis()): Boolean {
+        if (!pending(Store.unavSoft, Store.unavHitAt, now)) return false
+        Store.unavSoftShown()
+        return true
+    }
 
     /** nome del canale da annunciare dopo la ripartenza (una volta sola), oppure null */
     fun takeMessage(now: Long = System.currentTimeMillis()): String? {

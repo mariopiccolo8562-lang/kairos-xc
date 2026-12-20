@@ -1,0 +1,31 @@
+package com.kairos.xc
+
+/**
+ * 4.1.24: una regola sola per riaprire un canale in diretta che si è chiuso, ha dato errore o è rimasto fermo, a schermo intero e nel
+ * riquadro dell'anteprima. Prima il riquadro non riprovava: al primo errore scriveva «Anteprima non disponibile», e se il server
+ * chiudeva il flusso restava fermo sull'ultima immagine, senza rotellina.
+ *  - con «Come MirkoTeam» e «Come MaxPlayer»: tentativi e attese del profilo ([Modo]); con «x.vero» quelle delle app vere ([Vero]);
+ *  - senza profilo (vale solo per il riquadro: lo schermo intero ha la sua scala dei rimedi) si riprova lo stesso indirizzo dopo
+ *    1,5 secondi per tentativo: cinque volte se il canale era partito, due se non è mai partito. Un errore che non è di rete (decoder,
+ *    formato) ferma subito il riquadro, come prima: con OK lo schermo intero ha tutti i suoi rimedi.
+ * Logica pura (RiapriTest).
+ */
+object Riapri {
+    /** basta: messaggio a schermo intero, «Anteprima non disponibile» nel riquadro */
+    const val STOP = -1L
+    const val PLAIN_TRIES = 5
+    const val PLAIN_START_TRIES = 2
+    const val PLAIN_STEP_MS = 1_500L
+
+    /**
+     * Millisecondi da aspettare prima di riaprire lo stesso canale, oppure [STOP].
+     * [fails] = tentativi falliti di fila (1 = il primo); [played] = il video è andato davvero ([Modo.GOOD_SEC]); [net] = guaio di rete;
+     * [sinceOpenMs] = da quanto è stato aperto l'indirizzo; [refusals] = rifiuti chiari di fila (401, 403), da [refusedMs].
+     */
+    fun next(mode: Int, vero: Boolean, played: Boolean, fails: Int, net: Boolean, sinceOpenMs: Long, refusals: Int = 0, refusedMs: Long = 0L): Long = when {
+        mode == Modo.OFF -> if (!net || fails > (if (played) PLAIN_TRIES else PLAIN_START_TRIES)) STOP else PLAIN_STEP_MS * fails
+        !vero -> if (Modo.stop(played, fails)) STOP else Modo.delayMs(mode, fails)
+        Vero.refusedForGood(refusals, refusedMs) || Vero.stop(played, fails, net) -> STOP
+        else -> Vero.delayMs(mode, fails, sinceOpenMs)
+    }
+}

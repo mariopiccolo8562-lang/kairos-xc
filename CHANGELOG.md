@@ -1,5 +1,38 @@
 # Novità di Kairos XC
 
+## 4.1.24 — prova (20 dicembre 2026)
+
+Il titolare: sulle stesse linee MirkoTeam e MaxPlayer vanno, la XC si blocca e fa la rotellina. I comportamenti messi a confronto, uno per uno.
+
+**Per tutte le TV** (erano difetti):
+- **Il canale parte subito**: l'avvio (anteprima e schermo intero) ha i suoi thread. Prima aspettava dietro alla guida TV, alle prove dei DNS, al
+  pannello e agli invii: con il fornitore lento anche 25 secondi di rotellina. La guida TV chiede una cosa alla volta, al massimo 4 + 4
+  secondi, lascia la richiesta se il cursore si sposta e non chiede niente mentre un canale si apre (`Turno`, `Epg.ask`).
+- **Limite di visioni del pannello**: si chiede mentre il canale parte, una volta per canale; se è un no il canale si ferma con la scritta del
+  pannello. Prima il canale aspettava la risposta, al primo OK e di nuovo al secondo (`Limite`).
+- **Server muto**: in diretta si lascia dopo 10 secondi, non 20 (8 dove erano già 8).
+- **Liste**: mai scaricate né riscritte mentre si guarda, a schermo intero o nel riquadro. Tolto il limite di 30 minuti; una parte già
+  cominciata si lascia a metà (restano i dati di prima) e si rifà nei menu (`Calma`).
+- **Prove dei DNS**: solo fuori dalla visione. Il DNS in uso si lascia solo se dice «no» due volte di fila: un server lento o un 403 solo non
+  bastano. Dal lettore il controllo parte dopo 3 «vietato» di fila sullo stesso canale, e non tiene fermo il canale.
+- **Anteprima**: riprova come lo schermo intero (`Riapri`). Prima al primo errore scriveva «Anteprima non disponibile», e se il server chiudeva
+  restava ferma sull'ultima immagine. Con `x.unico` = `off` chiude il suo collegamento prima che lo schermo intero apra il suo.
+- **App ripartita da sola**: la prima volta il canale non si incolpa («L'app si è riavviata da sola. Puoi riaprire il canale.»). Resta «non
+  disponibile» per mezz'ora solo se succede due volte sullo stesso canale in un'ora.
+- **Scorta**: tutta la diretta conta prima i secondi, con il freno se la memoria sta finendo (prima solo i due profili, e non con la tolleranza
+  ai cali né con la «Scorta»). Senza profilo, sulle chiavette e sui box in modalità leggera il tetto di memoria resta quello di prima.
+
+**Con «Come MirkoTeam» e «Come MaxPlayer», solo se il pannello manda `x.vero` = `on`** (spenta di serie: senza, tutto come nella 4.1.23; `Vero`):
+- il server chiude il TS: si richiede subito lo stesso indirizzo mentre va avanti la scorta. Una chiusura più corta della scorta non si vede;
+- errore: si riapre lo stesso indirizzo. Il formato (TS o HLS) è una scelta del pannello, non un rimedio;
+- per la rete non ci si ferma mai: MirkoTeam riapre subito, MaxPlayer dopo 2, 4, 8, 16 e 30 secondi, con la riga «Il canale non risponde:
+  riprovo da solo» (senza OK). Il messaggio con OK resta solo dopo 4 rifiuti del server (401, 403) di fila in almeno 20 secondi
+  («Collegamento rifiutato…») e, come prima, per un canale mai partito che la TV non sa leggere (decoder, formato);
+- l'anteprima apre il canale scelto, non la sua versione HD (resta la versione sotto solo per un 4K su una chiavetta che non lo decodifica).
+L'app dice al pannello `x.vero` = `on` oppure `off` tra le sue impostazioni: `on` solo se la voce è arrivata e c'è uno dei due profili.
+
+Contiene tutta la 4.1.23. Mai provata su una TV vera.
+
 ## 4.1.23 — prova (20 dicembre 2026)
 
 Correzioni trovate dalla revisione, tutte sulla TV in diretta con «Come MirkoTeam» e «Come MaxPlayer» tranne le ultime due.

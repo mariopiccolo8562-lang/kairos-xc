@@ -7,6 +7,8 @@ package com.kairos.xc
  * minuti quello di prima e si usa l'altro: le liste (e poi i canali) arrivano da lì. Solo in automatico e rotativo, come il
  * cambio di server del lettore. Una linea scaduta o sbagliata risponde (con auth 0): non fa cambiare server. Se non risponde
  * nessuno (TV senza rete) non si segna niente.
+ * 4.1.24: il server in uso si lascia solo se dice «no» due volte di fila; se è solo lento resta (vedi [Ans] e [pick]). Le prove di
+ * nascosto partono solo fuori dalla visione (Pulse); dal lettore solo dopo [DENY_REPEAT] rifiuti di fila sullo stesso canale.
  */
 object PortalReach {
     private const val BAD_MS = 30 * 60_000L
@@ -20,24 +22,59 @@ object PortalReach {
         return order.filter { !it.equals(current, true) }
     }
 
-    /** true se ha cambiato server; [probe] = il server risponde? (nei test si finge) */
-    fun ensure(p: Playlist, probe: (String) -> Boolean = { h -> ask(p, h) }, why: String = "liste"): Boolean {
+    /**
+     * 4.1.24: che cosa ha risposto il server alla domanda «fai entrare?». Prima c'erano solo sì e no, e un server lento contava come no:
+     * durante le partite player_api può essere lento, o rispondere una volta con una pagina d'errore, mentre i canali vanno benissimo,
+     * e la XC lasciava il DNS buono per una riserva per mezz'ora. [SLOW] = il collegamento si è aperto ma la risposta non è arrivata
+     * in tempo: il server c'è, non si segna giù.
+     */
+    enum class Ans { YES, NO, SLOW }
+
+    /** [code] e [text] = la risposta; [err] = l'errore di rete, null se ha risposto */
+    fun kind(code: Int, text: String, err: Throwable?): Ans = when {
+        err == null -> if (answers(code, text)) Ans.YES else Ans.NO
+        slow(err) -> Ans.SLOW
+        else -> Ans.NO
+    }
+
+    /** tempo scaduto in lettura (collegamento aperto, risposta che non arriva). Il collegamento che non si apre proprio resta un «no» */
+    fun slow(e: Throwable): Boolean = e is java.net.SocketTimeoutException && !(e.message ?: "").contains("connect", ignoreCase = true)
+
+    /** pausa fra le due domande al server in uso */
+    const val AGAIN_MS = 3_000L
+    /** rifiuti di fila su un canale (401, 403, 451 prima dell'immagine) prima di chiedere al server se fa ancora entrare */
+    const val DENY_REPEAT = 3
+    fun repeated(denials: Int): Boolean = denials >= DENY_REPEAT
+
+    /**
+     * La regola, senza rete (PortalReachTest): riserva a cui passare, oppure null = si resta dove si è. Il server in uso [cur] si lascia
+     * solo se dice «no» due volte di fila ([pause] fra le due): un «no» solo, o un server lento, non bastano. Poi la prima riserva di
+     * [others] non in pausa ([bad]) che risponde «sì». [stop] = nel frattempo è cominciata una visione: si lascia perdere.
+     */
+    fun pick(cur: String, others: List<String>, probe: (String) -> Ans, pause: () -> Unit, stop: () -> Boolean = { false }, bad: (String) -> Boolean = { false }): String? {
+        if (probe(cur) != Ans.NO || stop()) return null
+        pause()
+        if (stop() || probe(cur) != Ans.NO) return null
+        for (c in others) {
+            if (stop()) return null
+            if (bad(c)) continue
+            if (probe(c) == Ans.YES) return c
+        }
+        return null
+    }
+
+    /** true se ha cambiato server; [probe] = che cosa risponde il server (nei test si finge); [stop] vedi [pick] */
+    fun ensure(p: Playlist, probe: (String) -> Ans = { h -> ask(p, h) }, why: String = "liste", stop: () -> Boolean = { false }): Boolean {
         if (p.mode != "auto" && p.mode != "rot") return false
         if (p.xt == null) return false
         val cands = Portals.cands(p)
         if (cands.size < 2) return false
         val cur = Portals.host(p)
-        if (probe(cur)) return false
-        for (c in others(p.mode, cands, cur, Store.code)) {
-            if (Portals.isBad(c)) continue
-            if (probe(c)) {
-                Portals.markBad(cur, BAD_MS)
-                Store.setPortalChoice(p.id, c)
-                note(p.id, why)
-                return true
-            }
-        }
-        return false
+        val to = pick(cur, others(p.mode, cands, cur, Store.code), probe, { try { Thread.sleep(AGAIN_MS) } catch (_: InterruptedException) {} }, stop, { Portals.isBad(it) }) ?: return false
+        Portals.markBad(cur, BAD_MS)
+        Store.setPortalChoice(p.id, to)
+        note(p.id, why)
+        return true
     }
 
     /**
@@ -85,14 +122,14 @@ object PortalReach {
     }
 
     /** il DNS [host] fa entrare questa lista? (usato da [PortalBack]) */
-    fun answersFor(p: Playlist, host: String): Boolean = ask(p, host)
+    fun answersFor(p: Playlist, host: String): Boolean = ask(p, host) == Ans.YES
 
-    private fun ask(p: Playlist, host: String): Boolean {
-        val x = p.xt ?: return true
+    private fun ask(p: Playlist, host: String): Ans {
+        val x = p.xt ?: return Ans.YES
         return try {
             val r = Http.text("$host/player_api.php?username=${Playlist.enc(x.second)}&password=${Playlist.enc(x.third)}", connectMs = 7_000, readMs = 12_000)
-            answers(r.code, r.text)
-        } catch (_: Exception) { false }
+            kind(r.code, r.text, null)
+        } catch (e: Exception) { kind(0, "", e) }
     }
 }
 

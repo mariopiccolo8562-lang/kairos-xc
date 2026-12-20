@@ -228,7 +228,12 @@ abstract class BaseActivity : Activity() {
         if (!App.isPlayer(this)) Remote.idle()
         Debt.show(this) // avviso del debito, se il pannello lo ha acceso per questo cliente
         // 4.0.6: l'app è appena ripartita da sola perché un canale l'aveva piantata: il cliente legge che il canale non è disponibile
-        if (needsActive && !App.isPlayer(this) && !isFinishing) Unavail.takeMessage()?.let { n -> Ui.dialog(this, "Canale non disponibile", "Il canale «$n» non è disponibile in questo momento.\nProva un altro canale.") }
+        // 4.1.24: la prima volta il canale non si incolpa: una riga che non chiede OK e il canale si può riaprire (Unavail.twice)
+        if (needsActive && !App.isPlayer(this) && !isFinishing) {
+            val n = Unavail.takeMessage()
+            if (n != null) Ui.dialog(this, "Canale non disponibile", "Il canale «$n» non è disponibile in questo momento.\nProva un altro canale.")
+            else if (Unavail.takeRestart()) Ui.toast(Unavail.RESTARTED)
+        }
     }
 
     override fun onPause() {

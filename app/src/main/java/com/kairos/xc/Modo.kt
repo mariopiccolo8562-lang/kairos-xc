@@ -14,6 +14,9 @@ package com.kairos.xc
  *
  * Il profilo si riconosce dalle voci che il pulsante del pannello manda già (il segno del pulsante non arriva all'app).
  * Film, serie e le TV con un altro profilo restano come prima. Logica pura, provata in ModoTest.
+ *
+ * 4.1.24: con la voce «x.vero» del pannello le righe «errore» e «Canale non disponibile» diventano quelle delle due app vere (stesso
+ * indirizzo, mai fermi per la rete: vedi [Vero]); la regola per riaprire, comune al riquadro dell'anteprima, è in [Riapri].
  */
 object Modo {
     const val OFF = 0

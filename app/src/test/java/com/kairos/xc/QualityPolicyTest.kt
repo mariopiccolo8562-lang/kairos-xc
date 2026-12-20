@@ -182,6 +182,18 @@ class QualityPolicyTest {
         assertNull(QualityPolicy.previewQ(3, listOf(2 to true)))
     }
 
+    /** 4.1.24 «x.vero»: nel riquadro il canale scelto, come nelle altre app */
+    @Test
+    fun anteprimaSulCanaleScelto() {
+        val sisters = listOf(3 to false, 2 to false, 1 to false)
+        assertNull("FHD scelto: resta FHD", QualityPolicy.previewQ(3, sisters, chosen = true, weak = false))
+        assertNull("4K scelto su una TV che lo regge", QualityPolicy.previewQ(4, sisters, chosen = true, weak = false))
+        assertNull("FHD anche sulla chiavetta da 1 GB", QualityPolicy.previewQ(3, sisters, chosen = true, weak = true))
+        assertEquals("4K su una chiavetta che non lo decodifica: la versione sotto, come prima", 2, QualityPolicy.previewQ(4, sisters, chosen = true, weak = true))
+        // voce spenta: tutto come prima
+        for (weak in listOf(true, false)) for (q in 1..4) assertEquals(QualityPolicy.previewQ(q, sisters), QualityPolicy.previewQ(q, sisters, chosen = false, weak = weak))
+    }
+
     @Test
     fun tettoVideoScelto() {
         assertEquals(4, QualityPolicy.settingQ("auto"))

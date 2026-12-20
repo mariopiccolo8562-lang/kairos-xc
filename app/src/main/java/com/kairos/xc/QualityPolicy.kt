@@ -122,4 +122,12 @@ object QualityPolicy {
         if (lower.isEmpty()) return null
         return lower.filter { it <= 2 }.maxOrNull() ?: lower.minOrNull()
     }
+
+    /**
+     * 4.1.24, con «x.vero» ([chosen]): l'anteprima apre il canale scelto, come MirkoTeam e MaxPlayer, e al 2° OK lo schermo intero
+     * resta su quello. Prima un FHD partiva nella sua versione HD: sulla stessa linea la XC e l'altra app potevano mostrare due flussi
+     * diversi. Resta la versione sotto solo per un 4K su una chiavetta che non lo decodifica ([weak]: 1 GB, «Leggerissima»)
+     */
+    fun previewQ(q0: Int, available: List<Pair<Int, Boolean>>, chosen: Boolean, weak: Boolean): Int? =
+        if (chosen && !(weak && q0 >= 4)) null else previewQ(q0, available)
 }

@@ -418,6 +418,9 @@ object Panel {
         return try { android.util.Base64.decode(s.substring(i + 8), android.util.Base64.DEFAULT).takeIf { it.size > 100 } } catch (_: IllegalArgumentException) { null }
     }
 
+    /** l'abbonamento ha un limite di visioni contemporanee: solo allora [stream] chiede qualcosa al pannello */
+    fun streamLimited(): Boolean = (state?.account?.maxStreams ?: 0) > 0
+
     /** limite di visioni contemporanee: null = si può guardare, altrimenti il messaggio */
     fun stream(state: String, title: String): String? {
         val acc = this.state?.account ?: return null

@@ -205,6 +205,7 @@ class LiveActivity : BaseActivity() {
         Sync.unlisten(syncL)
         App.main.removeCallbacks(loadCatR)
         App.main.removeCallbacks(previewR)
+        pvQuiet()
         releaseVideo()
         chAdapter.swap(null)
     }
@@ -319,6 +320,8 @@ class LiveActivity : BaseActivity() {
         // Stesso canale ritrovato dopo un aggiornamento dell'elenco: si aggiorna solo il suo numero interno.
         if (previewId != 0L && curRow?.s("k") == previewK) previewId = curRow?.l("_id") ?: previewId
         previewHint()
+        // 4.1.24: il cursore si è spostato: la guida chiesta per il canale di prima non serve più (non quando sopra c'è lo schermo intero, che ha la sua)
+        if (!stopped && !grown) Epg.drop()
         App.main.removeCallbacks(previewR)
         App.main.postDelayed(previewR, 180)
     }
@@ -371,14 +374,12 @@ class LiveActivity : BaseActivity() {
         // senza server Xtream resta la guida XMLTV (se è stata letta): si riconosce il canale dall'id della guida o dal nome
         if ((p?.xt == null || sid.isEmpty()) && Store.epgBuiltAt <= 0L) { nowDesc.text = "Guida TV non disponibile per questo canale."; return }
         val pos = curPos
-        net {
-            if (curRow !== r) return@net // già passati a un altro canale
-            val list = Epg.get(p, sid, 4, r.s("epg"), r.s("name"))
-            ui {
-                if (curRow !== r || isFinishing) return@ui
-                showEpg(list)
-                chAdapter.notifyItemChanged(pos)
-            }
+        // 4.1.24: una richiesta alla volta e su un thread suo, mai mentre un canale si sta aprendo ([Epg.ask]). Prima ogni canale toccato
+        // dal cursore occupava per 10 + 15 secondi uno dei due thread da cui partiva anche l'anteprima
+        Epg.ask(p, sid, 4, r.s("epg"), r.s("name")) { list ->
+            if (curRow !== r || isFinishing) return@ask // già passati a un altro canale
+            showEpg(list)
+            chAdapter.notifyItemChanged(pos)
         }
     }
 
@@ -399,6 +400,84 @@ class LiveActivity : BaseActivity() {
     /** il video parte solo quando il cliente lo chiede: scorrere la lista resta leggero anche sulle chiavette vecchie */
     private fun previewOn(): Boolean = Store.preview != "off"
 
+    /* 4.1.24: il riquadro riprova con la stessa regola dello schermo intero ([Riapri]). Prima al primo errore scriveva «Anteprima non
+       disponibile», e se il server chiudeva il flusso restava fermo sull'ultima immagine, senza rotellina */
+    private var pvFails = 0
+    private var pvPlayed = false
+    private var pvGood = 0
+    private var pvWait = false
+    private var pvOpenAt = 0L
+    private var pvBufAt = 0L
+    private var pvRefN = 0
+    private var pvRefAt = 0L
+    private fun pvMono(): Long = android.os.SystemClock.elapsedRealtime()
+    private val pvRetryR = Runnable { pvOpen() }
+    private val pvTick = object : Runnable { override fun run() { pvCheck(); App.main.postDelayed(this, 1_000) } }
+
+    /** niente più tentativi né controlli in programma per il riquadro */
+    private fun pvQuiet() {
+        pvWait = false
+        App.main.removeCallbacks(pvRetryR)
+        App.main.removeCallbacks(pvTick)
+    }
+
+    /** apre (o riapre) nel riquadro l'indirizzo dell'anteprima */
+    private fun pvOpen() {
+        pvWait = false
+        val p = player ?: return
+        if (previewId == 0L || grown || handoff || isFinishing || previewUrl.isEmpty()) return
+        pvOpenAt = pvMono(); pvBufAt = 0L
+        p.setMediaItem(Players.item(previewUrl))
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    /** una volta al secondo mentre il riquadro va: la visione buona azzera i tentativi; fermo in caricamento senza errore = si riapre */
+    private fun pvCheck() {
+        val p = player ?: return
+        if (previewId == 0L || grown || handoff || pvWait) return
+        if (p.isPlaying) {
+            pvBufAt = 0L
+            if (++pvGood >= Modo.GOOD_SEC) { pvPlayed = true; pvFails = 0; pvRefN = 0 }
+            return
+        }
+        pvGood = 0
+        if (p.playbackState != Player.STATE_BUFFERING || !p.playWhenReady) { pvBufAt = 0L; return }
+        val now = pvMono()
+        if (pvBufAt == 0L) pvBufAt = now
+        if (now - pvBufAt >= Modo.waitMs(if (Players.isHls(previewUrl)) "hls" else "ts")) pvFail(net = true, refused = false)
+    }
+
+    /** il flusso del riquadro si è chiuso, ha dato errore o è fermo: si riapre lo stesso indirizzo, oppure «Anteprima non disponibile».
+     *  [net] = guaio di rete; [refused] = rifiuto chiaro del server (401, 403) */
+    private fun pvFail(net: Boolean, refused: Boolean) {
+        val p = player ?: return
+        if (previewId == 0L || grown || handoff || pvWait || isFinishing) return
+        pvFails++; pvGood = 0; pvBufAt = 0L
+        val now = pvMono()
+        if (refused) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
+        val wait = Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails, net, now - pvOpenAt, pvRefN, now - pvRefAt)
+        if (wait == Riapri.STOP) {
+            pvQuiet()
+            try { p.stop() } catch (_: Exception) {}
+            // niente più in onda: il pannello e la scritta sul riquadro lo sanno
+            if (previewId != 0L) Pulse.watch(null)
+            previewId = 0
+            failedK = previewK
+            Players.previewing = false
+            Players.openEnd()
+            pview?.visibility = View.INVISIBLE
+            pspin.visibility = View.GONE
+            hint("Anteprima non disponibile · " + key() + ": schermo intero")
+            return
+        }
+        pvWait = true
+        try { p.stop() } catch (_: Exception) {} // il collegamento di prima si chiude prima di riaprire
+        pspin.visibility = View.VISIBLE
+        App.main.removeCallbacks(pvRetryR)
+        App.main.postDelayed(pvRetryR, wait)
+    }
+
     private fun startVideo() {
         if (!previewOn() || isFinishing) return
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
@@ -410,28 +489,30 @@ class LiveActivity : BaseActivity() {
         previewId = id
         failedK = ""
         Players.previewing = true // niente lavori di fondo (liste, APK) finché il riquadro va
+        Players.openStart() // 4.1.24: finché il canale si apre la guida TV non chiede niente al fornitore
         previewK = r.s("k")
         previewName = r.s("name")
         previewLabel = (if (r.l("num") > 0) r.l("num").toString() + " · " else "") + r.s("name")
         val my = ++videoSeq
         pspin.visibility = View.VISIBLE
         hint(key() + " · schermo intero")
-        net {
+        // 4.1.24 «x.vero»: nel riquadro il canale scelto, non la sua versione HD (vedi QualityPolicy.previewQ)
+        val chosen = Vero.now()
+        val weak = App.tiny || App.max || Line.device() == "D"
+        // 4.1.24: thread dell'avvio dei canali ([chan]). Prima era quello della guida TV, delle prove dei DNS e degli invii al pannello
+        chan {
             // canali FHD e 4K: la versione HD dello stesso canale se la playlist ne ha (niente HEVC: pesa di più da decodificare),
             // altrimenti la più leggera; i canali HD e SD restano come sono
             val light = try {
                 val vs = Db.variants(r)
-                QualityPolicy.previewQ(Quality.rank(r.s("name")), vs.map { it.q to it.hevc })?.let { q -> vs.firstOrNull { it.q == q && !it.hevc } }
+                QualityPolicy.previewQ(Quality.rank(r.s("name")), vs.map { it.q to it.hevc }, chosen, weak)?.let { q -> vs.firstOrNull { it.q == q && !it.hevc } }
             } catch (_: Exception) { null }
             val url = light?.let { Db.one("live", it.id) }?.let { Play.liveUrls(it).firstOrNull() } ?: full
             // VPN «sempre attiva»: anche l'anteprima passa dalla VPN. 3.5.0: senza VPN niente anteprima (si riaccende da sola)
-            if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; pspin.visibility = View.GONE; idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@net }
-            if (my != videoSeq) return@net // nel frattempo si è passati a un altro canale
-            // limite di visioni contemporanee del pannello: l'anteprima è una visione come le altre
-            val block = Panel.stream("live", r.s("name"))
+            if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@chan }
+            if (my != videoSeq) return@chan // nel frattempo si è passati a un altro canale
             ui {
                 if (isFinishing || my != videoSeq || previewK != r.s("k")) return@ui
-                if (block != null) { previewId = 0; Players.previewing = false; pspin.visibility = View.GONE; idleHint(); Ui.toast(block); return@ui }
                 // 4.1.23: il pannello ha cambiato la scorta: il lettore del riquadro si rifà (al 2° OK è lui lo schermo intero)
                 if (player != null && pvSig != Players.bufSig()) releaseVideo()
                 val p = player ?: Players.build(this, true, preview = true).also { pl ->
@@ -446,42 +527,44 @@ class LiveActivity : BaseActivity() {
                     pl.addListener(object : Player.Listener {
                         override fun onPlaybackStateChanged(state: Int) {
                             if (previewId == 0L || grown) return
-                            pspin.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+                            pspin.visibility = if (state == Player.STATE_BUFFERING || pvWait) View.VISIBLE else View.GONE
+                            // 4.1.24: il server ha chiuso il flusso: si riapre (prima il riquadro restava sull'ultima immagine)
+                            if (state == Player.STATE_ENDED) pvFail(net = true, refused = false)
                         }
-                        // il riquadro non insiste: lo schermo intero ha il recupero automatico completo
-                        override fun onRenderedFirstFrame() { previewShown = true }
+                        override fun onRenderedFirstFrame() { previewShown = true; Players.openEnd() }
                         override fun onPlayerError(error: PlaybackException) {
                             if (grown) return // a schermo intero ci pensa la sua schermata
-                            try { pl.stop() } catch (_: Exception) {}
-                            // niente più in onda: il pannello e la scritta sul riquadro lo sanno
-                            if (previewId != 0L) Pulse.watch(null)
-                            previewId = 0
-                            failedK = previewK
-                            Players.previewing = false
-                            pview?.visibility = View.INVISIBLE
-                            pspin.visibility = View.GONE
-                            hint("Anteprima non disponibile · " + key() + ": schermo intero")
+                            // 4.1.24: come lo schermo intero, si riprova ([Riapri]); «Anteprima non disponibile» solo quando lì ci sarebbe il messaggio
+                            pvFail(Vero.network(error.errorCode), error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED)
                         }
                     })
                 }
                 pview?.visibility = View.VISIBLE
                 Pulse.watch(Pulse.Watch("live", "", r.s("name"), r.s("k"), "", r.s("pl")))
                 previewUrl = url; previewShown = false
-                Solid.liveTs = if (Remote.solid() && PvLend.on() && !Players.isHls(url)) url else ""; Solid.joins = 0 // prima di aprire: la tolleranza vale già dall'anteprima
+                Solid.liveTs = if ((Remote.solid() || chosen) && PvLend.on() && !Players.isHls(url)) url else ""; Solid.joins = 0 // prima di aprire: la tolleranza vale già dall'anteprima
                 previewPlayId = if (url == full) id else light?.id ?: id
-                p.setMediaItem(Players.item(url))
-                p.prepare()
-                p.playWhenReady = true
+                pvFails = 0; pvPlayed = false; pvGood = 0; pvRefN = 0
+                App.main.removeCallbacks(pvRetryR)
+                pvOpen()
+                App.main.removeCallbacks(pvTick)
+                App.main.postDelayed(pvTick, 1_000)
+                // 4.1.24: il limite di visioni del pannello si chiede adesso, a canale già partito: l'anteprima è una visione come le
+                // altre, ma non aspetta più la risposta. Se è un no il riquadro si ferma con la scritta del pannello
+                val k = r.s("k")
+                Limite.ask(k, "live", r.s("name")) { no -> if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); Ui.toast(no) } }
             }
         }
     }
 
     private fun stopVideo() {
         videoSeq++
+        pvQuiet()
         if (previewId != 0L) Pulse.watch(null)
         previewId = 0
         previewUrl = ""
         Players.previewing = false
+        Players.openEnd()
         player?.let { try { it.stop(); it.clearMediaItems() } catch (_: Exception) {} }
         pview?.visibility = View.INVISIBLE
         pspin.visibility = View.GONE
@@ -518,6 +601,10 @@ class LiveActivity : BaseActivity() {
         val keep = fromPv && target == PlayerActivity::class.java && !App.lite && !App.tiny && !App.max && Line.device() != "D" && PvHandoff.twoVideosOk(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         if (keep) {
             handoff = true
+            // 4.1.24: il collegamento dell'anteprima si chiude PRIMA che lo schermo intero apra il suo (linee con un solo collegamento:
+            // per 3 secondi erano due). Il riquadro resta con l'ultima immagine finché lo schermo intero mostra la sua
+            pvQuiet()
+            try { player?.stop() } catch (_: Exception) {}
             Players.onFullReady = { App.main.post { handoffEnd() } }
             App.main.removeCallbacks(handoffR); App.main.postDelayed(handoffR, HANDOFF_MS)
         } else {
@@ -541,6 +628,7 @@ class LiveActivity : BaseActivity() {
         if (!PvLend.ok(PvLend.on(), previewId != 0L && previewK == k, Remote.engine("live"), previewUrl, p.playbackState)) return false
         videoSeq++
         grown = true
+        pvQuiet() // 4.1.24: da qui riapre lo schermo intero, non il riquadro
         Players.previewing = false
         PvLend.lend(PvLend.Loan(p, id, previewPlayId, previewUrl, { previewShown }) {
             // lo schermo intero ha il suo lettore o si è chiuso: quello dell'anteprima si libera (il pannello lo sa già da lì)
