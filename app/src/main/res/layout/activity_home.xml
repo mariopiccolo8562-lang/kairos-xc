@@ -302,6 +302,11 @@
             </LinearLayout>
                 <View android:id="@+id/chiediDot" android:layout_width="12dp" android:layout_height="12dp" android:layout_gravity="top|right" android:layout_margin="4dp" android:background="@drawable/dot_red" android:visibility="gone" />
             </FrameLayout>
+            <!-- 4.1.25: «Area riservata» anche qui, accanto a SETTINGS (resta in Impostazioni); c'è solo se il pannello non l'ha spenta ([Area.on]) -->
+            <LinearLayout android:id="@+id/area" style="@style/HomeTile" android:contentDescription="AREA RISERVATA" android:visibility="gone">
+                <ImageView style="@style/HomeTileIcon" android:src="@drawable/hi_area" />
+                <TextView style="@style/HomeTileLabel" android:text="AREA&#10;RISERVATA" android:singleLine="false" android:maxLines="2" android:gravity="center" android:textSize="8sp" android:lineSpacingMultiplier="0.9" android:layout_marginTop="1dp" />
+            </LinearLayout>
             <LinearLayout android:id="@+id/settings" style="@style/HomeTile" android:contentDescription="SETTINGS">
                 <ImageView style="@style/HomeTileIcon" android:src="@drawable/hi_settings" />
                 <TextView style="@style/HomeTileLabel" android:text="SETTINGS" />

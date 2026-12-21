@@ -47,4 +47,18 @@ class AreaRulesTest {
         assertEquals(setOf("Db.kt", "AreaActivity.kt", "DetailActivity.kt"), area)
         for (f in src.listFiles()!!) for (l in f.readLines()) if (Regex("FROM (live|vod|series) ").containsMatchIn(l) && f.name != "Db.kt") assertTrue(f.name + ": " + l.trim(), l.contains("adult = 0"))
     }
+
+    /** 4.1.25: il PIN è di 4 cifre e il campo non ne accetta di più (prima se ne potevano scrivere quante si voleva) */
+    @Test fun pinDiQuattroCifre() {
+        assertEquals(4, AreaRules.PIN_LEN); assertEquals(AreaRules.PIN_LEN, AreaRules.DEFAULT.length)
+        assertNotNull(AreaRules.pinError("12345")); assertNotNull(AreaRules.pinError("123")); assertNull(AreaRules.pinError("2580"))
+        val src = java.io.File("src/main/java/com/kairos/xc")
+        assertEquals("i tre campi del PIN hanno il limite", 3, Regex("max = AreaRules\\.PIN_LEN").findAll(java.io.File(src, "Area.kt").readText()).count())
+        assertTrue(java.io.File(src, "Ui.kt").readText().contains("InputFilter.LengthFilter(max)"))
+        // l'icona nella Home apre la stessa strada delle Impostazioni (con il PIN) e c'è solo se l'area è accesa
+        val home = java.io.File(src, "HomeActivity.kt").readText()
+        assertTrue(home.contains("R.id.area).setOnClickListener { Area.enter(this) }")); assertTrue(home.contains("R.id.area).visibility = if (Area.on()) View.VISIBLE else View.GONE"))
+        val lay = java.io.File("src/main/res/layout/activity_home.xml").readText()
+        assertTrue("accanto a SETTINGS, e nasce nascosta", lay.indexOf("@+id/area\"") in 1 until lay.indexOf("@+id/settings\"")); assertTrue(lay.contains("android:contentDescription=\"AREA RISERVATA\" android:visibility=\"gone\""))
+    }
 }

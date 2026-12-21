@@ -1,5 +1,6 @@
 package com.kairos.xc
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,5 +34,22 @@ class UnavailTest {
 
     @Test fun testoChiaro() {
         assertTrue(Unavail.MSG.contains("non disponibile") && Unavail.MSG.contains("Prova un altro canale"))
+    }
+
+    /** 4.1.25: la schermata «CANALE NON DISPONIBILE» c'è solo in diretta e solo per i messaggi che dicono che il canale non va */
+    @Test fun schermataSoloPerIlCanaleCheNonVa() {
+        for (t in listOf(Unavail.MSG, Unavail.MSG + "\n(OK per riprovare)", GiveUp.FINAL_LIVE, "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale.", "Canale non più disponibile: scegline un altro."))
+            { assertTrue(t, Unavail.screen(true, t)); assertFalse("film e serie: resta il testo", Unavail.screen(false, t)) }
+        for (t in listOf(GiveUp.FINAL_VOD, "Connessione assente.\nLa visione riprende da sola appena torna la rete.", "Indirizzo del canale non valido.", VpnGate.BLOCKED_MSG, NetPolicy.CLEAR_MSG, Film.text(40), ""))
+            assertFalse(t, Unavail.screen(true, t))
+    }
+
+    @Test fun consiglioInPiccoloSenzaRipetereIlTitolo() {
+        assertEquals(listOf("Prova un altro canale.", "(OK per riprovare)"), Unavail.hint(Unavail.MSG + "\n(OK per riprovare)"))
+        assertEquals(listOf("Scegli un altro canale, oppure premi OK per riprovare."), Unavail.hint(GiveUp.FINAL_LIVE))
+        assertEquals(listOf("Scegline un altro."), Unavail.hint("Canale non più disponibile: scegline un altro."))
+        assertEquals(emptyList<String>(), Unavail.hint("Canale non disponibile")); assertEquals(emptyList<String>(), Unavail.hint(""))
+        assertEquals("mai più di tre righe", 3, Unavail.hint("a\nb\nc\nd\ne").size)
+        assertEquals("CANALE NON DISPONIBILE", UnavailView.TITLE)
     }
 }

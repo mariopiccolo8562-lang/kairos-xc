@@ -119,7 +119,7 @@ object Ui {
         } catch (_: Throwable) {}
     }
 
-    fun input(a: Activity, title: String, hint: String, numeric: Boolean, initial: String = "", secret: Boolean = false, onOk: (String) -> Unit) {
+    fun input(a: Activity, title: String, hint: String, numeric: Boolean, initial: String = "", secret: Boolean = false, max: Int = 0, onOk: (String) -> Unit) {
         if (a.isFinishing) return
         val e = EditText(a)
         e.hint = hint
@@ -128,6 +128,7 @@ object Ui {
         e.setTextColor(androidx.core.content.ContextCompat.getColor(a, R.color.text))
         e.setHintTextColor(androidx.core.content.ContextCompat.getColor(a, R.color.dim))
         if (numeric) e.inputType = if (secret) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD else InputType.TYPE_CLASS_NUMBER
+        if (max > 0) e.filters = arrayOf<android.text.InputFilter>(android.text.InputFilter.LengthFilter(max)) // 4.1.25: il PIN non accetta più di [max] cifre
         val box = LinearLayout(a)
         val pad = dp(a, 20)
         box.setPadding(pad, dp(a, 8), pad, 0)
