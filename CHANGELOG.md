@@ -1,5 +1,24 @@
 # Novità di Kairos XC
 
+## 4.1.25 — prova, solo per le TV scelte dal titolare (21 dicembre 2026; il titolare: «fai tutto e la xc di prova per me»)
+
+Il titolare, su due clienti con un blocco al minuto su un film e su una serie, Wi-Fi ottimo: «cercare di avere una stabilità maggiore anche se
+il server possa emettere un flusso non efficace al massimo».
+
+**«Film stabili» (`x.film`), spenta finché non la accende il pannello** (`Film.kt`, `FilmTest`):
+- Film e serie non hanno un profilo: dopo un blocco ripartivano con 6-12 secondi di video da parte. Se il film arriva appena più piano di
+  quanto si guarda, quei secondi durano un minuto e il blocco torna. Con la voce accesa, durante il blocco si misura quanto film arriva e si
+  riparte con la scorta che serve per guardare una decina di minuti (da 10 secondi a un minuto). A video c'è la percentuale; OK fa
+  ripartire subito. Sono meno pause, più lunghe: nessuna app può far arrivare il film più in fretta.
+- Il lettore di film e serie può tenere da parte più video (fino a due minuti e mezzo, 128 MB dove la memoria c'è), con il freno sulla
+  memoria che ha già la diretta (`SafeLoad`).
+
+**Per tutte le TV con questa versione** (solo una misura, non cambia la visione):
+- Nei film e nelle serie la riga del blocco porta al pannello i Mbps ricevuti durante il blocco (`bw`) e quelli che servivano per non
+  fermarsi (`br`): il pannello può dire se il film arrivava più piano di quanto serve (`FilmMeter` conta i byte arrivati al lettore).
+
+Con la voce spenta film e serie fanno come nella 4.1.24. I canali in diretta non cambiano.
+
 ## 4.1.24 — per tutti i clienti (20 dicembre 2026; il titolare: «manda aggiornamento della xc a tutti»)
 
 Contiene tutte le prove dalla 4.1.20 alla 4.1.23. «Come le app vere» (`x.vero`) resta spenta finché non la accende il pannello.

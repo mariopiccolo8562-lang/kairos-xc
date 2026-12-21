@@ -143,6 +143,14 @@ object Players {
         return SafeLoad(a, b, cap, b.mb shl 20) { App.memTight }
     }
 
+    /** 4.1.25 «Film stabili»: scorta di film e serie con il tetto di [Film.capMb]; se Android dice che la memoria sta finendo non si carica
+     *  oltre la misura di prima ([SafeLoad]) */
+    private fun filmLoad(b: Buf): DefaultLoadControl {
+        val free = try { (App.I.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { m -> android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) } }.let { if (it.lowMemory) 0 else (it.availMem shr 20).toInt() } } catch (_: Throwable) { 0 }
+        val cap = Film.capMb(b.mb, (Runtime.getRuntime().maxMemory() shr 20).toInt(), free, App.memTight)
+        return SafeLoad(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), b, cap, b.mb shl 20) { App.memTight }
+    }
+
     /** memoria della scorta del lettore in diretta con la «tolleranza ai cali» (riempimento dolce, [Solid.slow]) */
     @Volatile var alloc: DefaultAllocator? = null
     @Volatile var allocCap = 0L
@@ -291,6 +299,8 @@ object Players {
             // 4.1.24: tutta la diretta conta prima i secondi, con il freno sulla memoria (prima solo i due profili, e non con la tolleranza
             // ai cali né con la «Scorta»). Con quelle due la memoria in uso serve al riempimento dolce ([keep])
             if (live) safeLoad(b, keep = solid || stabS > 0, raise = raise)
+            // 4.1.25 «Film stabili» (x.film): più film da parte, con il freno sulla memoria della diretta; spenta, tutto come prima
+            else if (Film.now()) filmLoad(Film.buf(b, App.tiny))
             else DefaultLoadControl.Builder()
                 // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
                 .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)
@@ -332,7 +342,7 @@ object Players {
             selector.setParameters(selector.buildUponParameters().setMaxVideoSize(cap.first, cap.second).setMaxVideoBitrate(maxQualityBitrate(quality, net)))
         }
         val p = ExoPlayer.Builder(ctx, renderers)
-            .setBandwidthMeter(if (preview) meter else WifiWatch.CapMeter(meter)) // 4.0.0: tetto del Wi-Fi debole, senza ricaricare
+            .setBandwidthMeter(if (preview) meter else FilmMeter(WifiWatch.CapMeter(meter))) // 4.0.0: tetto del Wi-Fi debole, senza ricaricare; 4.1.25: si contano i byte arrivati ([FilmMeter])
             .setTrackSelector(selector)
             .setLoadControl(load)
             .setMediaSourceFactory(factory)
