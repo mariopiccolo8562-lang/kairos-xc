@@ -31,6 +31,11 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (process.env.CASI === 'opzioni' && /\/hs\d+\.ts$/.test(u.pathname)) { s.writeHead(200, { 'Content-Type': 'video/mp2t' }); return s.end(readFileSync(u.pathname.split('/').pop())); }
   const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1));
   const ch = u.pathname.split('/').pop().split('.')[0];
+  if (process.env.CASI === 'lento' && f === 'v.mp4') { // film che arriva più piano di quanto si guarda: 8 secondi subito, poi 0,8 secondi di film al secondo
+    const d = readFileSync('lungo.mp4'), r = /bytes=(\d+)-/.exec(q.headers.range || ''), from = r ? +r[1] : 0, sec = d.length / 600, step = Math.floor(sec * 0.8); let o = Math.min(d.length, from + Math.floor(sec * 8));
+    s.writeHead(r ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - from, ...(r ? { 'Content-Range': `bytes ${from}-${d.length - 1}/${d.length}` } : {}) });
+    s.write(d.subarray(from, o));
+    const it = setInterval(() => { if (o >= d.length || s.destroyed) { clearInterval(it); return s.end(); } s.write(d.subarray(o, Math.min(o + step, d.length))); o += step; }, 1000); q.on('close', () => clearInterval(it)); return; }
   if (process.env.CASI === 'vero' && f === 'v.ts') { // 41 = il server chiude ogni 12 s; 42 = «occupato» (503) per i primi 20 s; 43 = la prima volta tace dopo 20 s
     if (/m3u8$/.test(u.pathname)) { s.writeHead(404); return s.end(); }
     globalThis.vv = globalThis.vv || {}; let st = vv[ch]; if (!st || Date.now() - st.last > 90000) st = vv[ch] = { n: 0, t0: Date.now() }; st.n++; st.last = Date.now();
