@@ -19,6 +19,14 @@ il server possa emettere un flusso non efficace al massimo».
 
 Con la voce spenta film e serie fanno come nella 4.1.24. I canali in diretta non cambiano.
 
+**Per tutte le TV con questa versione** (il titolare, la stessa sera):
+- **PIN dell'Area riservata**: il campo accetta solo 4 cifre («fa inserire numeri all'infinito, no solo 4 come dovrebbe essere il PIN»).
+- **Area riservata nella Home**: icona in basso a destra, accanto a SETTINGS; apre la stessa strada delle Impostazioni, con il PIN. C'è
+  solo se il pannello non l'ha spenta e mai nel profilo bambini. La voce in Impostazioni resta.
+- **Schermata «CANALE NON DISPONIBILE»** (`UnavailView`): quando un canale in diretta non va, al posto del riquadro di testo su fondo
+  nero c'è una schermata animata con la scritta KAIROS in una cornice luminosa e la scritta rossa; sotto, in piccolo, il consiglio di
+  prima. Disegnata dall'app, senza immagini né video. Film, serie e gli altri messaggi restano come sono.
+
 ## 4.1.24 — per tutti i clienti (20 dicembre 2026; il titolare: «manda aggiornamento della xc a tutti»)
 
 Contiene tutte le prove dalla 4.1.20 alla 4.1.23. «Come le app vere» (`x.vero`) resta spenta finché non la accende il pannello.

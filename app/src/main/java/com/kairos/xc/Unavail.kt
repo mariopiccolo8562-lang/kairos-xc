@@ -23,6 +23,18 @@ object Unavail {
     const val SHOW_MS = 3 * 60_000L
     const val MSG = "Canale non disponibile in questo momento.\nProva un altro canale."
 
+    /** 4.1.25: questo messaggio del lettore dice che il canale non va? Solo in diretta: allora al posto del riquadro di testo c'è la
+     *  schermata [UnavailView]. Gli altri messaggi (VPN, blocco del pannello, internet di casa assente, film) restano come sono */
+    fun screen(live: Boolean, text: String): Boolean =
+        live && (text.startsWith("Canale non disponibile") || text.startsWith("Il canale non risponde") || text.startsWith("Canale non più disponibile"))
+
+    /** il consiglio da scrivere in piccolo sotto la scritta rossa: il messaggio senza la prima riga, che la schermata dice già */
+    fun hint(text: String): List<String> {
+        val l = text.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+        val rest = if (l.size > 1) l.drop(1) else l.firstOrNull()?.substringAfter(": ", "")?.takeIf { it.isNotEmpty() }?.let { listOf(it.replaceFirstChar { c -> c.uppercase() }) } ?: emptyList()
+        return rest.take(3)
+    }
+
     /** canale in visione adesso (chiave della lista e nome): lo legge il [Watchdog] dal suo filo */
     @Volatile var nowKey = ""
     @Volatile var nowName = ""

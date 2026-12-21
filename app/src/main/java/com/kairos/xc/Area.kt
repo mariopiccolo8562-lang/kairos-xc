@@ -27,7 +27,7 @@ object Area {
     fun ask(a: Activity, title: String = NAME, hint: String = "PIN di 4 cifre", onOk: () -> Unit) {
         val left = AreaRules.waitLeft(Store.areaUntil, System.currentTimeMillis())
         if (left > 0) { Ui.toast("Troppi PIN sbagliati: riprova tra " + ((left + 59_999) / 60_000) + " min"); return }
-        Ui.input(a, title, hint, true, secret = true) { p ->
+        Ui.input(a, title, hint, true, secret = true, max = AreaRules.PIN_LEN) { p ->
             if (AreaRules.check(p, Store.pin)) { Store.areaFails = 0; onOk() }
             else {
                 val n = Store.areaFails + 1
@@ -40,9 +40,9 @@ object Area {
 
     /** PIN nuovo, scritto due volte */
     fun choose(a: Activity, onDone: () -> Unit) {
-        Ui.input(a, "Scegli il tuo PIN", "4 cifre", true, secret = true) { p1 ->
+        Ui.input(a, "Scegli il tuo PIN", "4 cifre", true, secret = true, max = AreaRules.PIN_LEN) { p1 ->
             AreaRules.pinError(p1)?.let { Ui.toast(it); choose(a, onDone); return@input }
-            Ui.input(a, "Ripeti il PIN", "4 cifre", true, secret = true) { p2 ->
+            Ui.input(a, "Ripeti il PIN", "4 cifre", true, secret = true, max = AreaRules.PIN_LEN) { p2 ->
                 if (p1 != p2) { Ui.toast("I due PIN non coincidono"); choose(a, onDone); return@input }
                 Store.pin = p1
                 Ui.toast("✓ PIN impostato")

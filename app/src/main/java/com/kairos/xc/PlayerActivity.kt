@@ -117,6 +117,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private lateinit var pv: PlayerView
     private lateinit var spin: ProgressBar
     private lateinit var msg: TextView
+    private lateinit var unav: UnavailView
     private lateinit var zap: TextView
     private lateinit var top: View
     private lateinit var bottom: View
@@ -476,6 +477,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         pv = findViewById(R.id.pv)
         spin = findViewById(R.id.spin)
         msg = findViewById(R.id.msg)
+        unav = findViewById(R.id.unav)
         zap = findViewById(R.id.zap)
         top = findViewById(R.id.top)
         bottom = findViewById(R.id.bottom)
@@ -2714,6 +2716,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun showMsg(t: String) {
         msg.text = t
         msg.visibility = View.VISIBLE
+        // 4.1.25: il canale non va → schermata «CANALE NON DISPONIBILE» ([UnavailView]). Il riquadro di testo resta acceso ma invisibile (chi
+        // guarda «msg» continua a funzionare); la schermata si spegne da sola appena il messaggio sparisce o cambia, e allora il testo torna
+        if (Unavail.screen(live, t)) {
+            unav.show(Unavail.hint(t), { msg.visibility == View.VISIBLE && msg.text.toString() == t }) { msg.alpha = 1f }
+            msg.alpha = 0f
+        } else unav.hide()
     }
 
     /**

@@ -6,12 +6,14 @@ package com.kairos.xc
  */
 object AreaRules {
     const val DEFAULT = "0000"
+    /** cifre del PIN: il campo dove si scrive non ne accetta di più (4.1.25; prima se ne potevano scrivere quante si voleva) */
+    const val PIN_LEN = 4
     const val MAX_FAILS = 5
     const val WAIT_MS = 5 * 60_000L
 
     /** null = PIN buono, altrimenti la frase per il cliente. 0000 è quello iniziale, 1234 lo indovina un bambino */
     fun pinError(p: String): String? = when {
-        p.length != 4 || !p.all { it in '0'..'9' } -> "Il PIN deve avere 4 cifre"
+        p.length != PIN_LEN || !p.all { it in '0'..'9' } -> "Il PIN deve avere 4 cifre"
         p == DEFAULT -> "0000 è il PIN iniziale: scegline un altro"
         p == "1234" || p.toSet().size == 1 -> "PIN troppo facile: scegline un altro"
         else -> null

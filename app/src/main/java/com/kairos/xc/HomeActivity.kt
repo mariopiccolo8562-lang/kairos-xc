@@ -160,9 +160,10 @@ class HomeActivity : BaseActivity() {
         findViewById<View>(R.id.settings).setOnClickListener { open(SettingsActivity::class.java) }
         findViewById<View>(R.id.temi).setOnClickListener { open(TemiActivity::class.java) }
         findViewById<View>(R.id.chiedi).setOnClickListener { open(ChiediActivity::class.java) }
+        findViewById<View>(R.id.area).setOnClickListener { Area.enter(this) } // 4.1.25: stessa strada delle Impostazioni, con il PIN
 
         for (id in listOf(R.id.live, R.id.film, R.id.series)) Ui.zoom(findViewById(id), 1.08f)
-        for (id in listOf(R.id.events, R.id.lastCh, R.id.search, R.id.vpn, R.id.dns, R.id.msg, R.id.update, R.id.account, R.id.favorite, R.id.settings, R.id.temi, R.id.chiedi)) Ui.zoom(findViewById(id), 1.08f)
+        for (id in listOf(R.id.events, R.id.lastCh, R.id.search, R.id.vpn, R.id.dns, R.id.msg, R.id.update, R.id.account, R.id.favorite, R.id.settings, R.id.temi, R.id.chiedi, R.id.area)) Ui.zoom(findViewById(id), 1.08f)
 
         Sync.listen(syncL)
         live.requestFocus()
@@ -292,6 +293,7 @@ class HomeActivity : BaseActivity() {
     private fun extraTiles() {
         findViewById<View>(R.id.temi).visibility = if (Remote.temi) View.VISIBLE else View.GONE
         findViewById<View>(R.id.chiediBox).visibility = if (Remote.chiedi) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.area).visibility = if (Area.on()) View.VISIBLE else View.GONE // spenta dal pannello o profilo bambini: non c'è
         findViewById<View>(R.id.chiediDot).visibility = if (Remote.chiedi && Chat.unread > 0) View.VISIBLE else View.GONE
     }
 
