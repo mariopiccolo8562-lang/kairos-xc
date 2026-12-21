@@ -12,7 +12,7 @@ def detto(): # la voce come la dice l'app al pannello
     m=re.findall(r'x\.film\\?":\\?"(\w+)',open('srv.log').read()); return m[-1] if m else ''
 def giro(nm,x,sec=240):
     start(x); back(); home(); ok(tap('film',6),nm+': si apre Film',txt()[:20]); tap('Azione Pura (2024)',5); t=txt()
-    tap('Guarda',9) if 'Guarda' in t else tap('Riprendi',9)
+    tap('Guarda',9) if 'Guarda' in t else tap("Dall'inizio",9) # la seconda volta c'è «Riprendi da…»: si riparte dall'inizio, così i due giri sono uguali
     r0=len(righe()); t0=time.time(); scritta=0; k=[]; pc=[]
     while time.time()-t0<sec:
         tt=' '.join(txt()); m=re.search(r'Carico una scorta[^0-9]*(\d+)%',tt)
