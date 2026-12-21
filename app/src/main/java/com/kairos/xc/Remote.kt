@@ -60,6 +60,9 @@ object Remote {
         // 4.1.24 «come le app vere»: con uno dei due profili, stesso indirizzo dopo un errore, riattacco subito se il server chiude, mai
         // fermi per la rete, anteprima sul canale scelto (vedi [Vero]). Spenta finché il pannello non manda «on»
         "x.vero" to listOf("off", "on"),
+        // 4.1.25 (prova) «Film stabili»: film e serie ripartono dopo un blocco con la scorta che serve per non fermarsi subito di nuovo, e
+        // tengono da parte più video (vedi [Film]). Spenta finché il pannello non manda «on»
+        "x.film" to listOf("off", "on"),
         "x.unico" to listOf("on", "off"), // 4.1.14: l'anteprima si allarga a schermo intero senza riaprire il canale (PvLend)
         "x.stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
@@ -208,6 +211,7 @@ object Remote {
         .put("p.start", player("p.start", "auto"))
         .put("x.mode", when (Modo.now()) { Modo.MIRKO -> "mt"; Modo.MAX -> "mxp"; else -> "off" })
         .put("x.vero", if (Vero.now()) "on" else "off") // 4.1.24: «on» solo se la voce è arrivata dal pannello e c'è uno dei due profili
+        .put("x.film", if (Film.now()) "on" else "off") // 4.1.25: «on» solo se la voce è arrivata dal pannello
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())
         .put("theme", Temi.now.id)

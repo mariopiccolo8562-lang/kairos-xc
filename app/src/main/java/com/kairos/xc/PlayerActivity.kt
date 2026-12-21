@@ -268,6 +268,21 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var cushionUntil = 0L
     /** gradini in più decisi dalla scala dei rimedi (+2 s ciascuno, fino a +6 s) */
     private var cushionExtra = 0
+    /* 4.1.25 «Film stabili» (x.film, vedi [Film]). Misura del blocco in film e serie: byte e video arrivati da quando è cominciato
+       ([blkBytes0], [blkBuf0], [blkAt0]) e l'ultimo risultato ([blkBw] Mbps ricevuti, [blkQ] secondi di film al secondo, [blkMeasAt]).
+       Con la voce accesa: blocchi degli ultimi minuti, da quando si aspetta la scorta e da quando il lettore non carica più */
+    private var filmOn = false
+    private var blkBytes0 = 0L
+    private var blkBuf0 = 0L
+    private var blkAt0 = 0L
+    private var blkBw = 0.0
+    private var blkQ = 0.0
+    private var blkMeasAt = 0L
+    private val filmBlocks = ArrayList<Long>()
+    private var filmFrom = 0L
+    private var filmWait = 0L
+    private var filmIdleAt = 0L
+    private var filmMsg = false
     private val drainSamples = ArrayList<Pair<Long, Long>>()
     private var drainUntil = 0L
 
@@ -396,6 +411,28 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 return
             }
             App.main.postDelayed(this, 250)
+        }
+    }
+    /** 4.1.25 «Film stabili»: due volte al secondo si guarda se la scorta c'è; intanto a video c'è la percentuale */
+    private val filmR = object : Runnable {
+        override fun run() {
+            val p = player
+            if (!cushioning || !filmMsg || p == null) { filmEnd(false); return }
+            val now = mono()
+            val st = p.playbackState
+            if (p.isLoading) filmIdleAt = 0L else if (filmIdleAt == 0L) filmIdleAt = now
+            val idle = if (filmIdleAt > 0L) now - filmIdleAt else 0L
+            val mute = if (p.isLoading && FilmMeter.lastAt > 0L) now - FilmMeter.lastAt else 0L
+            val have = p.totalBufferedDuration
+            // la misura continua mentre si aspetta: se dice che serve più scorta di quella decisa all'inizio (blocco troppo corto per misurare), si allunga
+            if (blkAt0 > 0L && p.isLoading) {
+                val t2 = Film.reserveMs(filmBlocks.size, Film.ratio(p.bufferedPosition - blkBuf0, now - blkAt0))
+                if (t2 > cushionTarget) { cushionTarget = t2; filmWait = Film.waitMs(t2) }
+            }
+            if (Film.go(have, cushionTarget, now - filmFrom, filmWait, idle, mute) || (st != Player.STATE_READY && st != Player.STATE_BUFFERING)) { filmEnd(true); return }
+            msg.text = Film.text(Film.pct(have, cushionTarget))
+            msg.visibility = View.VISIBLE
+            App.main.postDelayed(this, 500)
         }
     }
     private val tickR = object : Runnable {
@@ -550,7 +587,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * ne mancava qualcuno (vpnRetryR, spinR…): un timer rimasto poteva riaprire un flusso con l'app in sottofondo.
      */
     private fun stopTimers() {
-        for (r in arrayOf(tickR, slotR, retryR, netWaitR, giveUpR, cushionR, tuneR, vpnRetryR, hideR, zapR, spinR, noticeR, resR))
+        for (r in arrayOf(tickR, slotR, retryR, netWaitR, giveUpR, cushionR, filmR, tuneR, vpnRetryR, hideR, zapR, spinR, noticeR, resR))
             App.main.removeCallbacks(r)
     }
 
@@ -753,7 +790,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
-                Player.STATE_BUFFERING -> { showSpin(); if (bufferingSince == 0L) bufferingSince = mono() }
+                Player.STATE_BUFFERING -> { showSpin(); if (bufferingSince == 0L) { bufferingSince = mono(); blkMark() } }
                 Player.STATE_READY -> {
                     hideSpin()
                     // partito nell'http del pannello dopo un https rotto (Http.tryClear): ora si ricorda «https no» per questo server
@@ -763,6 +800,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     // stallo = caricamento di almeno 1 s a video partito da almeno 4 s (non all'avvio, dopo un salto o un cambio traccia)
                     if (firstReady && bufferingSince > 0L && !seeking && now - bufferingSince >= 1_000 && bufferingSince - playStartAt >= 4_000) {
                         stallMs += now - bufferingSince
+                        blkMeasure() // 4.1.25: quanto film e quanti Mbps sono arrivati durante il blocco (film e serie)
                         stalled()
                     }
                     if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; denyN = 0; Players.openEnd(); if (mode == Modo.OFF) ritorno.clear() } // con un profilo «pronto» non basta: serve visione buona (checkMode)
@@ -1006,9 +1044,67 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         stalls.removeAll { now - it > 90_000 }
         Line.stall(stallKey())
         if (live && playStartAt > 0L) StartCushion.mark(now, stallKey(), now - playStartAt)
+        if (!live && filmOn) { filmCushion(now); return } // 4.1.25 «Film stabili»: la scorta la decide [Film], niente cuscinetto di prima né rimedi
         if (simple || mode != Modo.OFF) return // modalità semplice: il video riparte appena ha dati, niente pausa e niente cambi per i blocchi brevi
         if (stalls.size >= 3) { stalls.clear(); recover("stall", "3 blocchi in 90 s") }
         else if (!fixedStart()) cushion(stalls.size)
+    }
+
+    /** 4.1.25: da qui si misura il blocco di un film o di una serie (quanti byte e quanto video arrivano mentre si aspetta) */
+    private fun blkMark() {
+        if (live) return
+        blkBytes0 = FilmMeter.bytes.get()
+        blkBuf0 = player?.bufferedPosition ?: 0L
+        blkAt0 = mono()
+    }
+
+    /** 4.1.25: il risultato della misura, se è durata abbastanza ([Film.MIN_MEASURE_MS]); va al pannello nella riga del blocco ([seen]) */
+    private fun blkMeasure() {
+        val p = player ?: return
+        if (live || blkAt0 == 0L) return
+        val wall = mono() - blkAt0
+        val q = Film.ratio(p.bufferedPosition - blkBuf0, wall)
+        val bw = Film.mbps(FilmMeter.bytes.get() - blkBytes0, wall)
+        if (q > 0.0 || bw > 0.0) { blkQ = q; blkBw = bw; blkMeasAt = mono() }
+    }
+
+    /**
+     * 4.1.25 «Film stabili» (x.film): dopo un blocco di un film o di una serie si riparte solo con la scorta di [Film.reserveMs] (quella che
+     * serve per guardare una decina di minuti se il film continua ad arrivare così), al massimo un minuto. A video c'è la percentuale;
+     * OK fa ripartire subito ([togglePlay]). Il blocco resta uno solo nel diario, con dentro l'attesa.
+     */
+    private fun filmCushion(now: Long) {
+        val p = player ?: return
+        if (cushioning) return
+        filmBlocks.add(now)
+        filmBlocks.removeAll { now - it > Film.WINDOW_MS }
+        val q = if (blkMeasAt > 0L && now - blkMeasAt < 5_000L) blkQ else 0.0
+        val target = Film.reserveMs(filmBlocks.size, q)
+        if (p.totalBufferedDuration >= target) return
+        cushionTarget = target
+        cushioning = true
+        filmFrom = now
+        filmWait = Film.waitMs(target)
+        filmIdleAt = 0L
+        filmMsg = true
+        p.playWhenReady = false
+        msg.text = Film.text(Film.pct(p.totalBufferedDuration, target))
+        msg.visibility = View.VISIBLE
+        App.main.removeCallbacks(cushionR)
+        App.main.removeCallbacks(filmR)
+        App.main.postDelayed(filmR, 500)
+    }
+
+    /** fine dell'attesa della scorta: via la scritta; con [play] si riparte e si rifà la misura su tutto il tempo aspettato */
+    private fun filmEnd(play: Boolean) {
+        App.main.removeCallbacks(filmR)
+        if (filmMsg) { filmMsg = false; msg.visibility = View.GONE }
+        if (play && cushioning) {
+            blkMeasure()
+            cushioning = false
+            player?.playWhenReady = true
+            if (player?.playbackState == Player.STATE_READY) hideSpin()
+        }
     }
 
     /**
@@ -1049,6 +1145,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     private fun stopCushion() {
         App.main.removeCallbacks(cushionR)
+        if (filmMsg) filmEnd(false) // 4.1.25: via la scritta della scorta dei film; il lettore riparte qui sotto
         if (cushioning) { cushioning = false; player?.playWhenReady = true; if (player?.playbackState == Player.STATE_READY) hideSpin() }
     }
 
@@ -1815,6 +1912,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             if (f != null && f.height > 0) o.put("res", "${f.width}x${f.height}").put("codec", codecName(f.sampleMimeType ?: ""))
             if (decoderName.isNotEmpty()) o.put("dec", if (swDecoder()) "sw" else "hw")
             if (Line.bw > 0) o.put("bw", Math.round(Line.bw / 100_000.0) / 10.0)
+            // 4.1.25, film e serie: Mbps ricevuti durante il blocco e Mbps che servivano per non fermarsi (misurati, vedi [blkMeasure])
+            if (!live && blkMeasAt > 0L && mono() - blkMeasAt < e.ms + 15_000L) {
+                if (blkBw > 0.0) o.put("bw", Math.round(blkBw * 10.0) / 10.0)
+                val need = Film.needMbps(blkBw, blkQ)
+                if (need > 0.0) o.put("br", Math.round(need * 10.0) / 10.0)
+                if (filmOn) o.put("film", 1)
+            }
             if (live) o.put("var", variantLabel())
             if (App.memTight) o.put("mem", 1)
             Telemetry.add(o)
@@ -2455,6 +2559,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 forceHls = false
                 lastGoodPos = startPos.coerceAtLeast(0)
                 stalls.clear()
+                filmOn = Film.now(); filmBlocks.clear(); blkAt0 = 0L; blkMeasAt = 0L // 4.1.25 «Film stabili»: la voce si legge a ogni film o episodio
                 ensureClass()
                 diario.open(mono())
                 startUrl(startPos.coerceAtLeast(0))
@@ -2524,6 +2629,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         var t = p.currentPosition + ms
         if (d > 0 && d != C.TIME_UNSET) t = t.coerceAtMost(d - 1000)
         drainSamples.clear()
+        if (filmMsg) stopCushion() // 4.1.25: il cliente si sposta mentre si carica la scorta: si riparte da dove va lui
         seeking = true // il caricamento dopo uno spostamento non è un blocco della linea
         p.seekTo(t.coerceAtLeast(0))
         updateTime()
