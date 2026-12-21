@@ -797,7 +797,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     hideSpin()
                     // partito nell'http del pannello dopo un https rotto (Http.tryClear): ora si ricorda «https no» per questo server
                     if (!firstReady) try { Http.clearWorked(curUrl()) } catch (_: Throwable) {}
-                    msg.visibility = View.GONE
+                    if (!filmMsg) msg.visibility = View.GONE // 4.1.25: durante la scorta dei film la percentuale resta a video (il video è in pausa tecnica, ma lo stato è READY)
                     val now = mono()
                     // stallo = caricamento di almeno 1 s a video partito da almeno 4 s (non all'avvio, dopo un salto o un cambio traccia)
                     if (firstReady && bufferingSince > 0L && !seeking && now - bufferingSince >= 1_000 && bufferingSince - playStartAt >= 4_000) {
