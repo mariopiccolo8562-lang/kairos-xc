@@ -2720,7 +2720,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // guarda «msg» continua a funzionare); la schermata si spegne da sola appena il messaggio sparisce o cambia, e allora il testo torna
         if (Unavail.screen(live, t)) {
             unav.show(Unavail.hint(t), { msg.visibility == View.VISIBLE && msg.text.toString() == t }) { msg.alpha = 1f }
-            msg.alpha = 0f
+            msg.alpha = 0.01f // quasi zero e non zero: così il testo resta «visibile» per chi lo legge ad alta voce (accessibilità) e non si vede
         } else unav.hide()
     }
 
