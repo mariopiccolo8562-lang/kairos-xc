@@ -5,16 +5,18 @@ package com.kairos.xc
  * Con «Come MirkoTeam» e «Come MaxPlayer» un'immagine ferma con l'audio che va (spesso il PRIMO fotogramma di un canale appena aperto, e poi
  * più niente) aveva una risposta sola: aspettare 10 secondi e riaprire lo STESSO indirizzo con lo STESSO lettore. Si fermava di nuovo allo
  * stesso modo, e dopo quattro volte usciva «Canale non disponibile». I rimedi veri c'erano solo senza profilo. Ora, con un profilo:
- *  1. la PRIMA immagine ferma si tratta come prima: 10 secondi, poi si riapre lo stesso canale così com'è ([SAME]). È il controllo: se
- *     basta, era un singhiozzo, e non si impara niente;
- *  2. se si ferma DI NUOVO ci si accorge dopo [SEC] secondi e ogni riapertura cambia UNA cosa ([steps]): lettura del TS semplice al posto
- *     di quella speciale (o il contrario), decodifica software (solo dove il dispositivo ce la fa: [softOk], e solo se poi l'immagine è
- *     fluida: [healthy]), l'altro formato. Un rimedio che non serve si toglie prima di provare il successivo;
+ *  1. se l'immagine si ferma APPENA APERTO il canale (i primi fotogrammi e poi più niente) si passa subito all'altro formato: dal TS
+ *     all'HLS, dall'HLS al TS ([steps]; il titolare: «se cerca ts e non va passa a hls, e se poi hls non va passa al ts»). Se si ferma
+ *     dopo un po' di visione, la prima volta si riapre lo stesso canale così com'è ([SAME], il controllo: se basta era un singhiozzo);
+ *  2. se si ferma DI NUOVO ci si accorge dopo [SEC] secondi e ogni riapertura cambia UNA cosa: l'altro formato, la lettura del TS
+ *     semplice al posto di quella speciale (o il contrario), la decodifica software (solo dove il dispositivo ce la fa: [softOk], e
+ *     solo se poi l'immagine è fluida: [healthy]). Un rimedio che non serve si toglie prima di provare il successivo. Anche un canale
+ *     che non parte per niente (si apre ma non arriva nulla, errore di formato) prova l'altro formato ogni due tentativi ([flip]);
  *  3. finiti i rimedi non si martella il server: il canale resta com'è, con il suo audio, per [REST_MS], poi si ricomincia;
  *  4. un canale di cui si è già vista un'immagine non finisce più in «Canale non disponibile» ([Riapri.next], «shown») e non passa a VLC
  *     (VLC ha il suo «Canale non disponibile»): VLC resta l'ultimo tentativo solo per un canale che non si è mai visto;
- *  5. il rimedio che ha rimesso in moto l'immagine DOPO che il controllo non era bastato si dice al pannello e si ricorda per quel canale
- *     ([FermoMemo]): la volta dopo il canale parte già così.
+ *  5. il rimedio che ha rimesso in moto l'immagine si dice al pannello e si ricorda per quel canale ([FermoMemo]): la volta dopo il
+ *     canale parte già così. Il controllo, se è bastato lui, non insegna niente.
  * «Lettura semplice» = il TS letto come fa ExoPlayer di serie (e MaxPlayer), senza le due opzioni speciali. Il riattacco sotto il lettore
  * ([StitchSource]) resta com'è. Che siano le due opzioni a fermare l'immagine sui decoder MediaTek è un sospetto forte, non una prova: per
  * questo ogni riga porta al pannello i contatori del decoder ([proof]) e l'app non cambia lettura a tutta la TV da sola.
@@ -50,19 +52,33 @@ object Fermo {
     const val FMT_TS = "fmt-ts"
 
     /**
-     * Gradini di un episodio, in ordine. Il primo è sempre la riapertura di prima ([SAME], il controllo). [ts] = il canale è un TS (si
-     * cambia la lettura); [soft] = la decodifica software si può accendere; [altFmt] = il canale ha anche l'altro formato; [vlc] = si può
-     * passare a VLC; [skip] = gradino da non fare (è il rimedio con cui il canale sta già andando, o quello ricordato che non è servito).
+     * Gradini di un episodio, in ordine (il titolare, 22 dicembre 2026: «se cerca ts e non va passa a hls, e se poi hls non va passa al ts»).
+     * [atStart] = l'immagine si è fermata ai primi fotogrammi di un'apertura: il canale così non parte, non c'è niente da ricontrollare, e
+     * si passa SUBITO all'altro formato. Se invece si è fermata dopo un po' di visione, il primo gradino è la riapertura di prima ([SAME],
+     * il controllo: può essere un singhiozzo). Poi, sempre: l'altro formato, la lettura del TS cambiata, la decodifica software, VLC.
+     * [ts] = il canale è un TS; [soft] = la decodifica software si può accendere; [altFmt] = il canale ha anche l'altro formato; [vlc] =
+     * si può passare a VLC; [skip] = gradino da non fare (è il rimedio con cui il canale sta già andando, o quello ricordato che non è
+     * servito). Mai vuota: se non c'è niente da cambiare resta la riapertura di prima.
      */
-    fun steps(ts: Boolean, soft: Boolean, altFmt: Boolean, vlc: Boolean, skip: String = ""): List<String> {
+    fun steps(atStart: Boolean, ts: Boolean, soft: Boolean, altFmt: Boolean, vlc: Boolean, skip: String = ""): List<String> {
         val l = ArrayList<String>(5)
-        l.add(SAME)
+        if (!atStart) l.add(SAME)
+        if (altFmt && skip != FMT) l.add(FMT)
         if (ts && skip != TS) l.add(TS)
         if (soft && skip != SOFT) l.add(SOFT)
-        if (altFmt && skip != FMT) l.add(FMT)
         if (vlc) l.add(VLC)
+        if (l.isEmpty()) l.add(SAME)
         return l
     }
+
+    /**
+     * Il canale non parte per un guaio che non è l'immagine ferma (per quella c'è la scala): si prova l'altro formato? Sì ogni due
+     * tentativi falliti di fila ([fails]), finché il canale non ha mai mostrato un'immagine ([shown]), se il guaio è «si apre ma non
+     * arriva niente» ([stall]) oppure un errore che non è di rete (formato, decoder). No se il server rifiuta o è occupato ([net] senza
+     * [stall]: cambiare formato non libera la linea, e si farebbe solo un collegamento in più) e no dopo un rifiuto chiaro ([refused]).
+     */
+    fun flip(shown: Boolean, stall: Boolean, net: Boolean, refused: Boolean, fails: Int): Boolean =
+        !shown && !refused && (stall || !net) && fails > 0 && fails % 2 == 0
 
     /** il gradino dopo i [done] già fatti; null = finiti */
     fun next(done: Int, steps: List<String>): String? = steps.getOrNull(done)
