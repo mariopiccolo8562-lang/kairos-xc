@@ -11,11 +11,19 @@ src=open('prova/blocchi.py').read(); exec(src[:src.index("MT={'lite'")]) # stess
 APP=os.environ.get('APP','xc'); P=os.environ.get('PKG',P); O=json.load(open('prova/opzioni.json'))[APP]
 RIMEDI=('lettura semplice del video','lettura speciale del video','decodifica software','altro formato')
 STESSO='riaperto lo stesso canale'
-def aspetta(pref,n,quale): # appena il server ha visto [n] richieste del canale [pref] si rimette il file buono al posto di [quale]
+def volte(l): # aperture vere: il lettore fa più richieste dello stesso file per ogni apertura (inizio, fine, di nuovo l'inizio), a meno di 3 s una dall'altra
+    out=[]
+    for name,t in l:
+        t=float(t)
+        if not out or t-out[-1][-1]>3: out.append([name,t,t])
+        else: out[-1][-1]=t
+    return [(x[0],x[1]) for x in out]
+def aspetta(pref,n,quale): # quando il server ha finito di servire la [n]-esima apertura del canale [pref] si rimette il file buono al posto di [quale]
     a=len(apre()); fatto=threading.Event(); basta=threading.Event()
     def g():
         while not basta.is_set():
-            if len([q for q in apre()[a:] if q[0].startswith(pref)])>=n: shutil.copy('buono.ts',quale); fatto.set(); return
+            v=volte([q for q in apre()[a:] if q[0].startswith(pref)])
+            if len(v)>=n and time.time()-v[n-1][1]>4: shutil.copy('buono.ts',quale); fatto.set(); return
             time.sleep(0.3)
     threading.Thread(target=g,daemon=True).start(); return a,fatto,basta
 def apre(): return re.findall(r'^APRE (\S+) (\S+)',open('srv.log').read(),re.M)
@@ -55,9 +63,10 @@ while time.time()-t0<80:
     if nd(): visto=True
     d,_=moving('singhiozzo'); buoni=buoni+1 if (d>1 and rimesso.is_set()) else 0
     if buoni>=3: torna=time.time()-t0; break
-fine.set(); o=[q[0] for q in apre()[a:] if q[0].startswith('7.')]
+fine.set(); o=[q[0] for q in volte([q for q in apre()[a:] if q[0].startswith('7.')])]
 print('   singhiozzo: in movimento dopo',round(torna,1),'s; richieste',o,'messaggio',visto)
 ok(torna<80,'singhiozzo: l\'immagine torna a muoversi da sola',(torna,o)); ok(not visto,'singhiozzo: mai «Canale non disponibile»',txt()[:8])
+ok(len(o)==2,'singhiozzo: UNA riapertura sola (anteprima, poi il controllo)',o)
 time.sleep(14); back(); time.sleep(25); e=righe(None)[r0:]; f=[q for q in e if q.get('problem')=='freeze']; print('   ',f)
 ok(any(q.get('action','').startswith(STESSO) and q.get('outcome')=='applicato' for q in f),'singhiozzo: riaperto lo stesso canale, come prima',f)
 ok(not any(q.get('action','').startswith(RIMEDI) for q in f),'singhiozzo: nessun rimedio provato e niente da ricordare',f)
@@ -77,7 +86,7 @@ while time.time()-t0<110:
     if nd(): visto=True
     d,_=moving('rotto'); buoni=buoni+1 if (d>1 and rimesso.is_set()) else 0
     if buoni>=3: torna=time.time()-t0; break
-fine.set(); o=[q[0] for q in apre()[a:] if q[0].startswith('2.')]
+fine.set(); o=[q[0] for q in volte([q for q in apre()[a:] if q[0].startswith('2.')])]
 print('   rotto: in movimento dopo',round(torna,1),'s; richieste',o,'messaggio',visto)
 ok(torna<110,'rotto: l\'immagine torna a muoversi da sola',(torna,o)); ok(not visto,'rotto: mai «Canale non disponibile»',txt()[:8])
 ok(len(o)>=3,'rotto: riaperto finché l\'immagine è tornata',o); ok(not any('m3u8' in q for q in o),'rotto: i rimedi vanno in ordine, l\'altro formato non è servito',o)
@@ -106,7 +115,7 @@ while time.time()-t0<100:
     if nd(): visto=True; break
     if 'Vlc' in cur(): vlc=True
     time.sleep(3)
-w=cur(); o=[q[0] for q in apre()[a:]]; print('   sempre fermo: dopo 100 s',w,o); shot('sempre-fermo')
+w=cur(); o=[q[0] for q in volte(apre()[a:])]; print('   sempre fermo: dopo 100 s',w,o); shot('sempre-fermo')
 ok(not visto,'sempre fermo: in 100 secondi mai «Canale non disponibile»',txt()[:8]); ok('Player' in w and not vlc,'sempre fermo: il canale resta aperto, e non passa a VLC',(w,vlc))
 ok(len(o)<=8,'sempre fermo: il server non viene martellato',o)
 back(); time.sleep(25); e=righe(None)[r2:]; print('   ',[(q.get('problem'),q.get('action'),q.get('outcome')) for q in e])
