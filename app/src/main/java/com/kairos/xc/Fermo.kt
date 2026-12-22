@@ -11,7 +11,7 @@ package com.kairos.xc
  *  2. se si ferma DI NUOVO ci si accorge dopo [SEC] secondi e ogni riapertura cambia UNA cosa: l'altro formato, la lettura del TS
  *     semplice al posto di quella speciale (o il contrario), la decodifica software (solo dove il dispositivo ce la fa: [softOk], e
  *     solo se poi l'immagine è fluida: [healthy]). Un rimedio che non serve si toglie prima di provare il successivo. Anche un canale
- *     che non parte per niente (si apre ma non arriva nulla, errore di formato) prova l'altro formato ogni due tentativi ([flip]);
+ *     che non parte per niente prova l'altro formato: subito se si apre ma non arriva nulla, ogni due tentativi per un errore di formato ([flip]);
  *  3. finiti i rimedi non si martella il server: il canale resta com'è, con il suo audio, per [REST_MS], poi si ricomincia;
  *  4. un canale di cui si è già vista un'immagine non finisce più in «Canale non disponibile» ([Riapri.next], «shown») e non passa a VLC
  *     (VLC ha il suo «Canale non disponibile»): VLC resta l'ultimo tentativo solo per un canale che non si è mai visto;

@@ -1309,6 +1309,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      *  di fila nello stesso caso: quelle non sono colpa del formato, ma dopo tre si smette di insistere */
     private var fermoFmtFails = 0
     private var fermoBusy = 0
+    private var fermoBusyAt = 0L
     /** formato da cui è partito il canale scelto, e se l'app l'ha cambiato perché il canale non partiva ([Fermo.flip]) */
     private var fermoStartIdx = 0
     private var fermoFlipped = false
@@ -1488,7 +1489,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
         // con «x.vero» il formato non è un rimedio: stesso indirizzo. 4.1.26: e il profilo non lo rigira mentre un gradino è in prova (se poi
         // l'immagine va non si saprebbe più grazie a che cosa) né per la riapertura che precede il riposo
-        if (!vero && rung == null && !rested && !fermoTrying() && !dropped) urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
+        if (!vero && rung == null && !rested && !fermoTrying() && !dropped) { urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails); if (urlIdx != was) fermoFlipped = false }
         // 4.1.26 (il titolare: «se cerca ts e non va passa a hls, e se poi hls non va passa al ts»): anche con «x.vero» e con «Come MaxPlayer»
         // un canale che non è mai partito prova l'altro formato: subito se si apre ma non arriva niente (ha già aspettato), ogni due
         // tentativi per un errore di formato. Non per un server che rifiuta o è occupato: lì cambiare formato non serve ([Fermo.flip]).
@@ -1614,11 +1615,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     /** il rimedio preso dalla memoria del canale non va più: si toglie, si dimentica, e il suo gradino non si rifà in questo canale scelto */
-    private fun fermoDropBase() {
+    private fun fermoDropBase(skip: Boolean = true) {
         val b = fermoBase
         if (b.isEmpty()) return
         fermoRevert(b)
-        fermoBase = ""; fermoSkip = Fermo.base(b); fermoDropped = true
+        fermoBase = ""; fermoSkip = if (skip) Fermo.base(b) else ""; fermoDropped = true
+        fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0 // la scala si rifà da capo, dal canale com'è di serie
         FermoMemo.forget(fermoKey())
     }
 
@@ -1642,7 +1644,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // a girare non si tiene)
         var fmtBad = false
         if (kind != "freeze" && (Fermo.base(t) == Fermo.FMT || ((t.isEmpty() || t == Fermo.SAME) && b == Fermo.FMT && !fermoTouched))) {
-            if (busy) fmtBad = ++fermoBusy >= 3 else { fermoFmtFails++; fmtBad = !chanShown || fermoFmtFails >= 2 }
+            // (un solo errore di rete mentre si apre non basta: può essere un attimo; basta invece se si apre e non arriva niente)
+            if (busy) { if (fermoBusy++ == 0) fermoBusyAt = mono(); fmtBad = fermoBusy >= 3 && mono() - fermoBusyAt >= 15_000L }
+            else { fermoFmtFails++; fmtBad = fermoFmtFails >= 2 || (!chanShown && kind == "stall") }
         }
         if (t.isNotEmpty() && t != Fermo.SAME) {
             if (!(kind == "freeze" || (!net && !busy) || fmtBad)) return false
@@ -1654,8 +1658,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (b.isEmpty()) return false
         val early = !fermoTouched && kind == "freeze" && Fermo.atStart(fermoFrames)
         val hard = (kind != "freeze" && !net && !busy && !chanShown) || (blind && b == Fermo.TS) || fmtBad ||
-            (b == Fermo.FMT && kind != "freeze" && !busy && !chanShown && modeFails >= Modo.TRIES - 1)
-        if (early || hard) fermoDropBase()
+            (b == Fermo.FMT && kind != "freeze" && !busy && !chanShown && modeFails >= 2 * Modo.TRIES)
+        // il gradino non si rifà solo se il rimedio si è dimostrato inutile (immagine ferma lo stesso); tolto per un guaio di rete può tornare
+        if (early || hard) fermoDropBase(skip = early || blind)
         return false
     }
 
@@ -2859,7 +2864,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (urls.isEmpty()) { hideSpin(); Players.openEnd(); showMsg("Indirizzo del canale non valido."); return@ui }
                 // 4.1.26: canale scelto dal cliente: l'immagine vista fin qui era del canale di prima, e si parte dal rimedio che su questo
                 // canale aveva già funzionato ([fermoOpen]). Un'altra versione dello stesso canale riparte dal formato scelto dal pannello
-                if (!variant) { modeShown = false; fermoOpen(); fermoStartIdx = urlIdx; fermoFlipped = false; fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0 }
+                if (!variant) { modeShown = false; fermoStartIdx = urlIdx; fermoOpen(); fermoFlipped = false; fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0 }
                 else {
                     // altra versione dello stesso canale: il gradino in prova si toglie (se poi l'immagine va è merito della versione, non
                     // suo), il formato ricordato non vale per gli indirizzi nuovi, e la decodifica software ricordata si guarda di nuovo
@@ -2867,7 +2872,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (Fermo.base(fermoBase) == Fermo.FMT) fermoBase = ""
                     if (fermoBase == Fermo.SOFT) fermoTouched = false
                     fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRestUntil = 0L // sulla versione nuova si riparte dal controllo
-                    fermoStartIdx = urlIdx; fermoFlipped = false
+                    fermoStartIdx = urlIdx; fermoFlipped = false; fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0
                 }
                 // classe effettiva ricalcolata a ogni avvio di canale: se è cambiata il lettore si ricrea. Mai in un cambio di
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie
@@ -3136,6 +3141,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         modeFails = 0; modePlayed = false; modeShown = false; modeGood = 0; refuseN = 0
         // 4.1.26: OK = nuova scelta, anche la scala dei rimedi riparte da capo; e una riapertura già in programma non deve arrivare dopo questa
         fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRowsDone = false; fermoRestUntil = 0L; fermoTold = false
+        fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0
         App.main.removeCallbacks(retryR)
         diario.open(mono())
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
