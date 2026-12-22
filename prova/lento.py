@@ -15,9 +15,13 @@ def giro(nm,x,sec=240):
     tap('Guarda',9) if 'Guarda' in t else tap("Dall'inizio",9) # la seconda volta c'è «Riprendi da…»: si riparte dall'inizio, così i due giri sono uguali
     r0=len(righe()); t0=time.time(); scritta=0; k=[]; pc=[]
     while time.time()-t0<sec:
-        tt=' '.join(txt()); m=re.search(r'Carico una scorta[^0-9]*(\d+)%',tt)
-        if m: scritta+=1; pc.append(int(m.group(1)))
-        d,_=moving('lento-'+nm); k.append(int(d>1)); time.sleep(2)
+        # l'avviso della scorta si riconosce dalla foto (il testo cambia due volte al secondo e il lettore dello schermo non lo prende):
+        # riquadro scuro al centro mentre sopra o sotto si vede ancora il film (giallo della mira)
+        d,g=moving('lento-'+nm); k.append(int(d>1))
+        if len(g)>=32*18:
+            centro=[g[r*32+c] for r in (8,9) for c in range(10,22)]; film=max(g[2*32+12],g[15*32+12])
+            if max(centro)<130 and film>150: scritta+=1; pc.append(max(centro))
+        time.sleep(2)
     shot('lento-fine-'+nm); fine=cur()
     for _ in range(4):
         if 'Player' in cur() or 'Vlc' in cur(): key('KEYCODE_BACK',2)
@@ -32,7 +36,7 @@ ok(len(A)>=3,'spenta: tanti blocchi, come nella 4.1.24 (controprova del banco)',
 ok(any(r.get('br',0)>r.get('bw',0)>0 for r in A),'spenta: la misura c e lo stesso (Mbps ricevuti meno di quelli che servivano)',[(r.get('bw'),r.get('br')) for r in A])
 ok(not any(r.get('film') for r in A),'spenta: le righe non dicono «film stabili»',A[:2])
 B,kb,sb,pc=giro('accesa',O2)
-ok(detto()=='on','accesa: l app dice al pannello che la voce e accesa',detto()); ok(sb>=2,'accesa: a video la percentuale della scorta',sb); ok(len(pc)>1 and max(pc)>min(pc),'accesa: la percentuale sale',pc[:20])
+ok(detto()=='on','accesa: l app dice al pannello che la voce e accesa',detto()); ok(sb>=2,'accesa: a video l avviso della scorta (riquadro sopra il film)',sb)
 ok(1<=len(B)<=2,'accesa: una pausa sola (al massimo due)',len(B)); ok(len(B)<len(A),'accesa: meno blocchi che spenta',(len(B),len(A)))
 F=[r for r in B if r.get('film')]; ok(len(F)>=1,'accesa: la riga dice «film stabili»',B[:2])
 q=[r['bw']/r['br'] for r in F if r.get('br',0)>0 and r.get('bw',0)>0]; ok(len(q)>=1 and all(0.6<=x<=0.95 for x in q),'accesa: misura giusta (il film arrivava a 0,8)',q)

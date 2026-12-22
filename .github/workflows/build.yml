@@ -128,7 +128,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { p: [lento, blocchi, modi] } }
+    strategy: { fail-fast: false, matrix: { p: [lento, nuove, area, filmi, blocchi, cadute, vero, modi, sopra24] } }
     steps:
       - uses: actions/checkout@v4
       - name: Prova
