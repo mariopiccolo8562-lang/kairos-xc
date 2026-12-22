@@ -34,6 +34,8 @@ object Fermo {
      * secondi il decoder ha buttato fotogrammi: lavora ma è in ritardo, può riprendersi da solo, e restano i 10 secondi
      */
     fun sec(again: Boolean, dropping: Boolean): Int = if (again && !dropping) SEC else Modo.FREEZE_SEC
+    /** il motivo più lungo che il pannello tiene per intero */
+    const val WHY_MAX = 120
 
     /* ---- 2: la scala dei rimedi ---- */
     const val SAME = "same"
@@ -160,10 +162,10 @@ object Fermo {
      * Coda del motivo di ogni riga «immagine ferma» (l'inizio resta «immagine ferma…» o «video nero…»: il pannello le riconosce da lì).
      * [frames] = fotogrammi mostrati da questa apertura; [queued] = dati dati al decoder nei secondi fermi; [dropped] = fotogrammi buttati
      * in quei secondi; [joins] = riattacchi sotto il lettore, l'ultimo [joinAgoSec] secondi fa (meno di 0 = non si sa); [plain] = lettura
-     * del TS (null = non è un TS); [sw] = decoder software (null = non si sa).
+     * del TS (null = non è un TS); [sw] = decoder software (null = non si sa). Corta: il pannello tiene 120 caratteri del motivo.
      * In coda tanti e mostrati zero = decoder muto; buttati che crescono = video in ritardo; in coda zero = fotogrammi tenuti da parte.
      */
     fun proof(frames: Int, queued: Int, dropped: Int, joins: Int, joinAgoSec: Int, plain: Boolean?, sw: Boolean?): String =
-        " · fotogrammi $frames, in coda $queued, saltati $dropped, riattacchi $joins" + (if (joins > 0 && joinAgoSec >= 0) " (ultimo $joinAgoSec s fa)" else "") +
-            (if (plain == null) "" else " · lettura " + (if (plain) "semplice" else "speciale")) + (if (sw == null) "" else " · decoder " + (if (sw) "sw" else "hw"))
+        " · fotogrammi $frames, coda $queued, saltati $dropped, riattacchi $joins" + (if (joins > 0 && joinAgoSec >= 0) " ($joinAgoSec s fa)" else "") +
+            (if (plain == null) "" else if (plain) " · semplice" else " · speciale") + (if (sw == null) "" else if (sw) " · sw" else " · hw")
 }
