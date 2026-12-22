@@ -50,7 +50,7 @@ class FilmTest {
     @Test fun piùFilmDaParteSenzaToccareLaPartenza() {
         val b = Film.buf(Players.Buf(25_000, 90_000, 6_000, 6_000, 64, 12_000), false)
         assertEquals(listOf(30_000, 150_000, 6_000, 6_000, 64, 12_000), listOf(b.min, b.max, b.start, b.rebuffer, b.mb, b.back))
-        assertEquals("chiavette da 1 GB: un minuto e mezzo", 90_000, Film.buf(Players.Buf(25_000, 50_000, 6_000, 6_000, 32, 0), true).max)
+        assertEquals("TV in modalità leggera (1 GB compresi): un minuto e mezzo", 90_000, Film.buf(Players.Buf(25_000, 50_000, 6_000, 6_000, 32, 0), true).max)
         assertEquals("mai meno di prima", 200_000, Film.buf(Players.Buf(40_000, 200_000, 6_000, 6_000, 64, 0), false).max)
     }
 
@@ -60,5 +60,7 @@ class FilmTest {
         assertEquals("un quinto di quella libera", 80, Film.capMb(64, 512, 400, false))
         assertEquals("mai meno di prima", 64, Film.capMb(64, 192, 100, false))
         assertEquals("memoria già poca: la misura di prima", 64, Film.capMb(64, 512, 900, true))
+        assertEquals("TV in modalità leggera: la misura di prima, come la diretta", 24, Film.capMb(24, 256, 300, false, light = true))
+        assertTrue(Film.text(40).startsWith(Film.PREFIX))
     }
 }

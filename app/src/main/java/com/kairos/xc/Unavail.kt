@@ -26,7 +26,7 @@ object Unavail {
     /** 4.1.25: questo messaggio del lettore dice che il canale non va? Solo in diretta: allora al posto del riquadro di testo c'è la
      *  schermata [UnavailView]. Gli altri messaggi (VPN, blocco del pannello, internet di casa assente, film) restano come sono */
     fun screen(live: Boolean, text: String): Boolean =
-        live && (text.startsWith("Canale non disponibile") || text.startsWith("Il canale non risponde") || text.startsWith("Canale non più disponibile"))
+        live && (text.startsWith("Canale non disponibile") || text.startsWith("Il canale non risponde")) // «Canale non più disponibile» no: lì il canale di prima continua ad andare sotto (revisione)
 
     /** il consiglio da scrivere in piccolo sotto la scritta rossa: il messaggio senza la prima riga, che la schermata dice già */
     fun hint(text: String): List<String> {

@@ -21,6 +21,29 @@ Con la voce spenta film e serie fanno come nella 4.1.24. I canali in diretta non
 
 **«Partite fluide» (`x.fluid`), spenta finché non la accende il pannello** (`Fluid.kt`, `FluidScreen.kt`, `FluidTest`; il titolare, con 300
 mega: «immagine delle partite non sono fluidi ma fanno dei micro scatti»):
+- la TV italiana va a 25 o 50 immagini al secondo e lo schermo delle chiavette resta a 60 Hz: con la voce accesa, **mentre va un canale in
+  diretta a schermo intero**, l'app chiede allo schermo i 50 Hz, se la TV li ha alla risoluzione in uso. Solo lì: nei menu e nei film lo
+  schermo resta com'è, e se il canale risulta a 30 o 60 immagini al secondo la richiesta si toglie;
+- entrando e uscendo dal lettore lo schermo cambia modalità (un attimo di nero su molte TV); cambiando canale dentro il lettore no;
+- nei canali HLS in diretta la velocità resta sempre 1 (sulle linee «normali» prima arrivava a 1,02); la distanza dalla diretta non cambia;
+- al pannello l'app dice a quanti Hz è lo schermo nei menu e se i 50 ci sono (`_hz`: «60/50», «60», «50»).
+Sulla TV simulata si può provare solo che non rompe niente: se l'immagine è più fluida si vede soltanto su una TV vera.
+
+**Corretto dopo la revisione (22 dicembre 2026), prima di qualunque prova:** i 50 Hz erano chiesti da ogni schermata (da Android 10 lo
+schermo sarebbe tornato a 60 e poi a 50 a ogni cambio di schermata) e valevano anche per i film; «Film stabili» contava come «film lento»
+anche un vuoto di pochi secondi e chiedeva sempre la scorta massima (ora conta solo il tempo in cui i dati arrivano, e la scorta scende se
+il film arriva in fretta); la scritta della scorta restava dopo Home e spegneva altri messaggi; sulle TV in modalità leggera la memoria
+dei film resta quella di prima; la schermata «CANALE NON DISPONIBILE» non copre più un canale che sta andando; l'icona Area riservata sta
+a destra di SETTINGS. Con il lettore VLC resta il riquadro di testo di prima.
+
+**Per tutte le TV con questa versione** (solo una misura, non cambia la visione):
+- Nei film e nelle serie la riga del blocco porta al pannello i Mbps ricevuti durante il blocco (`bw`) e quelli che servivano per non
+  fermarsi (`br`): il pannello può dire se il film arrivava più piano di quanto serve (`FilmMeter` conta i byte arrivati al lettore).
+
+Con la voce spenta film e serie fanno come nella 4.1.24. I canali in diretta non cambiano.
+
+**«Partite fluide» (`x.fluid`), spenta finché non la accende il pannello** (`Fluid.kt`, `FluidScreen.kt`, `FluidTest`; il titolare, con 300
+mega: «immagine delle partite non sono fluidi ma fanno dei micro scatti»):
 - la TV italiana va a 25 o 50 immagini al secondo e lo schermo delle chiavette resta a 60 Hz: con la voce accesa l'app chiede allo schermo
   i 50 Hz, se la TV li ha alla risoluzione in uso. Lo chiede ogni schermata, così lo schermo cambia una volta sola;
 - nei canali HLS in diretta la velocità resta sempre 1 (prima il lettore accelerava fino al 2-3% per restare attaccato alla diretta) e la
