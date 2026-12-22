@@ -112,7 +112,8 @@ object Fermo {
     fun healthy(frames: Int, dropped: Int, ms: Long, fps: Float): Boolean {
         if (ms < 1000L) return false
         val per = frames * 1000f / ms
-        return per >= maxOf(12f, if (fps > 0f) fps * 0.6f else 0f) && dropped * 3 <= frames
+        // (un centesimo di margine: 30 fotogrammi al secondo su un canale da 50 sono proprio il 60%, e i conti con la virgola non sono esatti)
+        return per + 0.01f >= maxOf(12f, if (fps > 0f) fps * 0.6f else 0f) && dropped * 3 <= frames
     }
 
     /* ---- attese ---- */
