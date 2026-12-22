@@ -212,6 +212,7 @@ abstract class BaseActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        FluidScreen.apply(this) // 4.1.25 «Partite fluide»: con la voce accesa lo schermo a 50 Hz, se la TV li ha
         Img.reset(this)
         if (needsActive) {
             val s = Panel.state ?: Panel.loadCached()

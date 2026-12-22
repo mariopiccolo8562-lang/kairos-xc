@@ -158,7 +158,7 @@ object Players {
     @Volatile var stabMaxMs = 0
 
     /** le voci del pannello con cui si costruisce il lettore: se cambiano, il prossimo canale ne vuole uno nuovo */
-    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw", "x.vero").joinToString("|") { Remote.value(it) ?: "" }
+    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw", "x.vero", "x.fluid").joinToString("|") { Remote.value(it) ?: "" }
 
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
@@ -256,9 +256,13 @@ object Players {
         val stabS = if (live && (!preview || PvLend.on())) Remote.stabSec() else 0
         if (stabS > 0) { sources.setLiveTargetOffsetMs(minOf(stabS, 20) * 1000L).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = minOf(stabS, 20) * 1000L; hlsMin = 1f; hlsMax = 1f }
         else if (live && !preview) {
+            // 4.1.25 «Partite fluide» (x.fluid): la diretta HLS non si rincorre mai (velocità sempre 1) e anche sulle linee veloci sta
+            // qualche secondo indietro. Spenta: come prima, riga per riga
+            val fluid = Fluid.now()
             when (cls) {
                 Line.WEAK -> { sources.setLiveTargetOffsetMs(20_000).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = 20_000L; hlsMin = 1f; hlsMax = 1f }
-                Line.NORMAL -> { sources.setLiveTargetOffsetMs(12_000).setLiveMaxSpeed(1.02f); hlsOffset = 12_000L; hlsMax = 1.02f }
+                Line.NORMAL -> { val mx = if (fluid) 1f else 1.02f; sources.setLiveTargetOffsetMs(12_000).setLiveMaxSpeed(mx); hlsOffset = 12_000L; hlsMax = mx; if (fluid) { sources.setLiveMinSpeed(1f); hlsMin = 1f } }
+                else -> if (fluid) { sources.setLiveTargetOffsetMs(Fluid.LIVE_OFFSET_MS).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = Fluid.LIVE_OFFSET_MS; hlsMin = 1f; hlsMax = 1f }
             }
         }
         // 4.0.2: i canali HLS letti come la MirkoTeam (vedi HlsFlagged); non sulle chiavette da 1 GB, come per il TS

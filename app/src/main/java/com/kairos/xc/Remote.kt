@@ -63,6 +63,9 @@ object Remote {
         // 4.1.25 (prova) «Film stabili»: film e serie ripartono dopo un blocco con la scorta che serve per non fermarsi subito di nuovo, e
         // tengono da parte più video (vedi [Film]). Spenta finché il pannello non manda «on»
         "x.film" to listOf("off", "on"),
+        // 4.1.25 (prova) «Partite fluide»: schermo a 50 Hz se la TV li ha, e diretta HLS a velocità fissa (vedi [Fluid]). Spenta finché il
+        // pannello non manda «on»
+        "x.fluid" to listOf("off", "on"),
         "x.unico" to listOf("on", "off"), // 4.1.14: l'anteprima si allarga a schermo intero senza riaprire il canale (PvLend)
         "x.stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
@@ -212,6 +215,8 @@ object Remote {
         .put("x.mode", when (Modo.now()) { Modo.MIRKO -> "mt"; Modo.MAX -> "mxp"; else -> "off" })
         .put("x.vero", if (Vero.now()) "on" else "off") // 4.1.24: «on» solo se la voce è arrivata dal pannello e c'è uno dei due profili
         .put("x.film", if (Film.now()) "on" else "off") // 4.1.25: «on» solo se la voce è arrivata dal pannello
+        .put("x.fluid", if (Fluid.now()) "on" else "off")
+        .put("_hz", FluidScreen.tag) // schermo: «60/50» = a 60 Hz con i 50 disponibili, «60» = solo 60, «50» = già a 50 (un dato della TV, non un errore)
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())
         .put("theme", Temi.now.id)
