@@ -1477,6 +1477,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // con «x.vero» il formato non è un rimedio: stesso indirizzo. 4.1.26: e il profilo non lo rigira mentre un gradino è in prova (se poi
         // l'immagine va non si saprebbe più grazie a che cosa) né per la riapertura che precede il riposo
         if (!vero && rung == null && !rested && !fermoTrying()) urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
+        // 4.1.26 (il titolare: «se cerca ts e non va passa a hls, e se poi hls non va passa al ts»): anche con «x.vero» e con «Come MaxPlayer»
+        // un canale che non è mai partito e non dà segni (si apre ma non arriva niente, errore di formato) prova l'altro formato ogni due
+        // tentativi. Non per un server che rifiuta o è occupato: lì cambiare formato non serve ([Fermo.flip])
+        if (fermo && rung == null && !rested && !fermoTrying() && urlIdx == was && urls.size > 1 &&
+            Fermo.flip(modeShown, kind == "stall", net, refused, modeFails)) urlIdx = (urlIdx + 1) % urls.size
         // al pannello le prime riaperture di fila, non una riga ogni due secondi (4.1.26: i gradini della scala solo nel primo giro, con le prove)
         if (rung != null) { if (!fermoRowsDone) event(kind, Fermo.label(if (rung == Fermo.SAME) rung else fermoTry) + " (${Modo.label(mode)})", "applicato", cause) }
         else if (!rested && modeFails <= 3) event(kind, (if (urlIdx != was) "riaperto con l'altro formato" else "riaperto lo stesso canale") + " (${Modo.label(mode)})", "applicato", cause)
@@ -1531,11 +1536,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /**
      * Fa il prossimo gradino della scala e ne torna il nome; null = finiti. La scala si decide alla prima immagine ferma dell'episodio;
      * un gradino che al suo turno non si può fare si salta. Non si rifà il gradino del rimedio con cui il canale sta già andando, né
-     * quello ricordato che non è servito.
+     * quello ricordato che non è servito. Se l'immagine si è fermata appena aperto il canale si comincia dall'altro formato ([Fermo.steps]).
      */
     private fun fermoStep(why: String): String? {
         if (fermoSteps.isEmpty()) {
-            fermoSteps = Fermo.steps(fermoTs(), !soft && Remote.player("o.hw", "auto") == "auto", urls.size > 1, fermoVlcOk(),
+            fermoSteps = Fermo.steps(Fermo.atStart(fermoFrames), fermoTs(), !soft && Remote.player("o.hw", "auto") == "auto", urls.size > 1, fermoVlcOk(),
                 if (fermoBase.isNotEmpty()) Fermo.base(fermoBase) else fermoSkip)
             fermoDone = 0
         }

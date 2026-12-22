@@ -21,35 +21,54 @@ class FermoTest {
         assertEquals(Modo.FREEZE_SEC, Fermo.sec(again = false, dropping = true))
     }
 
-    @Test fun scalaIlControlloPrimaDiTutto() {
-        assertEquals(listOf("same", "ts", "soft", "fmt", "vlc"), Fermo.steps(ts = true, soft = true, altFmt = true, vlc = true))
-        assertEquals("HLS: niente lettura del TS", listOf("same", "soft", "fmt", "vlc"), Fermo.steps(false, true, true, true))
-        assertEquals("decoder scelto dal pannello", listOf("same", "ts", "fmt", "vlc"), Fermo.steps(true, false, true, true))
-        assertEquals("un indirizzo solo", listOf("same", "ts", "soft", "vlc"), Fermo.steps(true, true, false, true))
-        assertEquals("canale già visto: niente VLC", listOf("same", "ts", "soft", "fmt"), Fermo.steps(true, true, true, false))
-        assertEquals("niente da cambiare: resta la riapertura di prima", listOf("same"), Fermo.steps(false, false, false, false))
-        for (a in listOf(true, false)) for (b in listOf(true, false)) for (c in listOf(true, false)) for (d in listOf(true, false)) for (skip in listOf("", "ts", "soft", "fmt")) {
-            val s = Fermo.steps(a, b, c, d, skip)
-            assertEquals("il primo gradino è sempre il controllo", "same", s.first()); assertEquals("nessun doppione", s.size, s.toSet().size)
-            assertEquals("sempre nello stesso ordine", s, listOf("same", "ts", "soft", "fmt", "vlc").filter { it in s })
+    @Test fun fermaAppenaApertoSiPassaSubitoAllAltroFormato() {
+        assertEquals(listOf("fmt", "ts", "soft", "vlc"), Fermo.steps(atStart = true, ts = true, soft = true, altFmt = true, vlc = true))
+        assertEquals("canale già visto: niente VLC", listOf("fmt", "ts", "soft"), Fermo.steps(true, true, true, true, false))
+        assertEquals("si parte dall'HLS: l'altro formato è il TS, la lettura del TS non c'entra", listOf("fmt", "soft"), Fermo.steps(true, false, true, true, false))
+        assertEquals("un indirizzo solo: resta la lettura del TS", listOf("ts", "soft"), Fermo.steps(true, true, true, false, false))
+        assertEquals("niente da cambiare: resta la riapertura di prima, mai una scala vuota", listOf("same"), Fermo.steps(true, false, false, false, false))
+    }
+
+    @Test fun fermaDopoUnPoDiVisionePrimaIlControllo() {
+        assertEquals(listOf("same", "fmt", "ts", "soft", "vlc"), Fermo.steps(atStart = false, ts = true, soft = true, altFmt = true, vlc = true))
+        assertEquals(listOf("same", "fmt", "soft"), Fermo.steps(false, false, true, true, false))
+        assertEquals("decoder scelto dal pannello", listOf("same", "fmt", "ts"), Fermo.steps(false, true, false, true, false))
+        assertEquals(listOf("same"), Fermo.steps(false, false, false, false, false))
+        for (st in listOf(true, false)) for (a in listOf(true, false)) for (b in listOf(true, false)) for (c in listOf(true, false)) for (d in listOf(true, false)) for (skip in listOf("", "ts", "soft", "fmt")) {
+            val s = Fermo.steps(st, a, b, c, d, skip)
+            assertTrue("mai vuota", s.isNotEmpty()); assertEquals("nessun doppione", s.size, s.toSet().size)
+            assertEquals("sempre nello stesso ordine", s, listOf("same", "fmt", "ts", "soft", "vlc").filter { it in s })
+            if (!st) assertEquals("dopo un po' di visione il primo gradino è il controllo", "same", s.first())
+            if (st && c && skip != "fmt") assertEquals("appena aperto: per primo l'altro formato", "fmt", s.first())
             if (skip.isNotEmpty()) assertFalse("il gradino da saltare non c'è", skip in s)
         }
     }
 
     @Test fun ilRimedioInUsoOQuelloCheNonEServitoNonSiRifa() {
-        assertEquals(listOf("same", "soft", "fmt"), Fermo.steps(true, true, true, false, skip = "ts"))
-        assertEquals(listOf("same", "ts", "fmt"), Fermo.steps(true, true, true, false, skip = "soft"))
-        assertEquals(listOf("same", "ts", "soft"), Fermo.steps(true, true, true, false, skip = "fmt"))
+        assertEquals(listOf("same", "fmt", "soft"), Fermo.steps(false, true, true, true, false, skip = "ts"))
+        assertEquals(listOf("same", "fmt", "ts"), Fermo.steps(false, true, true, true, false, skip = "soft"))
+        assertEquals("va già con il formato ricordato: non si torna a quello che si fermava", listOf("ts", "soft"), Fermo.steps(true, true, true, true, false, skip = "fmt"))
         assertEquals("ts", Fermo.base("ts-plain")); assertEquals("ts", Fermo.base("ts-special"))
         assertEquals("fmt", Fermo.base("fmt-hls")); assertEquals("fmt", Fermo.base("fmt-ts")); assertEquals("soft", Fermo.base("soft")); assertEquals("", Fermo.base(""))
     }
 
     @Test fun unGradinoAllaVoltaPoiFiniti() {
-        val s = Fermo.steps(true, true, true, true)
-        assertEquals(listOf("same", "ts", "soft", "fmt", "vlc"), (0..4).map { Fermo.next(it, s) })
+        val s = Fermo.steps(false, true, true, true, true)
+        assertEquals(listOf("same", "fmt", "ts", "soft", "vlc"), (0..4).map { Fermo.next(it, s) })
         assertNull("finiti", Fermo.next(5, s)); assertNull(Fermo.next(40, s)); assertNull("conto strano", Fermo.next(-1, s))
-        assertEquals("same", Fermo.next(0, Fermo.steps(false, false, false, false))); assertNull(Fermo.next(1, Fermo.steps(false, false, false, false)))
+        assertEquals("same", Fermo.next(0, Fermo.steps(false, false, false, false, false))); assertNull(Fermo.next(1, Fermo.steps(false, false, false, false, false)))
         for (i in 1 until s.size) assertTrue("ogni gradino è diverso da quello di prima", Fermo.next(i, s) != Fermo.next(i - 1, s))
+    }
+
+    @Test fun canaleCheNonParteProvaLAltroFormatoOgniDueTentativi() {
+        assertFalse(Fermo.flip(shown = false, stall = true, net = true, refused = false, fails = 1))
+        assertTrue("si apre ma non arriva niente, secondo tentativo: l'altro formato", Fermo.flip(false, true, true, false, 2))
+        assertFalse(Fermo.flip(false, true, true, false, 3)); assertTrue("e se neanche quello va si torna al primo", Fermo.flip(false, true, true, false, 4))
+        assertTrue("errore che non è di rete (formato, decoder)", Fermo.flip(false, false, false, false, 2))
+        assertFalse("server occupato o che rifiuta: cambiare formato non libera la linea", Fermo.flip(false, false, true, false, 2))
+        assertFalse("rifiuto chiaro (401, 403)", Fermo.flip(false, true, false, true, 2)); assertFalse(Fermo.flip(false, false, false, true, 4))
+        assertFalse("canale già visto: per l'immagine ferma c'è la scala, per il resto lo stesso indirizzo", Fermo.flip(true, true, true, false, 2))
+        assertFalse(Fermo.flip(false, true, true, false, 0))
     }
 
     @Test fun finitaLaScalaSiRiposaUnMinuto() {

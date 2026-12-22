@@ -13,13 +13,18 @@ dicembre tutte le XC hanno un profilo.
 
 **«Immagine ferma: rimedi veri» (`x.fermo`), accesa di serie con uno dei due profili; il pannello la spegne con `off`** (`Fermo.kt`,
 `FermoMemo.kt`, `FermoTest`). I profili restano com'erano: si aggiunge solo che cosa fare quando l'immagine si ferma.
-- **La prima volta come prima**: 10 secondi di immagine ferma, poi si riapre lo stesso canale così com'è. È il controllo: se basta era un
-  singhiozzo del server, e l'app non impara niente.
+- **TS che non va → HLS, HLS che non va → TS, da sola** (il titolare, il 22 dicembre: «se cerca ts e non va passa a hls, e se poi hls
+  non va passa al ts»; sulla sua TV di prova con «Formato HLS» acceso a mano l'immagine non si fermava più). Con «Come le app vere» la
+  4.1.24 restava sempre sullo stesso indirizzo: era questo lo sbaglio. Ora, se l'immagine si ferma appena aperto il canale, dopo i 10
+  secondi di sempre si passa subito all'altro formato. Anche un canale che non parte per niente (si apre ma non arriva nulla, errore di
+  formato) prova l'altro formato ogni due tentativi; non quando il server rifiuta o è occupato, perché lì cambiare formato non serve.
+- **Se l'immagine si ferma dopo un po' di visione**, la prima volta si riapre lo stesso canale così com'è: è il controllo, se basta era un
+  singhiozzo del server e l'app non impara niente.
 - **Se si ferma di nuovo, ogni riapertura cambia una cosa**, e ci si accorge dopo 6 secondi invece di 10 (restano 10 se il decoder sta
-  buttando fotogrammi: è vivo, è solo in ritardo). In quest'ordine: 1) «lettura semplice del video» (il TS letto come fa ExoPlayer di
-  serie, e come fa MaxPlayer: senza le due opzioni speciali; il riattacco sotto il lettore della 4.1.24 resta); 2) decodifica software,
-  solo su video H.264 fino a 1080 righe e solo se poi l'immagine è fluida (almeno 12 fotogrammi al secondo, pochi buttati): se va a
-  scatti il rimedio si toglie; 3) l'altro formato. Un rimedio che non serve si toglie prima di provare il successivo; uno che non si può
+  buttando fotogrammi: è vivo, è solo in ritardo). In quest'ordine: 1) l'altro formato; 2) «lettura semplice del video» (il TS letto
+  come fa ExoPlayer di serie, e come fa MaxPlayer: senza le due opzioni speciali; il riattacco sotto il lettore della 4.1.24 resta);
+  3) decodifica software, solo su video H.264 fino a 1080 righe e solo se poi l'immagine è fluida (almeno 12 fotogrammi al secondo,
+  pochi buttati): se va a scatti il rimedio si toglie. Un rimedio che non serve si toglie prima di provare il successivo; uno che non si può
   fare su quella TV si salta. Se la lettura semplice non mostra proprio niente (certi canali hanno bisogno di quella speciale per
   partire) si torna indietro da soli.
 - **Finiti i rimedi non si martella il server**: il canale resta com'è per un minuto, con il suo audio e l'ultima immagine, e una riga
@@ -31,8 +36,8 @@ dicembre tutte le XC hanno un profilo.
   secondo per sempre, dal quinto tentativo di fila l'attesa cresce: 2, 4, 8, 16, 30 secondi.
 - **Riaprendo da solo lo stesso canale resta a video l'ultima immagine**, non il nero (quando il rimedio rifà il lettore c'è un attimo di
   nero, come per la decodifica software di sempre); e dopo un'immagine ferma non si riapre mai prima di 0,8 secondi.
-- **L'app impara, ma solo dopo il controllo**: il rimedio che ha rimesso in moto l'immagine dopo che la riapertura semplice non era
-  bastata si ricorda per quel canale su quella TV (14 giorni dall'ultimo uso, al massimo 150 canali): riaprendo il canale si parte già
+- **L'app impara**: il rimedio che ha rimesso in moto l'immagine (la riapertura semplice no: quella non insegna niente) si ricorda per
+  quel canale su quella TV (14 giorni dall'ultimo uso, al massimo 150 canali): riaprendo il canale si parte già
   da lì, in silenzio. Se con il rimedio ricordato il canale non parte, si dimentica. I canali dell'Area riservata non si ricordano.
   L'app NON cambia lettura a tutta la TV da sola: lo dirà il pannello, quando le righe di qualche giorno avranno detto qual è la causa.
 - **Il pannello sa tutto**: una riga «applicato» per ogni rimedio provato (solo nel primo giro, non una riga ogni minuto per tutta la
@@ -46,8 +51,8 @@ lasciare l'immagine ferma con l'audio»): MaxPlayer non le ha. Per questo il pri
 porta i contatori: dopo qualche giorno di prova su quella TV il pannello dice quale rimedio guarisce, e la causa è misurata. Sulla TV
 simulata il decoder non si blocca mai da solo: lì si prova che cosa fa l'app quando l'immagine si ferma, non perché si ferma.
 
-**Limiti**: la prima volta che un canale ha bisogno di un rimedio ci vogliono una ventina di secondi (10 + 6, più le riaperture), poi
-il canale se lo ricorda; un canale con il rimedio ricordato, aperto dall'anteprima, si riapre entrando a schermo intero (il lettore
+**Limiti**: la prima volta che un canale si ferma appena aperto ci vogliono una decina di secondi prima del cambio di formato, poi il
+canale se lo ricorda (canale per canale: che una TV parta in HLS per tutti i canali lo decide il pannello, con «Formato HLS»); un canale con il rimedio ricordato, aperto dall'anteprima, si riapre entrando a schermo intero (il lettore
 dell'anteprima è fatto com'è di serie) e nel riquadro dell'anteprima può restare fermo; se il fornitore manda solo l'audio per più di
 una ventina di secondi l'app può «imparare» un rimedio che non serviva (non fa danni: la lettura semplice va lo stesso, la decodifica
 software vale solo se fluida, e un rimedio con cui il canale non parte si dimentica).
