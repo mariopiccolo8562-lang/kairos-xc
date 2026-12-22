@@ -60,14 +60,14 @@ class FermoTest {
         for (i in 1 until s.size) assertTrue("ogni gradino è diverso da quello di prima", Fermo.next(i, s) != Fermo.next(i - 1, s))
     }
 
-    @Test fun canaleCheNonParteProvaLAltroFormatoOgniDueTentativi() {
-        assertFalse(Fermo.flip(shown = false, stall = true, net = true, refused = false, fails = 1))
-        assertTrue("si apre ma non arriva niente, secondo tentativo: l'altro formato", Fermo.flip(false, true, true, false, 2))
-        assertFalse(Fermo.flip(false, true, true, false, 3)); assertTrue("e se neanche quello va si torna al primo", Fermo.flip(false, true, true, false, 4))
-        assertTrue("errore che non è di rete (formato, decoder)", Fermo.flip(false, false, false, false, 2))
-        assertFalse("server occupato o che rifiuta: cambiare formato non libera la linea", Fermo.flip(false, false, true, false, 2))
-        assertFalse("rifiuto chiaro (401, 403)", Fermo.flip(false, true, false, true, 2)); assertFalse(Fermo.flip(false, false, false, true, 4))
-        assertFalse("canale già visto: per l'immagine ferma c'è la scala, per il resto lo stesso indirizzo", Fermo.flip(true, true, true, false, 2))
+    @Test fun canaleCheNonParteProvaLAltroFormato() {
+        assertTrue("si apre ma non arriva niente: ha già aspettato, subito l'altro formato", Fermo.flip(shown = false, stall = true, net = true, refused = false, fails = 1))
+        assertTrue("e se neanche quello va si torna al primo", Fermo.flip(false, true, true, false, 2)); assertTrue(Fermo.flip(false, true, true, false, 3))
+        assertFalse("errore che non è di rete (formato, decoder): al primo si riprova", Fermo.flip(false, false, false, false, 1))
+        assertTrue("al secondo l'altro formato", Fermo.flip(false, false, false, false, 2)); assertFalse(Fermo.flip(false, false, false, false, 3)); assertTrue(Fermo.flip(false, false, false, false, 4))
+        assertFalse("server occupato o che rifiuta: cambiare formato non libera la linea", Fermo.flip(false, false, true, false, 2)); assertFalse(Fermo.flip(false, false, true, false, 1))
+        assertFalse("rifiuto chiaro o linea occupata", Fermo.flip(false, true, false, true, 2)); assertFalse(Fermo.flip(false, false, false, true, 4)); assertFalse(Fermo.flip(false, true, true, true, 1))
+        assertFalse("canale già visto: per l'immagine ferma c'è la scala, per il resto lo stesso indirizzo", Fermo.flip(true, true, true, false, 2)); assertFalse(Fermo.flip(true, false, false, false, 2))
         assertFalse(Fermo.flip(false, true, true, false, 0))
     }
 
