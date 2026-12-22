@@ -13,34 +13,43 @@ class FermoTest {
         assertFalse(Fermo.on("off"))
     }
 
-    @Test fun ciSiAccorgePrima() {
-        assertEquals(6, Fermo.SEC); assertEquals(6, Fermo.sec(dropping = false))
-        assertEquals("il decoder butta fotogrammi: è vivo, restano i 10 secondi di prima", Modo.FREEZE_SEC, Fermo.sec(dropping = true))
-        assertTrue(Fermo.sec(false) < Fermo.sec(true))
+    @Test fun laPrimaVoltaDieciSecondiPoiSei() {
+        assertEquals(6, Fermo.SEC)
+        assertEquals("prima immagine ferma dell'episodio: come sempre", Modo.FREEZE_SEC, Fermo.sec(again = false, dropping = false))
+        assertEquals("si è già fermata: ci si accorge prima", 6, Fermo.sec(again = true, dropping = false))
+        assertEquals("il decoder butta fotogrammi: è vivo, restano i 10 secondi", Modo.FREEZE_SEC, Fermo.sec(again = true, dropping = true))
+        assertEquals(Modo.FREEZE_SEC, Fermo.sec(again = false, dropping = true))
     }
 
-    @Test fun scalaInOrdineESenzaIGradiniCheNonSiPossonoFare() {
-        assertEquals(listOf("ts", "soft", "fmt", "vlc"), Fermo.steps(ts = true, softOk = true, altFmt = true, vlcOk = true))
-        assertEquals("HLS: niente lettura del TS", listOf("soft", "fmt", "vlc"), Fermo.steps(false, true, true, true))
-        assertEquals("decoder scelto dal pannello", listOf("ts", "fmt", "vlc"), Fermo.steps(true, false, true, true))
-        assertEquals("un indirizzo solo", listOf("ts", "soft", "vlc"), Fermo.steps(true, true, false, true))
-        assertEquals("chiavetta da 1 GB: niente VLC", listOf("ts", "soft", "fmt"), Fermo.steps(true, true, true, false))
-        assertEquals(listOf("vlc"), Fermo.steps(false, false, false, true))
-        assertEquals("niente da cambiare: resta la riapertura di prima, mai una scala vuota", listOf("same"), Fermo.steps(false, false, false, false))
-        for (a in listOf(true, false)) for (b in listOf(true, false)) for (c in listOf(true, false)) for (d in listOf(true, false)) {
-            val s = Fermo.steps(a, b, c, d)
-            assertTrue("almeno un gradino", s.isNotEmpty()); assertEquals("nessun doppione", s.size, s.toSet().size)
-            assertEquals("sempre nello stesso ordine", s, listOf("ts", "soft", "fmt", "vlc", "same").filter { it in s })
+    @Test fun scalaIlControlloPrimaDiTutto() {
+        assertEquals(listOf("same", "ts", "soft", "fmt", "vlc"), Fermo.steps(ts = true, soft = true, altFmt = true, vlc = true))
+        assertEquals("HLS: niente lettura del TS", listOf("same", "soft", "fmt", "vlc"), Fermo.steps(false, true, true, true))
+        assertEquals("decoder scelto dal pannello", listOf("same", "ts", "fmt", "vlc"), Fermo.steps(true, false, true, true))
+        assertEquals("un indirizzo solo", listOf("same", "ts", "soft", "vlc"), Fermo.steps(true, true, false, true))
+        assertEquals("canale già visto: niente VLC", listOf("same", "ts", "soft", "fmt"), Fermo.steps(true, true, true, false))
+        assertEquals("niente da cambiare: resta la riapertura di prima", listOf("same"), Fermo.steps(false, false, false, false))
+        for (a in listOf(true, false)) for (b in listOf(true, false)) for (c in listOf(true, false)) for (d in listOf(true, false)) for (skip in listOf("", "ts", "soft", "fmt")) {
+            val s = Fermo.steps(a, b, c, d, skip)
+            assertEquals("il primo gradino è sempre il controllo", "same", s.first()); assertEquals("nessun doppione", s.size, s.toSet().size)
+            assertEquals("sempre nello stesso ordine", s, listOf("same", "ts", "soft", "fmt", "vlc").filter { it in s })
+            if (skip.isNotEmpty()) assertFalse("il gradino da saltare non c'è", skip in s)
         }
+    }
+
+    @Test fun ilRimedioInUsoOQuelloCheNonEServitoNonSiRifa() {
+        assertEquals(listOf("same", "soft", "fmt"), Fermo.steps(true, true, true, false, skip = "ts"))
+        assertEquals(listOf("same", "ts", "fmt"), Fermo.steps(true, true, true, false, skip = "soft"))
+        assertEquals(listOf("same", "ts", "soft"), Fermo.steps(true, true, true, false, skip = "fmt"))
+        assertEquals("ts", Fermo.base("ts-plain")); assertEquals("ts", Fermo.base("ts-special"))
+        assertEquals("fmt", Fermo.base("fmt-hls")); assertEquals("fmt", Fermo.base("fmt-ts")); assertEquals("soft", Fermo.base("soft")); assertEquals("", Fermo.base(""))
     }
 
     @Test fun unGradinoAllaVoltaPoiFiniti() {
         val s = Fermo.steps(true, true, true, true)
-        assertEquals(listOf("ts", "soft", "fmt", "vlc"), (0..3).map { Fermo.next(it, s) })
-        assertNull("finiti", Fermo.next(4, s)); assertNull(Fermo.next(40, s)); assertNull("conto strano", Fermo.next(-1, s))
+        assertEquals(listOf("same", "ts", "soft", "fmt", "vlc"), (0..4).map { Fermo.next(it, s) })
+        assertNull("finiti", Fermo.next(5, s)); assertNull(Fermo.next(40, s)); assertNull("conto strano", Fermo.next(-1, s))
         assertEquals("same", Fermo.next(0, Fermo.steps(false, false, false, false))); assertNull(Fermo.next(1, Fermo.steps(false, false, false, false)))
-        // ogni gradino è diverso da quello di prima
-        for (i in 1 until s.size) assertTrue(Fermo.next(i, s) != Fermo.next(i - 1, s))
+        for (i in 1 until s.size) assertTrue("ogni gradino è diverso da quello di prima", Fermo.next(i, s) != Fermo.next(i - 1, s))
     }
 
     @Test fun finitaLaScalaSiRiposaUnMinuto() {
@@ -57,117 +66,129 @@ class FermoTest {
         assertTrue(Fermo.plain(true, "N")); assertFalse("speciale chiesta: anche sulla chiavetta da 1 GB", Fermo.plain(false, "D"))
         assertTrue("dalla speciale alla semplice", Fermo.toggle(null, "N")); assertTrue(Fermo.toggle(false, "D"))
         assertFalse("dalla semplice alla speciale", Fermo.toggle(true, "N")); assertFalse(Fermo.toggle(null, "D"))
-        // il lettore si rifà solo se cambia davvero qualcosa: opzioni o riattacco
-        assertTrue(Fermo.same(null, null, "N")); assertTrue("stesse opzioni e stesso riattacco", Fermo.same(null, false, "N"))
-        assertFalse(Fermo.same(null, true, "N")); assertFalse(Fermo.same(true, false, "N"))
-        assertFalse("chiavetta da 1 GB: di serie niente opzioni ma il riattacco c'è", Fermo.same(null, true, "D")); assertFalse(Fermo.same(null, false, "D"))
+        // il lettore si rifà solo se la lettura cambia davvero
+        assertTrue(Fermo.same(null, null, "N")); assertTrue(Fermo.same(null, false, "N")); assertFalse(Fermo.same(null, true, "N"))
+        assertTrue("chiavetta da 1 GB: di serie è già semplice", Fermo.same(null, true, "D")); assertFalse(Fermo.same(null, false, "D"))
+        assertTrue(Fermo.same(true, true, "N")); assertFalse(Fermo.same(true, false, "D"))
     }
 
-    @Test fun scritteENomi() {
-        assertEquals("lettura semplice del video", Fermo.label("ts")); assertEquals("lettura speciale del video", Fermo.label("ts", plain = false))
-        assertEquals("decodifica software", Fermo.label("soft")); assertEquals("altro formato", Fermo.label("fmt"))
-        assertEquals("passato a VLC", Fermo.label("vlc")); assertEquals("riaperto lo stesso canale", Fermo.label("same"))
-        assertEquals("lettura semplice del video", Fermo.label(Fermo.TS_PLAIN)); assertEquals("lettura speciale del video", Fermo.label(Fermo.TS_SPECIAL))
-        assertEquals("ts-plain", Fermo.memo("ts", true)); assertEquals("ts-special", Fermo.memo("ts", false))
-        assertEquals("soft", Fermo.memo("soft", true)); assertEquals("fmt", Fermo.memo("fmt", false)); assertEquals("VLC non si ricorda", "", Fermo.memo("vlc", true))
-        assertEquals("ts", Fermo.base("ts-plain")); assertEquals("ts", Fermo.base("ts-special")); assertEquals("soft", Fermo.base("soft")); assertEquals("fmt", Fermo.base("fmt"))
+    @Test fun iRimediSiRicordanoConIlLoroNome() {
+        assertEquals("ts-plain", Fermo.memo("ts", plain = true)); assertEquals("ts-special", Fermo.memo("ts", plain = false))
+        assertEquals("il formato con il suo nome, non «l'altro»", "fmt-hls", Fermo.memo("fmt", hls = true)); assertEquals("fmt-ts", Fermo.memo("fmt", hls = false))
+        assertEquals("soft", Fermo.memo("soft"))
+        assertEquals("il controllo non è un rimedio", "", Fermo.memo("same")); assertEquals("VLC non si ricorda", "", Fermo.memo("vlc"))
+        for (m in listOf(Fermo.memo("ts", plain = true), Fermo.memo("ts"), Fermo.memo("fmt", hls = true), Fermo.memo("fmt"), Fermo.memo("soft"))) assertTrue(m, m in FermoMemo.STEPS)
+        assertEquals("lettura semplice del video", Fermo.label("ts-plain")); assertEquals("lettura speciale del video", Fermo.label("ts-special"))
+        assertEquals("decodifica software", Fermo.label("soft")); assertEquals("altro formato (HLS)", Fermo.label("fmt-hls")); assertEquals("altro formato (TS)", Fermo.label("fmt-ts"))
+        assertEquals("passato a VLC", Fermo.label("vlc")); assertEquals("riaperto lo stesso canale", Fermo.label("same")); assertEquals("riaperto lo stesso canale", Fermo.label(""))
     }
 
-    /** dopo un'immagine ferma mai una riapertura «subito», anche con MirkoTeam e «x.vero» (che di suo riaprirebbe dopo 0 ms) */
-    @Test fun dopoUnImmagineFermaMaiSubito() {
-        assertEquals(800L, Fermo.MIN_WAIT_MS)
-        val mirkoVero = Riapri.next(Modo.MIRKO, true, false, 1, net = false, sinceOpenMs = 30_000, shown = true)
-        assertEquals(0L, mirkoVero)
-        assertEquals(800L, Fermo.waitMs(mirkoVero, freeze = true, stepped = true, shown = true, net = false, fails = 1))
-        assertEquals("anche senza un gradino nuovo", 800L, Fermo.waitMs(0L, freeze = true, stepped = false, shown = false, net = false, fails = 2))
-        assertEquals("MaxPlayer aspetta già di più: resta", 4_000L, Fermo.waitMs(4_000L, true, true, true, false, 2))
-        assertEquals("un guaio di rete non cambia", 0L, Fermo.waitMs(0L, freeze = false, stepped = false, shown = true, net = true, fails = 1))
-        // i gradini della scala non allungano l'attesa: finiti quelli c'è il riposo
-        for (f in 1..12) assertEquals(800L, Fermo.waitMs(0L, true, true, true, false, f))
+    @Test fun decodificaSoftwareSoloDoveIlDispositivoCeLaFa() {
+        assertTrue(Fermo.softOk(1080, "video/avc", "N")); assertTrue(Fermo.softOk(720, "video/avc", "O")); assertTrue(Fermo.softOk(576, "video/avc", "D"))
+        assertFalse("4K", Fermo.softOk(2160, "video/avc", "N")); assertFalse("HEVC", Fermo.softOk(1080, "video/hevc", "N"))
+        assertFalse("chiavetta da 1 GB sopra la SD", Fermo.softOk(720, "video/avc", "D"))
+        assertFalse("misura non ancora nota", Fermo.softOk(0, "video/avc", "N")); assertFalse(Fermo.softOk(-1, "video/avc", "N")); assertFalse("formato non noto", Fermo.softOk(720, null, "N"))
     }
 
-    /** canale già visto che non si ferma più con il messaggio: un errore che non è di rete non diventa un martello sul server */
-    @Test fun attesaCheCresceSulCanaleGiaVisto() {
+    @Test fun decodificaSoftwareValeSoloSeLImmagineEFluida() {
+        assertTrue("25 al secondo su un canale da 25", Fermo.healthy(250, 0, 10_000, 25f))
+        assertFalse("10 al secondo su un canale da 25", Fermo.healthy(100, 0, 10_000, 25f))
+        assertTrue("fotogrammi del canale non noti: ne bastano 12 al secondo", Fermo.healthy(130, 0, 10_000, 0f)); assertTrue(Fermo.healthy(130, 0, 10_000, -1f))
+        assertFalse(Fermo.healthy(110, 0, 10_000, -1f))
+        assertTrue("canale da 50: servono 30", Fermo.healthy(300, 100, 10_000, 50f)); assertFalse(Fermo.healthy(290, 0, 10_000, 50f))
+        assertFalse("troppi fotogrammi buttati", Fermo.healthy(300, 150, 10_000, 50f))
+        assertFalse("un fotogramma al secondo non è un rimedio", Fermo.healthy(10, 0, 10_000, 25f))
+        assertFalse("tempo troppo corto per dirlo", Fermo.healthy(20, 0, 500, 25f)); assertFalse(Fermo.healthy(0, 0, 10_000, 0f))
+        assertEquals(30_000L, Fermo.SOFT_MS)
+    }
+
+    @Test fun unGradinoRiapreSempreInFretta() {
+        for (fails in 1..12) for (freeze in listOf(true, false)) for (slow in listOf(true, false)) {
+            assertEquals("MirkoTeam con x.vero: mai zero", 800L, Fermo.waitMs(0L, freeze, stepped = true, slow = slow, fails = fails))
+            assertEquals(800L, Fermo.waitMs(800L, freeze, true, slow, fails))
+            assertEquals("MaxPlayer: mai più di due secondi, a qualunque tentativo", 2_000L, Fermo.waitMs(2_000L, freeze, true, slow, fails))
+            assertEquals(2_000L, Fermo.waitMs(30_000L, freeze, true, slow, fails))
+        }
+    }
+
+    @Test fun dopoUnImmagineFermaMaiZero() {
+        assertEquals(800L, Fermo.waitMs(0L, freeze = true, stepped = false, slow = false, fails = 1))
+        assertEquals("attesa del profilo più lunga: resta", 4_000L, Fermo.waitMs(4_000L, true, false, false, 2))
+        assertEquals("un errore che non è un'immagine ferma resta com'era", 0L, Fermo.waitMs(0L, false, false, false, 1))
+    }
+
+    @Test fun canaleGiaVistoCheContinuaAFermarsiNonMartella() {
         assertEquals(listOf(0L, 0L, 0L, 0L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), (1..10).map { Fermo.backoff(it) })
-        fun w(wait: Long, fails: Int, shown: Boolean = true, net: Boolean = false) = Fermo.waitMs(wait, freeze = false, stepped = false, shown = shown, net = net, fails = fails)
-        assertEquals("MirkoTeam con «x.vero»: fino al quarto tentativo come prima", listOf(0L, 0L, 0L, 0L), (1..Modo.TRIES).map { w(0L, it) })
-        assertEquals(listOf(2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), (5..10).map { w(0L, it) })
-        assertEquals("MirkoTeam senza «x.vero» (2 secondi fissi dal quinto)", listOf(2_000L, 4_000L, 8_000L, 16_000L, 30_000L), (5..9).map { w(Modo.delayMs(Modo.MIRKO, it), it) })
-        for (f in 1..12) assertTrue("MaxPlayer: mai meno di quanto aspettava già", w(Modo.delayMs(Modo.MAX, f), f) >= Modo.delayMs(Modo.MAX, f))
-        for (f in 1..12) assertEquals("la rete resta com'è", 0L, w(0L, f, net = true))
-        for (f in 1..12) assertEquals("canale mai visto: lì c'è ancora il messaggio, niente attese in più", 0L, w(0L, f, shown = false))
-        assertEquals("immagine che non arriva con i rimedi finiti: stessa calma", 8_000L, Fermo.waitMs(0L, freeze = true, stepped = false, shown = true, net = false, fails = 7))
+        // fino al quarto tentativo le attese del profilo, poi 2, 4, 8, 16, 30 secondi
+        assertEquals(listOf(0L, 0L, 0L, 0L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L), (1..9).map { Fermo.waitMs(0L, false, false, slow = true, fails = it) })
+        assertEquals("mai meno di quanto aspettava già il profilo", 30_000L, Fermo.waitMs(30_000L, false, false, true, 5))
+        assertEquals("guaio per cui non ci si fermava nemmeno prima: attese del profilo", 0L, Fermo.waitMs(0L, false, false, slow = false, fails = 9))
+        assertEquals(2_000L, Fermo.waitMs(2_000L, false, false, false, 9))
+        assertEquals("immagine ferma fuori scala su un canale visto", 4_000L, Fermo.waitMs(0L, true, false, true, 6))
     }
 
-    @Test fun laRigaNonRisoltoUnaVoltaSola() {
-        assertFalse(Fermo.unsolved(told = false, fails = Modo.TRIES - 1, quietNet = false))
-        assertTrue(Fermo.unsolved(false, Modo.TRIES, false)); assertTrue("anche se il conto è già oltre", Fermo.unsolved(false, 9, false))
-        assertFalse("già detta per questo canale", Fermo.unsolved(true, Modo.TRIES, false)); assertFalse(Fermo.unsolved(true, 40, false))
-        assertFalse("guaio di rete con «x.vero»: silenzio, come nella 4.1.24", Fermo.unsolved(false, Modo.TRIES, quietNet = true))
-        assertTrue(Fermo.UNSOLVED.startsWith("il canale continua a fermarsi"))
+    @Test fun unaRigaNonRisoltoAlQuartoTentativo() {
+        assertFalse(Fermo.unsolved(false, 3, false)); assertTrue(Fermo.unsolved(false, 4, false)); assertTrue(Fermo.unsolved(false, 9, false))
+        assertFalse("già mandata", Fermo.unsolved(true, 4, false))
+        assertFalse("guaio di rete con x.vero: resta il silenzio della 4.1.24", Fermo.unsolved(false, 4, true))
+        assertTrue(Fermo.UNSOLVED.isNotEmpty())
     }
 
-    @Test fun laLetturaSempliceCheNonMostraNiente() {
-        assertEquals("scorta del profilo MirkoTeam", 6, Fermo.blindSec(2_500)); assertEquals(6, Fermo.blindSec(1_500))
-        assertEquals("MirkoTeam Medio: 5 secondi di scorta, si aspetta di più", 8, Fermo.blindSec(5_000)); assertEquals(11, Fermo.blindSec(8_000))
+    @Test fun letturaSempliceSenzaImmagineSiTornaIndietro() {
+        assertEquals(6, Fermo.blindSec(0)); assertEquals(6, Fermo.blindSec(2_500)); assertEquals(8, Fermo.blindSec(4_500)); assertEquals(11, Fermo.blindSec(7_500))
     }
 
-    /** la TV impara solo da tre canali DIVERSI in sette giorni */
-    @Test fun laTvImparaDaTreCanaliDiversi() {
-        val day = 24 * 3_600_000L; val now = 1_000 * day
-        var m = emptyMap<String, Long>()
-        assertFalse(Fermo.enough(m, now))
-        m = Fermo.note(m, "c1", now); assertFalse(Fermo.enough(m, now))
-        m = Fermo.note(m, "c1", now + 1_000); m = Fermo.note(m, "c1", now + 2_000)
-        assertEquals("lo stesso canale conta una volta", 1, m.size); assertFalse(Fermo.enough(m, now + 2_000))
-        m = Fermo.note(m, "c2", now + day); assertFalse(Fermo.enough(m, now + day))
-        m = Fermo.note(m, "c3", now + 2 * day); assertTrue("tre canali diversi in tre giorni", Fermo.enough(m, now + 2 * day))
-        // troppo lontani fra loro: non bastano
-        var far = Fermo.note(emptyMap(), "c1", now); far = Fermo.note(far, "c2", now + 4 * day); far = Fermo.note(far, "c3", now + 8 * day)
-        assertEquals("il primo è scaduto", setOf("c2", "c3"), far.keys); assertFalse(Fermo.enough(far, now + 8 * day))
-        assertFalse("anche senza passare da note i vecchi non contano", Fermo.enough(mapOf("a" to now, "b" to now, "c" to now), now + Fermo.DEV_MS))
-        assertTrue(Fermo.enough(mapOf("a" to now, "b" to now, "c" to now), now + Fermo.DEV_MS - 1))
-        assertFalse("orologio tornato indietro: un tempo nel futuro non vale", Fermo.enough(mapOf("a" to now + day, "b" to now, "c" to now), now))
-        assertEquals("senza chiave non si segna niente", 0, Fermo.note(emptyMap(), "", now).size)
-        assertEquals(3, Fermo.DEV_N); assertEquals(7 * day, Fermo.DEV_MS)
-        // conta solo l'immagine ferma dai primi fotogrammi dell'apertura
-        assertTrue(Fermo.atStart(0)); assertTrue(Fermo.atStart(1)); assertTrue(Fermo.atStart(Fermo.START_FRAMES))
-        assertFalse("ferma dopo minuti di visione: può essere il server", Fermo.atStart(Fermo.START_FRAMES + 1)); assertFalse(Fermo.atStart(90_000))
+    @Test fun rimedioRicordatoCheNonFaPartireIlCanaleSiDimentica() {
+        assertTrue(Fermo.atStart(0)); assertTrue(Fermo.atStart(1)); assertTrue(Fermo.atStart(50))
+        assertFalse("ferma dopo minuti di visione: guaio nuovo, il rimedio resta", Fermo.atStart(51)); assertFalse(Fermo.atStart(9_000)); assertFalse(Fermo.atStart(-1))
     }
 
-    @Test fun memoriaDelCanale() {
-        val day = 24 * 3_600_000L; val now = 1_000 * day
-        var m = FermoMemo.mark(emptyMap(), "c5", Fermo.TS_PLAIN, now)
-        assertEquals(Fermo.TS_PLAIN, FermoMemo.get(m, "c5", now)); assertEquals(Fermo.TS_PLAIN, FermoMemo.get(m, "c5", now + 13 * day))
-        assertNull("dopo 14 giorni si riprova il canale com'è di serie", FermoMemo.get(m, "c5", now + 14 * day))
-        assertNull("orologio tornato indietro", FermoMemo.get(m, "c5", now - 1)); assertNull(FermoMemo.get(m, "altro", now)); assertNull(FermoMemo.get(m, "", now))
-        m = FermoMemo.mark(m, "c5", Fermo.SOFT, now + day)
-        assertEquals("vale l'ultimo rimedio che ha funzionato", Fermo.SOFT, FermoMemo.get(m, "c5", now + day)); assertEquals(1, m.size)
-        assertEquals("VLC non si ricorda", m, FermoMemo.mark(m, "c5", "vlc", now + day)); assertEquals(m, FermoMemo.mark(m, "c5", "same", now + day))
-        assertEquals(m, FermoMemo.mark(m, "", Fermo.FMT, now + day))
-        assertNull(FermoMemo.get(FermoMemo.drop(m, "c5"), "c5", now + day)); assertEquals(m, FermoMemo.drop(m, "mai visto"))
-        assertEquals(setOf(Fermo.TS_PLAIN, Fermo.TS_SPECIAL, Fermo.SOFT, Fermo.FMT), FermoMemo.STEPS)
-        assertNull("un nome che non è un rimedio non vale", FermoMemo.get(mapOf("x" to ("boh" to now)), "x", now))
-        // segnando si tolgono gli scaduti e restano al massimo 150 canali, i più recenti
-        val old = mapOf("vecchio" to (Fermo.FMT to now - 15 * day), "ieri" to (Fermo.SOFT to now - day))
-        assertEquals(setOf("ieri", "nuovo"), FermoMemo.mark(old, "nuovo", Fermo.TS_SPECIAL, now).keys)
-        var big = emptyMap<String, Pair<String, Long>>()
-        for (i in 1..200) big = FermoMemo.mark(big, "c$i", Fermo.TS_PLAIN, now + i)
-        assertEquals(FermoMemo.MAX, big.size); assertEquals(150, FermoMemo.MAX)
-        assertEquals(Fermo.TS_PLAIN, FermoMemo.get(big, "c200", now + 200)); assertNull("i più vecchi escono", FermoMemo.get(big, "c50", now + 200))
+    @Test fun leProveVannoInCodaAlMotivo() {
+        assertEquals(" · fotogrammi 1, in coda 30, saltati 0, riattacchi 0 · lettura speciale · decoder hw", Fermo.proof(1, 30, 0, 0, -1, false, false))
+        assertEquals(" · fotogrammi 0, in coda 0, saltati 0, riattacchi 2 (ultimo 7 s fa)", Fermo.proof(0, 0, 0, 2, 7, null, null))
+        assertEquals(" · fotogrammi 400, in coda 5, saltati 90, riattacchi 1 · lettura semplice · decoder sw", Fermo.proof(400, 5, 90, 1, -1, true, true))
+        // il motivo resta riconoscibile dal pannello: comincia sempre con «immagine ferma» o «video nero»
+        assertTrue(("immagine ferma da 6 s" + Fermo.proof(1, 30, 0, 0, -1, false, false)).startsWith("immagine ferma"))
+    }
+
+    /* ---- la memoria ---- */
+    private val day = 24 * 3_600_000L
+
+    @Test fun memoriaRicordaPerQuattordiciGiorni() {
+        val m = FermoMemo.mark(emptyMap(), "pl:7", "ts-plain", 1_000L)
+        assertEquals("ts-plain", FermoMemo.get(m, "pl:7", 1_000L)); assertEquals("ts-plain", FermoMemo.get(m, "pl:7", 1_000L + FermoMemo.KEEP_MS - 1))
+        assertNull("scaduto", FermoMemo.get(m, "pl:7", 1_000L + FermoMemo.KEEP_MS)); assertNull("orologio tornato indietro", FermoMemo.get(m, "pl:7", 0L))
+        assertNull("altro canale", FermoMemo.get(m, "pl:8", 2_000L)); assertNull(FermoMemo.get(m, "", 2_000L))
         assertEquals(14 * day, FermoMemo.KEEP_MS)
     }
 
-    @Test fun leProveNelMotivo() {
-        assertEquals(" · fotogrammi 1, in coda 150, saltati 0, riattacchi 0 · lettura speciale · decoder hw",
-            Fermo.proof(frames = 1, queued = 150, dropped = 0, joins = 0, joinAgoSec = -1, plain = false, sw = false))
-        assertEquals(" · fotogrammi 900, in coda 40, saltati 12, riattacchi 2 (ultimo 7 s fa) · lettura semplice · decoder sw", Fermo.proof(900, 40, 12, 2, 7, true, true))
-        assertEquals("HLS e decoder non noto: quelle due voci non ci sono", " · fotogrammi 3, in coda 0, saltati 0, riattacchi 0", Fermo.proof(3, 0, 0, 0, -1, null, null))
-        assertEquals("senza riattacchi niente «ultimo»", " · fotogrammi 3, in coda 0, saltati 0, riattacchi 0", Fermo.proof(3, 0, 0, 0, 12, null, null))
-        // il pannello riconosce la riga dall'inizio: le prove stanno in coda
-        val why = "immagine ferma da ${Fermo.SEC} s" + Fermo.proof(1, 150, 0, 0, -1, false, false)
-        assertTrue(why.startsWith("immagine ferma da 6 s · fotogrammi")); assertTrue(("video nero da 6 s" + Fermo.proof(0, 0, 0, 0, -1, true, null)).startsWith("video nero"))
-        // niente parole che il controllo dell'operatore scambia per un guaio di rete
-        assertFalse(IspProbe.looksNetwork(why)); assertFalse(IspProbe.looksNetwork("video nero: con la lettura semplice l'immagine non arriva da 6 s" + Fermo.proof(0, 0, 0, 2, 3, true, true)))
+    @Test fun memoriaSoloRimediVeri() {
+        assertEquals("VLC non si ricorda", emptyMap<String, Pair<String, Long>>(), FermoMemo.mark(emptyMap(), "k", "vlc", 5L))
+        assertEquals(emptyMap<String, Pair<String, Long>>(), FermoMemo.mark(emptyMap(), "k", "same", 5L)); assertEquals(emptyMap<String, Pair<String, Long>>(), FermoMemo.mark(emptyMap(), "", "soft", 5L))
+        assertNull("nome che non c'è più", FermoMemo.get(mapOf("k" to ("fmt" to 5L)), "k", 6L))
+        for (s in listOf("ts-plain", "ts-special", "soft", "fmt-hls", "fmt-ts")) assertEquals(s, FermoMemo.get(FermoMemo.mark(emptyMap(), "k", s, 5L), "k", 6L))
+    }
+
+    @Test fun memoriaUnRimedioPerCanaleEAlMassimoCentocinquanta() {
+        var m = FermoMemo.mark(emptyMap(), "k", "ts-plain", 10L)
+        m = FermoMemo.mark(m, "k", "soft", 20L)
+        assertEquals(1, m.size); assertEquals("vale l'ultimo", "soft", FermoMemo.get(m, "k", 30L))
+        var big: Map<String, Pair<String, Long>> = emptyMap()
+        for (i in 1..200) big = FermoMemo.mark(big, "c$i", "ts-plain", 1_000L + i)
+        assertEquals(FermoMemo.MAX, big.size); assertEquals(150, FermoMemo.MAX)
+        assertEquals("restano i più recenti", "ts-plain", FermoMemo.get(big, "c200", 2_000L)); assertNull(FermoMemo.get(big, "c50", 2_000L)); assertEquals("ts-plain", FermoMemo.get(big, "c51", 2_000L))
+        // segnandone uno nuovo le voci scadute se ne vanno
+        val old = FermoMemo.mark(mapOf("vecchio" to ("soft" to 0L)), "nuovo", "soft", FermoMemo.KEEP_MS + 5)
+        assertEquals(setOf("nuovo"), old.keys)
+        assertEquals(emptyMap<String, Pair<String, Long>>(), FermoMemo.drop(FermoMemo.mark(emptyMap(), "k", "soft", 1L), "k"))
+    }
+
+    @Test fun memoriaUnRimedioInUsoNonScade() {
+        val m = FermoMemo.mark(emptyMap(), "k", "ts-plain", 1_000L)
+        assertFalse("segnato da poco: niente scritture", FermoMemo.stale(m, "k", "ts-plain", 1_000L + day - 1))
+        assertTrue("dopo un giorno si segna di nuovo", FermoMemo.stale(m, "k", "ts-plain", 1_000L + day))
+        assertFalse("rimedio diverso da quello ricordato", FermoMemo.stale(m, "k", "soft", 1_000L + 2 * day)); assertFalse(FermoMemo.stale(m, "altro", "ts-plain", 1_000L + 2 * day))
+        val again = FermoMemo.mark(m, "k", "ts-plain", 1_000L + 13 * day)
+        assertEquals("usato al tredicesimo giorno: vale altri quattordici", "ts-plain", FermoMemo.get(again, "k", 1_000L + 26 * day))
     }
 }
