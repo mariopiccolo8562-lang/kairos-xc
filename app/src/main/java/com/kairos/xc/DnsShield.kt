@@ -167,14 +167,40 @@ object DnsShield {
 object Doh {
     private val UP = arrayOf("https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query", "https://9.9.9.9/dns-query")
     @Volatile private var first = 0
+    /** chi manda la domanda a un servizio (sostituibile nei test) */
+    @Volatile internal var send: (String, ByteArray) -> ByteArray? = { u, q -> post(u, q) }
+    private val pool = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "kx-doh").apply { isDaemon = true } }
+    /** il servizio preferito non ha ancora risposto dopo questo tempo: si chiede anche al successivo, e vale la prima risposta */
+    const val HEDGE_MS = 400L
+    /** oltre questo tempo si rinuncia (ogni domanda ha già i suoi 2,5 + 2,5 secondi) */
+    const val TOTAL_MS = 6_000L
+    internal fun reset() { first = 0; send = { u, q -> post(u, q) } }
 
+    /**
+     * 4.1.25 (22 dicembre 2026; il titolare: «fai in modo che il dns cifrato funziona senza blocchi»). Prima i tre servizi si provavano uno
+     * dopo l'altro: se quello preferito non rispondeva più si aspettavano fino a 5 secondi prima di provare il secondo, e fino a 15 se
+     * erano bloccati tutti: tutta rotellina all'apertura del canale. Ora si chiede a quello che ha risposto l'ultima volta; se dopo
+     * [HEDGE_MS] non ha risposto (o ha risposto male) si chiede anche al successivo, senza smettere di aspettare il primo, e vale la prima
+     * risposta buona. Quando tutto va bene non cambia niente: una domanda sola, allo stesso servizio di prima.
+     */
     fun ask(q: ByteArray): ByteArray? {
-        for (k in UP.indices) {
-            val i = (first + k) % UP.size
-            val a = post(UP[i], q)
-            if (a != null) { first = i; return a }
+        val done = java.util.concurrent.LinkedBlockingQueue<Pair<Int, ByteArray?>>()
+        val start = first; val ask = send; var launched = 0; var finished = 0
+        val t0 = System.nanoTime()
+        fun launch() {
+            val i = (start + launched) % UP.size; launched++
+            try { pool.execute { done.offer(i to (try { ask(UP[i], q) } catch (_: Throwable) { null })) } } catch (_: Throwable) { done.offer(i to null) }
         }
-        return null
+        launch()
+        while (true) {
+            val left = TOTAL_MS - (System.nanoTime() - t0) / 1_000_000
+            if (left <= 0) return null
+            val r = try { done.poll(if (launched < UP.size) minOf(HEDGE_MS, left) else left, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return null }
+            if (r == null) { if (launched < UP.size) launch(); continue } // lento: si chiede anche al successivo
+            finished++
+            if (r.second != null) { first = r.first; return r.second }
+            if (launched < UP.size) launch() else if (finished >= launched) return null // hanno risposto male tutti
+        }
     }
 
     private fun post(u: String, q: ByteArray): ByteArray? {
