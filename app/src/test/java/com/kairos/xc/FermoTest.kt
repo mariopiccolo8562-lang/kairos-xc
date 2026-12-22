@@ -144,9 +144,12 @@ class FermoTest {
     }
 
     @Test fun leProveVannoInCodaAlMotivo() {
-        assertEquals(" · fotogrammi 1, in coda 30, saltati 0, riattacchi 0 · lettura speciale · decoder hw", Fermo.proof(1, 30, 0, 0, -1, false, false))
-        assertEquals(" · fotogrammi 0, in coda 0, saltati 0, riattacchi 2 (ultimo 7 s fa)", Fermo.proof(0, 0, 0, 2, 7, null, null))
-        assertEquals(" · fotogrammi 400, in coda 5, saltati 90, riattacchi 1 · lettura semplice · decoder sw", Fermo.proof(400, 5, 90, 1, -1, true, true))
+        assertEquals(" · fotogrammi 1, coda 30, saltati 0, riattacchi 0 · speciale · hw", Fermo.proof(1, 30, 0, 0, -1, false, false))
+        assertEquals(" · fotogrammi 0, coda 0, saltati 0, riattacchi 2 (7 s fa)", Fermo.proof(0, 0, 0, 2, 7, null, null))
+        assertEquals(" · fotogrammi 400, coda 5, saltati 90, riattacchi 1 · semplice · sw", Fermo.proof(400, 5, 90, 1, -1, true, true))
+        // il pannello tiene 120 caratteri del motivo: anche con numeri grandi le prove ci stanno tutte
+        for (head in listOf("immagine ferma da 10 s", "video nero da 10 s", "video nero da 11 s", "immagine ferma: a scatti da 30 s"))
+            assertTrue(head, (head + Fermo.proof(99_999, 999, 9_999, 99, 999, false, true)).length <= Fermo.WHY_MAX)
         // il motivo resta riconoscibile dal pannello: comincia sempre con «immagine ferma» o «video nero»
         assertTrue(("immagine ferma da 6 s" + Fermo.proof(1, 30, 0, 0, -1, false, false)).startsWith("immagine ferma"))
     }
