@@ -1072,10 +1072,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     /** una volta al secondo, durante un blocco o l'attesa della scorta: si conta il tempo solo se in quel secondo sono arrivati dati.
      *  Così un vuoto di qualche secondo (Wi-Fi caduto un attimo, server muto) non sembra «film che arriva piano» (trovato in revisione) */
-    private fun blkTick() {
+    private fun blkTick(last: Boolean = false) {
         if (live || blkAt0 == 0L) return
         val p = player ?: return
-        if (p.playbackState != Player.STATE_BUFFERING && !cushioning) return
+        if (!last && p.playbackState != Player.STATE_BUFFERING && !cushioning) return // [last] = il blocco è appena finito: si conta anche l'ultimo pezzetto
         val now = mono()
         val b = FilmMeter.bytes.get()
         if (b > blkLastBytes) blkActiveMs += (now - blkLastAt).coerceIn(0L, 2_000L)
@@ -1097,7 +1097,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun blkMeasure() {
         val p = player ?: return
         if (live || blkAt0 == 0L) return
-        blkTick()
+        blkTick(last = true)
         val wall = blkActiveMs // solo il tempo in cui i dati arrivavano
         val q = Film.ratio(p.bufferedPosition - blkBuf0, wall)
         val bw = Film.mbps(FilmMeter.bytes.get() - blkBytes0, wall)
