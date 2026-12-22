@@ -547,7 +547,8 @@ class LiveActivity : BaseActivity() {
                 if (block != null) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(block); return@ui }
                 // 4.1.23: il pannello ha cambiato la scorta: il lettore del riquadro si rifà (al 2° OK è lui lo schermo intero)
                 if (player != null && pvSig != Players.bufSig()) releaseVideo()
-                val p = player ?: Players.build(this, true, preview = true).also { pl ->
+                // 4.1.26: su una TV che ha imparato la lettura semplice del TS ([Fermo.devPlain]) anche il riquadro legge così (al 2° OK è lui lo schermo intero)
+                val p = player ?: Players.build(this, true, preview = true, plainTs = if (Fermo.devPlain()) true else null).also { pl ->
                     player = pl
                     pvSig = Players.bufSig()
                     val v = PlayerView(this)

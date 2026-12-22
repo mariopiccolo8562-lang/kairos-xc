@@ -159,7 +159,12 @@ object Players {
     @Volatile var stabMaxMs = 0
 
     /** le voci del pannello con cui si costruisce il lettore: se cambiano, il prossimo canale ne vuole uno nuovo */
-    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw", "x.vero", "x.fluid", "x.film").joinToString("|") { Remote.value(it) ?: "" }
+    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw", "x.vero", "x.fluid", "x.film", "x.fermo").joinToString("|") { Remote.value(it) ?: "" } +
+        (if (Fermo.devPlain()) "|ls" else "") // 4.1.26: la TV ha imparato la lettura semplice del TS ([FermoMemo.devPlain]): i lettori si rifanno
+
+    /** 4.1.26: com'è stato costruito l'ultimo lettore dell'anteprima ([build], «plainTs»): lo schermo intero che lo prende in prestito
+     *  ([PvLend]) sa così come sta leggendo il TS */
+    @Volatile var pvPlain: Boolean? = null
 
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
@@ -196,9 +201,13 @@ object Players {
     /**
      * [soft] = decodifica software (rimedio quando il decoder hardware si blocca); [cls] = classe effettiva (Line.cls(): memoria,
      * buffer, distanza dalla diretta); [net] = classe della linea (Line.net(): qualità, ABR). La chiavetta da 1 GB ha buffer
-     * più piccoli ma, con la linea buona, la stessa qualità degli altri dispositivi
+     * più piccoli ma, con la linea buona, la stessa qualità degli altri dispositivi.
+     * 4.1.26, [plainTs] = come si legge il TS ([Fermo]): null = come sempre (le due opzioni speciali, tranne sulle chiavette da 1 GB, e il
+     * riattacco deciso dalle voci); true = «lettura semplice», come ExoPlayer di serie: niente opzioni speciali e niente riattacco sotto il
+     * lettore; false = «lettura speciale»: le due opzioni anche sulle chiavette da 1 GB, riattacco deciso dalle voci
      */
-    fun build(ctx: Context, live: Boolean, soft: Boolean = false, preview: Boolean = false, cls: Int = Line.cls(), net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto"), hw: String = Remote.player("o.hw", "auto")): ExoPlayer {
+    fun build(ctx: Context, live: Boolean, soft: Boolean = false, preview: Boolean = false, cls: Int = Line.cls(), net: Int = Line.net(), quality: String = Remote.player("p.quality", "auto"), hw: String = Remote.player("o.hw", "auto"), plainTs: Boolean? = null): ExoPlayer {
+        if (preview) pvPlain = plainTs
         // «Solo https» deciso qui, quando si crea la sorgente: vale per tutta la vita di questo lettore (6 dicembre 2026, sera)
         val httpsOnly = NetPolicy.httpsOnly
         // 4.1.22: anche il lettore dell'anteprima, che al 2° OK diventa lo schermo intero ([PvLend]): così con la tolleranza il canale non si riapre
@@ -239,8 +248,10 @@ object Players {
         // sulle chiavette da 1 GB (Line.device() == "D") il TS si legge come ExoPlayer di serie, senza le due opzioni speciali
         // (fotogrammi non IDR come punto di partenza, ricerca dei confini dei fotogrammi): sui decoder MediaTek possono lasciare
         // l'immagine ferma con l'audio. Sugli altri dispositivi resta come prima (alcuni canali ne hanno bisogno per partire)
+        // 4.1.26: per un canale (o per tutta la TV) la lettura la può decidere [plainTs]: semplice = senza le due opzioni, speciale = con.
+        // Senza [plainTs] è la riga di prima: opzioni su tutti i dispositivi tranne le chiavette da 1 GB ([Fermo.plain])
         val extractors = DefaultExtractorsFactory()
-        if (Line.device() != "D") extractors
+        if (!Fermo.plain(plainTs, Line.device())) extractors
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
         // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
         // spento, tutto come prima (DefaultHttpDataSource)
@@ -249,7 +260,9 @@ object Players {
             DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly)
             else SmartSource.Factory(if (ms == readMs) http else plain(ms), DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly))
         fun net(ms: Int) = DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream(ms), resolver))
-        val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero) else net(readMs)
+        // 4.1.26 «lettura semplice» ([plainTs] = true): nessun riattacco sotto il lettore, i byte arrivano al lettore come li manda il server
+        // (della sorgente resta solo lo sguardo al primo byte, per riconoscere una pagina d'errore al posto del video: [Solid.alien])
+        val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero, plainTs != true) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET

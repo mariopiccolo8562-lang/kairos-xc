@@ -32,11 +32,14 @@ object Riapri {
      * Millisecondi da aspettare prima di riaprire lo stesso canale, oppure [STOP].
      * [fails] = tentativi falliti di fila (1 = il primo); [played] = il video è andato davvero ([Modo.GOOD_SEC]); [net] = guaio di rete;
      * [sinceOpenMs] = da quanto è stato aperto l'indirizzo; [refusals] = rifiuti chiari di fila (401, 403), da [refusedMs].
+     * 4.1.26 ([Fermo]), [shown] = da quando il cliente ha scelto il canale si è vista un'immagine vera (o una radio): con un profilo, con o
+     * senza «x.vero», un canale già visto non si ferma più con il messaggio per i tentativi falliti. Resta il rifiuto continuo del server
+     * (401, 403). Senza profilo (il riquadro dell'anteprima) non cambia niente.
      */
-    fun next(mode: Int, vero: Boolean, played: Boolean, fails: Int, net: Boolean, sinceOpenMs: Long, refusals: Int = 0, refusedMs: Long = 0L): Long = when {
+    fun next(mode: Int, vero: Boolean, played: Boolean, fails: Int, net: Boolean, sinceOpenMs: Long, refusals: Int = 0, refusedMs: Long = 0L, shown: Boolean = false): Long = when {
         mode == Modo.OFF -> if (!net || fails > (if (played) PLAIN_TRIES else PLAIN_START_TRIES)) STOP else PLAIN_STEP_MS * fails
-        !vero -> if (Modo.stop(played, fails)) STOP else Modo.delayMs(mode, fails)
-        Vero.refusedForGood(refusals, refusedMs) || Vero.stop(played, fails, net) -> STOP
+        !vero -> if (!shown && Modo.stop(played, fails)) STOP else Modo.delayMs(mode, fails)
+        Vero.refusedForGood(refusals, refusedMs) || (!shown && Vero.stop(played, fails, net)) -> STOP
         else -> Vero.delayMs(mode, fails, sinceOpenMs)
     }
 }

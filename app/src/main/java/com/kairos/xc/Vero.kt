@@ -13,6 +13,8 @@ package com.kairos.xc
  *  4. l'anteprima apre il canale scelto, non la sua versione HD. Valgono i tetti di sempre («Leggerissima», «Qualità video», qualità
  *     adattiva), come per lo schermo intero aperto senza anteprima ([QualityPolicy.previewPick]).
  * Con la voce spenta tutto resta come nella 4.1.23. Qui solo le regole, senza Android (VeroTest).
+ * 4.1.26: il punto 2 vale per gli errori. Per l'immagine ferma con l'audio che va c'è la scala dei rimedi di [Fermo], dove l'altro formato
+ * è uno dei gradini; e un canale già visto non si ferma più con il messaggio nemmeno per un guaio che non è di rete ([Riapri.next]).
  */
 object Vero {
     /** accesa solo se lo dice il pannello ([told]) e solo con uno dei due profili */

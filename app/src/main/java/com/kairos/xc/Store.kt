@@ -293,6 +293,14 @@ object Store {
     var uhdMemo: String
         get() = p.getString("uhdMemo", "{}") ?: "{}"
         set(v) = p.edit().putString("uhdMemo", v).apply()
+    /** 4.1.26: rimedio che su un canale ha rimesso in moto l'immagine ferma ([FermoMemo]): JSON { chiave: "rimedio|quando" } */
+    var fermoMemo: String
+        get() = p.getString("fermoMemo", "{}") ?: "{}"
+        set(v) = p.edit().putString("fermoMemo", v).apply()
+    /** 4.1.26: lettura del TS imparata da questa TV e i canali che gliel'hanno insegnata ([FermoMemo.devNote]) */
+    var fermoDev: String
+        get() = p.getString("fermoDev", "{}") ?: "{}"
+        set(v) = p.edit().putString("fermoDev", v).apply()
     /** 4.0.6: canale che ha fatto piantare l'app (Unavail): chiave, nome, quando, e se il messaggio va ancora mostrato */
     val unavKey: String get() = p.getString("unavK", "") ?: ""
     val unavName: String get() = p.getString("unavN", "") ?: ""

@@ -41,6 +41,9 @@ object Solid {
     @Volatile var liveTs: String = ""
     /** riattacchi riusciti da quando è aperto il canale */
     @Volatile var joins = 0
+    /** 4.1.26: quando è riuscito l'ultimo riattacco (orologio che non salta, millisecondi di [System.nanoTime]): va nelle prove
+     *  dell'immagine ferma ([Fermo.proof]), per capire se si è fermata subito dopo */
+    @Volatile var joinAt = 0L
     /** 4.1.24: all'indirizzo in onda il server ha risposto con qualcosa che non è un flusso TS (pagina d'errore, lista). Lo segna
      *  [StitchSource] ai primi byte, si azzera a ogni apertura del canale: distingue «ha chiuso senza mandare video» ([Vero.early]) */
     @Volatile var alien = false
@@ -157,11 +160,13 @@ class TsClock {
 
 /** sorgente che si riattacca da sola allo stesso flusso TS in diretta: chi legge vede un flusso solo.
  *  4.1.24, [real] = «x.vero»: le attese sono quelle di [Vero.joinWait] (una chiusura pulita si richiede sempre subito, come fanno MirkoTeam
- *  e MaxPlayer); senza, quelle della tolleranza ai cali ([Solid.wait]), come prima */
+ *  e MaxPlayer); senza, quelle della tolleranza ai cali ([Solid.wait]), come prima.
+ *  4.1.26, [join] = false: «lettura semplice» ([Fermo]). Non si riattacca MAI e i byte passano come arrivano, senza toccarli; resta solo
+ *  lo sguardo al primo byte, che dice se al posto del video è arrivata una pagina d'errore ([Solid.alien]) */
 @OptIn(UnstableApi::class)
-class StitchSource(private val first: DataSource.Factory, private val again: DataSource.Factory, private val real: Boolean = false) : DataSource {
-    class Factory(private val first: DataSource.Factory, private val again: DataSource.Factory, private val real: Boolean = false) : DataSource.Factory {
-        override fun createDataSource(): DataSource = StitchSource(first, again, real)
+class StitchSource(private val first: DataSource.Factory, private val again: DataSource.Factory, private val real: Boolean = false, private val join: Boolean = true) : DataSource {
+    class Factory(private val first: DataSource.Factory, private val again: DataSource.Factory, private val real: Boolean = false, private val join: Boolean = true) : DataSource.Factory {
+        override fun createDataSource(): DataSource = StitchSource(first, again, real, join)
     }
     private val listeners = ArrayList<TransferListener>()
     private var cur: DataSource? = null
@@ -193,7 +198,7 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
         mine = false
         val len = s.open(dataSpec)
         mine = dataSpec.position == 0L && dataSpec.uri.toString() == Solid.liveTs
-        on = len == C.LENGTH_UNSET.toLong() && mine
+        on = join && len == C.LENGTH_UNSET.toLong() && mine
         openedAt = mono()
         return len
     }
@@ -237,7 +242,7 @@ class StitchSource(private val first: DataSource.Factory, private val again: Dat
             try { if (w > 0L) Thread.sleep(w) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException() }
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
             val d = fresh(again); cur = d
-            try { d.open(s); openedAt = mono(); got = 0L; Solid.joins++; return true } catch (e: IOException) {
+            try { d.open(s); openedAt = mono(); got = 0L; Solid.joins++; Solid.joinAt = openedAt; return true } catch (e: IOException) {
                 if (e is InterruptedIOException && e !is SocketTimeoutException) throw e
             }
         }

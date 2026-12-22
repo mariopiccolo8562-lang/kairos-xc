@@ -1,5 +1,61 @@
 # Novità di Kairos XC
 
+## 4.1.26 — prova, solo per le TV scelte dal titolare (22 dicembre 2026; il titolare: «Trova la causa, sistema tutto una volta per sempre»)
+
+Il titolare ha mandato un video e una foto di clienti (nel video una Fire TV Stick 4K): il canale si apre, si vede un'immagine sola,
+l'audio va avanti e l'immagine resta ferma; dopo un po' lo schermo diventa nero, il canale si riapre e si ferma di nuovo allo stesso
+modo. Nella foto il messaggio «Canale non disponibile… (OK per riprovare)» sopra un'immagine ferma.
+
+**Che cosa succedeva** (letto nel codice): con «Come MirkoTeam» e «Come MaxPlayer» l'app aveva una risposta sola a un'immagine ferma:
+aspettare 10 secondi e riaprire lo STESSO indirizzo con lo STESSO lettore. Se si fermava di nuovo, uguale; dopo quattro volte senza dieci
+secondi buoni, il messaggio. I rimedi veri (altra lettura, decodifica software, altro formato, VLC) c'erano solo senza profilo, e dal 20
+dicembre tutte le XC hanno un profilo.
+
+**«Immagine ferma: rimedi veri» (`x.fermo`), accesa di serie con uno dei due profili; il pannello la spegne con `off`** (`Fermo.kt`,
+`FermoMemo.kt`, `FermoTest`; `prova/fermo.py` sulla TV simulata). I profili restano com'erano: si aggiunge solo che cosa fare quando
+l'immagine si ferma.
+- **Ci si accorge prima**: 6 secondi invece di 10. Restano 10 se il decoder sta buttando fotogrammi (è vivo, è solo in ritardo).
+- **Ogni riapertura è diversa da quella di prima**, in quest'ordine: 1) «lettura semplice del video» (il TS letto come fa ExoPlayer di
+  serie, e come fa MaxPlayer: senza le due opzioni speciali e senza il riattacco sotto il lettore della 4.1.24); 2) decodifica software;
+  3) l'altro formato; 4) VLC. Un rimedio che non serve si toglie prima di provare il successivo; uno che non si può fare su quella TV si
+  salta. Se un rimedio non mostra proprio niente (certi canali hanno bisogno della lettura speciale per partire) si torna indietro da soli.
+- **Finiti i rimedi non si martella il server**: il canale resta com'è per un minuto, con il suo audio e l'ultima immagine, e una riga
+  piccola senza OK: «L'immagine non arriva: riprovo tra poco». Poi la scala ricomincia.
+- **Mai più «Canale non disponibile» su un canale già visto**: se da quando il cliente l'ha scelto si è vista un'immagine (o si è sentita
+  una radio) il messaggio non esce più per i tentativi falliti, con o senza «Come le app vere». Resta per il canale che non ha mai
+  mostrato niente (e lì, se l'immagine è nera, prima si provano tutti i rimedi) e per il server che rifiuta di continuo (401, 403).
+  Perché il server non venga richiesto una volta al secondo per sempre, dal quinto tentativo di fila per un errore che non è di rete
+  l'attesa cresce: 2, 4, 8, 16, 30 secondi.
+- **Riaprendo da solo lo stesso canale resta a video l'ultima immagine**, non il nero; e dopo un'immagine ferma non si riapre mai prima
+  di 0,8 secondi (anche con MirkoTeam e «Come le app vere», che di suo riaprirebbe subito).
+- Se l'ultimo rimedio è VLC e nemmeno VLC apre un canale già visto, non esce più la scritta «Il canale non risponde»: il canale si
+  riapre subito con il lettore di prima (almeno l'audio va) e si riprova con calma.
+- **L'app impara**: il rimedio che ha rimesso in moto l'immagine si ricorda per quel canale su quella TV per 14 giorni (al massimo 150
+  canali; VLC non si ricorda): riaprendo il canale si parte già da lì, in silenzio. Se si ferma ancora si dimentica e si va avanti con
+  i rimedi. Se la lettura semplice guarisce tre canali DIVERSI in sette giorni (immagine ferma dai primi fotogrammi), quella TV la usa
+  per tutti i canali TS, anche nel riquadro dell'anteprima; torna indietro da sola se poi tre canali vanno solo con la lettura speciale.
+  I canali dell'Area riservata non si ricordano.
+- **Il pannello sa tutto**: una riga «applicato» per ogni rimedio provato, una riga «risolto» con il rimedio che ha funzionato, una riga
+  quando la TV passa alla lettura semplice per tutti i canali, e una riga «non risolto» («il canale continua a fermarsi: l'app riprova
+  da sola»), una sola per canale scelto, quando i rimedi sono finiti o i tentativi di fila arrivano a quattro senza più il messaggio.
+  Ogni riga «immagine ferma» comincia come prima e in coda porta le prove: fotogrammi mostrati da quell'apertura, dati dati al decoder,
+  fotogrammi buttati, riattacchi (e da quanto), lettura semplice o speciale, decoder hw o sw.
+
+**Quello che NON si sa ancora, detto chiaro.** Perché l'immagine si ferma su quella TV non è provato. Il sospetto forte sono le due
+opzioni speciali con cui la XC legge il TS (già tolte nella 3.6.2 sulle chiavette da 1 GB proprio perché «sui decoder MediaTek possono
+lasciare l'immagine ferma con l'audio») oppure il riattacco sotto il lettore della 4.1.24: MaxPlayer non ha né le une né l'altro. Per
+questo il primo rimedio è la lettura semplice, e per questo ogni riga porta i contatori: dopo qualche giorno di prova su quella TV il
+pannello dice quale rimedio guarisce, e la causa è misurata. Sulla TV simulata il decoder non si blocca mai da solo: lì si prova che cosa
+fa l'app quando l'immagine si ferma, non perché si ferma.
+
+**Limiti**: entrando a schermo intero dall'anteprima il primo rimedio fa un attimo di nero (il lettore dell'anteprima si lascia, come
+in ogni riapertura); su una TV che ha imparato la lettura semplice un canale che ha bisogno di quella speciale resta senza immagine nel
+riquadro dell'anteprima (a schermo intero l'app se ne accorge in 6 secondi, la rimette e se lo ricorda); un canale di immagini fisse che
+cambiano ogni 6-10 secondi adesso viene preso per fermo (prima la soglia era 10); con «Come MaxPlayer» le attese fra un rimedio e
+l'altro sono quelle del profilo (2, 4, 8 secondi).
+
+Con `x.fermo` = `off` tutto resta come nella 4.1.25. Senza profilo, film, serie, VLC, «Partite fluide» e «Film stabili» non cambiano.
+
 ## 4.1.25 — prova, solo per le TV scelte dal titolare (21 dicembre 2026; il titolare: «fai tutto e la xc di prova per me»)
 
 Il titolare, su due clienti con un blocco al minuto su un film e su una serie, Wi-Fi ottimo: «cercare di avere una stabilità maggiore anche se
