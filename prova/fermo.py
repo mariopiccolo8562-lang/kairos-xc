@@ -43,7 +43,8 @@ def start(x):
     json.dump(x,open('rc.json','w')); sh('am force-stop '+P); time.sleep(2); home(); time.sleep(12)
     t=[y.upper() for y in txt()]
     if 'DOPO' in t: tap('DOPO',3)
-    tap('live',5)
+    if APP=='portal': sh(f'am start -n {P}/com.kairos.xc.LiveActivity'); time.sleep(5) # la Home della STB è disegnata: la lista si apre da root
+    else: tap('live',5)
 def entra(c): tap(c,6); tap(c,6)
 
 # il flusso che resta fermo: stesso comando di fermo.ts del banco, con 3 secondi di video invece di 8 e un'immagine ogni 20 secondi
@@ -51,63 +52,69 @@ r=sp.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','lavfi','-i','te
     '-vf',"select='lt(t,3)+not(mod(n,500))'",'-fps_mode','vfr','-c:v','libx264','-preset','ultrafast','-bf','0','-g','1','-pix_fmt','yuv420p','-c:a','aac','rotto.ts'],capture_output=True)
 if r.returncode!=0 or not os.path.exists('rotto.ts'): print('ERRORE non riesco a preparare rotto.ts',r.stderr[-800:]); sys.exit(1)
 shutil.copy('v.ts','buono.ts'); shutil.copy('fermo.ts','fermo0.ts')
-MT={**O['mt'],'x.vero':'on'} # com'è su tutte le XC dal 20 dicembre; «x.fermo» non c'è: accesa di serie
+# «tardi.ts» = 25 secondi di video buono, poi un'immagine ogni 20 secondi: l'immagine si ferma dopo un po' di visione
+r=sp.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=25','-f','lavfi','-i','sine=440','-t','120',
+    '-vf',"select='lt(t,25)+not(mod(n,500))'",'-fps_mode','vfr','-c:v','libx264','-preset','ultrafast','-bf','0','-g','1','-pix_fmt','yuv420p','-c:a','aac','tardi.ts'],capture_output=True)
+if r.returncode!=0 or not os.path.exists('tardi.ts'): print('ERRORE non riesco a preparare tardi.ts',r.stderr[-800:]); sys.exit(1)
+MT={**O['mt'],'x.vero':'on','p.buffer':'mt'} # com'è su tutte le XC dal 20 dicembre; le stesse voci anche sulla STB (sulla TV simulata solo così il flusso finto dà «immagine ferma con l'audio»: senza, il lettore resta in attesa, che è la strada di sempre). «x.fermo» non c'è: accesa di serie
 if APP=='portal': adb('root'); time.sleep(5)
 shot('avvio'); home(); time.sleep(15)
 
-# 0. un singhiozzo: solo la prima volta il server manda il flusso che si ferma. Basta la riapertura di prima, e l'app non impara niente
-shutil.copy('rotto.ts','fermo.ts'); start(MT); r0=len(righe(None)); a,rimesso,fine=aspetta('7.',1,'fermo.ts')
+# 0. un singhiozzo dopo un po' di visione: solo la prima volta il server manda un flusso che dopo 25 secondi si ferma. Basta la
+#    riapertura di prima (il controllo), e l'app non impara niente
+shutil.copy('tardi.ts','fermo.ts'); start(MT); r0=len(righe(None)); a,rimesso,fine=aspetta('7.',1,'fermo.ts')
 entra('Canale Fermo'); ok('Player' in cur(),'singhiozzo: schermo intero',cur())
-t0=time.time(); visto=False; buoni=0; torna=999
-while time.time()-t0<80:
+t0=time.time(); visto=False; o=[]
+while time.time()-t0<90:
     if nd(): visto=True
-    d,_=moving('singhiozzo'); buoni=buoni+1 if (d>1 and rimesso.is_set()) else 0
-    if buoni>=3: torna=time.time()-t0; break
-fine.set(); o=[q[0] for q in volte([q for q in apre()[a:] if q[0].startswith('7.')])]
-print('   singhiozzo: in movimento dopo',round(torna,1),'s; richieste',o,'messaggio',visto)
-ok(torna<80,'singhiozzo: l\'immagine torna a muoversi da sola',(torna,o)); ok(not visto,'singhiozzo: mai «Canale non disponibile»',txt()[:8])
-ok(len(o)==2,'singhiozzo: UNA riapertura sola (anteprima, poi il controllo)',o)
-time.sleep(14); back(); time.sleep(25); e=righe(None)[r0:]; f=[q for q in e if q.get('problem')=='freeze']; print('   ',f)
+    o=[q[0] for q in volte([q for q in apre()[a:] if q[0].startswith('7.')])]
+    if len(o)>=2: break
+    time.sleep(2)
+fine.set(); time.sleep(8); k=[]
+for i in range(3):
+    d,_=moving('singhiozzo'); k.append(int(d>1))
+print('   singhiozzo: richieste',o,'dopo',round(time.time()-t0,1),'s; in movimento',k,'messaggio',visto)
+ok(len(o)==2,'singhiozzo: UNA riapertura sola (anteprima, poi il controllo)',o); ok(sum(k)>=2,'singhiozzo: l\'immagine torna a muoversi da sola',k)
+ok(not visto and not nd(),'singhiozzo: mai «Canale non disponibile»',txt()[:8]); ok(not any('m3u8' in q for q in o),'singhiozzo: stesso formato',o)
+time.sleep(8); back(); time.sleep(25); e=righe(None)[r0:]; f=[q for q in e if q.get('problem')=='freeze']; print('   ',f)
 ok(any(q.get('action','').startswith(STESSO) and q.get('outcome')=='applicato' for q in f),'singhiozzo: riaperto lo stesso canale, come prima',f)
 ok(not any(q.get('action','').startswith(RIMEDI) for q in f),'singhiozzo: nessun rimedio provato e niente da ricordare',f)
-ok(not [q for q in e if q.get('outcome')=='non risolto'],'singhiozzo: nessun «non risolto»',e)
-r1=len(righe()); entra('Canale Fermo'); time.sleep(10); k=[]
-for i in range(3):
-    d,_=moving('singhiozzo-dopo'); k.append(int(d>1))
-ok(sum(k)>=2 and 'Player' in cur(),'singhiozzo: riaperto dopo, il canale va com\'è di serie',(k,cur())); back(); time.sleep(20)
-ok(len(righe())==r1,'singhiozzo: nessuna riga in più',righe()[r1:]); ok(not crash(),'singhiozzo: nessuna chiusura',sh('logcat -d -b crash')[:1500])
+ok(not [q for q in e if q.get('outcome')=='non risolto'],'singhiozzo: nessun «non risolto»',e); ok(not crash(),'singhiozzo: nessuna chiusura',sh('logcat -d -b crash')[:1500])
 shutil.copy('fermo0.ts','fermo.ts')
 
-# 1. le prime due volte il server manda il flusso che si ferma, dalla terza quello buono: il controllo non basta, il primo rimedio sì
-shutil.copy('rotto.ts','v.ts'); start(MT); r0=len(righe(None)); a,rimesso,fine=aspetta('2.',2,'v.ts')
+# 1. il TS di «Canale Due» si ferma appena aperto, sempre; il suo HLS va. L'app deve passare DA SOLA all'altro formato, subito
+#    (il titolare: «se cerca ts e non va passa a hls»), dirlo al pannello e ricordarselo
+shutil.copy('rotto.ts','v.ts'); start(MT); r0=len(righe(None)); a=len(apre())
 entra('Canale Due'); ok('Player' in cur(),'rotto: schermo intero',cur())
 t0=time.time(); visto=False; buoni=0; torna=999; o=[]
-while time.time()-t0<110:
+while time.time()-t0<90:
     if nd(): visto=True
-    d,_=moving('rotto'); buoni=buoni+1 if (d>1 and rimesso.is_set()) else 0
+    o=[q[0] for q in volte([q for q in apre()[a:] if q[0].startswith('2.')])]
+    d,_=moving('rotto'); buoni=buoni+1 if (d>1 and any('m3u8' in q for q in o)) else 0
     if buoni>=3: torna=time.time()-t0; break
-fine.set(); o=[q[0] for q in volte([q for q in apre()[a:] if q[0].startswith('2.')])]
 print('   rotto: in movimento dopo',round(torna,1),'s; richieste',o,'messaggio',visto)
-ok(torna<110,'rotto: l\'immagine torna a muoversi da sola',(torna,o)); ok(not visto,'rotto: mai «Canale non disponibile»',txt()[:8])
-ok(len(o)>=3,'rotto: riaperto finché l\'immagine è tornata',o); ok(not any('m3u8' in q for q in o),'rotto: i rimedi vanno in ordine, l\'altro formato non è servito',o)
+ok(torna<90,'rotto: l\'immagine torna a muoversi da sola',(torna,o)); ok(not visto,'rotto: mai «Canale non disponibile»',txt()[:8])
+ok(any('m3u8' in q for q in o),'rotto: è passata da sola all\'HLS',o); ok(len(o)<=3,'rotto: senza giri inutili (anteprima, poi subito l\'altro formato)',o)
 time.sleep(14); ok('Player' in cur(),'rotto: si guarda ancora con ExoPlayer',cur()); back(); time.sleep(25); e=righe(None)[r0:]; f=[q for q in e if q.get('problem')=='freeze']; print('   ',f)
 ris=[q for q in f if q.get('outcome')=='risolto' and q.get('action','').startswith(RIMEDI)]; app=[q for q in f if q.get('outcome')=='applicato']
 az=[q.get('action','') for q in app]
-ok(len(az)>=2 and az[0].startswith(STESSO) and az[1].startswith(RIMEDI[:2]) and len(set(az))==len(az),'rotto: prima il controllo, poi la lettura del video cambiata; mai due volte la stessa cosa',az)
-ok(len(ris)==1 and az[-1].startswith(ris[0].get('action','?')),'rotto: UNA riga «risolto», con il rimedio che ha funzionato (l\'ultimo provato)',f)
+ok(len(az)>=1 and az[0].startswith('altro formato (HLS)'),'rotto: il primo rimedio è l\'altro formato',az)
+ok(len(ris)==1 and ris[0].get('action','').startswith('altro formato (HLS)'),'rotto: UNA riga «risolto: altro formato (HLS)»',f)
 ok(all(q.get('err','').startswith(('immagine ferma','video nero')) and ' · fotogrammi ' in q.get('err','') for q in app+ris),'rotto: ogni riga porta le prove (fotogrammi, coda, saltati, riattacchi)',f)
 ok(not [q for q in e if q.get('outcome')=='non risolto' or 'non disponibile' in q.get('action','')],'rotto: nessun «non risolto»',e)
 ok(not crash(),'rotto: nessuna chiusura',sh('logcat -d -b crash')[:1500])
 
-shutil.copy('buono.ts','v.ts') # comunque vada, da qui il canale è quello buono
-# 2. lo stesso canale, adesso buono: l'app se lo ricorda e parte già dal rimedio, senza dire niente
-r1=len(righe()); entra('Canale Due'); time.sleep(8); k=[]
+# 2. lo stesso canale (il TS si ferma ancora): l'app se lo ricorda e a schermo intero parte già in HLS, senza dire niente
+r1=len(righe()); a=len(apre()); entra('Canale Due'); time.sleep(8); k=[]
 for i in range(4):
     d,_=moving('ricordato'); k.append(int(d>1))
-print('   ricordato',k,cur()); ok(sum(k)>=3,'ricordato: il canale va',k); ok(not nd(),'ricordato: nessun messaggio',txt()[:8]); back(); time.sleep(25)
+o=[q[0] for q in apre()[a:]]
+print('   ricordato',k,cur(),o); ok(sum(k)>=3,'ricordato: il canale va',k); ok(any('m3u8' in q for q in o),'ricordato: parte già in HLS',o); ok(not nd(),'ricordato: nessun messaggio',txt()[:8]); back(); time.sleep(25)
 ok(len(righe())==r1,'ricordato: nessuna riga in più (parte in silenzio)',righe()[r1:])
+shutil.copy('buono.ts','v.ts')
 
-# 3. il flusso resta sempre senza immagine dopo i primi fotogrammi: in 100 secondi mai il messaggio e mai VLC (rimedi, poi il riposo)
+# 3. «Canale Fermo»: il TS resta sempre senza immagine dopo i primi fotogrammi e il suo HLS non c'è. In 100 secondi mai il messaggio
+#    e mai VLC: altro formato (non va, si torna al TS), lettura del TS, decodifica software, poi il riposo
 shutil.copy('rotto.ts','fermo.ts'); start(MT); r2=len(righe(None)); a=len(apre()); entra('Canale Fermo'); ok('Player' in cur(),'sempre fermo: schermo intero',cur())
 t0=time.time(); visto=False
 vlc=False
