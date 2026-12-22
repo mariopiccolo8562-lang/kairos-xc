@@ -38,9 +38,9 @@ class UnavailTest {
 
     /** 4.1.25: la schermata «CANALE NON DISPONIBILE» c'è solo in diretta e solo per i messaggi che dicono che il canale non va */
     @Test fun schermataSoloPerIlCanaleCheNonVa() {
-        for (t in listOf(Unavail.MSG, Unavail.MSG + "\n(OK per riprovare)", GiveUp.FINAL_LIVE, "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale.", "Canale non più disponibile: scegline un altro."))
+        for (t in listOf(Unavail.MSG, Unavail.MSG + "\n(OK per riprovare)", GiveUp.FINAL_LIVE, "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale."))
             { assertTrue(t, Unavail.screen(true, t)); assertFalse("film e serie: resta il testo", Unavail.screen(false, t)) }
-        for (t in listOf(GiveUp.FINAL_VOD, "Connessione assente.\nLa visione riprende da sola appena torna la rete.", "Indirizzo del canale non valido.", VpnGate.BLOCKED_MSG, NetPolicy.CLEAR_MSG, Film.text(40), ""))
+        for (t in listOf(GiveUp.FINAL_VOD, "Connessione assente.\nLa visione riprende da sola appena torna la rete.", "Indirizzo del canale non valido.", VpnGate.BLOCKED_MSG, NetPolicy.CLEAR_MSG, Film.text(40), "Canale non più disponibile: scegline un altro.", ""))
             assertFalse(t, Unavail.screen(true, t))
     }
 

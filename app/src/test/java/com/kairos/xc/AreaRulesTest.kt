@@ -59,6 +59,6 @@ class AreaRulesTest {
         val home = java.io.File(src, "HomeActivity.kt").readText()
         assertTrue(home.contains("R.id.area).setOnClickListener { Area.enter(this) }")); assertTrue(home.contains("R.id.area).visibility = if (Area.on()) View.VISIBLE else View.GONE"))
         val lay = java.io.File("src/main/res/layout/activity_home.xml").readText()
-        assertTrue("accanto a SETTINGS, e nasce nascosta", lay.indexOf("@+id/area\"") in 1 until lay.indexOf("@+id/settings\"")); assertTrue(lay.contains("android:contentDescription=\"AREA RISERVATA\" android:visibility=\"gone\""))
+        assertTrue("a destra di SETTINGS, e nasce nascosta", lay.indexOf("@+id/area\"") > lay.indexOf("@+id/settings\"") && lay.indexOf("@+id/settings\"") > 0); assertTrue(lay.contains("android:contentDescription=\"AREA RISERVATA\" android:visibility=\"gone\""))
     }
 }

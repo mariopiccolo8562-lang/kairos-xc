@@ -57,13 +57,15 @@ object Film {
 
     fun pct(bufferedMs: Long, targetMs: Long): Int = if (targetMs <= 0L) 99 else (bufferedMs.coerceAtLeast(0L) * 100 / targetMs).toInt().coerceIn(0, 99)
 
-    fun text(pct: Int): String = "Carico una scorta per non fermarmi più: $pct%\n(OK per ripartire subito)"
+    /** come comincia la scritta della scorta: chi la spegne controlla che a video ci sia ancora lei */
+    const val PREFIX = "Carico una scorta"
+    fun text(pct: Int): String = "$PREFIX per non fermarmi più: $pct%\n(OK per ripartire subito)"
 
     /** più film da parte: almeno 30 secondi prima di fermare il caricamento, fino a due minuti e mezzo (un minuto e mezzo sulle chiavette da 1 GB) */
-    fun buf(b: Players.Buf, tiny: Boolean): Players.Buf =
-        Players.Buf(maxOf(b.min, 30_000), maxOf(b.max, if (tiny) 90_000 else 150_000), b.start, b.rebuffer, b.mb, b.back)
+    fun buf(b: Players.Buf, light: Boolean): Players.Buf =
+        Players.Buf(maxOf(b.min, 30_000), maxOf(b.max, if (light) 90_000 else 150_000), b.start, b.rebuffer, b.mb, b.back)
 
     /** tetto di memoria per quella scorta, in MB: mai meno di [base] (la misura di prima), mai più di 128, di un quarto della memoria
      *  dell'app ([heapMb]) e di un quinto di quella libera ([freeMb]); con la memoria già poca resta [base] */
-    fun capMb(base: Int, heapMb: Int, freeMb: Int, tight: Boolean): Int = if (tight) base else maxOf(base, minOf(128, heapMb / 4, freeMb / 5))
+    fun capMb(base: Int, heapMb: Int, freeMb: Int, tight: Boolean, light: Boolean = false): Int = if (tight || light) base else maxOf(base, minOf(128, heapMb / 4, freeMb / 5))
 }

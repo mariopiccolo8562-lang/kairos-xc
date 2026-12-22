@@ -84,8 +84,10 @@ class UnavailView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     override fun onDraw(c: Canvas) {
         if (!active()) { post { if (!active()) hide() }; return } // nel frattempo può essere arrivato un messaggio nuovo: si ricontrolla
         try { paint(c) } catch (_: Throwable) { post { hide() }; return }
-        postInvalidateDelayed(if (light) 120L else 40L)
+        // un giro solo in attesa: senza questo, due messaggi vicini facevano partire due giri di disegno insieme (revisione)
+        removeCallbacks(next); postDelayed(next, if (light) 120L else 40L)
     }
+    private val next = Runnable { if (visibility == VISIBLE) invalidate() }
 
     private fun paint(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()

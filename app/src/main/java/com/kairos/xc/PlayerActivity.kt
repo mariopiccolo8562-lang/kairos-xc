@@ -284,6 +284,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var filmWait = 0L
     private var filmIdleAt = 0L
     private var filmMsg = false
+    /** misura del blocco senza i tempi morti: millisecondi in cui i dati arrivavano davvero ([blkTick], una volta al secondo) */
+    private var blkActiveMs = 0L
+    private var blkLastBytes = 0L
+    private var blkLastAt = 0L
+    /** 4.1.25 «Partite fluide»: questo canale va a 30 o 60 immagini al secondo, i 50 Hz qui non si chiedono */
+    private var fluidNo = false
     private val drainSamples = ArrayList<Pair<Long, Long>>()
     private var drainUntil = 0L
 
@@ -427,8 +433,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val have = p.totalBufferedDuration
             // la misura continua mentre si aspetta: se dice che serve più scorta di quella decisa all'inizio (blocco troppo corto per misurare), si allunga
             if (blkAt0 > 0L && p.isLoading) {
-                val t2 = Film.reserveMs(filmBlocks.size, Film.ratio(p.bufferedPosition - blkBuf0, now - blkAt0))
-                if (t2 > cushionTarget) { cushionTarget = t2; filmWait = Film.waitMs(t2) }
+                val q = Film.ratio(p.bufferedPosition - blkBuf0, blkActiveMs)
+                // con la misura (dati arrivati per almeno 3 secondi) la scorta segue la velocità vera, in su e in giù
+                if (q > 0.0) { val t2 = Film.reserveMs(filmBlocks.size, q); if (t2 != cushionTarget) { cushionTarget = t2; filmWait = Film.waitMs(t2) } }
             }
             if (Film.go(have, cushionTarget, now - filmFrom, filmWait, idle, mute) || (st != Player.STATE_READY && st != Player.STATE_BUFFERING)) { filmEnd(true); return }
             msg.text = Film.text(Film.pct(have, cushionTarget))
@@ -456,6 +463,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 checkStartGuard()
                 checkCap()
             }
+            blkTick(); checkFluid()
             checkDiario()
             checkFmtGood()
             checkWifi()
@@ -702,6 +710,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val p = player ?: return
         player = null
         pv.player = null
+        filmEnd(false) // 4.1.25: la scritta della scorta non resta a video dopo Home o standby
         cushioning = false
         if (loan != null) {
             loan = null
@@ -1058,13 +1067,38 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         blkBytes0 = FilmMeter.bytes.get()
         blkBuf0 = player?.bufferedPosition ?: 0L
         blkAt0 = mono()
+        blkActiveMs = 0L; blkLastBytes = blkBytes0; blkLastAt = blkAt0
+    }
+
+    /** una volta al secondo, durante un blocco o l'attesa della scorta: si conta il tempo solo se in quel secondo sono arrivati dati.
+     *  Così un vuoto di qualche secondo (Wi-Fi caduto un attimo, server muto) non sembra «film che arriva piano» (trovato in revisione) */
+    private fun blkTick(last: Boolean = false) {
+        if (live || blkAt0 == 0L) return
+        val p = player ?: return
+        if (!last && p.playbackState != Player.STATE_BUFFERING && !cushioning) return // [last] = il blocco è appena finito: si conta anche l'ultimo pezzetto
+        val now = mono()
+        val b = FilmMeter.bytes.get()
+        if (b > blkLastBytes) blkActiveMs += (now - blkLastAt).coerceIn(0L, 2_000L)
+        blkLastBytes = b; blkLastAt = now
+    }
+
+    /** 4.1.25 «Partite fluide»: i 50 Hz si chiedono solo qui, nel lettore, mentre va un canale in diretta che non sia a 30 o 60 immagini */
+    private fun applyFluid() { FluidScreen.apply(this, Fluid.now() && live && !fluidNo) }
+
+    /** il canale dichiara (o si misura) 30 o 60 immagini al secondo: la richiesta dei 50 Hz si toglie, una volta, fino al prossimo canale */
+    private fun checkFluid() {
+        if (!live || fluidNo || !Fluid.now()) return
+        val f = player?.videoFormat?.frameRate ?: 0f
+        val fps = if (f > 0f) f.toDouble() else fpsMeas
+        if (Fluid.wrongFor(fps)) { fluidNo = true; applyFluid() }
     }
 
     /** 4.1.25: il risultato della misura, se è durata abbastanza ([Film.MIN_MEASURE_MS]); va al pannello nella riga del blocco ([seen]) */
     private fun blkMeasure() {
         val p = player ?: return
         if (live || blkAt0 == 0L) return
-        val wall = mono() - blkAt0
+        blkTick(last = true)
+        val wall = blkActiveMs // solo il tempo in cui i dati arrivavano
         val q = Film.ratio(p.bufferedPosition - blkBuf0, wall)
         val bw = Film.mbps(FilmMeter.bytes.get() - blkBytes0, wall)
         if (q > 0.0 || bw > 0.0) { blkQ = q; blkBw = bw; blkMeasAt = mono() }
@@ -1080,7 +1114,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (cushioning) return
         filmBlocks.add(now)
         filmBlocks.removeAll { now - it > Film.WINDOW_MS }
-        val q = if (blkMeasAt > 0L && now - blkMeasAt < 5_000L) blkQ else 0.0
+        val q = Film.ratio(p.bufferedPosition - blkBuf0, blkActiveMs) // 0 se i dati sono arrivati per meno di 3 secondi: allora conta il numero dei blocchi
         val target = Film.reserveMs(filmBlocks.size, q)
         if (p.totalBufferedDuration >= target) return
         cushionTarget = target
@@ -1100,7 +1134,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** fine dell'attesa della scorta: via la scritta; con [play] si riparte e si rifà la misura su tutto il tempo aspettato */
     private fun filmEnd(play: Boolean) {
         App.main.removeCallbacks(filmR)
-        if (filmMsg) { filmMsg = false; msg.visibility = View.GONE }
+        if (filmMsg) { filmMsg = false; if (msg.text.toString().startsWith(Film.PREFIX)) msg.visibility = View.GONE } // un altro messaggio arrivato intanto resta
         if (play && cushioning) {
             blkMeasure()
             cushioning = false
@@ -2243,6 +2277,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * «non risponde» (giveUpR). In tutti e due i casi il conteggio dei tentativi non si azzera (GiveUp.resetsCount, 3.5.2).
      */
     private fun tune(id: Long, variant: Boolean = false, retry: Boolean = false) {
+        if (!variant && !retry) fluidNo = false // 4.1.25 «Partite fluide»: canale nuovo, si rifà il conto
+        applyFluid()
         if (id <= 0 || kicked) return
         // seconda verifica: canale fermato con una scritta (limite di visioni del pannello, canale che ha piantato l'app): un cambio di
         // versione deciso dall'app non lo riapre. Il cliente sceglie un altro canale, o di nuovo questo
@@ -2562,6 +2598,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 lastGoodPos = startPos.coerceAtLeast(0)
                 stalls.clear()
                 filmOn = Film.now(); filmBlocks.clear(); blkAt0 = 0L; blkMeasAt = 0L // 4.1.25 «Film stabili»: la voce si legge a ogni film o episodio
+                applyFluid() // film e serie: lo schermo resta com'è (se c'era la richiesta dei 50 Hz si toglie)
                 ensureClass()
                 diario.open(mono())
                 startUrl(startPos.coerceAtLeast(0))
@@ -2714,6 +2751,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     private fun showMsg(t: String) {
+        if (filmMsg) stopCushion() // 4.1.25: un messaggio vero prende il posto della percentuale della scorta, che si chiude
         msg.text = t
         msg.visibility = View.VISIBLE
         // 4.1.25: il canale non va → schermata «CANALE NON DISPONIBILE» ([UnavailView]). Il riquadro di testo resta acceso ma invisibile (chi

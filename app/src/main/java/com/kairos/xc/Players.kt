@@ -147,7 +147,8 @@ object Players {
      *  oltre la misura di prima ([SafeLoad]) */
     private fun filmLoad(b: Buf): DefaultLoadControl {
         val free = try { (App.I.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { m -> android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) } }.let { if (it.lowMemory) 0 else (it.availMem shr 20).toInt() } } catch (_: Throwable) { 0 }
-        val cap = Film.capMb(b.mb, (Runtime.getRuntime().maxMemory() shr 20).toInt(), free, App.memTight)
+        // chiavette e box in modalità leggera (1 GB compresi): la memoria resta quella di prima, come fa la diretta (revisione)
+        val cap = Film.capMb(b.mb, (Runtime.getRuntime().maxMemory() shr 20).toInt(), free, App.memTight, App.tiny || App.lite || App.max)
         return SafeLoad(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), b, cap, b.mb shl 20) { App.memTight }
     }
 
@@ -158,7 +159,7 @@ object Players {
     @Volatile var stabMaxMs = 0
 
     /** le voci del pannello con cui si costruisce il lettore: se cambiano, il prossimo canale ne vuole uno nuovo */
-    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw", "x.vero", "x.fluid").joinToString("|") { Remote.value(it) ?: "" }
+    fun bufSig(): String = listOf("p.start", "p.buffer", "x.stab", "p.solid", "x.mode", "o.hw", "x.vero", "x.fluid", "x.film").joinToString("|") { Remote.value(it) ?: "" }
 
     /** anteprima nella lista canali in corso (niente lavori di fondo nel frattempo) */
     @Volatile var previewing = false
@@ -256,13 +257,12 @@ object Players {
         val stabS = if (live && (!preview || PvLend.on())) Remote.stabSec() else 0
         if (stabS > 0) { sources.setLiveTargetOffsetMs(minOf(stabS, 20) * 1000L).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = minOf(stabS, 20) * 1000L; hlsMin = 1f; hlsMax = 1f }
         else if (live && !preview) {
-            // 4.1.25 «Partite fluide» (x.fluid): la diretta HLS non si rincorre mai (velocità sempre 1) e anche sulle linee veloci sta
-            // qualche secondo indietro. Spenta: come prima, riga per riga
+            // 4.1.25 «Partite fluide» (x.fluid): la diretta HLS non si rincorre mai (velocità sempre 1). Spenta: come prima, riga per riga
             val fluid = Fluid.now()
             when (cls) {
                 Line.WEAK -> { sources.setLiveTargetOffsetMs(20_000).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = 20_000L; hlsMin = 1f; hlsMax = 1f }
                 Line.NORMAL -> { val mx = if (fluid) 1f else 1.02f; sources.setLiveTargetOffsetMs(12_000).setLiveMaxSpeed(mx); hlsOffset = 12_000L; hlsMax = mx; if (fluid) { sources.setLiveMinSpeed(1f); hlsMin = 1f } }
-                else -> if (fluid) { sources.setLiveTargetOffsetMs(Fluid.LIVE_OFFSET_MS).setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsOffset = Fluid.LIVE_OFFSET_MS; hlsMin = 1f; hlsMax = 1f }
+                else -> if (fluid) { sources.setLiveMinSpeed(1f).setLiveMaxSpeed(1f); hlsMin = 1f; hlsMax = 1f } // linee veloci: solo la velocità; la distanza dalla diretta resta quella di prima
             }
         }
         // 4.0.2: i canali HLS letti come la MirkoTeam (vedi HlsFlagged); non sulle chiavette da 1 GB, come per il TS
@@ -304,7 +304,7 @@ object Players {
             // ai cali né con la «Scorta»). Con quelle due la memoria in uso serve al riempimento dolce ([keep])
             if (live) safeLoad(b, keep = solid || stabS > 0, raise = raise)
             // 4.1.25 «Film stabili» (x.film): più film da parte, con il freno sulla memoria della diretta; spenta, tutto come prima
-            else if (Film.now()) filmLoad(Film.buf(b, App.tiny))
+            else if (Film.now()) filmLoad(Film.buf(b, App.tiny || App.lite || App.max))
             else DefaultLoadControl.Builder()
                 // 3.5.3: niente più «riparte con 1 s» in modalità semplice: MirkoTeam riparte con la scorta grande (vedi mtBuf)
                 .setBufferDurationsMs(b.min, b.max, b.start, b.rebuffer)

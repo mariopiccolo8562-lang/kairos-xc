@@ -2,15 +2,16 @@ package com.kairos.xc
 
 /**
  * 4.1.25 (prova) «Partite fluide», voce «x.fluid» del pannello (22 dicembre 2026). Il titolare, con 300 mega: «immagine delle partite non
- * sono fluidi ma fanno dei micro scatti». Non è la linea. Lette le cause nel lettore:
- *  1. la TV italiana va a 25 o 50 immagini al secondo, lo schermo delle chiavette resta a 60 Hz: ogni tanto un'immagine si ripete, e sulle
- *     panoramiche del campo si vede uno scattino continuo. Con la voce accesa l'app chiede allo schermo i 50 Hz, se la TV li ha alla
- *     risoluzione in uso ([pick]); lo chiede ogni schermata dell'app, così lo schermo cambia una volta sola e non a ogni canale;
- *  2. nei canali HLS in diretta il lettore accelerava e rallentava un po' (fino al 2-3%) per restare attaccato alla diretta: con la voce
- *     accesa la velocità è sempre 1 e la diretta sta [LIVE_OFFSET_MS] indietro. Il TS (il formato di quasi tutti i canali) non è mai
- *     stato rincorso: per lui conta solo il punto 1.
- * Spenta (di serie) tutto resta com'era. Al pannello l'app dice a quanti Hz è lo schermo e se i 50 ci sono ([tag]): è un dato della TV,
- * non un errore. Qui solo le regole, senza Android (FluidTest); lo schermo lo tocca [FluidScreen].
+ * sono fluidi ma fanno dei micro scatti». Non è la linea. La TV italiana va a 25 o 50 immagini al secondo, lo schermo delle chiavette resta
+ * a 60 Hz: ogni tanto un'immagine si ripete, e sulle panoramiche del campo si vede uno scattino continuo.
+ * Con la voce accesa, mentre va un canale IN DIRETTA a schermo intero l'app chiede allo schermo i 50 Hz, se la TV li ha alla risoluzione
+ * in uso ([pick]). Solo lì: nei menu e nei film lo schermo resta com'è (un film a 24 immagini a 50 Hz scatterebbe di più), e se il canale
+ * risulta a 30 o 60 immagini la richiesta si toglie ([wrongFor]). Entrando e uscendo dal lettore lo schermo cambia modalità (un attimo di
+ * nero su molte TV); cambiando canale dentro il lettore no.
+ * Nei canali HLS in diretta la velocità resta sempre 1 (sulle linee «normali» prima arrivava a 1,02); la distanza dalla diretta non si
+ * tocca. Il TS, il formato di quasi tutti i canali, non è mai stato rincorso: per lui conta solo lo schermo.
+ * Spenta (di serie) tutto resta com'era. Al pannello l'app dice a quanti Hz è lo schermo nei menu e se i 50 ci sono ([tag]): è un dato
+ * della TV, non un errore. Qui solo le regole, senza Android (FluidTest); lo schermo lo tocca [FluidScreen].
  */
 object Fluid {
     /** accesa solo se lo dice il pannello */
@@ -19,8 +20,8 @@ object Fluid {
 
     /** la frequenza della TV italiana */
     const val WANT_HZ = 50f
-    /** quanto indietro sta la diretta HLS con la voce accesa, anche sulle linee veloci (prima: quello che diceva il fornitore, pochi secondi) */
-    const val LIVE_OFFSET_MS = 12_000L
+    /** il canale va a 30 o 60 immagini al secondo (non italiano): a 50 Hz scatterebbe più di prima, la richiesta si toglie. 0 = non si sa */
+    fun wrongFor(fps: Double): Boolean = fps in 28.0..31.0 || fps in 57.0..61.0
 
     fun near(a: Float, b: Float): Boolean = kotlin.math.abs(a - b) < 0.6f
 
