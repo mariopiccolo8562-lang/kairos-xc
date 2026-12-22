@@ -1391,7 +1391,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             fermo && fermoBase == Fermo.SOFT && !fermoTouched && fermoTry.isEmpty() &&
                 p.videoFormat?.let { it.height > 0 && !Fermo.softOk(it.height, it.sampleMimeType, Line.device()) } == true -> {
                 fermoFrames = 0; frzQ0 = q; frzD0 = dr
-                modeFail("freeze", "immagine ferma: video troppo pesante per la decodifica software ricordata" + fermoProof(q, dr))
+                modeFail("freeze", "immagine ferma: video troppo pesante per il software" + fermoProof(q, dr))
             }
             fermo && fermoSoftProbe() && fermoTryAt > 0L && now - fermoTryAt >= Fermo.SOFT_MS && modeGood < Modo.GOOD_SEC -> {
                 fermoFrames = 0; frzQ0 = q; frzD0 = dr // 0 = dall'inizio: anche un rimedio ricordato così si toglie ([fermoFailed])
