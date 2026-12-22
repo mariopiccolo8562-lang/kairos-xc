@@ -36,6 +36,15 @@ object Epg {
 
     private const val CACHE_MS = 10 * 60_000L
     private const val BUILD_MS = 8 * 60 * 60_000L
+    /* 4.1.25 (22 dicembre 2026; il titolare: «i titoli degli EPG non escono subito ma devi andare sul canale e a tanti non si vedono proprio»).
+       La lista dei canali mostra solo i titoli già in memoria ([rowCache]). Prima in memoria c'era il solo programma in onda nel momento
+       della lettura, buono per 5 minuti: dopo spariva, e tornava solo andando sul canale (che lo chiede al fornitore). E la memoria teneva
+       al massimo 4.000 canali: con liste più grandi gli altri restavano senza titolo. Ora si leggono dal database dell'app (nessuna richiesta
+       al fornitore) i programmi delle prossime [WARM_AHEAD_S] ore, fino a [WARM_PER_CH] per canale, restano buoni [ROW_MS] e la memoria
+       si allarga quanto la lista; la lettura si rifà quando si apre la lista dei canali ([warm]) */
+    private const val ROW_MS = 3 * 60 * 60_000L
+    private const val WARM_AHEAD_S = 3 * 60 * 60L
+    private const val WARM_PER_CH = 4
     private const val BATCH = 500
 
     /* ---- Guida TV di riserva (dalla KAIROS HEAVY, 21 novembre 2026: il titolare, «gli epg non vanno a tutti i canali… puoi
@@ -207,7 +216,7 @@ object Epg {
         val key = storeKey(epg, name)
         if (key.isEmpty()) return short
         val now = System.currentTimeMillis()
-        rowCache.get(key)?.takeIf { now - it.t <= 5 * 60_000L }
+        rowCache.get(key)?.takeIf { now - it.t <= ROW_MS }
             ?.let { liveAfterNow(it.list, limit) }?.takeIf { it.isNotEmpty() }?.let { return it }
         return storeCache.get(key)?.takeIf { now - it.t <= 60_000L }
             ?.let { liveAfterNow(it.list, limit) }?.takeIf { it.isNotEmpty() } ?: short
@@ -664,6 +673,20 @@ object Epg {
         }
     }
 
+    /** 4.1.25: si apre la lista dei canali: i titoli in memoria si rileggono dal database dell'app, su un thread suo e senza chiedere
+     *  niente al fornitore. [done] (sul thread dell'interfaccia) solo se la lettura è stata fatta davvero: la lista ridisegna le righe */
+    fun warm(done: (() -> Unit)? = null) {
+        try {
+            worker.execute {
+                try {
+                    val before = prefetchAt
+                    prefetchCurrent(K.active())
+                    if (prefetchAt != before && done != null) ui { try { done() } catch (_: Throwable) {} }
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+    }
+
     private fun prefetchCurrent(pls: List<Playlist>) {
         val now = System.currentTimeMillis()
         if (now - prefetchAt < 60_000L || Store.epgBuiltAt <= 0L) return
@@ -681,18 +704,23 @@ object Epg {
                 cacheKeys.add(cacheKey)
                 keys.forEach { key -> channelCacheKeys.getOrPut(key) { LinkedHashSet() }.add(cacheKey) }
             }
+            // la memoria deve contenere tutta la lista (prima 4.000 canali al massimo: gli altri restavano senza titolo)
+            if (cacheKeys.size + 200 > rowCache.maxSize()) try { rowCache.resize(minOf(cacheKeys.size + 500, if (App.lite) 6_000 else 20_000)) } catch (_: Throwable) {}
             cacheKeys.forEach { rowCache.put(it, Entry(now, emptyList())) }
             if (channelCacheKeys.isEmpty()) return
             val nowSeconds = now / 1000L
-            Db.scanProgrammes(channelCacheKeys.keys.toList(), nowSeconds, nowSeconds + 1L, 5_000) { row ->
-                if (row.start <= nowSeconds && row.stop > nowSeconds) {
+            val found = HashMap<String, ArrayList<Prog>>()
+            Db.scanProgrammes(channelCacheKeys.keys.toList(), nowSeconds, nowSeconds + WARM_AHEAD_S, if (App.lite) 15_000 else 40_000) { row ->
+                if (row.stop > nowSeconds) {
                     val programme = Prog(row.title, "", row.start * 1000L, row.stop * 1000L)
                     channelCacheKeys[row.channel].orEmpty().forEach { key ->
-                        rowCache.put(key, Entry(now, listOf(programme)))
+                        val list = found.getOrPut(key) { ArrayList(WARM_PER_CH) }
+                        if (list.size < WARM_PER_CH) list.add(programme)
                     }
                 }
                 true
             }
+            found.forEach { (key, list) -> list.sortBy { it.start }; rowCache.put(key, Entry(now, list)) }
         } catch (_: Throwable) {
         }
     }

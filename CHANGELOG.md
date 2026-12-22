@@ -19,6 +19,15 @@ il server possa emettere un flusso non efficace al massimo».
 
 Con la voce spenta film e serie fanno come nella 4.1.24. I canali in diretta non cambiano.
 
+**«Partite fluide» (`x.fluid`), spenta finché non la accende il pannello** (`Fluid.kt`, `FluidScreen.kt`, `FluidTest`; il titolare, con 300
+mega: «immagine delle partite non sono fluidi ma fanno dei micro scatti»):
+- la TV italiana va a 25 o 50 immagini al secondo e lo schermo delle chiavette resta a 60 Hz: con la voce accesa l'app chiede allo schermo
+  i 50 Hz, se la TV li ha alla risoluzione in uso. Lo chiede ogni schermata, così lo schermo cambia una volta sola;
+- nei canali HLS in diretta la velocità resta sempre 1 (prima il lettore accelerava fino al 2-3% per restare attaccato alla diretta) e la
+  diretta sta 12 secondi indietro anche sulle linee veloci. Il TS non è mai stato rincorso;
+- al pannello l'app dice a quanti Hz è lo schermo e se i 50 ci sono (`_hz`: «60/50», «60», «50»).
+Sulla TV simulata si può provare solo che non rompe niente: se l'immagine è più fluida si vede soltanto su una TV vera.
+
 **Per tutte le TV con questa versione** (il titolare, la stessa sera):
 - **PIN dell'Area riservata**: il campo accetta solo 4 cifre («fa inserire numeri all'infinito, no solo 4 come dovrebbe essere il PIN»).
 - **Area riservata nella Home**: icona in basso a destra, accanto a SETTINGS; apre la stessa strada delle Impostazioni, con il PIN. C'è
