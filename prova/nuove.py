@@ -3,7 +3,7 @@ src=open('prova/cadute.py').read(); exec(src[:src.index("for nm in ('mt+t'")])
 start(O['mt']); back(); home(); time.sleep(4); shot('home-area'); N=nodes()
 a=[x for x in N if x[1]=='area']; s=[x for x in N if x[1]=='settings']
 ok(len(a)==1 and len(s)==1,'Home: c e l icona Area riservata, e SETTINGS resta',[x[1] for x in N if x[1]][:40])
-if a and s: ok(a[0][2][2]<=s[0][2][0]+2 and abs(a[0][2][1]-s[0][2][1])<6,'Home: sta a fianco di SETTINGS, in basso a destra',(a[0][2],s[0][2]))
+if a and s: ok(a[0][2][0]>=s[0][2][2]-2 and abs(a[0][2][1]-s[0][2][1])<6,'Home: sta a destra di SETTINGS, in basso',(a[0][2],s[0][2]))
 ok(tap('area',4),'Home: l icona si preme'); shot('pin'); t=txt(); ok(any('PIN' in x or 'Area riservata' in x for x in t),'si apre la richiesta del PIN',t[:12])
 typ('1234567890',2); shot('pin-scritto'); e=[x for x in nodes() if 'EditText' in x[3]]
 ok(len(e)==1 and len(e[0][0])==4,'il PIN accetta solo 4 cifre',[x[0] for x in e])
@@ -24,4 +24,13 @@ ok('Player' in cur(),'si resta nel lettore',cur()); key('KEYCODE_DPAD_CENTER',6)
 back(); time.sleep(2); tap('Canale Due',6); tap('Canale Due',8); d,_=moving('poi-canale-buono'); px=open(f'{n:02d}-poi-canale-buono-2.png','rb').read()
 ok(d>1,'poi un canale buono si vede: la schermata non resta sopra',d); ok(not any('non disponibile' in x.lower() for x in txt()),'e il messaggio non c e piu',txt()[:8])
 back(); ok(not crash(),'nessuna chiusura',sh('logcat -d -b crash')[:1500])
+# «Partite fluide» (x.fluid): sulla TV simulata lo schermo ha solo i 60 Hz, quindi si controlla che non rompa niente e cosa dice l'app al pannello
+def dice(k):
+    m=re.findall(k.replace('.','\\.')+r'\\?":\\?"([\w/]*)',open('srv.log').read()); return m[-1] if m else ''
+start(dict(O['mt'],**{'x.fluid':'on'})); tap('Canale Due',6); tap('Canale Due',9); d,_=moving('fluide')
+ok(d>1,'Partite fluide accesa: il canale in diretta si vede',d); ok('Player' in cur(),'Partite fluide: si e nel lettore',cur()); ok(not crash(),'Partite fluide: nessuna chiusura',sh('logcat -d -b crash')[:1500])
+key('KEYCODE_DPAD_DOWN',5); d,_=moving('fluide-zap'); ok(d>1,'Partite fluide: cambiando canale si vede ancora',d)
+back(); back(); home(); time.sleep(70)
+ok(dice('x.fluid')=='on','Partite fluide: l app dice al pannello che la voce e accesa',dice('x.fluid')); ok(re.match(r'^\d{2,3}(/50)?$',dice('_hz') or '') is not None,'Partite fluide: l app dice a quanti Hz e lo schermo',dice('_hz'))
+ok(not crash(),'Partite fluide: nessuna chiusura alla fine',sh('logcat -d -b crash')[:1500])
 open('logcat.log','w').write(sh('logcat -d -t 6000')); print('ERRORI:',bad); sys.exit(1 if bad else 0)
