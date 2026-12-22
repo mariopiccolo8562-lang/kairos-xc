@@ -1375,7 +1375,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // (restano 10 se il decoder sta buttando fotogrammi: è vivo, in ritardo)
         // La riapertura di controllo si giudica ancora con i 10 secondi finché è ai primi fotogrammi: un canale che parte lontano dal suo
         // primo fotogramma intero resta fermo anche 7-9 secondi a ogni apertura, e non è fermo
-        val sec = if (fermo) Fermo.sec((fermoHits > 0 || fermoRestUntil != 0L) && !(fermoTry == Fermo.SAME && Fermo.atStart((n - fermoN0).coerceAtLeast(0))), dr > frzD0) else Modo.FREEZE_SEC
+        // (il titolare, 22 dicembre: «10 secondi sono tanti, il cliente cambia prima»): canale appena aperto, mai andato per dieci secondi,
+        // fermo ai primi fotogrammi e con l'altro formato a disposizione: bastano [Fermo.FIRST_SEC] secondi, poi si cambia formato
+        val quick = fermo && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && urls.size > 1 && Fermo.atStart((n - fermoN0).coerceAtLeast(0))
+        val sec = if (!fermo) Modo.FREEZE_SEC else if (quick) Fermo.first(dr > frzD0)
+            else Fermo.sec((fermoHits > 0 || fermoRestUntil != 0L) && !(fermoTry == Fermo.SAME && Fermo.atStart((n - fermoN0).coerceAtLeast(0))), dr > frzD0)
         // 4.1.26: lettura semplice scelta dall'app (gradino in prova o rimedio ricordato per il canale): il video è stato riconosciuto ma
         // non arriva nessuna immagine. Certi canali hanno bisogno della lettura speciale per partire: tocca alla scala, che la rimette.
         // Si contano solo i secondi in cui i dati arrivano: un server che tace non c'entra con la lettura (il lettore dell'anteprima non li conta: lì vale il tempo)

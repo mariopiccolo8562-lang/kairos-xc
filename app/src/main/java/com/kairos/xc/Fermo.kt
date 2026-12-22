@@ -36,6 +36,10 @@ object Fermo {
      * secondi il decoder ha buttato fotogrammi: lavora ma è in ritardo, può riprendersi da solo, e restano i 10 secondi
      */
     fun sec(again: Boolean, dropping: Boolean): Int = if (again && !dropping) SEC else Modo.FREEZE_SEC
+    /** canale appena aperto che resta fermo ai primi fotogrammi, con l'altro formato a disposizione: dopo così pochi secondi si passa
+     *  all'altro formato (il titolare: «10 secondi sono tanti, il cliente cambia prima»). Restano i 10 se il decoder butta fotogrammi */
+    const val FIRST_SEC = 4
+    fun first(dropping: Boolean): Int = if (dropping) Modo.FREEZE_SEC else FIRST_SEC
     /** il motivo più lungo che il pannello tiene per intero */
     const val WHY_MAX = 120
 

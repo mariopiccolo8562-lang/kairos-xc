@@ -15,8 +15,8 @@ dicembre tutte le XC hanno un profilo.
 `FermoMemo.kt`, `FermoTest`). I profili restano com'erano: si aggiunge solo che cosa fare quando l'immagine si ferma.
 - **TS che non va → HLS, HLS che non va → TS, da sola** (il titolare, il 22 dicembre: «se cerca ts e non va passa a hls, e se poi hls
   non va passa al ts»; sulla sua TV di prova con «Formato HLS» acceso a mano l'immagine non si fermava più). Con «Come le app vere» la
-  4.1.24 restava sempre sullo stesso indirizzo: era questo lo sbaglio. Ora, se l'immagine si ferma appena aperto il canale, dopo i 10
-  secondi di sempre si passa subito all'altro formato. Anche un canale che non parte per niente (si apre ma non arriva nulla, errore di
+  4.1.24 restava sempre sullo stesso indirizzo: era questo lo sbaglio. Ora, se l'immagine si ferma appena aperto il canale, dopo 4
+  secondi (non 10: «il cliente cambia prima») si passa all'altro formato. Anche un canale che non parte per niente (si apre ma non arriva nulla, errore di
   formato) prova l'altro formato ogni due tentativi; non quando il server rifiuta o è occupato, perché lì cambiare formato non serve.
 - **Se l'immagine si ferma dopo un po' di visione**, la prima volta si riapre lo stesso canale così com'è: è il controllo, se basta era un
   singhiozzo del server e l'app non impara niente.

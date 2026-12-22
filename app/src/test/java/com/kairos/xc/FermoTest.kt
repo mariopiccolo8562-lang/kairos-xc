@@ -21,6 +21,12 @@ class FermoTest {
         assertEquals(Modo.FREEZE_SEC, Fermo.sec(again = false, dropping = true))
     }
 
+    @Test fun canaleAppenaApertoFermoBastanoQuattroSecondi() {
+        assertEquals(4, Fermo.FIRST_SEC); assertEquals(4, Fermo.first(dropping = false))
+        assertEquals("il decoder butta fotogrammi: è vivo, restano i 10 secondi", Modo.FREEZE_SEC, Fermo.first(dropping = true))
+        assertTrue(Fermo.first(false) < Fermo.sec(again = true, dropping = false))
+    }
+
     @Test fun fermaAppenaApertoSiPassaSubitoAllAltroFormato() {
         assertEquals(listOf("fmt", "ts", "soft", "vlc"), Fermo.steps(atStart = true, ts = true, soft = true, altFmt = true, vlc = true))
         assertEquals("canale già visto: niente VLC", listOf("fmt", "ts", "soft"), Fermo.steps(true, true, true, true, false))
