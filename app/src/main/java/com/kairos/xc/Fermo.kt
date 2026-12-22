@@ -72,13 +72,14 @@ object Fermo {
     }
 
     /**
-     * Il canale non parte per un guaio che non è l'immagine ferma (per quella c'è la scala): si prova l'altro formato? Sì ogni due
-     * tentativi falliti di fila ([fails]), finché il canale non ha mai mostrato un'immagine ([shown]), se il guaio è «si apre ma non
-     * arriva niente» ([stall]) oppure un errore che non è di rete (formato, decoder). No se il server rifiuta o è occupato ([net] senza
-     * [stall]: cambiare formato non libera la linea, e si farebbe solo un collegamento in più) e no dopo un rifiuto chiaro ([refused]).
+     * Il canale non parte per un guaio che non è l'immagine ferma (per quella c'è la scala): si prova l'altro formato? Solo finché il
+     * canale non ha mai mostrato un'immagine ([shown]). Subito se «si apre ma non arriva niente» ([stall]: ha già aspettato 15-25
+     * secondi); ogni due tentativi falliti di fila ([fails]) per un errore che non è di rete (formato, decoder). Mai se il server
+     * rifiuta o è occupato ([net] senza [stall], oppure [refused]): cambiare formato non libera la linea, e si farebbe solo un
+     * collegamento in più.
      */
     fun flip(shown: Boolean, stall: Boolean, net: Boolean, refused: Boolean, fails: Int): Boolean =
-        !shown && !refused && (stall || !net) && fails > 0 && fails % 2 == 0
+        !shown && !refused && fails > 0 && (stall || (!net && fails % 2 == 0))
 
     /** il gradino dopo i [done] già fatti; null = finiti */
     fun next(done: Int, steps: List<String>): String? = steps.getOrNull(done)

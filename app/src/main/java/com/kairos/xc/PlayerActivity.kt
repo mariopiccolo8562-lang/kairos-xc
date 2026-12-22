@@ -1004,7 +1004,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             if (live && mode != Modo.OFF && !(code in 4000..5999 && ((error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: "").startsWith("audio/") && !audioOff)) {
                 // con «x.vero»: il TS chiuso dal server prima di mandare video non è «un formato che la TV non sa leggere» ([Vero.early])
                 val early = vero && fmt == "ts" && !firstReady && Vero.early(code, Solid.alien)
-                modeFail("error", name, net = Vero.network(code) || early, refused = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED)
+                modeFail("error", name, net = Vero.network(code) || early, refused = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED,
+                    busy = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY)
                 return
             }
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
@@ -1302,6 +1303,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var fermoBase = ""
     private var fermoSkip = ""
     private var fermoTouched = false
+    /** il rimedio ricordato è stato tolto adesso ([fermoDropBase]): la riapertura che segue è il canale com'è di serie, senza altri cambi */
+    private var fermoDropped = false
+    /** guai di fila, non di immagine ferma, con l'altro formato in prova (o ricordato e non ancora andato bene); risposte «linea occupata»
+     *  di fila nello stesso caso: quelle non sono colpa del formato, ma dopo tre si smette di insistere */
+    private var fermoFmtFails = 0
+    private var fermoBusy = 0
+    /** formato da cui è partito il canale scelto, e se l'app l'ha cambiato perché il canale non partiva ([Fermo.flip]) */
+    private var fermoStartIdx = 0
+    private var fermoFlipped = false
     /** com'erano la lettura e il formato prima del rimedio; il motivo dell'immagine ferma che ha fatto partire la scala */
     private var fermoBackPlain: Boolean? = null
     private var fermoBackIdx = 0
@@ -1421,13 +1431,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito.
      *  4.1.24: la regola è in [Riapri] (la stessa del riquadro dell'anteprima). Con «x.vero»: stesso indirizzo, per un guaio di rete
      *  ([net]) non ci si ferma mai, e il messaggio finale c'è solo se il server rifiuta di continuo ([refused]: 401, 403) */
-    private fun modeFail(kind: String, why: String, net: Boolean = kind != "freeze", refused: Boolean = false) {
+    private fun modeFail(kind: String, why: String, net: Boolean = kind != "freeze", refused: Boolean = false, busy: Boolean = false) {
         if (blocked || kicked || gaveUp || modeWait || isFinishing) return
         if (drainBack(why, quiet = kind != "error")) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
         // 4.1.26 ([Fermo]): il gradino in prova (o il rimedio ricordato) che non è servito si toglie subito ([fermoFailed]). Tocca alla scala
         // dei rimedi, non alla riapertura di prima, se l'immagine è ferma oppure se il gradino in prova si è rotto per colpa sua (un errore
         // che non è di rete: decoder, formato; oppure l'altro formato che il server non ha). Un guaio di rete non c'entra con il gradino
-        val stepBroke = fermo && fermoFailed(kind, net)
+        val stepBroke = fermo && fermoFailed(kind, net, busy || refused)
+        // il rimedio ricordato è appena stato tolto (qui o da [fermoSoftBad]): questa riapertura è il canale com'è di serie, da solo
+        val dropped = fermoDropped; fermoDropped = false
         val ladder = fermo && (kind == "freeze" || stepBroke)
         // nelle righe del pannello resta in testa il motivo dell'immagine ferma che ha fatto partire la scala, poi quello di adesso
         val cause = if (ladder && kind != "freeze" && fermoWhy.isNotEmpty()) fermoWhy.substringBefore(" · ") + " · poi: $why" else why
@@ -1454,7 +1466,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         diario.reopened(why)
         if (kind != "error" && modeLighter(why)) return
         // 4.1.26: il gradino della scala ([fermoStep]): il primo è la riapertura di prima, i successivi cambiano una cosa; null = finiti
-        val rung = if (ladder) fermoStep(cause) else null
+        val rung = if (ladder) fermoStep(cause, dropped) else null
         if (rung == Fermo.VLC) return // canale mai visto passato a VLC: da qui tocca a lui ([freezeToVlc])
         var rested = false
         if (ladder && rung == null) {
@@ -1476,12 +1488,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
         // con «x.vero» il formato non è un rimedio: stesso indirizzo. 4.1.26: e il profilo non lo rigira mentre un gradino è in prova (se poi
         // l'immagine va non si saprebbe più grazie a che cosa) né per la riapertura che precede il riposo
-        if (!vero && rung == null && !rested && !fermoTrying()) urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
+        if (!vero && rung == null && !rested && !fermoTrying() && !dropped) urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
         // 4.1.26 (il titolare: «se cerca ts e non va passa a hls, e se poi hls non va passa al ts»): anche con «x.vero» e con «Come MaxPlayer»
-        // un canale che non è mai partito e non dà segni (si apre ma non arriva niente, errore di formato) prova l'altro formato ogni due
-        // tentativi. Non per un server che rifiuta o è occupato: lì cambiare formato non serve ([Fermo.flip])
-        if (fermo && rung == null && !rested && !fermoTrying() && urlIdx == was && urls.size > 1 &&
-            Fermo.flip(modeShown, kind == "stall", net, refused, modeFails)) urlIdx = (urlIdx + 1) % urls.size
+        // un canale che non è mai partito prova l'altro formato: subito se si apre ma non arriva niente (ha già aspettato), ogni due
+        // tentativi per un errore di formato. Non per un server che rifiuta o è occupato: lì cambiare formato non serve ([Fermo.flip]).
+        // Se poi con l'altro formato il canale va, se lo ricorda ([fermoGood])
+        if (fermo && rung == null && !rested && !fermoTrying() && !dropped && urlIdx == was && urls.size > 1 &&
+            Fermo.flip(modeShown, kind == "stall", net, refused || busy, modeFails)) { urlIdx = (urlIdx + 1) % urls.size; fermoFlipped = true }
         // al pannello le prime riaperture di fila, non una riga ogni due secondi (4.1.26: i gradini della scala solo nel primo giro, con le prove)
         if (rung != null) { if (!fermoRowsDone) event(kind, Fermo.label(if (rung == Fermo.SAME) rung else fermoTry) + " (${Modo.label(mode)})", "applicato", cause) }
         else if (!rested && modeFails <= 3) event(kind, (if (urlIdx != was) "riaperto con l'altro formato" else "riaperto lo stesso canale") + " (${Modo.label(mode)})", "applicato", cause)
@@ -1538,18 +1551,23 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * un gradino che al suo turno non si può fare si salta. Non si rifà il gradino del rimedio con cui il canale sta già andando, né
      * quello ricordato che non è servito. Se l'immagine si è fermata appena aperto il canale si comincia dall'altro formato ([Fermo.steps]).
      */
-    private fun fermoStep(why: String): String? {
+    private fun fermoStep(why: String, plainFirst: Boolean = false): String? {
         if (fermoSteps.isEmpty()) {
-            fermoSteps = Fermo.steps(Fermo.atStart(fermoFrames), fermoTs(), !soft && Remote.player("o.hw", "auto") == "auto", urls.size > 1, fermoVlcOk(),
-                if (fermoBase.isNotEmpty()) Fermo.base(fermoBase) else fermoSkip)
+            // subito l'altro formato solo se il canale si è fermato appena aperto e da quando è stato scelto non è mai andato per dieci
+            // secondi; e non se si è appena tolto il rimedio ricordato ([plainFirst]): allora prima il canale com'è di serie, da solo
+            fermoSteps = Fermo.steps(Fermo.atStart(fermoFrames) && !modePlayed && !plainFirst, fermoTs(), !soft && Remote.player("o.hw", "auto") == "auto",
+                urls.size > 1, fermoVlcOk(), if (fermoBase.isNotEmpty()) Fermo.base(fermoBase) else fermoSkip)
             fermoDone = 0
         }
         fermoHits++
         while (true) {
-            val s = Fermo.next(fermoDone, fermoSteps) ?: return null
+            val s = Fermo.next(fermoDone, fermoSteps) ?: break
             fermoDone++
             if (fermoApply(s, why)) return s
         }
+        // alla prima immagine ferma dell'episodio nessun gradino si poteva fare: resta la riapertura di prima, mai niente
+        if (fermoHits == 1) { fermoApply(Fermo.SAME, why); return Fermo.SAME }
+        return null
     }
 
     /** fa un gradino: la riapertura di controllo, oppure UNA cosa cambiata rispetto a com'è il canale adesso; false = adesso non si può fare */
@@ -1581,6 +1599,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             }
             else -> fermoTry = Fermo.SAME // il controllo: si riapre lo stesso canale così com'è, come prima
         }
+        fermoFmtFails = 0; fermoBusy = 0
         if (fermoHits <= 1 || fermoWhy.isEmpty()) fermoWhy = why
         return true
     }
@@ -1599,7 +1618,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val b = fermoBase
         if (b.isEmpty()) return
         fermoRevert(b)
-        fermoBase = ""; fermoSkip = Fermo.base(b)
+        fermoBase = ""; fermoSkip = Fermo.base(b); fermoDropped = true
         FermoMemo.forget(fermoKey())
     }
 
@@ -1613,21 +1632,29 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      *    niente; il formato ricordato che non si apre (subito se non è ancora andato bene, al terzo tentativo di fila se andava).
      * Un guaio qualunque dopo che il rimedio è andato bene (un singhiozzo, una caduta di rete) non lo tocca.
      */
-    private fun fermoFailed(kind: String, net: Boolean): Boolean {
+    private fun fermoFailed(kind: String, net: Boolean, busy: Boolean = false): Boolean {
         val blind = fermoBlindHit; fermoBlindHit = false
         val t = fermoTry
+        val b = Fermo.base(fermoBase)
+        // l'altro formato (in prova, o ricordato e non ancora andato bene qui) ha dato un guaio che non è l'immagine ferma. «Linea
+        // occupata» o un rifiuto non sono colpa sua (si è appena chiuso l'altro collegamento): si riprova, fino a tre volte. Per il resto
+        // è colpa sua se non ha mai mostrato niente, oppure al secondo guaio di fila anche dopo un'immagine (un HLS che parte e poi resta
+        // a girare non si tiene)
+        var fmtBad = false
+        if (kind != "freeze" && (Fermo.base(t) == Fermo.FMT || ((t.isEmpty() || t == Fermo.SAME) && b == Fermo.FMT && !fermoTouched))) {
+            if (busy) fmtBad = ++fermoBusy >= 3 else { fermoFmtFails++; fmtBad = !chanShown || fermoFmtFails >= 2 }
+        }
         if (t.isNotEmpty() && t != Fermo.SAME) {
-            if (!(kind == "freeze" || !net || (Fermo.base(t) == Fermo.FMT && !chanShown))) return false
+            if (!(kind == "freeze" || (!net && !busy) || fmtBad)) return false
             fermoRevert(t)
             fermoTry = ""
             return kind != "freeze"
         }
         if (kind == "freeze" || !net) fermoTry = ""
-        val b = Fermo.base(fermoBase)
         if (b.isEmpty()) return false
         val early = !fermoTouched && kind == "freeze" && Fermo.atStart(fermoFrames)
-        val hard = (kind != "freeze" && !net && !chanShown) || (blind && b == Fermo.TS) ||
-            (b == Fermo.FMT && kind != "freeze" && !chanShown && (!fermoTouched || modeFails >= Modo.TRIES - 1))
+        val hard = (kind != "freeze" && !net && !busy && !chanShown) || (blind && b == Fermo.TS) || fmtBad ||
+            (b == Fermo.FMT && kind != "freeze" && !busy && !chanShown && modeFails >= Modo.TRIES - 1)
         if (early || hard) fermoDropBase()
         return false
     }
@@ -1671,6 +1698,14 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             FermoMemo.remember(fermoKey(), real)
             fermoBase = real; fermoTouched = true // da adesso è il modo in cui va questo canale
         } else if (fermoBase.isNotEmpty() && !fermoTouched) { fermoTouched = true; FermoMemo.touch(fermoKey(), fermoBase) }
+        else if (fermoBase.isEmpty() && fermoFlipped && urlIdx != fermoStartIdx && urlIdx in urls.indices) {
+            // il canale non partiva e l'app ha cambiato formato da sola: con questo va, e la prossima volta parte già da qui
+            val m = Fermo.memo(Fermo.FMT, hls = Players.isHls(urls[urlIdx], forceHls))
+            event("stall", Fermo.label(m), "risolto", "il canale non partiva con l'altro formato")
+            FermoMemo.remember(fermoKey(), m)
+            fermoBackIdx = fermoStartIdx; fermoBase = m; fermoTouched = true
+        }
+        fermoFlipped = false; fermoFmtFails = 0; fermoBusy = 0
         fermoTry = ""; fermoHits = 0; fermoSteps = emptyList(); fermoDone = 0; fermoRestUntil = 0L
         return false
     }
@@ -2824,7 +2859,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (urls.isEmpty()) { hideSpin(); Players.openEnd(); showMsg("Indirizzo del canale non valido."); return@ui }
                 // 4.1.26: canale scelto dal cliente: l'immagine vista fin qui era del canale di prima, e si parte dal rimedio che su questo
                 // canale aveva già funzionato ([fermoOpen]). Un'altra versione dello stesso canale riparte dal formato scelto dal pannello
-                if (!variant) { modeShown = false; fermoOpen() }
+                if (!variant) { modeShown = false; fermoOpen(); fermoStartIdx = urlIdx; fermoFlipped = false; fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0 }
                 else {
                     // altra versione dello stesso canale: il gradino in prova si toglie (se poi l'immagine va è merito della versione, non
                     // suo), il formato ricordato non vale per gli indirizzi nuovi, e la decodifica software ricordata si guarda di nuovo
@@ -2832,6 +2867,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (Fermo.base(fermoBase) == Fermo.FMT) fermoBase = ""
                     if (fermoBase == Fermo.SOFT) fermoTouched = false
                     fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRestUntil = 0L // sulla versione nuova si riparte dal controllo
+                    fermoStartIdx = urlIdx; fermoFlipped = false
                 }
                 // classe effettiva ricalcolata a ogni avvio di canale: se è cambiata il lettore si ricrea. Mai in un cambio di
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie
