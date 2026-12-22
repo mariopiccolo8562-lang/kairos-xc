@@ -66,6 +66,9 @@ object Remote {
         // 4.1.25 (prova) «Partite fluide»: schermo a 50 Hz se la TV li ha, e diretta HLS a velocità fissa (vedi [Fluid]). Spenta finché il
         // pannello non manda «on»
         "x.fluid" to listOf("off", "on"),
+        // 4.1.26 (prova) «Immagine ferma: rimedi veri»: con uno dei due profili l'immagine ferma ha rimedi diversi a ogni riapertura e un
+        // canale già visto non finisce più in «Canale non disponibile» (vedi [Fermo]). Accesa di serie: il pannello la spegne con «off»
+        "x.fermo" to listOf("on", "off"),
         "x.unico" to listOf("on", "off"), // 4.1.14: l'anteprima si allarga a schermo intero senza riaprire il canale (PvLend)
         "x.stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
@@ -216,6 +219,7 @@ object Remote {
         .put("x.vero", if (Vero.now()) "on" else "off") // 4.1.24: «on» solo se la voce è arrivata dal pannello e c'è uno dei due profili
         .put("x.film", if (Film.now()) "on" else "off") // 4.1.25: «on» solo se la voce è arrivata dal pannello
         .put("x.fluid", if (Fluid.now()) "on" else "off")
+        .put("x.fermo", if (Fermo.now() && Modo.now() != Modo.OFF) "on" else "off") // 4.1.26: accesa di serie con uno dei due profili; «off» se lo dice il pannello
         .put("_hz", FluidScreen.tag) // schermo: «60/50» = a 60 Hz con i 50 disponibili, «60» = solo 60, «50» = già a 50 (un dato della TV, non un errore)
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())

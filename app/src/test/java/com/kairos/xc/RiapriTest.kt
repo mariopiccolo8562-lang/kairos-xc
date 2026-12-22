@@ -34,6 +34,44 @@ class RiapriTest {
         assertEquals("decoder, video mai visto: come prima", Riapri.STOP, n(Modo.MIRKO, true, false, 4, net = false)); assertEquals(0L, n(Modo.MIRKO, true, true, 40, net = false))
     }
 
+    /** 4.1.26: un canale di cui si è già vista un'immagine non finisce più in «Canale non disponibile», con o senza «x.vero» */
+    @Test fun canaleGiaVistoNonSiFermaPiu() {
+        for (m in listOf(Modo.MIRKO, Modo.MAX)) for (vero in listOf(true, false)) for (net in listOf(true, false)) for (played in listOf(true, false)) for (fails in listOf(1, 4, 5, 40)) {
+            val w = Riapri.next(m, vero, played, fails, net, 30_000, shown = true)
+            assertTrue("modo $m, voce $vero, rete $net, partito $played, tentativo $fails: si riapre", w != Riapri.STOP && w >= 0L)
+            // l'attesa è quella del profilo, la stessa di un canale partito davvero
+            assertEquals(Riapri.next(m, vero, true, fails, net, 30_000), w)
+        }
+        assertEquals("decoder al quarto tentativo, canale visto: MirkoTeam riapre", 0L, Riapri.next(Modo.MIRKO, true, false, 4, false, 30_000, shown = true))
+        assertEquals(800L, Riapri.next(Modo.MIRKO, false, false, 4, false, 30_000, shown = true)); assertEquals(16_000L, Riapri.next(Modo.MAX, false, false, 4, true, 30_000, shown = true))
+    }
+
+    @Test fun canaleGiaVistoIlRifiutoContinuoFermaAncora() {
+        for (m in listOf(Modo.MIRKO, Modo.MAX)) for (fails in listOf(4, 6, 40)) {
+            assertEquals("401/403 di continuo da 20 secondi: resta il messaggio", Riapri.STOP, Riapri.next(m, true, true, fails, true, 30_000, 4, 21_000, shown = true))
+            assertEquals(Riapri.STOP, Riapri.next(m, true, false, fails, true, 30_000, 6, 60_000, shown = true))
+        }
+        assertEquals("rifiuti da pochi secondi: linea ancora occupata, si riprova", 0L, Riapri.next(Modo.MIRKO, true, false, 6, true, 30_000, 6, 12_000, shown = true))
+    }
+
+    /** senza «shown» (canale mai visto, e chi chiama come prima) non cambia niente; senza profilo (il riquadro) non cambia niente comunque */
+    @Test fun canaleMaiVistoEAnteprimaComePrima() {
+        for (m in listOf(Modo.MIRKO, Modo.MAX)) for (vero in listOf(true, false)) for (net in listOf(true, false)) for (played in listOf(true, false)) for (fails in listOf(1, 3, 4, 5, 40)) for (ref in listOf(0 to 0L, 4 to 21_000L)) {
+            val was = when {
+                !vero -> if (Modo.stop(played, fails)) Riapri.STOP else Modo.delayMs(m, fails)
+                Vero.refusedForGood(ref.first, ref.second) || Vero.stop(played, fails, net) -> Riapri.STOP
+                else -> Vero.delayMs(m, fails, 30_000)
+            }
+            assertEquals("modo $m, voce $vero, rete $net, partito $played, tentativo $fails", was, Riapri.next(m, vero, played, fails, net, 30_000, ref.first, ref.second))
+            assertEquals(was, Riapri.next(m, vero, played, fails, net, 30_000, ref.first, ref.second, shown = false))
+        }
+        assertEquals("mai visto, decoder: al quarto tentativo il messaggio", Riapri.STOP, Riapri.next(Modo.MIRKO, true, false, 4, false, 30_000))
+        assertEquals(Riapri.STOP, Riapri.next(Modo.MAX, false, false, 4, true, 30_000))
+        for (vero in listOf(true, false)) for (net in listOf(true, false)) for (played in listOf(true, false)) for (fails in 1..8)
+            assertEquals("riquadro senza profilo, rete $net, partito $played, tentativo $fails", Riapri.next(Modo.OFF, vero, played, fails, net, 30_000), Riapri.next(Modo.OFF, vero, played, fails, net, 30_000, shown = true))
+        assertEquals(Riapri.STOP, Riapri.next(Modo.OFF, false, true, 1, false, 30_000, shown = true)); assertEquals(Riapri.STOP, Riapri.next(Modo.OFF, false, false, 3, true, 30_000, shown = true))
+    }
+
     /** seconda verifica: il riquadro lasciato acceso su un canale spento non riapre per sempre */
     @Test fun ilRiquadroNonInsistePerSempre() {
         assertEquals(false, Riapri.previewOver(0)); assertEquals("un server pieno per venti secondi si aspetta", false, Riapri.previewOver(20_000))

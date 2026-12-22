@@ -17,6 +17,9 @@ package com.kairos.xc
  *
  * 4.1.24: con la voce «x.vero» del pannello le righe «errore» e «Canale non disponibile» diventano quelle delle due app vere (stesso
  * indirizzo, mai fermi per la rete: vedi [Vero]); la regola per riaprire, comune al riquadro dell'anteprima, è in [Riapri].
+ *
+ * 4.1.26: l'immagine ferma con l'audio che va non si riapre più ogni volta allo stesso modo, e un canale già visto non finisce più in
+ * «Canale non disponibile»: vedi [Fermo] (accesa di serie con i due profili; «x.fermo» = «off» la spegne e tutto resta come qui sopra).
  */
 object Modo {
     const val OFF = 0
@@ -71,7 +74,7 @@ object Modo {
      *  piano si aspetta [waitMs] come prima. In HLS i pezzi arrivano ogni 6-10 secondi: lì vale sempre [waitMs] */
     const val DEAD_MS = 10_000L
     fun dead(fmt: String, started: Boolean, stuckMs: Long, noDataMs: Long): Boolean = fmt == "ts" && started && stuckMs >= DEAD_MS && noDataMs >= DEAD_MS
-    /** immagine ferma con l'audio che va avanti */
+    /** immagine ferma con l'audio che va avanti (4.1.26: con [Fermo] ci si accorge dopo [Fermo.SEC] secondi; questi restano se il decoder butta fotogrammi) */
     const val FREEZE_SEC = 10 // 4.1.20: era 15
 
     /** pausa prima di riaprire dopo [fails] tentativi falliti di fila (1 = il primo). Mai zero: una linea con un solo collegamento
