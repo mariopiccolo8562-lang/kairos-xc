@@ -4,16 +4,15 @@ reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
 const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
 const rc = () => ({ ...base, ...(existsSync('rc.json') ? JSON.parse(readFileSync('rc.json')) : {}) });
 // lock.json = {} : blocco subito, come prima. { "v": "4.1.27", "attesa": 1 } = come il pannello vero (updLockFor, watchingNow): mai mentre si
-// guarda a schermo intero, e finisce da solo quando l'app dice la versione nuova. «attesa» 1 = la regola del pannello di oggi, copiata pari
-// pari (XC_PLAYER_SCREENS: solo le schermate «player» e «vlc»); 2 = la stessa con anche «playerover», lo schermo intero aperto dal riquadro
+// guarda a schermo intero, e finisce da solo quando l'app dice la versione nuova. È la regola del pannello di oggi, copiata
+// pari pari (XC_PLAYER_SCREENS: «player», «vlc» e, dal 20 dicembre 2026, «playerover», lo schermo intero aperto dal riquadro)
 const num = (v) => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1e4 + m[2] * 100 + +m[3] : 0; }; let battito = { w: false, t: 0 };
 const blocco = (b) => { if (!existsSync('lock.json')) return null; let o = {}; try { o = JSON.parse(readFileSync('lock.json', 'utf8')); } catch {} if (!o.v) return { v: '9.9.9' };
   if (num(b.ver) >= num(o.v) || (o.attesa && battito.w && Date.now() - battito.t < 90e3)) return null; return { v: o.v, pl: [] }; };
-const attesa = () => { try { return JSON.parse(readFileSync('lock.json', 'utf8')).attesa || 0; } catch { return 0; } };
 const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'utf8')); return o.v && num(b.ver) < num(o.v) ? o : null; } catch { return null; } };
 const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
 http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 9000)); s.writeHead(200, { 'Content-Type': 'application/json' });
-  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'vlc', ...(attesa() > 1 ? ['playerover'] : [])].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
+  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
   if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
   if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
