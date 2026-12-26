@@ -358,8 +358,9 @@ object Players {
             .build()
         p.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
         if (solid) p.setWakeMode(C.WAKE_MODE_NETWORK)
-        // telefoni: cuffie staccate = pausa (niente audio a sorpresa dall'altoparlante)
-        p.setHandleAudioBecomingNoisy(true)
+        // telefoni: cuffie staccate = pausa (niente audio a sorpresa dall'altoparlante). 4.1.27: non dove «Partite fluide» può cambiare gli Hz
+        // dello schermo: su certi box in quel momento cade l'audio HDMI, Android lo annuncia come cuffie staccate e il canale restava in pausa
+        p.setHandleAudioBecomingNoisy(!FluidScreen.changes(ctx))
         return p
     }
 

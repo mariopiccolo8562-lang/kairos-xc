@@ -379,7 +379,7 @@ class LiveActivity : BaseActivity() {
         val p = K.pl(r.s("pl"))
         val sid = r.s("sid")
         // senza server Xtream resta la guida XMLTV (se è stata letta): si riconosce il canale dall'id della guida o dal nome
-        if ((p?.xt == null || sid.isEmpty()) && Store.epgBuiltAt <= 0L) { nowDesc.text = "Guida TV non disponibile per questo canale."; return }
+        if ((p?.xt == null || sid.isEmpty()) && !Epg.ready()) { nowDesc.text = "Guida TV non disponibile per questo canale."; return }
         val pos = curPos
         // 4.1.24: una richiesta alla volta e su un thread suo, mai mentre un canale si sta aprendo ([Epg.ask]). Prima ogni canale toccato
         // dal cursore occupava per 10 + 15 secondi uno dei due thread da cui partiva anche l'anteprima
@@ -857,7 +857,7 @@ class LiveActivity : BaseActivity() {
             h.k = k; openDot(h.name, k.isNotEmpty() && k == openKey())
             h.fav.visibility = if (favSet.contains(k)) View.VISIBLE else View.GONE
             val p = K.pl(c.getString(2) ?: "")
-            val now = Epg.cached(p, c.getString(7) ?: "", 4, c.getString(9) ?: "", name)?.firstOrNull()
+            val now = Epg.now(p, c.getString(7) ?: "", c.getString(9) ?: "", name) // 4.1.27: solo quello in onda davvero; con un buco nella guida niente titolo
             if (now != null) {
                 h.now.visibility = View.VISIBLE
                 h.now.text = now.title

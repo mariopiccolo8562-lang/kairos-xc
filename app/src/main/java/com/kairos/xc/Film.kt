@@ -55,6 +55,10 @@ object Film {
     fun go(bufferedMs: Long, targetMs: Long, waitedMs: Long, maxWaitMs: Long, idleLoadMs: Long, muteMs: Long): Boolean =
         bufferedMs >= targetMs || waitedMs >= maxWaitMs || idleLoadMs >= FULL_MS || muteMs >= MUTE_MS
 
+    /** 4.1.27: si ferma il video per fare scorta? Solo se stava andando: se il cliente l'ha messo in pausa mentre girava la rotellina la pausa è
+     *  sua, e finita la scorta il video ripartirebbe da solo (succedeva anche nella 4.1.24, con attese più corte). Intanto si carica lo stesso */
+    fun pauseFor(playing: Boolean, bufferedMs: Long, targetMs: Long): Boolean = playing && bufferedMs < targetMs
+
     fun pct(bufferedMs: Long, targetMs: Long): Int = if (targetMs <= 0L) 99 else (bufferedMs.coerceAtLeast(0L) * 100 / targetMs).toInt().coerceIn(0, 99)
 
     /** come comincia la scritta della scorta: chi la spegne controlla che a video ci sia ancora lei */

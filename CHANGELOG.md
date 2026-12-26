@@ -3,8 +3,8 @@
 ## 4.1.27 — prova (26 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
 Due revisioni della 4.1.26 hanno trovato casi in cui i rimedi per l'immagine ferma potevano andare peggio della 4.1.24. Questa versione li
-chiude. La regola è una: mai peggio della 4.1.24. Niente di nuovo da vedere per il cliente. Tutto sta sotto la stessa voce `x.fermo` (con
-`off` resta la 4.1.25), tranne la schermata rossa, che non dipende da quella voce.
+chiude. La regola è una: mai peggio della 4.1.24. Niente di nuovo da vedere per il cliente. I punti da 1 a 8 stanno sotto la stessa voce
+`x.fermo` (con `off` resta la 4.1.25); la schermata rossa e la parte «Guida, film in pausa e Partite fluide» più sotto no.
 
 1. **Il cambio di formato dopo 4 secondi resta, ma è una prova.** Se l'altro formato non va, per qualunque motivo (errore, 404, rifiuto,
    muto, fermo), si torna subito all'indirizzo di partenza con i 10 secondi di sempre, prima di ogni altro rimedio: un canale che parte da
@@ -59,6 +59,36 @@ messaggio finale non esce mai dove la 4.1.24 non lo dava, e in media si vede pi�
 su otto si perdono più di dieci secondi rispetto alla 4.1.24, e in circa uno su cento più di un minuto (quasi sempre un formato ricordato che
 peggiora, o un canale che cambia comportamento proprio mentre l'app sta provando).
 Il comportamento con un decoder vero, con le linee da un solo collegamento e con le radio va guardato su una TV vera prima di darla a tutti.
+
+**Guida, film in pausa e «Partite fluide»: otto difetti trovati in revisione, corretti** (`EpgRows.kt`, `Epg.kt`, `Fluid.kt`,
+`FluidScreen.kt`, `PlayerActivity.kt`; prove: `EpgRowsTest`, `EpgWarmTest`, `FluidTest`, `FilmTest`).
+
+*Per tutte le TV:*
+1. **La guida non dà più per «in onda» un programma che deve ancora cominciare.** Dalla 4.1.25 in memoria ci sono i programmi delle
+   prossime tre ore, e su un canale con un buco nella guida la lista e il cerchio LIVE della Home mostravano già la partita della sera. Ora
+   si vede solo il programma cominciato davvero; con un buco la riga resta senza titolo e la Home scrive il nome del canale. Lo stesso nel
+   lettore: il programma che deve cominciare va in «Dopo», con la sua ora. Il riquadro a destra della lista resta com'era (l'ora la dice).
+2. **I titoli escono anche se all'apertura della lista la guida la stava già leggendo l'app** (il caso più comune: Home e subito
+   DIRETTA). Prima restavano fuori finché non si scorreva. E quando arriva la guida di riserva i titoli si rileggono subito; valgono anche
+   per chi ha un fornitore senza guida sua, che prima i titoli della riserva non li vedeva.
+3. **Rileggendo la guida i titoli non spariscono più**: prima si legge, poi si sostituiscono. Se la lettura fallisce restano quelli di prima.
+4. **Un film messo in pausa resta in pausa.** Se si premeva OK mentre girava la rotellina, finita la scorta il film ripartiva da solo
+   (anche nella 4.1.24). Ora no, neanche se nel frattempo il server è lento più di 20 secondi o chiude il collegamento: OK lo riprende da lì.
+
+*Solo con «Partite fluide» (`x.fluid`) accesa; spenta non cambia niente:*
+
+5. **Il cambio di Hz non mette più in pausa il canale.** Su certi box, quando lo schermo cambia frequenza cade per un attimo l'audio HDMI;
+   Android lo annuncia come «cuffie staccate» e il lettore si metteva in pausa, senza dirlo. Dove lo schermo ha i 50 Hz quell'annuncio non
+   si ascolta più. Limite: lì, staccando delle cuffie Bluetooth, l'audio passa alla TV senza fermarsi.
+6. **Lo schermo non cambia più due volte a ogni cambio di canale.** I 50 Hz si chiedono subito solo entrando nel lettore; poi lo schermo
+   resta com'è finché non si sa quante immagini al secondo ha il canale nuovo, e cambia una volta sola se serve.
+7. **30 o 60 immagini si riconoscono anche con il riquadro della risoluzione spento dal pannello**, e non basta più una lettura: ne servono
+   cinque uguali di fila, senza contare i secondi in cui la chiavetta butta fotogrammi. Prima due secondi lenti di una partita bastavano
+   per togliere i 50 Hz.
+8. **Il pannello legge gli Hz giusti** (`_hz`): dopo un canale la TV risultava a 50 anche se nei menu sta a 60.
+
+Provato solo con le prove automatiche. Prima di accendere «Partite fluide» a un cliente va guardata su una TV vera: anteprima, secondo OK,
+poi un canale a 60 immagini.
 
 ## 4.1.26 — prova, solo per le TV scelte dal titolare (22 dicembre 2026; il titolare: «Trova la causa, sistema tutto una volta per sempre»)
 
@@ -144,7 +174,8 @@ mega: «immagine delle partite non sono fluidi ma fanno dei micro scatti»):
 - la TV italiana va a 25 o 50 immagini al secondo e lo schermo delle chiavette resta a 60 Hz: con la voce accesa, **mentre va un canale in
   diretta a schermo intero**, l'app chiede allo schermo i 50 Hz, se la TV li ha alla risoluzione in uso. Solo lì: nei menu e nei film lo
   schermo resta com'è, e se il canale risulta a 30 o 60 immagini al secondo la richiesta si toglie;
-- entrando e uscendo dal lettore lo schermo cambia modalità (un attimo di nero su molte TV); cambiando canale dentro il lettore no;
+- entrando e uscendo dal lettore lo schermo cambia modalità (un attimo di nero su molte TV); cambiando canale dentro il lettore no
+  (non era vero per i canali a 30 e 60 immagini: corretto nella 4.1.27);
 - nei canali HLS in diretta la velocità resta sempre 1 (sulle linee «normali» prima arrivava a 1,02); la distanza dalla diretta non cambia;
 - al pannello l'app dice a quanti Hz è lo schermo nei menu e se i 50 ci sono (`_hz`: «60/50», «60», «50»).
 Sulla TV simulata si può provare solo che non rompe niente: se l'immagine è più fluida si vede soltanto su una TV vera.
@@ -155,21 +186,6 @@ anche un vuoto di pochi secondi e chiedeva sempre la scorta massima (ora conta s
 il film arriva in fretta); la scritta della scorta restava dopo Home e spegneva altri messaggi; sulle TV in modalità leggera la memoria
 dei film resta quella di prima; la schermata «CANALE NON DISPONIBILE» non copre più un canale che sta andando; l'icona Area riservata sta
 a destra di SETTINGS. Con il lettore VLC resta il riquadro di testo di prima.
-
-**Per tutte le TV con questa versione** (solo una misura, non cambia la visione):
-- Nei film e nelle serie la riga del blocco porta al pannello i Mbps ricevuti durante il blocco (`bw`) e quelli che servivano per non
-  fermarsi (`br`): il pannello può dire se il film arrivava più piano di quanto serve (`FilmMeter` conta i byte arrivati al lettore).
-
-Con la voce spenta film e serie fanno come nella 4.1.24. I canali in diretta non cambiano.
-
-**«Partite fluide» (`x.fluid`), spenta finché non la accende il pannello** (`Fluid.kt`, `FluidScreen.kt`, `FluidTest`; il titolare, con 300
-mega: «immagine delle partite non sono fluidi ma fanno dei micro scatti»):
-- la TV italiana va a 25 o 50 immagini al secondo e lo schermo delle chiavette resta a 60 Hz: con la voce accesa l'app chiede allo schermo
-  i 50 Hz, se la TV li ha alla risoluzione in uso. Lo chiede ogni schermata, così lo schermo cambia una volta sola;
-- nei canali HLS in diretta la velocità resta sempre 1 (prima il lettore accelerava fino al 2-3% per restare attaccato alla diretta) e la
-  diretta sta 12 secondi indietro anche sulle linee veloci. Il TS non è mai stato rincorso;
-- al pannello l'app dice a quanti Hz è lo schermo e se i 50 ci sono (`_hz`: «60/50», «60», «50»).
-Sulla TV simulata si può provare solo che non rompe niente: se l'immagine è più fluida si vede soltanto su una TV vera.
 
 **Per tutte le TV con questa versione** (il titolare, la stessa sera):
 - **PIN dell'Area riservata**: il campo accetta solo 4 cifre («fa inserire numeri all'infinito, no solo 4 come dovrebbe essere il PIN»).
