@@ -88,7 +88,7 @@ jobs:
       - name: App, file finti e TV simulata
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          for n in nuova v26 v24; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
+          for n in nuova v26 v24; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
           X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in nuova v26 v24; do cp app27/$n$X.apk $n.apk; done; echo 4.1.27 > nuova.txt; ls -la *.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
