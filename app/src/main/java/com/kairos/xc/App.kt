@@ -30,6 +30,7 @@ class App : Application() {
         if (trailerProcess) return
         I = this
         Store.init(this)
+        FermoMemo.clean() // 4.1.27: via la memoria dei rimedi della prova 4.1.26
         Db.init(this)
         Tune.vodBack() // 3.6.20: film e serie fuori da «Migliora» (una volta sola)
         /* «Avvio sicuro» (3.6.21, 16 dicembre 2026, sera; il titolare: «vai avanti con tutti e 3 i punti»). Se l'app si chiude da sola
