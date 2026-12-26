@@ -33,18 +33,19 @@ Al pannello arrivano le stesse righe di prima, compresa «risolto» con il rimed
 | Canale | 4.1.24 | adesso |
 |---|---|---|
 | TS che parte da solo dopo 5 o 8 secondi, HLS che manca (404, 403) o muto | 6 / 9 s | 6 / 9 s (la prima volta 13-18, se l'HLS è muto e il server chiude il TS per rispondere) |
-| TS sempre fermo, HLS buono | con `x.vero` mai, senza 28 s | 9-10 s |
-| lo stesso, ma la linea ha un posto solo e il server rifiuta il secondo collegamento | mai, o 22-34 s | 18 s se conta il posto per 4 secondi, 23 per 8, 30 per 15, 45 per 30 |
+| TS sempre fermo, HLS buono | mai (28 s solo con «Come MirkoTeam» senza `x.vero`) | 9-10 s (16-17 se il server chiude subito il TS per rispondere) |
+| lo stesso, ma la linea ha un posto solo e il server rifiuta il secondo collegamento | mai (22-34 s solo con «Come MirkoTeam» senza `x.vero`) | 18 s se conta il posto per 4 secondi, 23 per 8, 30 per 15, 45 per 30 |
 | TS che parte da solo dopo 5 o 8 secondi, HLS che dice di esserci ma resta fermo o muto | 6 / 9 s | 22-28 s la prima volta (fino a 36 se il server chiude il TS), poi 6 / 9 per uno o tre giorni |
 
 **Che cosa si perde senza memoria**: un canale con il TS sempre fermo rifà il cambio a ogni apertura (9-10 secondi, di più con un posto solo).
 La cura è «Formato HLS» dal pannello, che parte subito in HLS: le righe «risolto» dicono per quali canali serve.
 
 **Limiti**: provata con le prove automatiche e con la simulazione, **mai su una TV vera**. Su 48.000 canali inventati a caso, in cinque minuti,
-rispetto alla 4.1.24 si vedono più di 10 secondi in più in un caso su quattro e più di 10 in meno in 2-5 casi su cento la prima volta, in uno
-su cento dalla seconda. Quasi tutti i casi peggiori sono canali che sarebbero partiti da soli dopo 5-9 secondi e hanno un HLS che risponde
-«ci sono» ma poi va male: è il prezzo del cambio a 4 secondi. Decoder veri, linee con un posto solo e radio vanno guardati su una TV vera
-prima di darla a tutti.
+rispetto alla 4.1.24 si vedono più di 10 secondi in più in un caso su quattro e più di 10 in meno in 2-5 casi su cento la prima volta (oltre
+un minuto in 2-5 su mille), in uno su cento dalla seconda. La prima volta otto o nove casi peggiori su dieci sono canali che sarebbero partiti
+da soli dopo 5-9 secondi e hanno un HLS che risponde «ci sono» ma poi va male: è il prezzo del cambio a 4 secondi. Negli altri il TS era già
+guasto e si perde tempo ad aspettare un HLS occupato, o il canale cambia comportamento mentre l'app prova. Decoder veri, linee con un posto
+solo e radio vanno guardati su una TV vera prima di darla a tutti.
 
 **Guida, film in pausa e «Partite fluide»: i difetti trovati in due revisioni, corretti** (`EpgRows.kt`, `Epg.kt`, `LiveActivity.kt`,
 `Fluid.kt`, `FluidScreen.kt`, `PlayerActivity.kt`; prove: `EpgRowsTest`, `EpgReserveTest`, `EpgWarmTest`, `FluidTest`, `FilmTest`).
