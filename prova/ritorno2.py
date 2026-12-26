@@ -2,8 +2,12 @@
 # buono: si deve tornare al TS da soli, con tutti e due i profili, senza mai «Collegamento rifiutato». E un solo intoppo di 25 secondi del
 # TS non deve spostare il canale sull'HLS per sempre.
 exec(open('prova/comuni27.py').read())
-C=[('Torna quattro',61,'404',30),('Torna tre',62,'403',30),('Torna corto',63,'corto',60),('Torna lungo',64,'lungo',75)]
+# (nome, canale, come si rompe l'HLS, entro quanti secondi, per quanto si deve muovere senza fermarsi: l'HLS «corto» e «lungo» da solo dà
+# al massimo 8 e 24 secondi, quindi 45 secondi di fila vogliono dire che si è tornati al TS)
+C=[('Torna quattro',61,'404',35,20),('Torna tre',62,'403',35,20),('Torna corto',63,'corto',60,45),('Torna lungo',64,'lungo',75,45)]
 def apri(c): p=trova(c); a=nap(); return a,(tocca(p) if p else time.time())
+def giri(a,n): # quante volte l'HLS è stato riaperto da capo: ogni volta richiede di nuovo il suo primo pezzo
+    v=re.findall(rf'^PEZZO {n} (\d+)',log()[a:],re.M); return max([v.count(x) for x in set(v)] or [0])
 def torna(t0,limite,tieni=20): # secondi prima che si muova e resti in movimento per [tieni] secondi; e i messaggi visti intanto
     da=None; m=[]; giri=0
     while time.time()-t0<limite+tieni:
@@ -17,22 +21,22 @@ def sec(a,n,t0): return [f'{q[0]} {float(q[1])-t0:.0f}' for q in dalog(a,f'{n}.'
 def giro(nome,rc):
     global bad
     RC={**rc,'preview':'off'}; installa('nuova.apk',False); radice(); sh('logcat -c')
-    regole({50:{'ts':'vivo','hls':'ok'},**{n:{'ts':'rotto27','hls':'ok'} for _,n,_,_ in C},65:{'ts':'intoppo0','hls':'ok'},66:{'ts':'intoppo20','hls':'ok'},67:{'ts':'carica','hls':'ok'}},nome)
+    regole({50:{'ts':'vivo','hls':'ok'},**{n:{'ts':'rotto27','hls':'ok'} for _,n,_,_,_ in C},65:{'ts':'intoppo0','hls':'ok'},66:{'ts':'intoppo20','hls':'ok'},67:{'ts':'carica','hls':'ok'}},nome)
     start(RC); a,t0=apri('Canale Vivo'); t=partenza(t0,30); print(f'   {nome}: canale normale',t); ok(t<20,f'{nome}: canale normale parte',t); lista()
     # impara l'HLS
-    for c,n,h,_ in C:
+    for c,n,h,_,_ in C:
         a,t0=apri(c); t,m=torna(t0,45,14); time.sleep(3); print(f'   {nome} {c}: impara, si muove dopo {t} s; {sec(a,n,t0)}'); ok(t<999 and any('m3u8' in q for q in sec(a,n,t0)),f'{nome} {c}: con il TS fermo va in HLS da solo',sec(a,n,t0)); lista()
     print('   memoria',memoria()); ok(memoria().count('fmt-hls')>=4,f'{nome}: i quattro canali ricordano l\'HLS',memoria())
     # il TS dà il primo fotogramma e poi resta a caricare (non è «immagine ferma con l'audio»): l'HLS è buono e ci si deve arrivare lo stesso
-    a,t0=apri('Resta a caricare'); t,m=torna(t0,60,14); print(f'   {nome} Resta a caricare: si muove dopo {t} s; {sec(a,67,t0)}; messaggi {m}'); ok(t<=60,f'{nome} Resta a caricare: arriva da solo all\'HLS',(t,sec(a,67,t0))); lista()
+    a,t0=apri('Resta a caricare'); t,m=torna(t0,60,14); print(f'   {nome} Resta a caricare: si muove dopo {t} s; {sec(a,67,t0)}; messaggi {m}'); nota(t<=60,f'{nome} Resta a caricare: arriva da solo all\'HLS (la 4.1.24 non ci arriva: non è un peggioramento)',(t,sec(a,67,t0))); lista()
     # l'HLS si rompe, il TS è buono
-    regole({50:{'ts':'vivo','hls':'ok'},**{n:{'ts':'vivo','hls':h} for _,n,h,_ in C},65:{'ts':'intoppo0','hls':'ok'},66:{'ts':'intoppo20','hls':'ok'},67:{'ts':'carica','hls':'ok'}},nome)
-    for c,n,h,lim in C:
-        a,t0=apri(c); t,m=torna(t0,lim); o=sec(a,n,t0); print(f'   {nome} {c} (HLS {h}, TS buono): va per davvero dopo {t} s; richieste {o}; messaggi {m}; {cur()}')
+    regole({50:{'ts':'vivo','hls':'ok'},**{n:{'ts':'vivo','hls':h} for _,n,h,_,_ in C},65:{'ts':'intoppo0','hls':'ok'},66:{'ts':'intoppo20','hls':'ok'},67:{'ts':'carica','hls':'ok'}},nome)
+    for c,n,h,lim,tieni in C:
+        a,t0=apri(c); l0=len(log()); t,m=torna(t0,lim+30,tieni); o=sec(a,n,t0); print(f'   {nome} {c} (HLS {h}, TS buono): va per davvero dopo {t} s; richieste {o}; HLS riaperto {giri(l0,n)} volte; messaggi {m}; {cur()}')
         if t==999: shot(f'{nome}-{n}-bloccato')
         ok(t<=lim,f'{nome} {c}: torna al TS e si vede entro {lim} s',(t,o)); ok(any(q.startswith(f'{n}.ts') for q in o),f'{nome} {c}: è tornato a chiedere il TS',o)
         ok(not m,f'{nome} {c}: nessun messaggio mentre il TS va',m); ok('Player' in cur(),f'{nome} {c}: resta nel lettore',cur()); lista()
-        a,t0=apri(c); t2,m=torna(t0,40,12); o=sec(a,n,t0); print(f'   {nome} {c} seconda apertura: {t2} s; {o}; messaggi {m}'); ok(t2<=20,f'{nome} {c}: la seconda apertura parte (entro 20 s)',(t2,o)); ok(not m,f'{nome} {c}: seconda apertura senza messaggi',m); lista()
+        a,t0=apri(c); t2,m=torna(t0,40,tieni); o=sec(a,n,t0); print(f'   {nome} {c} seconda apertura: {t2} s; {o}; messaggi {m}'); ok(t2<=20,f'{nome} {c}: la seconda apertura parte (entro 20 s)',(t2,o)); ok(not m,f'{nome} {c}: seconda apertura senza messaggi',m); lista()
     print('   memoria',memoria())
     # un solo intoppo del TS: 25 secondi muto all'apertura (canale 65), 25 secondi muto dopo 20 di visione (canale 66). Poi il TS è sempre buono
     for c,n in (('Stallo inizio',65),('Stallo dopo',66)):

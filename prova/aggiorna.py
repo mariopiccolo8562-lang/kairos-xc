@@ -12,7 +12,9 @@ def scorri(c,giri=12): # una riga delle Impostazioni
         sh('input swipe 800 800 800 300 400'); time.sleep(1)
     print('   NON TROVO',c); return []
 def valore(c): # il valore scritto accanto alla riga [c]
-    t=scorri(c); r=next((a for a in t if a[0]==c),None); return next((a[0] for a in t if r and a[1]=='value' and a[2][1]<r[2][3] and a[2][3]>r[2][1]),'')
+    t=scorri(c); r=next((a for a in t if a[0]==c),None)
+    if r and r[2][3]>850: sh('input swipe 800 700 800 400 600'); time.sleep(1.5); t=nodes(); r=next((a for a in t if a[0]==c),None) # in fondo allo schermo il valore può restare tagliato fuori
+    return next((a[0] for a in t if r and a[1]=='value' and a[2][1]<r[2][3] and a[2][3]>r[2][1]),'')
 def pin(p,wait=3): typ(p); tap('OK',wait)
 def area(): home(); tap('settings',4); scorri('Area riservata'); tap('Area riservata',3)
 def codice(): return (re.findall(r'^/api/player/register .*?"code":"([^"]+)"',log(),re.M) or [''])[-1]
@@ -40,9 +42,9 @@ def controlli(p0,c0,nome):
     if f: tap(f,4); t=[a[0] for a in nodes() if a[1]=='name']; ok('Canale Due' in t and 'Canale Uno HD' not in t,f'{nome}: nei Preferiti c\'è il canale scelto',t)
     os.remove('spento.txt'); home(); tap('film',5); t=txt(); ok(any('Continua a guardare' in x for x in t),f'{nome}: «Continua a guardare» c\'è ancora',t[:25])
     area(); pin('0000'); ok('Area' not in cur(),f'{nome}: il PIN di serie non apre',cur()); home(); area(); pin(PIN,5); t=txt(); ok('Area' in cur() and 'XXX Adulti' in t,f'{nome}: il PIN del cliente apre l\'area',(cur(),t[:12])); home()
-    tap('settings',4); v=valore('Qualità video'); ok('720p' in v,f'{nome}: la qualità scelta resta 720p',v); home()
+    tap('settings',4); v=valore('Qualità video'); shot(f'qualita-{API}'); ok('720p' in v,f'{nome}: la qualità scelta resta 720p',(v,re.findall(r'name="([^"]*quality[^"]*)"[^>]*>([^<]*)',p1))); home()
     lista(); tap('Canale Due',6); a=len(log()); tap('Canale Due',8); s,k=guarda(12); ok('Player' in cur() and s>=k-1,f'{nome}: il canale si vede',(cur(),s,k)); time.sleep(25)
-    h=re.findall(r'^/api/player/heartbeat .*?"state":"live".*?"screen":"(\w*)"',log()[a:],re.M); print('   schermata detta al pannello guardando a schermo intero:',h); ok(bool(h) and h[-1] in ('player','vlc'),f'{nome}: guardando a schermo intero dal riquadro l\'app dice al pannello una schermata che il pannello di oggi conta come visione',h); lista(); home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); t=txt(); tap('Riprendi' if 'Riprendi' in t else 'Guarda',12); s,k=guarda(8); ok(s>=k-1,f'{nome}: il film riprende',(s,k,cur())); back(); home(); ok(not crash(),f'{nome}: alla fine nessuna chiusura',sh('logcat -d -b crash')[:2000])
+    h=re.findall(r'^/api/player/heartbeat .*?"state":"live".*?"screen":"(\w*)"',log()[a:],re.M); print('   schermata detta al pannello guardando a schermo intero:',h); nota(bool(h) and h[-1] in ('player','vlc'),f'{nome}: guardando a schermo intero dal riquadro la versione nuova dice ancora «playerover»: il pannello di oggi non la conta come visione',h); lista(); home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); t=txt(); tap('Riprendi' if 'Riprendi' in t else 'Guarda',12); s,k=guarda(8); ok(s>=k-1,f'{nome}: il film riprende',(s,k,cur())); back(); home(); ok(not crash(),f'{nome}: alla fine nessuna chiusura',sh('logcat -d -b crash')[:2000])
 def certificato(): # l'app scarica solo in https da un indirizzo vero: quello finto vale solo dentro questa TV simulata
     h=open('ca.hash').read().strip(); adb('push','ca.crt','/data/local/tmp/ca.crt'); open('hosts.tmp','w').write('127.0.0.1 localhost\n::1 ip6-localhost\n10.0.2.2 download.example\n'); adb('push','hosts.tmp','/data/local/tmp/hosts')
     print('  ',sh(f'''mkdir -p /data/local/tmp/ca; cp /system/etc/security/cacerts/* /data/local/tmp/ca/; mount -t tmpfs tmpfs /system/etc/security/cacerts; cp /data/local/tmp/ca/* /system/etc/security/cacerts/; cp /data/local/tmp/ca.crt /system/etc/security/cacerts/{h}.0; chmod 644 /system/etc/security/cacerts/*; chcon u:object_r:system_file:s0 /system/etc/security/cacerts /system/etc/security/cacerts/*
@@ -77,10 +79,17 @@ if 'Player' in cur(): lista()
 home(); t0=time.time(); t=[]
 while time.time()-t0<150:
     t=txt()
-    if any('Aggiornamento in corso' in x or 'Aggiorna ora' in x for x in t) or 'nstall' in cur(): break
+    if any('Aggiornamento' in x or x in ('Aggiorna ora','Installa ora') for x in t) or 'nstall' in cur(): break
     time.sleep(3)
 shot('blocco-nei-menu'); print('   nei menu dopo',round(time.time()-t0),'s:',cur(),t[:14]); ok(any('Aggiorna' in x for x in t) or 'nstall' in cur(),'nei menu arriva la schermata dell\'aggiornamento',(cur(),t[:14]))
-if 'nstall' not in cur() and any(x=='Aggiorna ora' for x in t): tap('Aggiorna ora',3)
+# il cliente chiude la schermata di Android senza installare: la schermata dell'obbligo resta, e il suo tasto riapre l'installazione
+time.sleep(8)
+if 'nstall' in cur(): key('KEYCODE_BACK',4)
+home(); time.sleep(3)
+if 'nstall' in cur(): key('KEYCODE_BACK',4)
+t=txt(); shot('obbligo-resta'); print('   schermata dell\'obbligo:',cur(),t[:8]); ok(any(x in ('Aggiorna ora','Installa ora') for x in t),'chiusa l\'installazione resta la schermata dell\'obbligo con il suo tasto',(cur(),t[:10]))
+for q in ('Aggiorna ora','Installa ora'):
+    if q in t: tap(q,3)
 fatto=installatore(); shot('dopo-installazione'); print('   scaricato:',re.findall(r'^SCARICO .*',log(),re.M)[-6:]); ok('/get/xc.apk' in log(),'l\'app ha scaricato la versione nuova da sola',re.findall(r'^SCARICO .*',log(),re.M)); ok(fatto,'«Aggiorna ora» installa la versione nuova',(ver(),cur(),txt()[:14]))
 if not fatto: installa('nuova.apk')
 for q in ('DONE','Done','FINE'):

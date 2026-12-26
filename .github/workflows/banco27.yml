@@ -78,6 +78,11 @@ jobs:
           - { p: ritorno2, api: 30, profilo: mt }
           - { p: ritorno2, api: 30, profilo: mxp }
           - { p: ante2, api: 30 }
+          # la controprova: gli stessi gruppi con la 4.1.26 in prova (34362f3), dove devono trovare i difetti noti
+          - { p: lenti, api: 30, profilo: mt, app: v26 }
+          - { p: ritorno2, api: 30, profilo: mt, app: v26 }
+          - { p: ritorno2, api: 30, profilo: mxp, app: v26 }
+          - { p: ante2, api: 30, app: v26 }
           - { p: zapping, api: 30 }
           - { p: aggiorna, api: 30 }
           - { p: aggiorna, api: 28 }
@@ -91,7 +96,7 @@ jobs:
         run: |
           for n in nuova v26 v24; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
-          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in nuova v26 v24; do cp app27/$n$X.apk $n.apk; done; echo 4.1.27 > nuova.txt; ls -la *.apk
+          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in nuova v26 v24; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.27 > nuova.txt; ls -la *.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
           bash prova/file27.sh
@@ -104,7 +109,7 @@ jobs:
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "emulator" "platform-tools" "$IMG" | tail -1
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -f -n tv -k "$IMG" -d pixel -p "$ANDROID_AVD_HOME/tv.avd"; echo disk.dataPartition.size=4G >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
+          echo no | avdmanager create avd -f -n tv -k "$IMG" -d pixel -c 512M -p "$ANDROID_AVD_HOME/tv.avd"; echo disk.dataPartition.size=4G >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
           nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &
           for i in $(seq 1 200); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 15; adb shell getprop ro.build.version.release
           echo '{}' > rc.json; echo '{}' > regole.json; CASI=${{ matrix.p }} nohup node prova/finto.mjs > srv.log 2>&1 &
@@ -113,4 +118,4 @@ jobs:
         run: python3 -u prova/${{ matrix.p }}.py 2>&1 | tee esito.log; exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "esito-${{ matrix.p }}-${{ matrix.api }}${{ matrix.profilo }}", path: "*.log\n*.png\n*.xml\n!dl.*\n!ca.*" }
+        with: { name: "esito-${{ matrix.p }}-${{ matrix.api }}${{ matrix.profilo }}${{ matrix.app }}", path: "*.log\n*.png\n*.xml\n!dl.*\n!ca.*" }

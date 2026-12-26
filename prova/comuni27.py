@@ -5,10 +5,20 @@ src=open('prova/fermo.py').read(); exec(src[:src.index('# il flusso che resta fe
 MT={**O['mt'],'x.vero':'on','p.buffer':'mt'}   # «Come MirkoTeam», come in fermo.py
 MXP={**O['mxp'],'x.vero':'on','p.buffer':'mt'} # «Come MaxPlayer»: la scorta «mt» serve solo a far uscire l'immagine ferma sulla TV simulata
 BRUTTI=('non disponibile','collegamento rifiutato','non risponde','non arriva','riprova','impossibile')
-nodi=nodes
+def nodi(): # come nodes() di blocchi.py, ma fuori dalla scheda di memoria: le TV simulate più vecchie non ce l'hanno sempre
+    t=''
+    for _ in range(4):
+        sh('rm /data/local/tmp/u.xml; uiautomator dump /data/local/tmp/u.xml'); t=adb('exec-out','cat','/data/local/tmp/u.xml').decode('utf8','ignore')
+        if '<node' in t: break
+        time.sleep(1)
+    r=[]
+    for x in re.findall(r'<node [^>]+>',t):
+        g=lambda k:(re.search(r' '+k+r'="([^"]*)"',x) or [0,''])[1]
+        r.append((g('text'),g('resource-id').split('/')[-1],[int(v) for v in re.findall(r'\d+',g('bounds'))],g('class')))
+    return r
 def nodes(): # la prima volta a schermo intero le TV simulate più vecchie mostrano un avviso di Android («Viewing full screen»): si chiude
     for _ in range(3):
-        t=nodi(); b=next((a[2] for a in t if a[0].upper()=='GOT IT'),None)
+        t=nodi(); b=next((a[2] for a in t if a[0].upper()=='GOT IT' or (a[0]=='OK' and any('full screen' in q[0] for q in t))),None)
         if not b: return t
         sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2)
     return t
@@ -25,7 +35,8 @@ def aperti(): # collegamenti TS aperti adesso verso il server finto
 def memoria(): # i rimedi ricordati per canale, com'è scritto sul disco dell'app
     t=sh(f'cat /data/data/{P}/shared_prefs/*.xml').replace('&quot;','"'); return ' '.join(x for x in re.findall(r'name="fermo\w*">([^<]*)<',t))
 # --- l'immagine: si guarda lo schermo grezzo in 48x27 punti; una differenza fra due momenti a più di un secondo = il video si muove
-ZONA=(0.2,0.12,0.8,0.62)
+# (la striscia a destra: la rotellina dell'app gira al centro e non deve sembrare un video che va)
+ZONA=(0.62,0.12,0.95,0.62)
 def foto(z=ZONA):
     d=adb('exec-out','screencap')
     if len(d)<16: return None
@@ -33,9 +44,10 @@ def foto(z=ZONA):
     if o not in (12,16): return None
     r=[]
     for j in range(27):
-        y=int((z[1]+(z[3]-z[1])*(j+.5)/27)*h)
+        yy=z[1]+(z[3]-z[1])*(j+.5)/27
         for i in range(48):
-            p=o+(y*w+int((z[0]+(z[2]-z[0])*(i+.5)/48)*w))*4; r.append((d[p]*3+d[p+1]*6+d[p+2])//10)
+            xx=z[0]+(z[2]-z[0])*(i+.5)/48; x,y=(int(xx*w),int(yy*h)) if w>h else (int((1-yy)*w),int(xx*h)) # Android 5: la foto non è girata come lo schermo
+            p=o+(y*w+x)*4; r.append((d[p]*3+d[p+1]*6+d[p+2])//10)
     return r
 def nero(a): return a is None or (max(a)-min(a)<12)
 def scarto(a,b): return 0 if a is None or b is None else diff(a,b)
