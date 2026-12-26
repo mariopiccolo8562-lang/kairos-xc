@@ -33,6 +33,21 @@ object EpgRows {
         }
     }
 
+    /* ---- guida di riserva ----
+       Trovato in revisione (c'era già nella 4.1.24): per la riserva un canale era «coperto» se aveva un programma qualsiasi, anche finito da
+       ieri e anche scritto dalla riserva stessa. Con una lista M3U, o un fornitore senza guida, i titoli duravano un giorno e poi mai più. */
+    /** una guida del fornitore costruita da più di così è finita: ne contiene al massimo 24 ore */
+    const val PROVIDER_S = 24 * 3600L
+    /** senza guida del fornitore i programmi della riserva si rinnovano quando ne restano meno di 12 ore: il giro passa ogni 8, e così ce
+     *  ne sono altre 4 di margine (TV spenta, o il cliente che guarda: durante la visione non si scarica) */
+    const val RENEW_S = 12 * 3600L
+
+    /** nel database non c'è (più) la guida del fornitore: mai costruita ([builtAt] = 0), o costruita da più di un giorno. In secondi */
+    fun onlyReserve(now: Long, builtAt: Long): Boolean = builtAt <= 0L || now - builtAt >= PROVIDER_S
+
+    /** un canale è coperto, e la riserva non lo tocca, se ha un programma che finisce dopo questo istante (secondi) */
+    fun coveredAfter(now: Long, builtAt: Long): Long = if (onlyReserve(now, builtAt)) now + RENEW_S else now
+
     /**
      * Prima si legge tutto, poi si scrive in memoria. Prima di questa versione i titoli si cancellavano e solo dopo si leggeva il database:
      * le righe disegnate in quel momento restavano vuote, e se la lettura falliva restavano vuote tutte.

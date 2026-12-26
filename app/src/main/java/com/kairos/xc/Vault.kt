@@ -13,7 +13,6 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -23,7 +22,7 @@ import javax.crypto.spec.SecretKeySpec
  *
  * La chiave dei dati (32 byte a caso) è chiusa con una chiave del portachiavi di Android (Android 6 e successivi, sul chip
  * di sicurezza dove c'è). Sulle chiavette con Android 5.1 il portachiavi non ha AES: la chiave si ricava dall'identificativo
- * del dispositivo e da un sale a caso (più debole, ma i file non sono leggibili a occhio).
+ * del dispositivo e da un sale a caso (più debole, ma i file non sono leggibili a occhio). Il cifrare vero sta in [VaultBox].
  *
  * Se la chiave si perde (portachiavi azzerato da un aggiornamento di sistema) i valori cifrati non si aprono più: l'app li
  * tratta come vuoti e li riprende dal pannello al primo collegamento, come dopo «Svuota cache». Mai il codice della TV.
@@ -37,12 +36,13 @@ object Vault {
     private const val DEK = "dek"
     private const val MODE = "mode"
     private const val SALT = "salt"
-    private const val IV = 12
-    private const val TAG = 128
     private val lock = Any()
     @Volatile private var ctx: Context? = null
     @Volatile private var key: SecretKey? = null
     @Volatile private var broken = false
+    /** 4.1.27: Android 5.1 appena aggiornato, i valori sul disco hanno ancora il formato vecchio ([VaultBox]): Store li riscrive */
+    @Volatile var oldFormat = false
+        private set
 
     fun init(c: Context) { ctx = c.applicationContext }
 
@@ -57,10 +57,7 @@ object Vault {
         if (plain.isEmpty()) return plain
         val k = dataKey() ?: return null
         return try {
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.ENCRYPT_MODE, k)
-            val iv = c.iv ?: return null
-            PREFIX + Base64.encodeToString(iv + c.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+            PREFIX + Base64.encodeToString(VaultBox.seal(k, plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
         } catch (_: Exception) { null }
     }
 
@@ -69,11 +66,7 @@ object Vault {
         if (v == null || !v.startsWith(PREFIX)) return v
         val k = dataKey() ?: return null
         return try {
-            val raw = Base64.decode(v.substring(PREFIX.length), Base64.NO_WRAP)
-            if (raw.size < IV + TAG / 8) return null
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(TAG, raw, 0, IV))
-            String(c.doFinal(raw, IV, raw.size - IV), Charsets.UTF_8)
+            VaultBox.open(k, Base64.decode(v.substring(PREFIX.length), Base64.NO_WRAP))?.let { String(it, Charsets.UTF_8) }
         } catch (_: Exception) { null }
     }
 
@@ -102,6 +95,11 @@ object Vault {
                 if (wrapped != null && mode != null) {
                     val w = if (mode == "ks") keystoreKey(false) else localKey(c, p)
                     if (w != null) k = unwrap(w, wrapped)
+                    if (w != null && k == null && mode == "local") {
+                        // chiave chiusa da Android 5.1 fino alla 4.1.26: si apre, e si riscrive subito nel formato di sempre
+                        k = unwrap(w, wrapped, VaultBox.OLD_IV)
+                        if (k != null) { oldFormat = true; try { p.edit().putString(DEK, wrap(w, k.encoded, false)).commit() } catch (_: Exception) {} }
+                    }
                 }
                 if (k == null) {
                     // prima volta (o chiave persa): una nuova; i valori vecchi cifrati non si aprono e tornano dal pannello
@@ -110,7 +108,7 @@ object Vault {
                     var w: SecretKey? = null
                     if (Build.VERSION.SDK_INT >= 23) w = try { keystoreKey(true) } catch (_: Exception) { null }?.also { m = "ks" }
                     if (w == null) w = localKey(c, p)
-                    val env = wrap(w, raw)
+                    val env = wrap(w, raw, m == "ks")
                     if (!p.edit().putString(DEK, env).putString(MODE, m).commit()) throw IllegalStateException("vault")
                     k = SecretKeySpec(raw, "AES")
                     raw.fill(0)
@@ -121,18 +119,15 @@ object Vault {
         }
     }
 
-    private fun wrap(w: SecretKey, raw: ByteArray): String {
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, w)
-        return Base64.encodeToString(c.iv + c.doFinal(raw), Base64.NO_WRAP)
+    /** la chiave dei dati chiusa con [w]. Con il portachiavi ([ks]) l'IV lo sceglie lui (12 byte, non ne accetta altri); se no lo mette l'app */
+    private fun wrap(w: SecretKey, raw: ByteArray, ks: Boolean): String {
+        val env = if (ks) VaultBox.cipher().let { c -> c.init(Cipher.ENCRYPT_MODE, w); c.iv + c.doFinal(raw) } else VaultBox.seal(w, raw)
+        return Base64.encodeToString(env, Base64.NO_WRAP)
     }
 
-    private fun unwrap(w: SecretKey, env: String): SecretKey? = try {
-        val b = Base64.decode(env, Base64.NO_WRAP)
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, w, GCMParameterSpec(TAG, b, 0, IV))
-        val raw = c.doFinal(b, IV, b.size - IV)
-        if (raw.size == 32) SecretKeySpec(raw, "AES").also { raw.fill(0) } else null
+    private fun unwrap(w: SecretKey, env: String, iv: Int = VaultBox.IV): SecretKey? = try {
+        val raw = VaultBox.read(w, Base64.decode(env, Base64.NO_WRAP), iv)
+        if (raw != null && raw.size == 32) SecretKeySpec(raw, "AES").also { raw.fill(0) } else null
     } catch (_: Exception) { null }
 
     private fun keystoreKey(create: Boolean): SecretKey? {

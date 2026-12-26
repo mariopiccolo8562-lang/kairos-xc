@@ -130,6 +130,8 @@ object Store {
             for ((k, v) in p.all) {
                 if (v !is String) continue
                 if (vaulted(k) && v.isNotEmpty() && !Vault.isSealed(v)) { Vault.seal(v)?.let { e.putString(k, it); n++ } }
+                // 4.1.27, Android 5.1 ([VaultBox]): quello che si apre si riscrive nel formato di sempre; il resto (chiave già persa) vale «vuoto», come prima
+                else if (Vault.oldFormat && vaulted(k)) Vault.open(v)?.takeIf { it.isNotEmpty() }?.let { Vault.seal(it) }?.let { e.putString(k, it); n++ }
                 else if (k.startsWith("ptlbad_") && k.contains('.')) { e.remove(k); n++ }
                 else if (k.startsWith("syncSig") && v.contains('|')) { e.putString(k, Vault.hash(v)); n++ }
             }

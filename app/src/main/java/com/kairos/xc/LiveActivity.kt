@@ -164,13 +164,10 @@ class LiveActivity : BaseActivity() {
         if (handoff) handoffEnd() // di ritorno dallo schermo intero prima del suo primo fotogramma: l'anteprima si spegne
         App.main.removeCallbacks(openTick); App.main.post(openTick)
         favSet = Store.favs("live")
-        // 4.1.25: i titoli della guida si rileggono dal database dell'app (niente fornitore) e le righe a video si ridisegnano
-        Epg.warm {
-            if (isFinishing) return@warm
-            val lm = channels.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return@warm
-            val a = lm.findFirstVisibleItemPosition(); val b = lm.findLastVisibleItemPosition()
-            if (a >= 0 && b >= a) chAdapter.notifyItemRangeChanged(a, b - a + 1)
-        }
+        // 4.1.25: i titoli della guida si rileggono dal database dell'app (niente fornitore) e le righe si ridisegnano.
+        // 4.1.27: si avvisa per tutta la lista, non solo per le righe a video. Quelle appena uscite dallo schermo la lista le tiene pronte e le
+        // rimetteva com'erano, senza titolo. Subito si ridisegnano comunque solo quelle a video, le altre quando tornano
+        Epg.warm { if (!isFinishing) chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount) }
         // 4.1.15: uscito dall'app con questa lista aperta e poi rientrato (4.1.16: o passato dalla ricerca): si riparte da «Tutti i canali», in cima. Di ritorno dallo
         // schermo intero no: si resta sul canale appena guardato (restoreK, da onActivityResult)
         if (visit != LiveStart.visit) {

@@ -4,7 +4,8 @@
 
 Due revisioni della 4.1.26 hanno trovato casi in cui i rimedi per l'immagine ferma potevano andare peggio della 4.1.24. Questa versione li
 chiude. La regola è una: mai peggio della 4.1.24. Niente di nuovo da vedere per il cliente. I punti da 1 a 8 stanno sotto la stessa voce
-`x.fermo` (con `off` resta la 4.1.25); la schermata rossa e la parte «Guida, film in pausa e Partite fluide» più sotto no.
+`x.fermo` (con `off` resta la 4.1.25); la schermata rossa e le parti «Guida, film in pausa e Partite fluide» e «Fire TV vecchie» più
+sotto no.
 
 1. **Il cambio di formato dopo 4 secondi resta, ma è una prova.** Se l'altro formato non va, per qualunque motivo (errore, 404, rifiuto,
    muto, fermo), si torna subito all'indirizzo di partenza con i 10 secondi di sempre, prima di ogni altro rimedio: un canale che parte da
@@ -60,8 +61,8 @@ su otto si perdono più di dieci secondi rispetto alla 4.1.24, e in circa uno su
 peggiora, o un canale che cambia comportamento proprio mentre l'app sta provando).
 Il comportamento con un decoder vero, con le linee da un solo collegamento e con le radio va guardato su una TV vera prima di darla a tutti.
 
-**Guida, film in pausa e «Partite fluide»: otto difetti trovati in revisione, corretti** (`EpgRows.kt`, `Epg.kt`, `Fluid.kt`,
-`FluidScreen.kt`, `PlayerActivity.kt`; prove: `EpgRowsTest`, `EpgWarmTest`, `FluidTest`, `FilmTest`).
+**Guida, film in pausa e «Partite fluide»: i difetti trovati in due revisioni, corretti** (`EpgRows.kt`, `Epg.kt`, `LiveActivity.kt`,
+`Fluid.kt`, `FluidScreen.kt`, `PlayerActivity.kt`; prove: `EpgRowsTest`, `EpgReserveTest`, `EpgWarmTest`, `FluidTest`, `FilmTest`).
 
 *Per tutte le TV:*
 1. **La guida non dà più per «in onda» un programma che deve ancora cominciare.** Dalla 4.1.25 in memoria ci sono i programmi delle
@@ -71,6 +72,11 @@ Il comportamento con un decoder vero, con le linee da un solo collegamento e con
 2. **I titoli escono anche se all'apertura della lista la guida la stava già leggendo l'app** (il caso più comune: Home e subito
    DIRETTA). Prima restavano fuori finché non si scorreva. E quando arriva la guida di riserva i titoli si rileggono subito; valgono anche
    per chi ha un fornitore senza guida sua, che prima i titoli della riserva non li vedeva.
+   - Chi ha una lista M3U, o un fornitore che la guida non la dà (o ha smesso di darla), adesso li vede **anche il giorno dopo**. La riserva
+     si scaricava ogni 8 ore ma saltava i canali che avevano un programma qualsiasi, anche finito: dopo un giorno la guida restava vuota e
+     non tornava più (era così anche nella 4.1.24). Ora si rinnova quando restano meno di 12 ore di programmi; quelli vecchi si
+     sostituiscono, senza doppioni. I canali con la guida del fornitore non si toccano.
+   - Tornando indietro nella lista hanno il titolo anche le righe appena uscite dallo schermo (prima restavano com'erano, vuote).
 3. **Rileggendo la guida i titoli non spariscono più**: prima si legge, poi si sostituiscono. Se la lettura fallisce restano quelli di prima.
 4. **Un film messo in pausa resta in pausa.** Se si premeva OK mentre girava la rotellina, finita la scorta il film ripartiva da solo
    (anche nella 4.1.24). Ora no, neanche se nel frattempo il server è lento più di 20 secondi o chiude il collegamento: OK lo riprende da lì.
@@ -84,8 +90,22 @@ Il comportamento con un decoder vero, con le linee da un solo collegamento e con
    resta com'è finché non si sa quante immagini al secondo ha il canale nuovo, e cambia una volta sola se serve.
 7. **30 o 60 immagini si riconoscono anche con il riquadro della risoluzione spento dal pannello**, e non basta più una lettura: ne servono
    cinque uguali di fila, senza contare i secondi in cui la chiavetta butta fotogrammi. Prima due secondi lenti di una partita bastavano
-   per togliere i 50 Hz.
+   per togliere i 50 Hz. Nei canali TS si contano anche i fotogrammi che il lettore salta: con lo schermo a 50 Hz un canale a 60 ne mostra
+   50, e a contare solo quelli sembrava un canale a 50 (i 50 Hz restavano, e scattava più di prima). Il riquadro scrive 60.
 8. **Il pannello legge gli Hz giusti** (`_hz`): dopo un canale la TV risultava a 50 anche se nei menu sta a 60.
+
+**Fire TV vecchie con Android 5.1: le impostazioni del pannello adesso restano** (`VaultBox.kt`, `Vault.kt`, `Store.kt`; prove:
+`VaultBoxTest`). Trovato sulla TV simulata; il difetto c'era già nella 4.1.24.
+- Lì l'app cifrava i suoi dati in un modo e li rileggeva in un altro (Android 5.1 mette un numero iniziale di 16 byte, l'app ne
+  leggeva 12): niente si riapriva mai. Le impostazioni decise dal pannello non valevano, quindi niente «Come MirkoTeam» o «Come
+  MaxPlayer» e nessun rimedio per l'immagine ferma, e «Continua a guardare» restava vuoto.
+- Ora il numero iniziale lo mette sempre l'app: 12 byte a caso, nuovo ogni volta. La cifratura è la stessa di prima (AES-256-GCM).
+- **Da Android 6 in poi non cambia niente**: il formato sul disco è quello di sempre e i dati che ci sono si leggono come prima.
+- Su Android 5.1 dopo l'aggiornamento si riaprono i dati dell'ultima volta che l'app è stata aperta; quelli più vecchi sono persi (la
+  loro chiave non c'è più), valgono «vuoto» come adesso e tornano dal pannello. Codice della TV, preferiti e PIN non erano cifrati così:
+  restano dove sono.
+- Da sapere: queste TV ora fanno anche il cambio del segreto con il pannello, come tutte le altre dalla 3.5. Quindi, come per le altre, se
+  il cliente disinstalla l'app o svuota i dati la TV va ricollegata dal pannello («Da ricollegare»). Finora su Android 5.1 non serviva.
 
 Provato solo con le prove automatiche. Prima di accendere «Partite fluide» a un cliente va guardata su una TV vera: anteprima, secondo OK,
 poi un canale a 60 immagini.

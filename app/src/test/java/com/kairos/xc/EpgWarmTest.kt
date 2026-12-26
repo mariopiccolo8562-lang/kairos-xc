@@ -27,7 +27,7 @@ class EpgWarmTest {
     }
 
     @Test fun siRileggeAprendoLaListaSenzaChiedereAlFornitore() {
-        assertTrue(live.contains("Epg.warm {")); assertTrue(live.contains("chAdapter.notifyItemRangeChanged(a, b - a + 1)"))
+        assertTrue("tutta la lista: anche le righe appena uscite dallo schermo, che la lista tiene pronte", live.contains("Epg.warm { if (!isFinishing) chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount) }"))
         val warm = epg.substring(epg.indexOf("fun warm("), epg.indexOf("private fun prefetchCurrent"))
         assertTrue("le righe si ridisegnano sempre, anche se la lettura l'ha appena fatta il giro dell'avvio", !warm.contains("prefetchAt"))
         assertTrue("solo il database dell'app", warm.contains("prefetchCurrent(K.active())") && !warm.contains("Http.") && !warm.contains(".api("))

@@ -80,7 +80,8 @@ object Epg {
         val ids = pls.map { it.id }
         if (K.activeIds().toSet() != ids.toSet()) return
         // una volta per ogni guida del fornitore costruita (o ogni 8 ore se il fornitore non ne ha)
-        val key = Store.epgSourceSig + ":" + Store.epgBuiltAt
+        // 4.1.27: «:r» = nel database c'è solo la riserva; appena succede (e la prima volta dopo l'aggiornamento) si rilegge senza aspettare le 8 ore
+        val key = Store.epgSourceSig + ":" + Store.epgBuiltAt + if (EpgRows.onlyReserve(System.currentTimeMillis() / 1000L, Store.epgBuiltAt / 1000L)) ":r" else ""
         val sp = App.I.getSharedPreferences("epg2", android.content.Context.MODE_PRIVATE)
         if (sp.getString("epg2Key", "") == key && System.currentTimeMillis() - sp.getLong("epg2At", 0L) in 0 until BUILD_MS) return
         if (deferMs() > 0L) { scheduleBackup(pls, 120_000L); return }
@@ -103,6 +104,7 @@ object Epg {
     /**
      * Legge la prima guida di riserva che risponde e aggiunge i programmi SOLO ai canali che non ne hanno (riconosciuti
      * dall'ID o dal nome). Passa da «prog_stage»: nella guida vera entra tutto insieme alla fine, o niente.
+     * 4.1.27: «non ne hanno» = non ne hanno più da vedere ([EpgRows.coveredAfter]). Prima contavano anche quelli già finiti.
      */
     private fun buildBackup(ids: List<String>, urls: List<String>): BuildResult {
         fun busy() = App.memTight || App.isPlayer(App.top) || Players.previewing || Sync.running
@@ -125,12 +127,13 @@ object Epg {
         }
         val index = XmltvIndex(idMap, nameMap)
         val db = Db.w
-        // canali che hanno già la guida del fornitore: non si toccano
+        val now = System.currentTimeMillis() / 1000L
+        // canali che hanno già la guida del fornitore (o la riserva letta da poco): non si toccano
         val covered = HashSet<String>()
-        db.rawQuery("SELECT DISTINCT ch FROM prog", null).use { c -> while (c.moveToNext()) covered.add(c.getString(0) ?: "") }
+        db.rawQuery("SELECT DISTINCT ch FROM prog WHERE stop > ?", arrayOf(EpgRows.coveredAfter(now, Store.epgBuiltAt / 1000L).toString()))
+            .use { c -> while (c.moveToNext()) covered.add(c.getString(0) ?: "") }
         val limiter = XmltvLimiter(perChannel = 60, total = 16_000)
         limiter.seal(covered)
-        val now = System.currentTimeMillis() / 1000L
         var inserted = 0
         var loaded = false
         fun clearStage() { try { db.delete("prog_stage", null, null) } catch (_: Throwable) {} }
@@ -185,6 +188,8 @@ object Epg {
         if (inserted > 0) {
             db.beginTransactionNonExclusive()
             try {
+                // i programmi vecchi dei canali appena letti si sostituiscono (la tabella non ha una chiave: se no uscirebbero doppi)
+                db.execSQL("DELETE FROM prog WHERE ch IN (SELECT ch FROM prog_stage)")
                 db.execSQL("INSERT OR IGNORE INTO prog(ch, start, stop, title, descr) SELECT ch, start, stop, title, descr FROM prog_stage")
                 db.delete("prog_stage", null, null)
                 db.setTransactionSuccessful()
