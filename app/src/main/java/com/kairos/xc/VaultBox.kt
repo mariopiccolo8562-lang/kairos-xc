@@ -59,12 +59,12 @@ object VaultBox {
     }
 
     /** [dek] = la chiave dei dati, null se non si apre; [old] = formato di Android 5.1 fino alla 4.1.26; [rewrite] = va riscritta con la
-     *  chiave di adesso; [later] = non si apre perché in questo avvio Android non dice l'identificativo: non si rigenera niente */
+     *  chiave di adesso; [later] = non si apre perché Android in questo momento non dice l'identificativo: non si rigenera niente */
     class Local(val dek: ByteArray?, val old: Boolean = false, val rewrite: Boolean = false, val later: Boolean = false)
 
     /**
-     * Apre la chiave dei dati chiusa con [localKey]. Capita che Android per un avvio non dia l'identificativo ([aid] vuoto): prima si faceva
-     * una chiave nuova sopra quella buona, e la TV perdeva il suo segreto. Ora si aspetta l'avvio dopo. Al contrario, una chiave fatta
+     * Apre la chiave dei dati chiusa con [localKey]. Può capitare che Android per un momento non dia l'identificativo ([aid] vuoto): prima si faceva
+     * una chiave nuova sopra quella buona, e la TV perdeva il suo segreto. Ora si riprova dopo qualche secondo. Al contrario, una chiave fatta
      * quando l'identificativo mancava si apre ancora quando torna, e si riscrive.
      */
     fun openLocal(env: ByteArray, aid: String, pkg: String, salt: ByteArray): Local {

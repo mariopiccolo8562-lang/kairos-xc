@@ -56,7 +56,8 @@ data class XmltvProgramme(
  * Quanti programmi si tengono: [perChannel] per canale e [total] in tutto. 4.1.27: con programmi cortissimi (cartoni da 6 minuti) 60 bastano
  * per sei ore, e il giro dopo passa anche otto o dodici ore più tardi: il canale restava senza titolo. Oltre i 60 si accettano quelli che
  * cominciano prima di [nearUntil] (secondi), fino a [nearMax] per canale. Hanno un tetto loro ([nearTotal]) e non consumano [total]: gli altri
- * canali tengono tutto quello che avevano.
+ * canali tengono tutto quello che avevano. Devono anche cominciare dopo l'ultimo già preso: se no una seconda guida (o due canali con lo
+ * stesso nome) con gli orari spostati di qualche minuto si mescolava alla prima, e il titolo in onda era sbagliato.
  */
 class XmltvLimiter(
     private val perChannel: Int = 60,
@@ -71,6 +72,7 @@ class XmltvLimiter(
         private set
     val full: Boolean get() = size >= total
     private var near = 0
+    private val last = HashMap<String, Long>()
 
     private val sealed = HashSet<String>()
     /** da qui in poi (guida di riserva) si accettano solo i canali che non hanno ancora nessun programma */
@@ -84,9 +86,10 @@ class XmltvLimiter(
         val had = counts[channel] ?: 0
         if (start in channelStarts) return false
         val extra = had >= perChannel
-        if (extra && (start >= nearUntil || had >= nearMax || near >= nearTotal)) return false
+        if (extra && (start >= nearUntil || start <= (last[channel] ?: 0L) || had >= nearMax || near >= nearTotal)) return false
         channelStarts.add(start)
         counts[channel] = had + 1
+        if (start > (last[channel] ?: 0L)) last[channel] = start
         if (extra) near++ else size++
         return true
     }

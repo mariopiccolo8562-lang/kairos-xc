@@ -77,6 +77,31 @@ class EpgReserveTest {
         }
     }
 
+    @Test fun unaSecondaGuidaConOrariSpostatiNonSiMescolaAllaPrima() {
+        for (minuti in listOf(6L, 15L, 20L, 25L)) {
+            val now = t0; val prima = guida("id:uno", "Fornitore", minuti * 60, now - 2 * ora, now + 24 * ora)
+            val seconda = guida("id:uno", "Esterna", minuti * 60, now - 2 * ora + 300, now + 24 * ora)
+            fun presi(vararg g: List<XmltvProgramme>) = XmltvLimiter(60, 40_000, now + EpgRows.NEAR_S).let { l -> g.flatMap { x -> x.filter { l.accept(it.channel, it.start) } } }
+            val fino = presi(prima).last().stop
+            val tutti = presi(prima, seconda)
+            // l'ultimo programma della prima può avere accanto l'inizio della seconda: si guarda fino a lì
+            for (m in 0L until (fino - now) / 60 - minuti) {
+                val t = now + m * 60
+                assertEquals("programmi da $minuti minuti, minuto $m", listOf("Fornitore"), tutti.filter { it.start <= t && it.stop > t }.map { it.title.substringBefore(' ') })
+            }
+        }
+    }
+
+    @Test fun seLaPrimaRiservaSiRompeLaSecondaDaTutto() {
+        // come in Epg.buildBackup: quello della prima si butta, e il contatore riparte da capo
+        val g = (0 until 40).flatMap { guida("n:$it", "Riserva", 1800L, t0 - 2 * ora, t0 + 24 * ora) }
+        XmltvLimiter(60, 16_000, t0 + EpgRows.NEAR_S).let { l -> g.take(g.size / 2).forEach { l.accept(it.channel, it.start) } }
+        assertEquals(g.size, XmltvLimiter(60, 16_000, t0 + EpgRows.NEAR_S).let { l -> g.count { l.accept(it.channel, it.start) } })
+        val epg = java.io.File("src/main/java/com/kairos/xc/Epg.kt").readText()
+        val giro = epg.substring(epg.indexOf("private fun buildBackup("), epg.indexOf("fun channelKeys("))
+        assertTrue("un contatore nuovo per ogni guida", giro.indexOf("XmltvLimiter(") > giro.indexOf("for (url in urls)"))
+    }
+
     @Test fun iProgrammiCortiNonTolgonoPostoAgliAltriCanali() {
         val vicino = 100_000L
         val l = XmltvLimiter(perChannel = 60, total = 120, nearUntil = vicino, nearMax = 100, nearTotal = 50)

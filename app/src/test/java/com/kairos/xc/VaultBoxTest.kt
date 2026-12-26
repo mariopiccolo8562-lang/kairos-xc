@@ -78,7 +78,7 @@ class VaultBoxTest {
         val salt = bytes(16); val dek = bytes(32); val pkg = "app.esempio"
         val buona = VaultBox.seal(VaultBox.localKey("id-finto", pkg, salt), dek)
         VaultBox.openLocal(buona, "id-finto", pkg, salt).let { assertArrayEquals(dek, it.dek); assertFalse(it.old || it.rewrite || it.later) }
-        VaultBox.openLocal(buona, "", pkg, salt).let { assertNull(it.dek); assertTrue("si aspetta l'avvio dopo", it.later) }
+        VaultBox.openLocal(buona, "", pkg, salt).let { assertNull(it.dek); assertTrue("si riprova tra poco", it.later) }
         // lo stesso se la chiave è ancora quella scritta fino alla 4.1.26
         val vecchia = comePrima(VaultBox.localKey("id-finto", pkg, salt), dek, 16)
         VaultBox.openLocal(vecchia, "id-finto", pkg, salt).let { assertArrayEquals(dek, it.dek); assertTrue(it.old && it.rewrite) }
@@ -121,7 +121,7 @@ class VaultBoxTest {
         val v = java.io.File(src, "Vault.kt").readText()
         assertTrue("il formato vecchio della chiave vale solo senza portachiavi: su Android 6 e successivi la strada è quella di prima",
             v.contains("if (mode == \"ks\") keystoreKey(false)?.let { k = unwrap(it, wrapped) }\n                    else savedSalt(p)") && v.contains("VaultBox.IV)\n"))
-        assertTrue("identificativo che manca per un avvio: non si rigenera niente", v.contains("if (l.later) { broken = true; return null }"))
+        assertTrue("identificativo che manca per un avvio: non si rigenera niente", v.contains("if (l.later) { retryAt = SystemClock.elapsedRealtime() + 5_000L; return null }"))
         assertTrue("con il portachiavi l'IV lo sceglie lui", v.contains("if (ks) VaultBox.cipher().let { c -> c.init(Cipher.ENCRYPT_MODE, w); c.iv + c.doFinal(raw) }"))
         assertFalse("nessun altro cifra per conto suo", v.contains("GCMParameterSpec"))
         assertTrue("i valori vecchi che si aprono si riscrivono, una volta sola", java.io.File(src, "Store.kt").readText().contains("else if (Vault.oldFormat && vaulted(k)) Vault.open(v)"))

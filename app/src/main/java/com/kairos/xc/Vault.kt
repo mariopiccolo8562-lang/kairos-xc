@@ -2,6 +2,7 @@ package com.kairos.xc
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -39,6 +40,8 @@ object Vault {
     @Volatile private var ctx: Context? = null
     @Volatile private var key: SecretKey? = null
     @Volatile private var broken = false
+    /** identificativo mancante (vedi [dataKey]): fino a quest'ora (elapsedRealtime) non si riprova */
+    @Volatile private var retryAt = 0L
     /** 4.1.27: Android 5.1 appena aggiornato, i valori sul disco hanno ancora il formato vecchio ([VaultBox]): Store li riscrive */
     @Volatile var oldFormat = false
         private set
@@ -80,11 +83,14 @@ object Vault {
     /** stessa firma: quella salvata può essere l'impronta (versioni nuove) o il testo (versioni vecchie) */
     fun sameSig(stored: String, sig: String): Boolean = stored.isNotEmpty() && (stored == hash(sig) || stored == sig)
 
+    private fun waiting(): Boolean = retryAt != 0L && SystemClock.elapsedRealtime() < retryAt
+
     private fun dataKey(): SecretKey? {
         key?.let { return it }
-        if (broken) return null
+        if (broken || waiting()) return null
         synchronized(lock) {
             key?.let { return it }
+            if (waiting()) return null
             val c = ctx ?: return null
             return try {
                 val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -96,8 +102,8 @@ object Vault {
                     else savedSalt(p)?.let { salt ->
                         val aid = androidId(c)
                         val l = VaultBox.openLocal(try { Base64.decode(wrapped, Base64.NO_WRAP) } catch (_: Exception) { ByteArray(0) }, aid, c.packageName, salt)
-                        // Android non dice l'identificativo in questo avvio: la chiave è buona ma non si apre. Non si tocca niente, si riprova al prossimo
-                        if (l.later) { broken = true; return null }
+                        // Android per ora non dice l'identificativo: la chiave è buona ma non si apre. Non si tocca niente, si riprova tra poco
+                        if (l.later) { retryAt = SystemClock.elapsedRealtime() + 5_000L; return null }
                         l.dek?.let { raw ->
                             if (l.old) oldFormat = true
                             if (l.rewrite) try { p.edit().putString(DEK, wrap(VaultBox.localKey(aid, c.packageName, salt), raw, false)).commit() } catch (_: Exception) {}

@@ -132,8 +132,6 @@ object Epg {
         val covered = HashSet<String>()
         db.rawQuery("SELECT DISTINCT ch FROM prog WHERE stop > ?", arrayOf(EpgRows.coveredAfter(now, Store.epgBuiltAt / 1000L).toString()))
             .use { c -> while (c.moveToNext()) covered.add(c.getString(0) ?: "") }
-        val limiter = XmltvLimiter(perChannel = 60, total = 16_000, nearUntil = now + EpgRows.NEAR_S)
-        limiter.seal(covered)
         var inserted = 0
         var loaded = false
         fun clearStage() { try { db.delete("prog_stage", null, null) } catch (_: Throwable) {} }
@@ -142,6 +140,9 @@ object Epg {
         try {
             for (url in urls) {
                 if (busy() || K.activeIds().toSet() != ids.toSet()) { clearStage(); return BuildResult.ABORTED }
+                // uno nuovo per ogni guida: se la prima si rompe a metà quello che aveva dato si butta, e la seconda deve poterlo ridare tutto
+                val limiter = XmltvLimiter(perChannel = 60, total = 16_000, nearUntil = now + EpgRows.NEAR_S, nearTotal = EpgRows.nearTotal(App.lite || App.memTight))
+                limiter.seal(covered)
                 var inTransaction = false
                 var batch = 0
                 val connection = try { Http.open(url, connectMs = 12_000, readMs = 20_000) } catch (_: Throwable) { continue }
@@ -569,7 +570,8 @@ object Epg {
         val index = XmltvIndex(idMap, nameMap)
         val now = System.currentTimeMillis() / 1000L
         val ahead = if (App.lite || App.memTight) 12L else 24L
-        val limiter = XmltvLimiter(perChannel = 60, total = if (App.lite || App.memTight) 16_000 else 40_000, nearUntil = now + EpgRows.NEAR_S)
+        val limiter = XmltvLimiter(perChannel = 60, total = if (App.lite || App.memTight) 16_000 else 40_000,
+            nearUntil = now + EpgRows.NEAR_S, nearTotal = EpgRows.nearTotal(App.lite || App.memTight))
         val db = try { Db.w } catch (_: Throwable) { return BuildResult.FAILED }
         var statement: android.database.sqlite.SQLiteStatement? = null
         var inTransaction = false
