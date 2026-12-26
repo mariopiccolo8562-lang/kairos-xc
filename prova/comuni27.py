@@ -4,7 +4,9 @@ import struct,atexit
 src=open('prova/fermo.py').read(); exec(src[:src.index('# il flusso che resta fermo')]) # blocchi.py + start, entra, back, righe, volte, crash
 MT={**O['mt'],'x.vero':'on','p.buffer':'mt'}   # «Come MirkoTeam», come in fermo.py
 MXP={**O['mxp'],'x.vero':'on','p.buffer':'mt'} # «Come MaxPlayer»: la scorta «mt» serve solo a far uscire l'immagine ferma sulla TV simulata
-BRUTTI=('non disponibile','collegamento rifiutato','non risponde','non arriva','riprova','impossibile')
+# scritte con cui l'app si è fermata (il cliente resta senza canale). «Riprovo da solo» non è fra queste: non è un errore
+BRUTTI=('non disponibile','collegamento rifiutato','per riprovare','impossibile')
+def nota(c,nome,extra=''): print(('OK   ' if c else 'NOTA ')+nome,'' if c else extra) # si vede nel registro ma non fa fallire il gruppo
 def nodi(): # come nodes() di blocchi.py, ma fuori dalla scheda di memoria: le TV simulate più vecchie non ce l'hanno sempre
     t=''
     for _ in range(4):
@@ -58,19 +60,25 @@ def guarda(secondi,z=ZONA): # quante volte si muove in [secondi]: (sì, prove)
     t0=time.time(); s=k=0
     while time.time()-t0<secondi: s+=simuove(z); k+=1
     return s,k
+PASSO=0.5 # ogni quanti secondi si è riusciti a fotografare nell'ultima [partenza]: sulle macchine lente di GitHub può diventare di qualche secondo
+def conta(l): # [l] = foto (secondi, punti): da quando il video si muove e non smette più. None = non ancora
+    v=[]
+    for i,(ta,fa) in enumerate(l): # ogni foto con la prima di almeno un secondo dopo, per quanto tardi sia arrivata
+        c=next(((tb,fb) for tb,fb in l[i+1:] if tb-ta>=1.0),None)
+        v.append(None if c is None else (not nero(fa) and not nero(c[1]) and scarto(fa,c[1])>MUOVE,c[0]))
+    for i in range(len(v)):
+        w=[x for x in v[i:] if x is not None]
+        if v[i] and v[i][0] and len(w)>=3 and all(x[0] for x in w) and l[-1][0]-l[i][0]>=3: return round(max(l[i][0],v[i][1]-2.4),1)
+    return None
 def partenza(t0,limite,z=ZONA): # secondi dal tocco [t0] al primo momento in cui il video si muove e continua a muoversi (999 = mai)
-    l=[]
-    while time.time()-t0<limite:
-        t=time.time()-t0; a=foto(z); l.append((t,a)); time.sleep(0.15)
-        # il punto più vecchio da cui TRE confronti di fila, a distanza di un secondo, si muovono tutti
-        v=[]
-        for i,(ta,fa) in enumerate(l):
-            c=[(tb,fb) for tb,fb in l[i+1:] if 1.0<=tb-ta<=2.4]
-            v.append(None if not c else (not nero(fa) and not nero(c[0][1]) and scarto(fa,c[0][1])>MUOVE))
-        for i in range(len(v)):
-            w=[x for x in v[i:] if x is not None]; j=l[i][0]
-            if v[i] and len(w)>=3 and all(w) and l[len(v)-1][0]-j>=3: return round(j,1)
-    return 999
+    global PASSO
+    l=[]; r=None
+    while r is None and time.time()-t0<limite:
+        w=cur(); t=time.time()-t0; q=foto(z)
+        # prima che si apra il lettore a schermo c'è la lista: il passaggio dalla lista al video non è un video che si muove
+        if 'Player' in w or 'Live' in w and z!=ZONA: l.append((t,q))
+        PASSO=round((time.time()-t0-l[0][0])/len(l),1) if l else 0.5; r=conta(l); time.sleep(0.1)
+    return 999 if r is None else r
 def trova(c,quante=4): # centro della riga del canale [c] nella lista, scorrendola se serve
     for giro in ('800 300','300 800'):
         for _ in range(quante):

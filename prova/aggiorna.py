@@ -66,8 +66,11 @@ def blocca(attesa): json.dump({'v':NUOVA,'attesa':attesa,'t':int(time.time())},o
 def battiti(r0): return re.findall(r'^BLOCCO (\S+) (\S+) (.*)',log()[r0:],re.M)
 # 1a. con la regola del pannello di OGGI: chi guarda a schermo intero deve restare lì
 guardando(); r0=len(log()); blocca(1); w=set(); t0=time.time()
-while time.time()-t0<75 and len(w)<2: w.add(cur() or 'Player'); time.sleep(3)
-ok(all('Player' in x for x in w),'PANNELLO DI OGGI: il blocco non interrompe chi guarda (la 4.1.24 a schermo intero dal riquadro dice «playerover»)',(w,battiti(r0)[:3])); shot('pannello-di-oggi')
+visto=0 # si guarda finché il pannello finto non ha dato davvero il blocco a un battito, e poi altri 25 secondi
+while time.time()-t0<200 and len(w)<2 and (not visto or time.time()-visto<25):
+    w.add(cur() or 'Player'); time.sleep(3)
+    if not visto and any(q[0].endswith('heartbeat') and q[1]!='no' for q in battiti(r0)): visto=time.time()
+ok(any(q[0].endswith('heartbeat') for q in battiti(r0)),'il pannello ha avuto un battito mentre si guardava',battiti(r0)); ok(all('Player' in x for x in w),'PANNELLO DI OGGI: il blocco non interrompe chi guarda (la 4.1.24 a schermo intero dal riquadro dice «playerover»)',(w,battiti(r0)[:3])); shot('pannello-di-oggi')
 os.remove('lock.json'); sh('am force-stop com.android.packageinstaller; am force-stop com.google.android.packageinstaller; am force-stop '+P); time.sleep(5); start(RC); time.sleep(20)
 ok(ver()!=NUOVA and 'Activation' not in cur(),'tolto l\'obbligo si rientra',(ver(),cur()))
 # 1b. con la regola corretta («playerover» conta come visione)

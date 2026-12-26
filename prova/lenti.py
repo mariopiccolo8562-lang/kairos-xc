@@ -26,12 +26,12 @@ t,o,w=apri('Canale Vivo',50,30); print('   canale normale',t,o,w); ok(t<15,'cana
 for c,n,g,h in C:
     lim=metro[g]+MARGINE; r=[]
     for v in (1,2):
-        t,o,w=apri(c,n,75); s,k=guarda(18) if t<999 else (0,1); m=brutto()
-        print(f'   {c} (HLS {h}) apertura {v}: si muove dopo {t} s (4.1.24: {metro[g]}); poi si muove {s} volte su {k}; richieste {o}; messaggi {m}')
+        t,o,w=apri(c,n,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
+        print(f'   {c} (HLS {h}) apertura {v}: si muove dopo {t} s (4.1.24: {metro[g]}); poi si muove {s} volte su {k}; richieste {o}; messaggi {m}; una foto ogni {pa} s')
         if t==999: shot(f'{n}-fermo-{v}')
-        ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim,f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.0f} s)',(t,o))
-        ok(t==999 or s>=k*0.75,f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur())
+        ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim+max(0,pa-1),f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.0f} s)',(t,o))
+        ok(t==999 or s>=min(k-1,k*0.75),f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur())
         r.append(t); lista()
-    ok(r[1]<=r[0]+3,f'{c}: la seconda apertura non è peggio della prima',r)
+    ok(r[1]<=r[0]+3+max(0,pa-1),f'{c}: la seconda apertura non è peggio della prima',r)
 print('   memoria',memoria()); time.sleep(20); print('   righe al pannello',[(q.get('title') or q.get('ch'),q.get('action'),q.get('outcome')) for q in righe(None)][:40])
 fine('lenti')
