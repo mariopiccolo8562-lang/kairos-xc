@@ -31,7 +31,7 @@ for c,n,g,h in C:
         t,o,w=apri(c,n,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
         print(f'   {c} (HLS {h}) apertura {v}: si muove dopo {t} s (4.1.24: {metro[g]}); poi si muove {s} volte su {k}; richieste {o}; messaggi {m}; una foto ogni {pa} s')
         if t==999: shot(f'{n}-fermo-{v}')
-        ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim+max(0,pa-1),f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.0f} s)',(t,o))
+        ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim+max(0,pa-1),f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.1f} s)',(t,o))
         ok(t==999 or s>=min(k-1,k*0.75),f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur())
         r.append(t); lista()
     ok(r[1]<=max(r[0],metro[g])+3+max(0,pa-1),f'{c}: la seconda apertura non è peggio della prima (né della 4.1.24)',(r,metro[g]))

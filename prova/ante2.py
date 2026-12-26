@@ -12,8 +12,13 @@ def giro(nome,rc):
     # impara: 71 e 73 l'HLS (TS fermo), 72 la lettura semplice (il TS si ferma alla prima e va dopo; l'HLS non c'è)
     regole({**buono,71:{'ts':'rotto27','hls':'ok'},72:{'ts':['rotto27','rotto27','vivo'],'hls':'404'},73:{'ts':'rotto27','hls':'ok'}},nome)
     start({**rc,'preview':'off'}); 
-    for c,n in C:
+    # con una prova sola del TS l'app scrive «once-hls» e ricorda l'HLS se succede di nuovo almeno 10 minuti dopo: in quel caso si torna più tardi
+    def impara(c,n):
         p=trova(c); a=nap(); t0=tocca(p); t=partenza(t0,70); time.sleep(16); print(f'   {nome} {c}: impara, si muove dopo {t} s; {[(q[0],q[2]) for q in dalog(a,f"{n}.")]}'); ok(t<999,f'{nome} {c}: il rimedio fa partire il canale',t); lista()
+    for c,n in C: impara(c,n)
+    dopo=[(c,n) for c,n in C if f'"p1:{n}":"once-hls' in memoria()]
+    if dopo: print('   una prova sola, si torna fra più di 10 minuti:',dopo,memoria()); time.sleep(630)
+    for c,n in dopo: impara(c,n)
     m=memoria(); print('   memoria',m); ok(m.count('fmt-hls')>=2,f'{nome}: due canali ricordano l\'HLS',m); ok('ts-plain' in m or 'soft' in m or 'ts-special' in m,f'{nome}: un canale ricorda una lettura diversa del TS',m)
     regole({**buono,71:{'ts':'vivo','hls':'ok'},72:{'ts':'vivo','hls':'404'},73:{'ts':'rotto27','hls':'ok'}},nome); start(rc)
     # prima il canale normale: è il metro del passaggio
