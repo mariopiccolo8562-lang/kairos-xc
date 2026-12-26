@@ -24,8 +24,15 @@ def giro(nome,rc):
     regole({50:{'ts':'vivo','hls':'ok'},**{n:{'ts':'rotto27','hls':'ok'} for _,n,_,_,_ in C},65:{'ts':'intoppo0','hls':'ok'},66:{'ts':'intoppo20','hls':'ok'},67:{'ts':'carica','hls':'ok'}},nome)
     start(RC); a,t0=apri('Canale Vivo'); t=partenza(t0,30); print(f'   {nome}: canale normale',t); ok(t<20,f'{nome}: canale normale parte',t); lista()
     # impara l'HLS
-    for c,n,h,_,_ in C:
-        a,t0=apri(c); t,m=torna(t0,45,14); time.sleep(3); print(f'   {nome} {c}: impara, si muove dopo {t} s; {sec(a,n,t0)}'); ok(t<999 and any('m3u8' in q for q in sec(a,n,t0)),f'{nome} {c}: con il TS fermo va in HLS da solo',sec(a,n,t0)); lista()
+    # se è passata all'HLS dopo una prova sola del TS, l'app scrive «once-hls» (poteva essere un attimo del server) e lo ricorda se succede di
+    # nuovo almeno 10 minuti dopo (FermoMemo.GAP_MS): in quel caso si aspetta e si riapre il canale, come il cliente che ci torna più tardi
+    def impara(c,n,giro):
+        a,t0=apri(c); t,m=torna(t0,45,14); time.sleep(3); print(f'   {nome} {c}: impara{giro}, si muove dopo {t} s; {sec(a,n,t0)}'); ok(t<999 and any('m3u8' in q for q in sec(a,n,t0)),f'{nome} {c}: con il TS fermo va in HLS da solo',sec(a,n,t0)); lista()
+    def ricorda(n): return f'"p1:{n}":"fmt-hls' in memoria()
+    for c,n,h,_,_ in C: impara(c,n,'')
+    dopo=[(c,n) for c,n,_,_,_ in C if not ricorda(n) and f'"p1:{n}":"once-hls' in memoria()]
+    if dopo: print('   una prova sola, si torna fra più di 10 minuti:',dopo,memoria()); time.sleep(630)
+    for c,n in dopo: impara(c,n,' (seconda volta)')
     print('   memoria',memoria()); ok(memoria().count('fmt-hls')>=4,f'{nome}: i quattro canali ricordano l\'HLS',memoria())
     # il TS dà il primo fotogramma e poi resta a caricare (non è «immagine ferma con l'audio»): l'HLS è buono e ci si deve arrivare lo stesso
     a,t0=apri('Resta a caricare'); t,m=torna(t0,60,14); print(f'   {nome} Resta a caricare: si muove dopo {t} s; {sec(a,67,t0)}; messaggi {m}'); nota(t<=60,f'{nome} Resta a caricare: arriva da solo all\'HLS (la 4.1.24 non ci arriva: non è un peggioramento)',(t,sec(a,67,t0))); lista()
