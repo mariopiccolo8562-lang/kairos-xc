@@ -72,6 +72,24 @@ class FluidTest {
         assertEquals("si decide una volta per apertura", Fluid.WRONG, reads(25.0, 25.0, 25.0, 25.0, 25.0, on = c).kind)
     }
 
+    /** una lettura di un secondo come la fa il lettore: lo schermo a [hz] non può mostrare più di [hz] immagini, le altre ExoPlayer le salta */
+    private fun second(channel: Double, hz: Int, jitter: Int = 0): Double {
+        val all = Math.round(channel).toInt() + jitter
+        return Fluid.rate(minOf(all, hz), maxOf(all - hz, 0), 1_000L)
+    }
+
+    @Test fun unCanaleASessantaSiRiconosceAncheConLoSchermoACinquanta() {
+        assertEquals("solo i fotogrammi mostrati: sembrava un canale a 50", Fluid.RIGHT, Fluid.kind(Fluid.rate(50, 0, 1_000L)))
+        assertEquals("con quelli saltati è a 60", Fluid.WRONG, Fluid.kind(Fluid.rate(50, 10, 1_000L)))
+        for (hz in listOf(50, 60)) {
+            for (c in listOf(59.94, 60.0, 29.97)) assertEquals("$c a $hz Hz", Fluid.WRONG, reads(*DoubleArray(5) { second(c, hz, it % 3 - 1) }).kind)
+            for (c in listOf(25.0, 50.0)) assertEquals("$c a $hz Hz", Fluid.RIGHT, reads(*DoubleArray(5) { second(c, hz, it % 3 - 1) }).kind)
+        }
+        val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        assertTrue("con la voce spenta si conta come nella 4.1.24", pa.contains("Fluid.rate(n - fpsN, if (live && Fluid.now()) maxOf(skip - fpsSkip, 0) else 0, now - fpsT)"))
+        assertEquals(50.0, Fluid.rate(51, 0, 1_020L), 0.001)
+    }
+
     /** lo schermo come lo tratta il lettore (PlayerActivity: applyFluid e checkFluid): quante volte cambia modalità guardando questi canali in fila */
     private fun switches(vararg channels: Double): Int {
         var hz = 60
@@ -83,7 +101,7 @@ class FluidTest {
             apply() // tune
             fps.reset() // startUrl
             repeat(8) {
-                fps.read(c, false)
+                fps.read(second(c, hz), false)
                 val k = when (fps.kind) { Fluid.WRONG -> true; Fluid.RIGHT -> false; else -> null }
                 if (k != null && k != no) { no = k; apply() }
             }

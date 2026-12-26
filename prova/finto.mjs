@@ -1,4 +1,4 @@
-import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync } from 'node:fs'; import { guidata } from './guidati.mjs';
+import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs'; import { guidata } from './guidati.mjs';
 const reg = JSON.parse(readFileSync(new URL('./reg.json', import.meta.url)));
 reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
 const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
@@ -11,7 +11,16 @@ const blocco = (b) => { if (!existsSync('lock.json')) return null; let o = {}; t
   if (num(b.ver) >= num(o.v) || (o.attesa && battito.w && Date.now() - battito.t < 90e3)) return null; return { v: o.v, pl: [] }; };
 const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'utf8')); return o.v && num(b.ver) < num(o.v) ? o : null; } catch { return null; } };
 const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
-http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 9000)); s.writeHead(200, { 'Content-Type': 'application/json' });
+// solo «aggiorna»: il pannello finto controlla il segreto della TV come quello vero (register e /api/player/rekey di worker.js): il primo che
+// arriva si lega, uno diverso trova «locked», il cambio si fa una volta sola. Se l'app perde quello che ha cifrato, qui la TV resta fuori.
+// «ricollega» = il pulsante «Ricollega» del pannello (serve quando la prova disinstalla l'app). Nel registro mai i segreti, solo l'esito
+const segreti = new Map(); const buono = (x) => /^[A-Za-z0-9_-]{32,100}$/.test(x || '');
+const guardia = (p, b) => { if (process.env.CASI !== 'aggiorna' || !/\/(register|rekey)$/.test(p)) return null; if (existsSync('ricollega')) { segreti.clear(); unlinkSync('ricollega'); }
+  let B = {}; try { B = JSON.parse(b); } catch {} const d = segreti.get(B.code), esito = (e, c, o) => { console.log('SEGRETO', e, B.ver || ''); return c === 200 && !o ? null : { c, o }; };
+  if (p.endsWith('/register')) { if (!buono(B.secret)) return esito('non-valido', 400, { error: 'Segreto non valido' }); if (!d) { segreti.set(B.code, { s: B.secret, r: 0 }); return esito('legata', 200); } return d.s === B.secret ? esito('ok', 200) : esito('BLOCCATA', 403, { status: 'locked' }); }
+  if (!buono(B.secret) || !buono(B.newSecret) || B.secret === B.newSecret) return esito('cambio-non-valido', 400, { error: 'Segreto non valido' });
+  if (d && d.s === B.newSecret) return esito('cambio-gia-fatto', 200, { ok: true, already: true }); if (!d || d.s !== B.secret || d.r) return esito('CAMBIO-RIFIUTATO', 403, { error: 'no' }); d.s = B.newSecret; d.r = 1; return esito('cambiato', 200, { ok: true }); };
+http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"(secret|newSecret)":"[^"]*",?/g, '').slice(0, 9000)); const g = guardia(p, b); if (g) { s.writeHead(g.c, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify(g.o)); } s.writeHead(200, { 'Content-Type': 'application/json' });
   let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
   if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));

@@ -33,6 +33,11 @@ object Fluid {
         else -> UNKNOWN
     }
 
+    /** 4.1.27: quante immagini al secondo manda il canale, da quelle mostrate ([shown]) e saltate ([skipped]) in [ms]. Con lo schermo a 50 Hz
+     *  ExoPlayer di un canale a 60 ne mostra 50 e le altre 10 le salta, perché cadono nello stesso giro dello schermo: a contare solo quelle
+     *  mostrate sembrava un canale a 50, e i 50 Hz non si toglievano mai */
+    fun rate(shown: Int, skipped: Int, ms: Long): Double = (shown + skipped) * 1000.0 / ms
+
     fun near(a: Float, b: Float): Boolean = kotlin.math.abs(a - b) < 0.6f
 
     /** fra le frequenze che lo schermo offre alla risoluzione in uso, quella da chiedere; null = i 50 Hz non ci sono, non si chiede niente */

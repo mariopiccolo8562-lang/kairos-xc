@@ -350,6 +350,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var fpsT = 0L
     /** fotogrammi buttati a quella lettura: se crescono, il secondo non dice quante immagini ha il canale ([FluidFps]) */
     private var fpsDrop = 0
+    /** fotogrammi saltati a quella lettura: contano solo con «Partite fluide» ([Fluid.rate]) */
+    private var fpsSkip = 0
 
     private val hideR = Runnable { hideOverlay() }
     private val tuneR = Runnable { if (ids.isNotEmpty()) tune(ids[idx]) }
@@ -2862,7 +2864,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * Fps misurati dal decoder per i flussi il cui formato non li dice (canali TS): fotogrammi mostrati / tempo, circa ogni
      * secondo (dal giro del lettore); fuori da 5..130 si scartano, poi media smorzata (0,6 la vecchia + 0,4 la nuova).
      * 4.1.27: con «Partite fluide» si misura anche se il riquadro è spento dal pannello (il riquadro resta spento: [resRefresh]); per lo
-     * schermo contano le letture di un secondo, non la media ([FluidFps]).
+     * schermo contano le letture di un secondo, non la media ([FluidFps]), e con la voce accesa anche i fotogrammi saltati ([Fluid.rate]).
      */
     private fun measureFps() {
         val p = player
@@ -2873,9 +2875,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         c.ensureUpdated()
         val n = c.renderedOutputBufferCount
         val drop = c.droppedBufferCount
+        val skip = c.skippedOutputBufferCount
         val now = mono()
         if (fpsN in 0..n && now > fpsT) {
-            val f = (n - fpsN) * 1000.0 / (now - fpsT)
+            val f = Fluid.rate(n - fpsN, if (live && Fluid.now()) maxOf(skip - fpsSkip, 0) else 0, now - fpsT)
             fluidFps.read(f, dropped = drop != fpsDrop)
             if (f in 5.0..130.0) {
                 val before = fpsShown()
@@ -2886,6 +2889,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
         fpsN = n
         fpsDrop = drop
+        fpsSkip = skip
         fpsT = now
     }
 

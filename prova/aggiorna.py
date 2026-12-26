@@ -23,9 +23,11 @@ def stella(): # la stella del canale scelto (quella grande a destra, non quelle 
     f=[a for a in nodes() if a[1]=='fav']; b=max(f,key=lambda a:a[2][0])[2] if f else None
     if b: sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2)
 # le impostazioni decise dal pannello (qui il profilo «Come MirkoTeam») si salvano nella cassaforte dell'app: se la cassaforte non si rilegge
-# l'app al battito dice «off». Su Android 5.1 è un difetto vero dell'app, c'è già nella 4.1.24 (Vault.kt: scrive un IV da 16 byte, ne rilegge 12)
-def profilo(): return (re.findall(r'"x\.mode":"(\w*)"',log()) or [''])[-1]
+# l'app al battito dice «off». Su Android 5.1 succede con la 4.1.24 e la 4.1.26 (Vault.kt: scrive un IV da 16 byte, ne rilegge 12); con la nuova no
+def profilo(da=0): return (re.findall(r'"x\.mode":"(\w*)"',log()[da:]) or [''])[-1]
 def busta(): d=re.search(r'name="dek">([^<]*)',prefs()); return len(base64.b64decode(d[1])) if d else 0
+def segreto(da=0): return re.findall(r'^SEGRETO (\S+)',log()[da:],re.M) # come il pannello finto ha accolto la TV: legata, ok, cambiato, BLOCCATA…
+def fuori(da=0): return [x for x in segreto(da) if x.isupper()]
 def continua(): home(); tap('film',5); time.sleep(3); t=txt(); return any('Continua a guardare' in x for x in t),t[:12]
 BUONO={2:{'ts':'vivo','hls':'ok'}}
 def riempi(): # i dati di un cliente vero
@@ -36,7 +38,9 @@ def riempi(): # i dati di un cliente vero
     tap('settings',4); scorri('Qualità video'); tap('Qualità video',2.5); tap('720p',2.5); v=valore('Qualità video'); ok('720p' in v,'versione vecchia: qualità 720p scelta',v); home(); time.sleep(3)
     c,t=continua(); nota(c,'versione vecchia: «Continua a guardare» si vede',t); nota(profilo()=='mt','versione vecchia: le impostazioni del pannello valgono',(profilo(),busta())); home()
     p=prefs(); ok('p1:101' in p and 'p1:2' in p,'versione vecchia: preferiti e cronologia ci sono',p[-500:]); return p,codice()
-def controlli(p0,c0,nome):
+# [aveva] = la versione di prima «Continua a guardare» lo mostrava? Su Android 5.1 la 4.1.24 e la 4.1.26 no: a ogni avvio buttano la chiave, e quello
+# che era stato cifrato nell'avvio prima non lo può riaprire più nessuno. Lì si pretende quello che si può: i dati nuovi si rileggono (in fondo)
+def controlli(p0,c0,nome,aveva=True):
     p1=prefs(); open(f'dopo-{API}.xml','w').write(p1); ok(not crash(),f'{nome}: prima apertura senza chiusure',sh('logcat -d -b crash')[:2000]); ok('Activation' not in cur(),f'{nome}: si entra senza chiedere codici e senza blocco',(cur(),txt()[:12]))
     ok(ver()==NUOVA,f'{nome}: la versione è la nuova',ver()); ok(codice()==c0 and c0!='',f'{nome}: stesso codice TV')
     k0=set(re.findall(r'name="([^"]+)"',p0)); k1=set(re.findall(r'name="([^"]+)"',p1)); print('   voci sparite dal disco:',sorted(k0-k1)); print('   voci nuove:',sorted(k1-k0))
@@ -47,11 +51,21 @@ def controlli(p0,c0,nome):
     tap('live',5); t=txt(); shot('liste-'+str(API)); ok('Canale Due' in t and 'Canale Uno HD' in t,f'{nome}: la lista dei canali c\'è ancora (server della linea spento)',t[:25])
     f=next((x for x in t if x.lower().startswith('preferiti')),None); ok(bool(f),f'{nome}: la voce Preferiti c\'è',t[:25])
     if f: tap(f,4); t=[a[0] for a in nodes() if a[1]=='name']; ok('Canale Due' in t and 'Canale Uno HD' not in t,f'{nome}: nei Preferiti c\'è il canale scelto',t)
-    os.remove('spento.txt'); c,t=continua(); ok(c,f'{nome}: «Continua a guardare» c\'è ancora',t); time.sleep(5); ok(profilo()=='mt',f'{nome}: le impostazioni del pannello valgono (profilo «Come MirkoTeam»)',(profilo(),f'busta della chiave {busta()} byte: 60 = si rilegge, 64 = no'))
+    os.remove('spento.txt'); c,t=continua(); (ok if aveva else nota)(c,f'{nome}: «Continua a guardare» c\'è ancora',t); time.sleep(5); ok(profilo()=='mt',f'{nome}: le impostazioni del pannello valgono (profilo «Come MirkoTeam»)',(profilo(),f'busta della chiave {busta()} byte: 60 = si rilegge, 64 = no'))
     area(); pin('0000'); ok('Area' not in cur(),f'{nome}: il PIN di serie non apre',cur()); home(); area(); pin(PIN,5); t=txt(); ok('Area' in cur() and 'XXX Adulti' in t,f'{nome}: il PIN del cliente apre l\'area',(cur(),t[:12])); home()
     tap('settings',4); v=valore('Qualità video'); shot(f'qualita-{API}'); ok('720p' in v,f'{nome}: la qualità scelta resta 720p',(v,re.findall(r'name="([^"]*quality[^"]*)"[^>]*>([^<]*)',p1))); home()
     lista(); tap('Canale Due',6); a=len(log()); tap('Canale Due',8); s,k=guarda(12); ok('Player' in cur() and s>=k-1,f'{nome}: il canale si vede',(cur(),s,k)); time.sleep(25)
     h=re.findall(r'^/api/player/heartbeat .*?"state":"live".*?"screen":"(\w*)"',log()[a:],re.M); print('   schermata detta al pannello guardando a schermo intero:',h); ok(bool(h) and h[-1] in ('player','playerover','vlc'),f'{nome}: guardando a schermo intero dal riquadro l\'app dice al pannello una schermata che conta come visione',h); lista(); home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); t=txt(); tap('Riprendi' if 'Riprendi' in t else 'Guarda',12); s,k=guarda(8); ok(s>=k-1,f'{nome}: il film riprende',(s,k,cur())); back(); home(); ok(not crash(),f'{nome}: alla fine nessuna chiusura',sh('logcat -d -b crash')[:2000])
+    # i dati cifrati scritti dalla versione nuova si rileggono dopo aver chiuso e riaperto l'app (due volte), e il pannello riconosce ancora la TV
+    for g in (1,2):
+        time.sleep(3); r0=len(log()); sh('am force-stop '+P); time.sleep(2); home(); time.sleep(20)
+        if 'DOPO' in [y.upper() for y in txt()]: tap('DOPO',3)
+        for _ in range(20): # il primo battito dopo la riapertura
+            if profilo(r0): break
+            time.sleep(4)
+        c,t=continua(); ok(c,f'{nome}: riaperta l\'app ({g}), «Continua a guardare» c\'è',t); ok('Activation' not in cur() and codice()==c0,f'{nome}: riaperta l\'app ({g}), la TV è ancora collegata',(cur(),t))
+        ok(profilo(r0)=='mt',f'{nome}: riaperta l\'app ({g}), le impostazioni del pannello valgono',(profilo(r0),busta())); print('   il pannello ha risposto:',segreto(r0)); ok('ok' in segreto(r0) and not fuori(r0),f'{nome}: riaperta l\'app ({g}), il pannello riconosce il segreto della TV',segreto(r0))
+    ok(busta()==60,f'{nome}: la chiave sul disco è nel formato di sempre',busta()); ok('cambiato' in segreto(R0),f'{nome}: il cambio del segreto con il pannello è fatto',segreto(R0)[-12:])
 def certificato(): # l'app scarica solo in https da un indirizzo vero: quello finto vale solo dentro questa TV simulata
     h=open('ca.hash').read().strip(); adb('push','ca.crt','/data/local/tmp/ca.crt'); open('hosts.tmp','w').write('127.0.0.1 localhost\n::1 ip6-localhost\n10.0.2.2 download.example\n'); adb('push','hosts.tmp','/data/local/tmp/hosts')
     print('  ',sh(f'''mkdir -p /data/local/tmp/ca; cp /system/etc/security/cacerts/* /data/local/tmp/ca/; mount -t tmpfs tmpfs /system/etc/security/cacerts; cp /data/local/tmp/ca/* /system/etc/security/cacerts/; cp /data/local/tmp/ca.crt /system/etc/security/cacerts/{h}.0; chmod 644 /system/etc/security/cacerts/*; chcon u:object_r:system_file:s0 /system/etc/security/cacerts /system/etc/security/cacerts/*
@@ -68,7 +82,7 @@ radice(); certificato(); print('   Android',API,'; versione nuova',NUOVA)
 sh('settings put global policy_control immersive.preconfirms=*') # niente avviso «Swipe down from the top»: su Android 5 copre tutto e si mangia i tocchi
 sh('settings put secure install_non_market_apps 1; settings put global package_verifier_enable 0; settings put global verifier_verify_adb_installs 0')
 # 1. dalla 4.1.24, con la schermata dell'aggiornamento obbligatorio
-installa('v24.apk',False); sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow'); sh('logcat -G 8M; logcat -c'); p0,c0=riempi(); print('   codice TV letto',bool(c0))
+R0=len(log()); installa('v24.apk',False); open('ricollega','w').write('1'); sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow'); sh('logcat -G 8M; logcat -c'); p0,c0=riempi(); print('   codice TV letto',bool(c0))
 def guardando(): lista(); tap('Canale Due',6); tap('Canale Due',8); ok('Player' in cur(),'si guarda un canale a schermo intero, aperto dal riquadro',cur()); time.sleep(20)
 def blocca(attesa): json.dump({'v':NUOVA,'attesa':attesa,'t':int(time.time())},open('lock.tmp','w')); os.replace('lock.tmp','lock.json')
 def battiti(r0): return re.findall(r'^BLOCCO (\S+) (\S+) (.*)',log()[r0:],re.M)
@@ -100,11 +114,12 @@ for q in ('DONE','Done','FINE'):
 home(); time.sleep(20); shot('nuova-'+str(API)); print('   dopo',cur(),txt()[:14]); print('   blocco dopo l\'aggiornamento',re.findall(r'^BLOCCO .*',log(),re.M)[-3:]); controlli(p0,c0,'dalla 4.1.24')
 os.remove('lock.json')
 # 2. dalla 4.1.26 in prova (che ha già la memoria dei rimedi), installata sopra
-installa('v24.apk',False); sh('logcat -c'); p0,c0=riempi(); installa('v26.apk'); ok('26' in ver(),'è la 4.1.26',ver())
+installa('v24.apk',False); open('ricollega','w').write('1'); sh('logcat -c'); R0=len(log()); p0,c0=riempi(); installa('v26.apk'); ok('26' in ver(),'è la 4.1.26',ver())
 if '26' not in ver(): fine('aggiorna')
-regole({2:{'ts':'rotto27','hls':'ok'}}); start({**RC,'preview':'off'}); p=trova('Canale Due'); t0=tocca(p); t=partenza(t0,60); time.sleep(15); m=memoria(); print('   4.1.26: impara un rimedio',t,m); vale=profilo()=='mt'; (ok if vale else nota)('|' in m,'la 4.1.26 ha un rimedio ricordato (senza il profilo del pannello i rimedi sono spenti)',m); lista(); time.sleep(3); p0=prefs()
+regole({2:{'ts':'rotto27','hls':'ok'}}); start({**RC,'preview':'off'}); p=trova('Canale Due'); t0=tocca(p); t=partenza(t0,60); time.sleep(15); m=memoria(); print('   4.1.26: impara un rimedio',t,m); vale=profilo()=='mt'; (ok if vale else nota)('|' in m,'la 4.1.26 ha un rimedio ricordato (senza il profilo del pannello i rimedi sono spenti)',m); lista(); time.sleep(3); aveva,t=continua(); nota(aveva,'la 4.1.26 mostra «Continua a guardare»',t); p0=prefs()
 installa('nuova.apk')
 if ver()!=NUOVA: ok(False,'la versione nuova non è arrivata: i controlli dopo non valgono',ver()); fine('aggiorna')
 a=nap(); start({**RC,'preview':'off'}); m2=memoria(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); print('   dopo: memoria',m2,'; parte dopo',t,'s;',[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]); (ok if vale else nota)(t<=20,'dalla 4.1.26: il canale con il rimedio ricordato parte',t); lista()
-regole(BUONO); json.dump(RC,open('rc.json','w')); sh('am force-stop '+P); home(); time.sleep(20); controlli(p0,c0,'dalla 4.1.26')
+regole(BUONO); json.dump(RC,open('rc.json','w')); sh('am force-stop '+P); home(); time.sleep(20); controlli(p0,c0,'dalla 4.1.26',aveva or API>=23)
+ok(not fuori(),'in tutta la prova il pannello non ha mai chiuso fuori la TV',segreto())
 fine('aggiorna')

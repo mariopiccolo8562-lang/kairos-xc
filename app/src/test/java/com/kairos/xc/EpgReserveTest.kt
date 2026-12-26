@@ -1,5 +1,6 @@
 package com.kairos.xc
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,5 +20,86 @@ class EpgReserveTest {
         limiter.seal()
         assertFalse(limiter.accept("id:a", 2_000L))
         assertTrue(limiter.accept("id:b", 2_000L))
+    }
+
+    /* ---- 4.1.27: la riserva si rinnova ---- */
+    private val ora = 3600L
+    private val t0 = 1_900_000_000L - 1_900_000_000L % 3600L
+
+    /** la tabella «prog» del telefono finta; il giro è quello di Epg.buildBackup, con le stesse regole (EpgRows, XmltvLimiter) */
+    private inner class Tv(var builtAt: Long = 0L) {
+        val prog = ArrayList<XmltvProgramme>()
+        fun riserva(now: Long, guida: List<XmltvProgramme>) {
+            val dopo = EpgRows.coveredAfter(now, builtAt)
+            val limiter = XmltvLimiter(perChannel = 60, total = 16_000)
+            limiter.seal(prog.filter { it.stop > dopo }.map { it.channel }.toSet())
+            val stage = guida.filter { it.stop > now - 2 * ora && it.start < now + 24 * ora && limiter.accept(it.channel, it.start) }
+            val canali = stage.map { it.channel }.toSet()
+            prog.removeAll { it.channel in canali }
+            prog.addAll(stage)
+        }
+        fun inOnda(ch: String, now: Long) = prog.filter { it.channel == ch && it.start <= now && it.stop > now }
+        fun senzaDoppi(quando: String) = assertEquals("$quando: nessun programma doppio", prog.size, prog.map { it.channel to it.start }.toSet().size)
+    }
+    /** un programma ogni [passo] secondi, da ieri per cinque giorni */
+    private fun guida(ch: String, da: String, passo: Long = 1800L, from: Long = t0 - 24 * ora, to: Long = t0 + 120 * ora) =
+        (from until to step passo).map { XmltvProgramme(ch, it, it + passo, "$da ${(it - t0) / 60}", "") }
+
+    @Test fun senzaGuidaDelFornitoreIlGiornoDopoITitoliCiSonoAncora() {
+        val tv = Tv(); val g = guida("n:uno", "Riserva") + guida("n:due", "Riserva", 5400L)
+        tv.riserva(t0, g)
+        val primi = tv.prog.size
+        for (ch in listOf("n:uno", "n:due")) assertEquals("il primo giorno", 1, tv.inOnda(ch, t0 + 60).size)
+        val domani = t0 + 24 * ora + 600
+        tv.riserva(domani, g)
+        for (ch in listOf("n:uno", "n:due")) for (h in 0..23) assertEquals("$ch, $h ore dopo il secondo giro", 1, tv.inOnda(ch, domani + h * ora).size)
+        tv.senzaDoppi("dopo il secondo giro")
+        assertTrue("i programmi di ieri non restano ad accumularsi", tv.prog.size <= primi + 4)
+    }
+
+    @Test fun conUnGiroOgniOttoOreNonCEMaiUnBuco() {
+        val tv = Tv(); val g = guida("n:uno", "Riserva")
+        for (h in 0L until 96L) {
+            if (h % 8 == 0L) { tv.riserva(t0 + h * ora + 300, g); tv.senzaDoppi("ora $h") }
+            assertEquals("ora $h", 1, tv.inOnda("n:uno", t0 + h * ora + 900).size)
+            assertTrue("almeno qualche ora di margine", tv.prog.maxOf { it.stop } > t0 + h * ora + 4 * ora)
+        }
+    }
+
+    @Test fun laGuidaDelFornitoreNonSiTocca() {
+        val now = t0 + 300
+        val tv = Tv(builtAt = t0)
+        // «uno» ha la guida del fornitore solo per le prossime tre ore, «due» ha solo un programma di stasera, «tre» niente
+        val sua = guida("id:uno", "Fornitore", to = t0 + 3 * ora) + XmltvProgramme("id:due", t0 + 9 * ora, t0 + 11 * ora, "Fornitore partita", "")
+        tv.prog.addAll(sua)
+        val g = guida("id:uno", "Riserva") + guida("id:due", "Riserva") + guida("id:tre", "Riserva")
+        tv.riserva(now, g)
+        assertEquals("i suoi programmi sono gli stessi di prima", sua, tv.prog.filter { it.channel != "id:tre" })
+        assertTrue("la riserva riempie solo il canale vuoto", tv.inOnda("id:tre", now).single().title.startsWith("Riserva"))
+        // otto ore dopo la guida del fornitore non si è riscaricata: quello che ha ancora programmi resta, quello finito si riempie
+        tv.riserva(now + 8 * ora, g)
+        assertEquals("Fornitore partita", tv.prog.single { it.channel == "id:due" }.title)
+        assertTrue(tv.inOnda("id:uno", now + 8 * ora).single().title.startsWith("Riserva"))
+        tv.senzaDoppi("fornitore e riserva insieme")
+    }
+
+    @Test fun fornitoreCheHaSmessoDiDareLaGuida() {
+        assertTrue("mai avuta", EpgRows.onlyReserve(t0, 0L)); assertTrue("di ieri: è finita", EpgRows.onlyReserve(t0, t0 - 24 * ora))
+        assertFalse("di stamattina", EpgRows.onlyReserve(t0, t0 - 9 * ora)); assertFalse("orologio della TV indietro", EpgRows.onlyReserve(t0 - 48 * ora, t0))
+        val tv = Tv(builtAt = t0); tv.prog.addAll(guida("id:uno", "Fornitore", to = t0 + 24 * ora)); val g = guida("id:uno", "Riserva")
+        for (h in 0L until 96L) {
+            if (h % 8 == 0L) { tv.riserva(t0 + h * ora + 300, g); tv.senzaDoppi("ora $h") }
+            val p = tv.inOnda("id:uno", t0 + h * ora + 900).single()
+            assertEquals("ora $h", if (h < 24) "Fornitore" else "Riserva", p.title.substringBefore(' '))
+        }
+    }
+
+    @Test fun laGuidaVeraUsaQuesteRegole() {
+        val epg = java.io.File("src/main/java/com/kairos/xc/Epg.kt").readText()
+        val giro = epg.substring(epg.indexOf("private fun buildBackup("), epg.indexOf("fun channelKeys("))
+        assertTrue(giro.contains("\"SELECT DISTINCT ch FROM prog WHERE stop > ?\", arrayOf(EpgRows.coveredAfter(now, Store.epgBuiltAt / 1000L).toString())"))
+        assertTrue("prima si tolgono i vecchi, poi si mettono i nuovi, tutto insieme", giro.substringAfterLast("beginTransactionNonExclusive()")
+            .let { it.indexOf("DELETE FROM prog WHERE ch IN (SELECT ch FROM prog_stage)") in 0 until it.indexOf("INSERT OR IGNORE INTO prog(") })
+        assertTrue("chi resta con la sola riserva la rilegge subito", epg.contains("EpgRows.onlyReserve(System.currentTimeMillis() / 1000L, Store.epgBuiltAt / 1000L)) \":r\""))
     }
 }
