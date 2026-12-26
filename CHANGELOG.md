@@ -27,7 +27,9 @@ chiude. La regola è una: mai peggio della 4.1.24. Niente di nuovo da vedere per
 7. **La radio con la copertina che cambia ogni qualche secondo non è un'immagine ferma**: se non si sa quanti fotogrammi al secondo ha e
    arrivano pochi dati, o i fotogrammi arrivano uno ogni tanto, valgono sempre i 10 secondi della 4.1.24.
 8. **Nessun vicolo cieco**: per provare l'altro formato conta che cosa si è visto con quello in uso, non con l'altro. Prima, tolto un HLS
-   ricordato, un TS che non partiva restava lì per sempre.
+   ricordato, un TS che non partiva restava lì per sempre. E con «Come MirkoTeam» (senza `x.vero`), che dopo un errore gira da solo
+   l'indirizzo: se di là l'immagine resta ferma e il formato imparato fino a un attimo prima andava, si torna subito a quello. Prima si
+   restava sul formato fermo, peggio della 4.1.24.
 9. **La schermata rossa «CANALE NON DISPONIBILE» solo quando l'app si è fermata davvero.** Finché scrive «Riprovo da solo» c'è il riquadro
    di testo della 4.1.24.
 
@@ -35,7 +37,9 @@ In più: un canale che parte da un rimedio ricordato ha 10 secondi, non 4, prima
 faceva dimenticare); e finiti i rimedi su un formato imparato si prova quello di partenza prima di riposarsi un minuto.
 
 **Limiti**: la prima volta, su un canale lento a partire e senza l'altro formato, la prova costa una decina di secondi in più (una ventina se
-l'altro formato resta muto); poi il canale è segnato. Le regole sono provate con le prove automatiche; il comportamento con un decoder
+l'altro formato resta muto); poi il canale è segnato. Un formato imparato che cade ogni meno di un minuto, con l'altro fermo del tutto, si
+vede un po' meno che nella 4.1.26, perché ogni tanto si riprova l'altro; con «Come MaxPlayer» o con `x.vero` nella 4.1.24 quel canale non si
+vedeva per niente. Le regole sono provate con le prove automatiche e con una simulazione delle riaperture; il comportamento con un decoder
 vero, con le linee da un solo collegamento e con le radio va guardato su una TV vera prima di darla a tutti.
 
 ## 4.1.26 — prova, solo per le TV scelte dal titolare (22 dicembre 2026; il titolare: «Trova la causa, sistema tutto una volta per sempre»)

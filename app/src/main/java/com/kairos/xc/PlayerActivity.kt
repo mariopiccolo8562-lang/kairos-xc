@@ -1341,6 +1341,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** il formato scelto dall'app va ancora bene? ([FermoFmt]); secondi di immagine in movimento dati da questa apertura */
     private val fermoFmt = FermoFmt()
     private var fermoMoveSec = 0
+    /** gli stessi secondi, dell'ultima apertura finita con il formato ricordato o imparato ([FermoFmt.home]) */
+    private var fermoBaseSec = 0
     /** formati («ts», «hls») con cui il canale scelto ha già mostrato qualcosa: la domanda di [Fermo.flip] vale per il formato in uso */
     private val fermoShown = HashSet<String>()
     /** qui l'altro formato non serve (provato adesso, o appunto di [FermoMemo]): niente cambio dopo 4 secondi, nella scala è l'ultimo */
@@ -1413,10 +1415,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // primo fotogramma intero resta fermo anche 7-9 secondi a ogni apertura, e non è fermo
         // (il titolare, 22 dicembre: «10 secondi sono tanti, il cliente cambia prima»): canale appena aperto, mai andato per dieci secondi,
         // fermo ai primi fotogrammi e con l'altro formato a disposizione: bastano [Fermo.FIRST_SEC] secondi, poi si cambia formato
-        // 4.1.27: non dove l'altro formato non è servito, e non quando si è partiti da un rimedio ricordato (lì valgono i 10 secondi, se no un
-        // canale che parte piano lo farebbe dimenticare); sì se il rimedio ricordato aspetta il suo turno ([fermoPend])
+        // 4.1.27: non dove l'altro formato non è servito o è già stato lasciato (lì nella scala è l'ultimo), e non quando si è partiti da un rimedio
+        // ricordato (lì valgono i 10 secondi, se no un canale che parte piano lo farebbe dimenticare); sì se il rimedio ricordato aspetta il suo turno ([fermoPend])
         val quick = fermo && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && Fermo.atStart((n - fermoN0).coerceAtLeast(0)) &&
-            (fermoPend.isNotEmpty() || (fermoBase.isEmpty() && urls.size > 1 && !fermoUseless && fermoSkip != Fermo.FMT && fermoFmt.backOk(now)))
+            (fermoPend.isNotEmpty() || (fermoBase.isEmpty() && urls.size > 1 && !fermoUseless && fermoSkip != Fermo.FMT && fermoFmt.left == 0))
         // 4.1.27: fotogrammi al secondo non noti e un'immagine ogni tanto = radio con la copertina, non un'immagine ferma: sempre 10 secondi
         val slow = fermo && fps <= 0f && (Fermo.slow(fermoTicks) || fermoLean(p, now, arrived))
         val sec = if (!fermo) Modo.FREEZE_SEC else if (quick) Fermo.first(dr > frzD0, slow)
@@ -1494,6 +1496,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // dei rimedi, non alla riapertura di prima, se l'immagine è ferma oppure se il gradino in prova si è rotto per colpa sua (un errore
         // che non è di rete: decoder, formato; oppure l'altro formato che il server non ha). Un guaio di rete non c'entra con il gradino
         val tried = fermo && Fermo.quickTry(fermoTry, fermoDone, fermoSteps) // 4.1.27: era in prova l'altro formato, dopo pochi secondi
+        if (fermo && fermoOnBase()) fermoBaseSec = fermoMoveSec
         val stepBroke = fermo && fermoFailed(kind, net, busy || refused, http)
         // il rimedio ricordato è appena stato tolto (qui o da [fermoSoftBad]): questa riapertura è il canale com'è di serie, da solo
         val dropped = fermoDropped; fermoDropped = false
@@ -1650,6 +1653,17 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** 4.1.27: in onda c'è un formato scelto dall'app: ricordato o imparato, oppure messo perché il canale non partiva ([Fermo.flip]) */
     private fun fermoMoved(): Boolean = fermoOnBase() || (fermoBase.isEmpty() && fermoFlipped && urlIdx != fermoStartIdx)
 
+    /** 4.1.27: il profilo è uscito dal formato imparato, che andava, e qui l'immagine resta ferma: si torna a quello ([FermoFmt.home]) */
+    private fun fermoHome(): Boolean {
+        if (Fermo.base(fermoBase) != Fermo.FMT || fermoOnBase() || urls.size < 2 || !FermoFmt.home(fermoBaseSec, fermoMoveSec)) return false
+        if (fermoTrying()) fermoRevert(fermoTry)
+        fermoTry = ""; fermoBaseSec = 0
+        fermoFmt.homeBack(mono())
+        urlIdx = (urlIdx + 1) % urls.size
+        fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0
+        return true
+    }
+
     /** ci sono ancora gradini da provare in questo giro? Un giro non ancora cominciato ne ha sempre almeno uno */
     private fun fermoMore(): Boolean = fermoSteps.isEmpty() || Fermo.next(fermoDone, fermoSteps) != null
 
@@ -1665,11 +1679,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val m = fermoPend; fermoPend = ""
             if (fermoBase.isEmpty() && fermoTake(m)) { if (fermoWhy.isEmpty()) fermoWhy = why; return Fermo.base(m) }
         }
+        if (fermoHome()) { if (fermoWhy.isEmpty()) fermoWhy = why; return Fermo.FMT }
         if (fermoSteps.isEmpty()) {
             // subito l'altro formato solo se il canale si è fermato appena aperto e da quando è stato scelto non è mai andato per dieci
             // secondi; e non se si è appena tolto il rimedio ricordato ([plainFirst]): allora prima il canale com'è di serie, da solo
             fermoSteps = Fermo.steps(Fermo.atStart(fermoFrames) && !modePlayed && !plainFirst, fermoTs(), !soft && Remote.player("o.hw", "auto") == "auto",
-                urls.size > 1, fermoVlcOk(), if (fermoBase.isNotEmpty()) Fermo.base(fermoBase) else fermoSkip, fmtLast = fermoUseless || fermoFmt.left > 0)
+                urls.size > 1, fermoVlcOk(), if (fermoBase.isNotEmpty() && (Fermo.base(fermoBase) != Fermo.FMT || fermoOnBase())) Fermo.base(fermoBase) else fermoSkip, fmtLast = fermoUseless || fermoFmt.left > 0)
             fermoDone = 0
         }
         fermoHits++
@@ -1889,7 +1904,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun fermoOpen() {
         fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRowsDone = false; fermoRestUntil = 0L
         fermoTry = ""; fermoBase = ""; fermoSkip = ""; fermoTouched = false; fermoTold = false; fermoWhy = ""
-        fermoFmt.open(); fermoShown.clear(); fermoPend = ""; fermoForget = false; fermoUseless = false; fermoSlotN = 0; fermoTicks = 0
+        fermoFmt.open(); fermoShown.clear(); fermoPend = ""; fermoForget = false; fermoUseless = false; fermoSlotN = 0; fermoTicks = 0; fermoBaseSec = 0
         tsPlain = null
         if (!fermo) return
         if (urls.size > 1) fermoUseless = FermoMemo.uselessNow(fermoKey(), hls = urls.getOrNull(urlIdx)?.let { Players.isHls(it) } == false)
@@ -3048,7 +3063,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (fermoBase == Fermo.SOFT) fermoTouched = false
                     fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRestUntil = 0L // sulla versione nuova si riparte dal controllo
                     fermoStartIdx = urlIdx; fermoFlipped = false; fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0
-                    fermoFmt.open(); fermoShown.clear(); fermoPend = ""; fermoForget = false // 4.1.27: indirizzi nuovi, conti nuovi
+                    fermoFmt.open(); fermoShown.clear(); fermoPend = ""; fermoForget = false; fermoBaseSec = 0 // 4.1.27: indirizzi nuovi, conti nuovi
                 }
                 // classe effettiva ricalcolata a ogni avvio di canale: se è cambiata il lettore si ricrea. Mai in un cambio di
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie
@@ -3322,7 +3337,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // 4.1.26: OK = nuova scelta, anche la scala dei rimedi riparte da capo; e una riapertura già in programma non deve arrivare dopo questa
         fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRowsDone = false; fermoRestUntil = 0L; fermoTold = false
         fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0
-        fermoFmt.open(); fermoShown.clear(); fermoSlotN = 0
+        fermoFmt.open(); fermoShown.clear(); fermoSlotN = 0; fermoBaseSec = 0
         App.main.removeCallbacks(retryR)
         diario.open(mono())
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s

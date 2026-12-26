@@ -108,6 +108,19 @@ class FermoFmtTest {
     }
 
     /** prima: 24 riaperture in dieci minuti sul formato imparato che dava una ventina di secondi alla volta */
+    /** «Come MirkoTeam» gira l'indirizzo dopo un errore: se di là è fermo si torna al formato imparato, che andava. Prima si restava lì */
+    @Test fun uscitiDalFormatoCheAndavaSiTorna() {
+        assertEquals("il profilo gira l'indirizzo al primo errore", 0, Modo.nextIdx(Modo.MIRKO, true, 1, 2, 1))
+        assertTrue("HLS andato 100 secondi, poi TS fermo", FermoFmt.home(100, 0))
+        assertTrue("anche se ne dava pochi: di là non ce n'è", FermoFmt.home(8, 1))
+        assertFalse("l'HLS non aveva mostrato niente: non si rincorre", FermoFmt.home(0, 0))
+        assertFalse("il TS si muoveva: si resta", FermoFmt.home(100, 30))
+        val f = FermoFmt(); f.open(); f.homeBack(0)
+        for (i in 1..6) assertEquals("dà 40 secondi alla volta, ma di là niente: si resta", FermoFmt.STAY, f.stall(i * 45_000L, 40))
+        assertEquals(FermoFmt.STAY, f.http404(280_000))
+        assertEquals("se non mostra più niente si lascia lo stesso", FermoFmt.DROP, f.http404(282_000))
+    }
+
     @Test fun unFormatoPeggioratoSiLasciaInPocheRiaperture() {
         val f = FermoFmt(); var t = 0L; var n = 0
         while (n < 24) { t += 25_000; n++; if (f.stall(t, 20) != stay) break }

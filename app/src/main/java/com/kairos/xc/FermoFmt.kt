@@ -33,6 +33,13 @@ class FermoFmt {
         /** pausa prima di riprovare il formato lasciato già [n] volte su questo canale scelto */
         fun quiet(n: Int): Long = QUIET[(n - 1).coerceIn(0, QUIET.size - 1)]
 
+        /**
+         * «Come MirkoTeam» dopo un errore gira da solo l'indirizzo ([Modo.nextIdx]) ed esce così dal formato imparato. Se quello di partenza
+         * resta fermo ([sec] secondi di immagine) si torna subito al formato imparato, ma solo se la sua ultima apertura aveva mostrato
+         * davvero qualcosa ([baseSec]): un formato morto non si rincorre
+         */
+        fun home(baseSec: Int, sec: Int): Boolean = baseSec >= SEEN_SEC && sec < SEEN_SEC
+
         /** risposte di [fail]: si resta; si lascia e si dimentica quando il formato di partenza va; si lascia e si dimentica subito */
         const val STAY = 0
         const val LEAVE = 1
@@ -107,4 +114,7 @@ class FermoFmt {
 
     /** ci si è tornati */
     fun back(now: Long) { if (left > 0) holdUntil = now + HOLD_MS; orig = 0; short.clear(); clear() }
+
+    /** si torna al formato imparato perché di là è fermo ([home]): anche se dà poca immagine, per [HOLD_MS] non lo si lascia per questo */
+    fun homeBack(now: Long) { back(now); holdUntil = now + HOLD_MS }
 }
