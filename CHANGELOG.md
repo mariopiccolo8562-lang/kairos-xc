@@ -76,6 +76,8 @@ Il comportamento con un decoder vero, con le linee da un solo collegamento e con
      si scaricava ogni 8 ore ma saltava i canali che avevano un programma qualsiasi, anche finito: dopo un giorno la guida restava vuota e
      non tornava più (era così anche nella 4.1.24). Ora si rinnova quando restano meno di 12 ore di programmi; quelli vecchi si
      sostituiscono, senza doppioni. I canali con la guida del fornitore non si toccano.
+   - I canali con programmi cortissimi (cartoni da 6-10 minuti) tengono le prossime 14 ore intere: il limite di 60 programmi bastava per
+     poche ore e poi il titolo spariva fino al giro dopo. Gli altri canali non perdono niente.
    - Tornando indietro nella lista hanno il titolo anche le righe appena uscite dallo schermo (prima restavano com'erano, vuote).
 3. **Rileggendo la guida i titoli non spariscono più**: prima si legge, poi si sostituiscono. Se la lettura fallisce restano quelli di prima.
 4. **Un film messo in pausa resta in pausa.** Se si premeva OK mentre girava la rotellina, finita la scorta il film ripartiva da solo
@@ -104,8 +106,10 @@ Il comportamento con un decoder vero, con le linee da un solo collegamento e con
 - Su Android 5.1 dopo l'aggiornamento si riaprono i dati dell'ultima volta che l'app è stata aperta; quelli più vecchi sono persi (la
   loro chiave non c'è più), valgono «vuoto» come adesso e tornano dal pannello. Codice della TV, preferiti e PIN non erano cifrati così:
   restano dove sono.
-- Da sapere: queste TV ora fanno anche il cambio del segreto con il pannello, come tutte le altre dalla 3.5. Quindi, come per le altre, se
-  il cliente disinstalla l'app o svuota i dati la TV va ricollegata dal pannello («Da ricollegare»). Finora su Android 5.1 non serviva.
+- Se per un avvio Android non dice l'identificativo del dispositivo, l'app non rifà la chiave sopra quella buona: aspetta l'avvio dopo.
+- Da sapere: queste TV ora fanno anche il cambio del segreto con il pannello, come tutte le altre dalla 3.5. Se il cliente disinstalla l'app
+  o svuota i dati, di solito il pannello la ricollega da solo (stessa rete di prima, vista negli ultimi 30 giorni, una volta al giorno);
+  se no la TV va in «Da ricollegare». È lo stesso delle altre TV.
 
 Provato solo con le prove automatiche. Prima di accendere «Partite fluide» a un cliente va guardata su una TV vera: anteprima, secondo OK,
 poi un canale a 60 immagini.

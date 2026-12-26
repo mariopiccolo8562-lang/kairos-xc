@@ -11,7 +11,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
-import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
@@ -93,12 +92,18 @@ object Vault {
                 val mode = p.getString(MODE, null)
                 var k: SecretKey? = null
                 if (wrapped != null && mode != null) {
-                    val w = if (mode == "ks") keystoreKey(false) else localKey(c, p)
-                    if (w != null) k = unwrap(w, wrapped)
-                    if (w != null && k == null && mode == "local") {
-                        // chiave chiusa da Android 5.1 fino alla 4.1.26: si apre, e si riscrive subito nel formato di sempre
-                        k = unwrap(w, wrapped, VaultBox.OLD_IV)
-                        if (k != null) { oldFormat = true; try { p.edit().putString(DEK, wrap(w, k.encoded, false)).commit() } catch (_: Exception) {} }
+                    if (mode == "ks") keystoreKey(false)?.let { k = unwrap(it, wrapped) }
+                    else savedSalt(p)?.let { salt ->
+                        val aid = androidId(c)
+                        val l = VaultBox.openLocal(try { Base64.decode(wrapped, Base64.NO_WRAP) } catch (_: Exception) { ByteArray(0) }, aid, c.packageName, salt)
+                        // Android non dice l'identificativo in questo avvio: la chiave è buona ma non si apre. Non si tocca niente, si riprova al prossimo
+                        if (l.later) { broken = true; return null }
+                        l.dek?.let { raw ->
+                            if (l.old) oldFormat = true
+                            if (l.rewrite) try { p.edit().putString(DEK, wrap(VaultBox.localKey(aid, c.packageName, salt), raw, false)).commit() } catch (_: Exception) {}
+                            k = SecretKeySpec(raw, "AES")
+                            raw.fill(0)
+                        }
                     }
                 }
                 if (k == null) {
@@ -125,8 +130,8 @@ object Vault {
         return Base64.encodeToString(env, Base64.NO_WRAP)
     }
 
-    private fun unwrap(w: SecretKey, env: String, iv: Int = VaultBox.IV): SecretKey? = try {
-        val raw = VaultBox.read(w, Base64.decode(env, Base64.NO_WRAP), iv)
+    private fun unwrap(w: SecretKey, env: String): SecretKey? = try {
+        val raw = VaultBox.read(w, Base64.decode(env, Base64.NO_WRAP), VaultBox.IV)
         if (raw != null && raw.size == 32) SecretKeySpec(raw, "AES").also { raw.fill(0) } else null
     } catch (_: Exception) { null }
 
@@ -142,19 +147,15 @@ object Vault {
         return g.generateKey()
     }
 
-    /** Android 5.1 o portachiavi guasto: chiave dall'identificativo del dispositivo e da un sale a caso (PBKDF2, 2 000 giri: pochi millisecondi anche sulle chiavette vecchie) */
+    private fun androidId(c: Context): String = try { Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID).orEmpty() } catch (_: Exception) { "" }
+
+    private fun savedSalt(p: android.content.SharedPreferences): ByteArray? =
+        try { Base64.decode(p.getString(SALT, "") ?: "", Base64.NO_WRAP).takeIf { it.size == 16 } } catch (_: Exception) { null }
+
+    /** Android 5.1 o portachiavi guasto: la chiave di [VaultBox.localKey]; il sale si fa la prima volta */
     private fun localKey(c: Context, p: android.content.SharedPreferences): SecretKey {
-        var salt = try { Base64.decode(p.getString(SALT, "") ?: "", Base64.NO_WRAP) } catch (_: Exception) { ByteArray(0) }
-        if (salt.size != 16) {
-            salt = ByteArray(16).also(SecureRandom()::nextBytes)
-            p.edit().putString(SALT, Base64.encodeToString(salt, Base64.NO_WRAP)).commit()
-        }
-        val aid = try { Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID).orEmpty() } catch (_: Exception) { "" }
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec("$aid:${c.packageName}".toByteArray(Charsets.UTF_8), "HmacSHA256"))
-        var u = mac.doFinal(salt + byteArrayOf(0, 0, 0, 1))
-        val out = u.copyOf()
-        repeat(1_999) { u = mac.doFinal(u); for (i in out.indices) out[i] = (out[i].toInt() xor u[i].toInt()).toByte() }
-        return SecretKeySpec(out, "AES")
+        val salt = savedSalt(p) ?: ByteArray(16).also(SecureRandom()::nextBytes)
+            .also { p.edit().putString(SALT, Base64.encodeToString(it, Base64.NO_WRAP)).commit() }
+        return VaultBox.localKey(androidId(c), c.packageName, salt)
     }
 }

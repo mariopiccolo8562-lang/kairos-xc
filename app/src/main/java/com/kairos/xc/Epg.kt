@@ -132,7 +132,7 @@ object Epg {
         val covered = HashSet<String>()
         db.rawQuery("SELECT DISTINCT ch FROM prog WHERE stop > ?", arrayOf(EpgRows.coveredAfter(now, Store.epgBuiltAt / 1000L).toString()))
             .use { c -> while (c.moveToNext()) covered.add(c.getString(0) ?: "") }
-        val limiter = XmltvLimiter(perChannel = 60, total = 16_000)
+        val limiter = XmltvLimiter(perChannel = 60, total = 16_000, nearUntil = now + EpgRows.NEAR_S)
         limiter.seal(covered)
         var inserted = 0
         var loaded = false
@@ -569,7 +569,7 @@ object Epg {
         val index = XmltvIndex(idMap, nameMap)
         val now = System.currentTimeMillis() / 1000L
         val ahead = if (App.lite || App.memTight) 12L else 24L
-        val limiter = XmltvLimiter(perChannel = 60, total = if (App.lite || App.memTight) 16_000 else 40_000)
+        val limiter = XmltvLimiter(perChannel = 60, total = if (App.lite || App.memTight) 16_000 else 40_000, nearUntil = now + EpgRows.NEAR_S)
         val db = try { Db.w } catch (_: Throwable) { return BuildResult.FAILED }
         var statement: android.database.sqlite.SQLiteStatement? = null
         var inTransaction = false

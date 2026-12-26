@@ -74,6 +74,38 @@ class VaultBoxTest {
         assertArrayEquals(dek, VaultBox.read(w, nuova, VaultBox.IV))
     }
 
+    @Test fun identificativoCheMancaPerUnAvvioNonFaPerdereLaChiave() {
+        val salt = bytes(16); val dek = bytes(32); val pkg = "app.esempio"
+        val buona = VaultBox.seal(VaultBox.localKey("id-finto", pkg, salt), dek)
+        VaultBox.openLocal(buona, "id-finto", pkg, salt).let { assertArrayEquals(dek, it.dek); assertFalse(it.old || it.rewrite || it.later) }
+        VaultBox.openLocal(buona, "", pkg, salt).let { assertNull(it.dek); assertTrue("si aspetta l'avvio dopo", it.later) }
+        // lo stesso se la chiave è ancora quella scritta fino alla 4.1.26
+        val vecchia = comePrima(VaultBox.localKey("id-finto", pkg, salt), dek, 16)
+        VaultBox.openLocal(vecchia, "id-finto", pkg, salt).let { assertArrayEquals(dek, it.dek); assertTrue(it.old && it.rewrite) }
+        assertTrue(VaultBox.openLocal(vecchia, "", pkg, salt).later)
+    }
+
+    @Test fun chiaveFattaSenzaIdentificativoSiApreQuandoTorna() {
+        val salt = bytes(16); val dek = bytes(32); val pkg = "app.esempio"
+        val senza = VaultBox.seal(VaultBox.localKey("", pkg, salt), dek)
+        VaultBox.openLocal(senza, "", pkg, salt).let { assertArrayEquals(dek, it.dek); assertFalse(it.rewrite || it.later) }
+        VaultBox.openLocal(senza, "id-finto", pkg, salt).let { assertArrayEquals(dek, it.dek); assertTrue("si riscrive con l'identificativo", it.rewrite); assertFalse(it.old) }
+    }
+
+    @Test fun chiaveDavveroPersaSeNeFaUnaNuova() {
+        val salt = bytes(16); val pkg = "app.esempio"; val altra = VaultBox.seal(VaultBox.localKey("id-altro", pkg, salt), bytes(32))
+        VaultBox.openLocal(altra, "id-finto", pkg, salt).let { assertNull(it.dek); assertFalse("altra TV: si rigenera, come prima", it.later) }
+        for (n in listOf(0, 10, 59, 61)) VaultBox.openLocal(bytes(n), "", pkg, salt).let { assertNull(it.dek); assertFalse("rovinata: aspettare non serve", it.later) }
+    }
+
+    @Test fun laChiaveLocaleEQuellaDiPrima() {
+        // PBKDF2 di Java con gli stessi dati: una TV già installata riapre la sua
+        val salt = ByteArray(16) { it.toByte() }
+        val f = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(javax.crypto.spec.PBEKeySpec("id-finto:app.esempio".toCharArray(), salt, 2_000, 256)).encoded
+        assertArrayEquals(f, VaultBox.localKey("id-finto", "app.esempio", salt).encoded)
+    }
+
     @Test fun quelloCheNonSiApreValeVuotoSenzaErrori() {
         val k = key()
         for (iv in listOf(12, 16)) {
@@ -88,7 +120,8 @@ class VaultBoxTest {
         val src = java.io.File("src/main/java/com/kairos/xc")
         val v = java.io.File(src, "Vault.kt").readText()
         assertTrue("il formato vecchio della chiave vale solo senza portachiavi: su Android 6 e successivi la strada è quella di prima",
-            v.contains("if (w != null) k = unwrap(w, wrapped)\n") && v.contains("if (w != null && k == null && mode == \"local\")"))
+            v.contains("if (mode == \"ks\") keystoreKey(false)?.let { k = unwrap(it, wrapped) }\n                    else savedSalt(p)") && v.contains("VaultBox.IV)\n"))
+        assertTrue("identificativo che manca per un avvio: non si rigenera niente", v.contains("if (l.later) { broken = true; return null }"))
         assertTrue("con il portachiavi l'IV lo sceglie lui", v.contains("if (ks) VaultBox.cipher().let { c -> c.init(Cipher.ENCRYPT_MODE, w); c.iv + c.doFinal(raw) }"))
         assertFalse("nessun altro cifra per conto suo", v.contains("GCMParameterSpec"))
         assertTrue("i valori vecchi che si aprono si riscrivono, una volta sola", java.io.File(src, "Store.kt").readText().contains("else if (Vault.oldFormat && vaulted(k)) Vault.open(v)"))

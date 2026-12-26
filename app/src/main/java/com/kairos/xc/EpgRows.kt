@@ -42,6 +42,9 @@ object EpgRows {
      *  ne sono altre 4 di margine (TV spenta, o il cliente che guarda: durante la visione non si scarica) */
     const val RENEW_S = 12 * 3600L
 
+    /** i canali con programmi cortissimi tengono comunque tutte le prossime 14 ore ([XmltvLimiter]): più di [RENEW_S] e più di un giro */
+    const val NEAR_S = 14 * 3600L
+
     /** nel database non c'è (più) la guida del fornitore: mai costruita ([builtAt] = 0), o costruita da più di un giorno. In secondi */
     fun onlyReserve(now: Long, builtAt: Long): Boolean = builtAt <= 0L || now - builtAt >= PROVIDER_S
 
