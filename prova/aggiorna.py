@@ -94,13 +94,17 @@ for q in ('Aggiorna ora','Installa ora'):
     if q in t: tap(q,3)
 fatto=installatore(); shot('dopo-installazione'); print('   scaricato:',re.findall(r'^SCARICO .*',log(),re.M)[-6:]); ok('/get/xc.apk' in log(),'l\'app ha scaricato la versione nuova da sola',re.findall(r'^SCARICO .*',log(),re.M)); ok(fatto,'«Aggiorna ora» installa la versione nuova',(ver(),cur(),txt()[:14]))
 if not fatto: installa('nuova.apk')
+if ver()!=NUOVA: ok(False,'la versione nuova non è arrivata: i controlli dopo non valgono',ver()); fine('aggiorna')
 for q in ('DONE','Done','FINE'):
     if any(x==q for x in txt()): tap(q,2)
 home(); time.sleep(20); shot('nuova-'+str(API)); print('   dopo',cur(),txt()[:14]); print('   blocco dopo l\'aggiornamento',re.findall(r'^BLOCCO .*',log(),re.M)[-3:]); controlli(p0,c0,'dalla 4.1.24')
 os.remove('lock.json')
 # 2. dalla 4.1.26 in prova (che ha già la memoria dei rimedi), installata sopra
 installa('v24.apk',False); sh('logcat -c'); p0,c0=riempi(); installa('v26.apk'); ok('26' in ver(),'è la 4.1.26',ver())
+if '26' not in ver(): fine('aggiorna')
 regole({2:{'ts':'rotto27','hls':'ok'}}); start({**RC,'preview':'off'}); p=trova('Canale Due'); t0=tocca(p); t=partenza(t0,60); time.sleep(15); m=memoria(); print('   4.1.26: impara un rimedio',t,m); vale=profilo()=='mt'; (ok if vale else nota)('|' in m,'la 4.1.26 ha un rimedio ricordato (senza il profilo del pannello i rimedi sono spenti)',m); lista(); time.sleep(3); p0=prefs()
-installa('nuova.apk'); a=nap(); start({**RC,'preview':'off'}); m2=memoria(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); print('   dopo: memoria',m2,'; parte dopo',t,'s;',[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]); (ok if vale else nota)(t<=20,'dalla 4.1.26: il canale con il rimedio ricordato parte',t); lista()
+installa('nuova.apk')
+if ver()!=NUOVA: ok(False,'la versione nuova non è arrivata: i controlli dopo non valgono',ver()); fine('aggiorna')
+a=nap(); start({**RC,'preview':'off'}); m2=memoria(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); print('   dopo: memoria',m2,'; parte dopo',t,'s;',[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]); (ok if vale else nota)(t<=20,'dalla 4.1.26: il canale con il rimedio ricordato parte',t); lista()
 regole(BUONO); json.dump(RC,open('rc.json','w')); sh('am force-stop '+P); home(); time.sleep(20); controlli(p0,c0,'dalla 4.1.26')
 fine('aggiorna')

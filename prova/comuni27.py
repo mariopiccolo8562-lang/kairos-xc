@@ -99,13 +99,20 @@ atexit.register(salva) # anche se la prova si interrompe a metà
 def fine(nome):
     ok(not crash(),nome+': nessuna chiusura improvvisa',sh('logcat -d -b crash')[:2500]); ok(not anr(),nome+': mai «l\'app non risponde»',anr()[:3])
     print('ERRORI:',bad); sys.exit(1 if bad else 0)
+def adb(*a): # se il collegamento con la TV simulata non risponde per un minuto si riapre e si riprova una volta: non è l'app
+    try: return sp.run(['adb',*a],capture_output=True,timeout=60).stdout
+    except sp.TimeoutExpired:
+        print('   (adb non risponde: ricollego)',str(a)[:120]); sp.run(['adb','kill-server'],capture_output=True,timeout=60); sp.run(['adb','wait-for-device'],capture_output=True,timeout=180)
+        return sp.run(['adb',*a],capture_output=True,timeout=90).stdout
 def installa(apk,sopra=True):
     if not sopra: adb('uninstall',P)
     o=''
-    for v in range(3): # sulle TV simulate vecchie il primo giro a volte resta appeso: si riprova, e il motivo resta scritto
-        try: r=sp.run(['adb','install',*(['-r'] if sopra or v else []),apk],capture_output=True,timeout=240); o=(r.stdout+r.stderr).decode('utf8','ignore')
-        except sp.TimeoutExpired: o='appeso'; print('   installazione appesa',apk,sh('logcat -d -t 40')[-3000:])
+    for v in range(3): # si copia il file e lo installa Android: con «adb install» diretto Android 7.1 simulato resta appeso (è adb, non l'app)
+        try:
+            sp.run(['adb','push',apk,'/data/local/tmp/prova.apk'],capture_output=True,timeout=180)
+            r=sp.run(['adb','shell','pm install '+('-r ' if sopra or v else '')+'/data/local/tmp/prova.apk'],capture_output=True,timeout=240); o=(r.stdout+r.stderr).decode('utf8','ignore')
+        except sp.TimeoutExpired: o='appeso'; sp.run(['adb','kill-server'],capture_output=True,timeout=60)
         if 'Success' in o: break
         print('   installazione',v+1,o[-300:]); time.sleep(10)
-    ok('Success' in o,('sopra: ' if sopra else 'da zero: ')+apk+' si installa',o[-400:])
+    ok('Success' in o,('sopra: ' if sopra else 'da zero: ')+apk+' si installa',o[-400:]); return 'Success' in o
 def ver(): return (re.findall(r'versionName=(\S+)',sh(f'dumpsys package {P}')) or ['?'])[0]
