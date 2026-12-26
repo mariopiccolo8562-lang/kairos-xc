@@ -25,7 +25,8 @@ package com.kairos.xc
  * 4.1.27 (26 dicembre 2026, dopo due revisioni: diventa l'aggiornamento per tutti, non deve mai andare peggio della 4.1.24):
  *  - il cambio di formato dopo [FIRST_SEC] secondi è una PROVA: se l'altro formato non va, per qualunque motivo, si torna subito
  *    all'indirizzo di partenza con i 10 secondi di sempre (un canale che parte da solo dopo 5-9 secondi si vede), prima di ogni altro
- *    rimedio. E per qualche giorno ci si ricorda che lì l'altro formato non serve ([note]);
+ *    rimedio. E per qualche giorno ci si ricorda che lì l'altro formato non serve ([note]). Se però la prova non diceva niente (linea
+ *    occupata, HLS lento: [proven]) e quello di partenza resta fermo per tutti i suoi 10 secondi, l'altro formato si riprova subito ([again]);
  *  - il formato scelto dall'app che peggiora si lascia dopo pochi guai, senza fare avanti e indietro ([FermoFmt]);
  *  - un'immagine che cambia ogni qualche secondo (radio con la copertina) non è ferma ([lean], [slow]);
  *  - dopo un HLS scelto dall'app una risposta «occupato» sul canale dopo si aspetta ([slotHold]).
@@ -60,7 +61,15 @@ object Fermo {
      * Il canale manda troppo poco per essere una TV: è una radio con una copertina. [bytes] arrivati in [ms] (di orologio per il TS, di
      * video per l'HLS), [total] da quando si è aperto. Si guarda solo se non si sa quanti fotogrammi al secondo ha. Meno di 3 secondi = non si sa
      */
-    fun lean(bytes: Long, ms: Long, total: Long): Boolean = ms >= 3_000L && total < LEAN_BYTES && bytes * 8 / ms < LEAN_KBPS
+    fun lean(bytes: Long, ms: Long, total: Long, few: Boolean = false): Boolean {
+        val k = if (few) FEW_X else 1L
+        return ms >= 3_000L && total < LEAN_BYTES * k && bytes * 8 / ms < LEAN_KBPS * k
+    }
+    /** [few]: nei secondi fermi il decoder non ha ricevuto quasi niente ([queued] dati): può essere una copertina che cambia ogni 5-9 secondi, e
+     *  una radio così può mandare anche 2 Mbit/s. Il limite per dirla radio diventa [FEW_X] volte più alto. Una TV ferma con pochi dati non
+     *  perde il rimedio: ha i 10 secondi di sempre al posto di [FIRST_SEC] */
+    const val FEW_X = 4L
+    fun few(queued: Int): Boolean = queued <= 1
     /** dopo [gapSec] secondi fermi sono arrivati [frames] fotogrammi: così fa una copertina che si rinnova. Un canale che riparte ne manda tanti */
     fun tick(gapSec: Int, frames: Int): Boolean = gapSec >= 3 && frames in 1..3
     /** [ticks] = quante volte è successo su questo canale scelto: una può essere un caso, due no */
@@ -89,14 +98,14 @@ object Fermo {
      * si può passare a VLC; [skip] = gradino da non fare (è il rimedio con cui il canale sta già andando, o quello ricordato che non è
      * servito). Mai vuota: se non c'è niente da cambiare resta la riapertura di prima.
      * 4.1.27: subito dopo l'altro formato provato [atStart] c'è di nuovo [SAME], il ritorno all'indirizzo di partenza: il canale poteva
-     * partire da solo dopo 5-9 secondi. [fmtLast] = su questo canale l'altro formato non è servito (o lo si è appena lasciato): si prova
-     * per ultimo, dopo la lettura e la decodifica, e mai dopo pochi secondi.
+     * partire da solo dopo 5-9 secondi. [quick] = no se ha già avuto i suoi 10 secondi: allora non serve ridarglieli. [fmtLast] = su
+     * questo canale l'altro formato non è servito (o lo si è appena lasciato): si prova per ultimo, dopo la lettura e la decodifica.
      */
-    fun steps(atStart: Boolean, ts: Boolean, soft: Boolean, altFmt: Boolean, vlc: Boolean, skip: String = "", fmtLast: Boolean = false): List<String> {
+    fun steps(atStart: Boolean, ts: Boolean, soft: Boolean, altFmt: Boolean, vlc: Boolean, skip: String = "", fmtLast: Boolean = false, quick: Boolean = true): List<String> {
         val l = ArrayList<String>(5)
         val fmt = altFmt && skip != FMT
         if (!atStart) l.add(SAME)
-        if (fmt && !fmtLast) { l.add(FMT); if (atStart) l.add(SAME) }
+        if (fmt && !fmtLast) { l.add(FMT); if (atStart && quick) l.add(SAME) }
         if (ts && skip != TS) l.add(TS)
         if (soft && skip != SOFT) l.add(SOFT)
         if (fmt && fmtLast) l.add(FMT)
@@ -121,10 +130,24 @@ object Fermo {
     /** 4.1.27: il gradino in prova [trying] è il cambio di formato fatto dopo pochi secondi? Allora il prossimo è il ritorno all'indirizzo
      *  di partenza, e ci si va al primo guaio, qualunque sia */
     fun quickTry(trying: String, done: Int, steps: List<String>): Boolean = base(trying) == FMT && next(done, steps) == SAME
+    /**
+     * 4.1.27: il guaio dato dall'altro formato è una prova contro di lui? Sì un'immagine ferma, un formato rotto, un 404. No la linea occupata, il
+     * collegamento caduto, il server in difficoltà (5xx) o un HLS che non fa in tempo a partire: lì non si sa ancora
+     */
+    fun proven(freeze: Boolean, net: Boolean, busy: Boolean, http: Int): Boolean = freeze || (!busy && (!net || http in 400..499))
+    /** la prova dopo pochi secondi non diceva niente: dopo il ritorno all'indirizzo di partenza ([SAME], il gradino numero [done]) l'altro
+     *  formato si riprova, stavolta con tutto il suo tempo, prima della lettura semplice e della decodifica software */
+    fun again(steps: List<String>, done: Int): List<String> = steps.take(done + 1) + FMT + steps.drop(done + 1)
+    /** quanto si aspetta la linea «occupata» sull'altro formato in prova, da quando lo dice: 429, 458 e 509 vogliono dire proprio quello (è
+     *  l'apertura appena chiusa, e c'è chi la conta per mezzo minuto), 403 e 503 possono voler dire altro */
+    fun busyMs(http: Int): Long = if (http == 429 || http == 458 || http == 509) SLOT_MS else 15_000L
 
     /** finita la scala: per così tanto non si riapre più niente (il canale va avanti con l'audio e l'ultima immagine), poi si ricomincia */
     const val REST_MS = 60_000L
     fun resting(now: Long, until: Long): Boolean = now < until
+    /** 4.1.27: rimedi finiti, prima del riposo: il canale in onda può restare com'è? Solo se è già l'indirizzo giusto ([same]: non l'ultimo provato),
+     *  con il lettore di serie ([built]) e sta andando ([playing]); altrimenti si riapre una volta */
+    fun restAsIs(freeze: Boolean, same: Boolean, built: Boolean, playing: Boolean): Boolean = freeze && same && built && playing
     const val REST_NOTE = "L'immagine non arriva: riprovo tra poco"
 
     /** lettura in uso davvero. [told] = null quella di serie (speciale; semplice solo sulle chiavette da 1 GB, [device] «D»), true semplice, false speciale */
@@ -142,13 +165,9 @@ object Fermo {
     }
     /**
      * 4.1.27: l'altro formato (quello che si chiama HLS se [hls]) è stato provato e non è servito: come si scrive ([FermoMemo.useless]).
-     * [busy] = il server ha detto occupato o vietato; [netOnly] = solo un errore di collegamento. Non sono prove contro il formato: valgono
-     * poche ore, quanto basta per non pagare di nuovo la prova a ogni apertura
+     * Senza una prova ([proven]) vale un giorno, quanto basta per non pagare di nuovo il cambio dopo pochi secondi a ogni apertura
      */
-    fun note(hls: Boolean, busy: Boolean, netOnly: Boolean): String {
-        val f = if (hls) "hls" else "ts"
-        return if (busy || netOnly) "busy-$f" else "no-$f"
-    }
+    fun note(hls: Boolean, proven: Boolean): String = (if (proven) "no-" else "busy-") + (if (hls) "hls" else "ts")
     /** il gradino da cui viene un rimedio ricordato */
     fun base(memo: String): String = when (memo) { TS_PLAIN, TS_SPECIAL -> TS; FMT_HLS, FMT_TS -> FMT; else -> memo }
 

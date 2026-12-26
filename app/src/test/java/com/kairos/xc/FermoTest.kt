@@ -41,6 +41,7 @@ class FermoTest {
         assertEquals(listOf("same", "fmt", "soft"), Fermo.steps(false, false, true, true, false))
         assertEquals("decoder scelto dal pannello", listOf("same", "fmt", "ts"), Fermo.steps(false, true, false, true, false))
         assertEquals(listOf("same"), Fermo.steps(false, false, false, false, false))
+        assertEquals("ferma appena aperto ma per tutti i dieci secondi: quello di partenza li ha già avuti", listOf("fmt", "ts", "soft"), Fermo.steps(true, true, true, true, false, quick = false))
         for (st in listOf(true, false)) for (a in listOf(true, false)) for (b in listOf(true, false)) for (c in listOf(true, false)) for (d in listOf(true, false)) for (last in listOf(true, false)) for (skip in listOf("", "ts", "soft", "fmt")) {
             val s = Fermo.steps(st, a, b, c, d, skip, last)
             assertTrue("mai vuota", s.isNotEmpty()); assertEquals("nessun doppione", s.size, s.toSet().size)
@@ -100,6 +101,30 @@ class FermoTest {
         assertEquals(8_000L, Fermo.tryMs(2_500)); assertEquals(13_000L, Fermo.tryMs(7_500)); assertTrue(Fermo.tryMs(2_500) < Modo.waitMs("hls"))
     }
 
+    /** la prova dopo 4 secondi ha trovato la linea occupata, o l'HLS ci mette più di 8 secondi: non è una bocciatura */
+    @Test fun unaProvaCheNonDiceNienteSiRifaPrimaDegliAltriRimedi() {
+        assertTrue("immagine ferma", Fermo.proven(freeze = true, net = false, busy = false, http = 0)); assertTrue("404", Fermo.proven(false, true, false, 404)); assertTrue("formato rotto", Fermo.proven(false, false, false, 0))
+        for (h in listOf(403, 429, 458, 503, 509)) assertFalse("occupato $h", Fermo.proven(false, true, true, h))
+        assertFalse("rete", Fermo.proven(false, true, false, 0)); assertFalse("server in difficoltà", Fermo.proven(false, true, false, 500)); assertFalse("muto: può essere solo lento", Fermo.proven(false, true, false, 0))
+        val s = Fermo.steps(true, true, true, true, true)
+        val a = Fermo.again(s, 1)
+        assertEquals(listOf("fmt", "same", "fmt", "ts", "soft", "vlc"), a)
+        assertEquals("prima l'indirizzo di partenza", "same", Fermo.next(1, a)); assertEquals("se resta fermo, subito l'altro formato", "fmt", Fermo.next(2, a)); assertEquals("ts", Fermo.next(3, a))
+        assertFalse("la seconda volta ha tutto il suo tempo, e la linea occupata si aspetta", Fermo.quickTry("fmt-hls", 3, a))
+        assertEquals("un solo ritorno", listOf("fmt", "same", "fmt"), Fermo.again(Fermo.steps(true, false, false, true, false), 1))
+        // quanto si aspetta la linea: chi dice «troppi collegamenti» può contarne uno chiuso per mezzo minuto
+        for (h in listOf(429, 458, 509)) assertEquals(Fermo.SLOT_MS, Fermo.busyMs(h)); assertEquals(15_000L, Fermo.busyMs(403)); assertEquals(15_000L, Fermo.busyMs(503))
+        // e con quelle pause una linea che si libera dopo 8, 15 o 30 secondi viene presa
+        for (free in listOf(8_000L, 15_000L, 30_000L)) { var t = 0L; var n = 0; while (t < free) { assertTrue(t < Fermo.busyMs(458)); t += Fermo.slotWait(++n) }; assertTrue("$free: $n richieste", n <= 9) }
+    }
+
+    /** 4.1.27: prima del riposo si lascia tutto com'è solo se in onda c'è davvero l'indirizzo di partenza, non l'ultimo rimedio provato */
+    @Test fun ilRiposoSiFaSullIndirizzoGiusto() {
+        assertTrue(Fermo.restAsIs(freeze = true, same = true, built = true, playing = true))
+        assertFalse("in onda c'è ancora l'altro formato: si riapre", Fermo.restAsIs(true, same = false, built = true, playing = true))
+        assertFalse(Fermo.restAsIs(true, true, built = false, playing = true)); assertFalse(Fermo.restAsIs(true, true, true, playing = false)); assertFalse(Fermo.restAsIs(false, true, true, true))
+    }
+
     @Test fun doveLAltroFormatoNonServeSiProvaPerUltimo() {
         assertEquals(listOf("ts", "soft", "fmt", "vlc"), Fermo.steps(true, true, true, true, true, fmtLast = true))
         assertEquals(listOf("same", "ts", "soft", "fmt"), Fermo.steps(false, true, true, true, false, fmtLast = true))
@@ -108,9 +133,8 @@ class FermoTest {
     }
 
     @Test fun cheCosaSiScriveQuandoLAltroFormatoNonVa() {
-        assertEquals("404, immagine ferma, muto: lì non serve", "no-hls", Fermo.note(hls = true, busy = false, netOnly = false)); assertEquals("no-ts", Fermo.note(false, false, false))
-        assertEquals("occupato o vietato: vale poche ore", "busy-hls", Fermo.note(true, busy = true, netOnly = false)); assertEquals("busy-ts", Fermo.note(false, true, false))
-        assertEquals("collegamento caduto: non è una prova, poche ore anche lui", "busy-hls", Fermo.note(true, false, netOnly = true))
+        assertEquals("404, immagine ferma: lì non serve", "no-hls", Fermo.note(hls = true, proven = true)); assertEquals("no-ts", Fermo.note(false, true))
+        assertEquals("occupato, rete, lento: vale un giorno", "busy-hls", Fermo.note(true, proven = false)); assertEquals("busy-ts", Fermo.note(false, false))
         for (n in listOf("no-hls", "no-ts", "busy-hls", "busy-ts")) assertTrue(n, FermoMemo.life(n) > 0L)
     }
 
@@ -119,6 +143,9 @@ class FermoTest {
         assertTrue(Fermo.lean(bytes = 140_000, ms = 4_000, total = 500_000))
         assertFalse("TV da 2 Mbit/s", Fermo.lean(1_000_000, 4_000, 1_800_000)); assertFalse("il TS arriva a pezzi: ne è già arrivato tanto", Fermo.lean(0, 4_000, 1_200_000))
         assertFalse("troppo presto per dirlo", Fermo.lean(10_000, 2_900, 10_000)); assertFalse(Fermo.lean(0, 0, 0))
+        // radio da 700 e 1500 kbit/s: il conto dei dati non basta, ma al decoder non è arrivato quasi niente
+        for (kb in listOf(700L, 1_500L)) { val b = kb * 1000 / 8 * 5; assertFalse(Fermo.lean(b, 5_000, b)); assertTrue("$kb kbit/s", Fermo.lean(b, 5_000, b, few = Fermo.few(1))) }
+        assertTrue(Fermo.few(0)); assertFalse("al decoder arrivano dati: è una TV ferma", Fermo.few(30)); assertFalse("TV da 4 Mbit/s", Fermo.lean(2_500_000, 5_000, 2_500_000, few = true))
         assertTrue("un fotogramma dopo 8 secondi", Fermo.tick(8, 1)); assertFalse("è ripartito: ne arrivano tanti", Fermo.tick(8, 25)); assertFalse(Fermo.tick(1, 1)); assertFalse(Fermo.tick(8, 0))
         assertFalse(Fermo.slow(0)); assertFalse("una volta può essere un caso", Fermo.slow(1)); assertTrue(Fermo.slow(2))
         // allora valgono sempre i 10 secondi della 4.1.24
@@ -288,15 +315,29 @@ class FermoTest {
         val n = FermoMemo.write(none(), "k", "no-hls", 1_000L)
         assertEquals("no-hls", FermoMemo.noted(n, "k", 1_000L + 2 * day)); assertNull("dopo tre giorni si riprova", FermoMemo.noted(n, "k", 1_000L + 3 * day)); assertNull(FermoMemo.noted(n, "altro", 2_000L))
         val b = FermoMemo.write(none(), "k", "busy-hls", 1_000L)
-        assertEquals("busy-hls", FermoMemo.noted(b, "k", 1_000L + 5 * hour)); assertNull("occupato vale poche ore", FermoMemo.noted(b, "k", 1_000L + 6 * hour)); assertNull(FermoMemo.noted(b, "k", 0L))
-        assertTrue(FermoMemo.useless("no-hls", hls = true)); assertTrue(FermoMemo.useless("busy-hls", true)); assertTrue(FermoMemo.useless("no-ts", false))
+        assertEquals("busy-hls", FermoMemo.noted(b, "k", 1_000L + 5 * hour)); assertNull("occupato vale un giorno", FermoMemo.noted(b, "k", 1_000L + 24 * hour)); assertNull(FermoMemo.noted(b, "k", 0L))
+        assertTrue(FermoMemo.useless("no-hls", hls = true)); assertFalse("occupato non è una bocciatura: nella scala resta al suo posto", FermoMemo.useless("busy-hls", true)); assertTrue(FermoMemo.useless("no-ts", false))
+        // seconda apertura: con uno qualunque dei due appunti non si cambia più dopo 4 secondi, e basta un'apertura sola
+        assertTrue(FermoMemo.calm("no-hls", true)); assertTrue(FermoMemo.calm("busy-hls", true)); assertTrue(FermoMemo.calm("busy-ts", false)); assertFalse(FermoMemo.calm("busy-hls", false))
+        for (n1 in listOf("once-hls", "bad-hls", null)) assertFalse("$n1", FermoMemo.calm(n1, true))
+        for (hls in listOf(true, false)) for (sec in listOf(0, 20, 45)) for (p in listOf(true, false)) assertTrue("formato lasciato, poi quello di partenza va", FermoMemo.calm(Fermo.note(hls, p || sec >= FermoFmt.SEEN_SEC), hls))
         assertFalse("il pannello ha cambiato formato: l'altro adesso è il TS", FermoMemo.useless("no-hls", false)); assertFalse(FermoMemo.useless("once-hls", true)); assertFalse(FermoMemo.useless(null, true))
         // un appunto non è un rimedio e un rimedio non è un appunto
         assertNull(FermoMemo.get(n, "k", 1_000L)); assertEquals(none(), FermoMemo.write(none(), "k", "fmt-hls", 1L)); assertEquals(none(), FermoMemo.write(none(), "k", "", 1L)); assertEquals(none(), FermoMemo.write(none(), "", "no-hls", 1L))
         var big = none()
         for (i in 1..200) big = FermoMemo.write(big, "c$i", "no-hls", 1_000L + i)
         assertEquals(FermoMemo.MAX, big.size); assertEquals("no-hls", FermoMemo.noted(big, "c200", 2_000L))
-        assertEquals("scrivendone uno le voci scadute se ne vanno", setOf("k", "nuovo"), FermoMemo.write(FermoMemo.write(b, "vecchio", "busy-ts", 0L).plus("k" to ("no-hls" to 1_000L)), "nuovo", "no-ts", 10 * hour).keys)
+        assertEquals("scrivendone uno le voci scadute se ne vanno", setOf("k", "nuovo"), FermoMemo.write(FermoMemo.write(b, "vecchio", "busy-ts", 0L).plus("k" to ("no-hls" to 1_000L)), "nuovo", "no-ts", 30 * hour).keys)
+    }
+
+    /** il formato ricordato ha dato un guaio e il canale è andato senza: una volta può essere un caso, la seconda il ricordo si toglie */
+    @Test fun dueGuaiInDueMomentiDiversiToglionoIlRicordo() {
+        assertFalse("mai successo", FermoMemo.wrong(none(), "k", "fmt-hls", 5_000L))
+        val n = FermoMemo.write(none(), "k", "bad-hls", 1_000L)
+        assertFalse("riaperto subito: è lo stesso guaio", FermoMemo.wrong(n, "k", "fmt-hls", 1_000L + 9 * 60_000L)); assertTrue(FermoMemo.wrong(n, "k", "fmt-hls", 1_000L + 10 * 60_000L))
+        assertTrue(FermoMemo.wrong(n, "k", "fmt-hls", 1_000L + 2 * day)); assertFalse("dopo tre giorni si riparte da capo", FermoMemo.wrong(n, "k", "fmt-hls", 1_000L + 3 * day))
+        assertFalse(FermoMemo.wrong(n, "k", "fmt-ts", 1_000L + day)); assertFalse(FermoMemo.wrong(n, "k", "soft", 1_000L + day)); assertFalse(FermoMemo.sure(n, "k", "fmt-hls", 1_000L + day))
+        assertEquals("bad-ts", FermoMemo.noted(FermoMemo.write(none(), "k", "bad-ts", 1_000L), "k", 2_000L))
     }
 
     @Test fun unoStalloSoloNonInsegnaNiente() {

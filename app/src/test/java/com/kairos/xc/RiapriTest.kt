@@ -87,4 +87,15 @@ class RiapriTest {
         assertEquals("decoder o formato: subito, con OK lo schermo intero ha i suoi rimedi", Riapri.STOP, n(Modo.OFF, false, true, 1, net = false))
         assertEquals("la voce senza profilo non cambia niente", n(Modo.OFF, false, false, 2), n(Modo.OFF, true, false, 2))
     }
+
+    /** 4.1.27: il messaggio finale dipende solo dai tentativi dell'indirizzo di partenza ([mine]); le pause invece da tutti */
+    @Test fun unGuaioDellAltroFormatoNonFaUscireIlMessaggio() {
+        for (m in listOf(Modo.MIRKO, Modo.MAX)) for (vero in listOf(true, false)) for (fails in 4..12) {
+            assertTrue("formato rotto dell'HLS messo dall'app", Riapri.next(m, vero, false, fails, false, 500, mine = 0) != Riapri.STOP)
+            assertTrue("tre dell'indirizzo di partenza", Riapri.next(m, vero, false, fails, false, 500, mine = 3) != Riapri.STOP)
+            assertEquals("quattro: come sempre", Riapri.STOP, Riapri.next(m, vero, false, fails, false, 500, mine = 4))
+            assertEquals("senza dire niente vale la regola di prima", Riapri.STOP, Riapri.next(m, vero, false, fails, false, 500))
+            assertEquals("le pause restano quelle", Riapri.next(m, vero, true, fails, false, 500), Riapri.next(m, vero, false, fails, false, 500, mine = 0))
+        }
+    }
 }
