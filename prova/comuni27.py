@@ -66,9 +66,10 @@ def conta(l): # [l] = foto (secondi, punti): da quando il video si muove e non s
     for i,(ta,fa) in enumerate(l): # ogni foto con la prima di almeno un secondo dopo, per quanto tardi sia arrivata
         c=next(((tb,fb) for tb,fb in l[i+1:] if tb-ta>=1.0),None)
         v.append(None if c is None else (not nero(fa) and not nero(c[1]) and scarto(fa,c[1])>MUOVE,c[0]))
+    # cinque secondi: nei primi tre l'apertura del lettore cambia da sola più volte lo schermo (lista, nero, primo fotogramma)
     for i in range(len(v)):
         w=[x for x in v[i:] if x is not None]
-        if v[i] and v[i][0] and len(w)>=3 and all(x[0] for x in w) and l[-1][0]-l[i][0]>=3: return round(max(l[i][0],v[i][1]-2.4),1)
+        if v[i] and v[i][0] and len(w)>=4 and all(x[0] for x in w) and l[-1][0]-l[i][0]>=5: return round(max(l[i][0],v[i][1]-2.4),1)
     return None
 def partenza(t0,limite,z=ZONA): # secondi dal tocco [t0] al primo momento in cui il video si muove e continua a muoversi (999 = mai)
     global PASSO

@@ -11,7 +11,7 @@ def giri(a,n): # quante volte l'HLS è stato riaperto da capo: ogni volta richie
 def torna(t0,limite,tieni=20): # secondi prima che si muova e resti in movimento per [tieni] secondi; e i messaggi visti intanto
     da=None; m=[]; giri=0
     while time.time()-t0<limite+tieni:
-        t=time.time()-t0; s=simuove(); giri+=1
+        t=time.time()-t0; s=simuove() and t>=2.5; giri+=1 # prima di 2,5 secondi cambia la schermata, non il video
         da=(t if da is None else da) if s else None
         if da is not None and time.time()-t0-da>=tieni: break
         if da is None and t>limite: break
@@ -35,8 +35,12 @@ def giro(nome,rc):
         a,t0=apri(c); l0=len(log()); t,m=torna(t0,lim+30,tieni); o=sec(a,n,t0); print(f'   {nome} {c} (HLS {h}, TS buono): va per davvero dopo {t} s; richieste {o}; HLS riaperto {giri(l0,n)} volte; messaggi {m}; {cur()}')
         if t==999: shot(f'{nome}-{n}-bloccato')
         ok(t<=lim,f'{nome} {c}: torna al TS e si vede entro {lim} s',(t,o)); ok(any(q.startswith(f'{n}.ts') for q in o),f'{nome} {c}: è tornato a chiedere il TS',o)
-        ok(not m,f'{nome} {c}: nessun messaggio mentre il TS va',m); ok('Player' in cur(),f'{nome} {c}: resta nel lettore',cur()); lista()
-        a,t0=apri(c); t2,m=torna(t0,40,tieni); o=sec(a,n,t0); print(f'   {nome} {c} seconda apertura: {t2} s; {o}; messaggi {m}'); ok(t2<=20,f'{nome} {c}: la seconda apertura parte (entro 20 s)',(t2,o)); ok(not m,f'{nome} {c}: seconda apertura senza messaggi',m); lista()
+        ok(not m,f'{nome} {c}: nessun messaggio mentre il TS va',m)
+        # la 4.1.27 dimentica l'HLS quando il TS è andato bene per 10 secondi, o per 60 se quell'HLS un po' di immagine la dava (FermoFmt.need):
+        # si resta a guardare, come un cliente, e la volta dopo deve bastare una sola apertura
+        v=[float(q[1]) for q in dalog(a,f'{n}.ts')]; time.sleep(max(0,v[-1]+85-time.time()) if v and h in ('corto','lungo') else 0)
+        ok('Player' in cur(),f'{nome} {c}: resta nel lettore',cur()); print('   memoria',memoria()); lista()
+        a,t0=apri(c); t2,m=torna(t0,40,tieni); o=sec(a,n,t0); print(f'   {nome} {c} seconda apertura: {t2} s; {o}; messaggi {m}'); ok(t2<=20,f'{nome} {c}: la seconda apertura parte (entro 20 s)',(t2,o)); ok([q.split()[0] for q in o]==[f'{n}.ts'],f'{nome} {c}: la seconda apertura va subito sul TS, una volta sola',o); ok(not m,f'{nome} {c}: seconda apertura senza messaggi',m); lista()
     print('   memoria',memoria())
     # un solo intoppo del TS: 25 secondi muto all'apertura (canale 65), 25 secondi muto dopo 20 di visione (canale 66). Poi il TS è sempre buono
     for c,n in (('Stallo inizio',65),('Stallo dopo',66)):

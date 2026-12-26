@@ -2,6 +2,7 @@
 # PIN, un'impostazione, le liste), si passa alla versione nuova. Il blocco lo dà il pannello finto come quello vero: mai mentre si guarda,
 # solo nei menu, con «Aggiorna ora» che scarica e installa. Poi tutto dev'essere ancora al suo posto.
 exec(open('prova/comuni27.py').read())
+import base64
 API=int(sh('getprop ro.build.version.sdk') or 0); NUOVA=open('nuova.txt').read().strip(); PIN='4826'
 RC={k:v for k,v in {**MT}.items() if k!='p.quality'} # la qualità la sceglie il cliente: è l'impostazione che si controlla dopo
 def prefs(): return sh(f'cat /data/data/{P}/shared_prefs/*.xml')
@@ -21,6 +22,11 @@ def codice(): return (re.findall(r'^/api/player/register .*?"code":"([^"]+)"',lo
 def stella(): # la stella del canale scelto (quella grande a destra, non quelle delle righe)
     f=[a for a in nodes() if a[1]=='fav']; b=max(f,key=lambda a:a[2][0])[2] if f else None
     if b: sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2)
+# le impostazioni decise dal pannello (qui il profilo «Come MirkoTeam») si salvano nella cassaforte dell'app: se la cassaforte non si rilegge
+# l'app al battito dice «off». Su Android 5.1 è un difetto vero dell'app, c'è già nella 4.1.24 (Vault.kt: scrive un IV da 16 byte, ne rilegge 12)
+def profilo(): return (re.findall(r'"x\.mode":"(\w*)"',log()) or [''])[-1]
+def busta(): d=re.search(r'name="dek">([^<]*)',prefs()); return len(base64.b64decode(d[1])) if d else 0
+def continua(): home(); tap('film',5); time.sleep(3); t=txt(); return any('Continua a guardare' in x for x in t),t[:12]
 BUONO={2:{'ts':'vivo','hls':'ok'}}
 def riempi(): # i dati di un cliente vero
     regole(BUONO); start(RC); print('   versione',ver(),cur(),txt()[:10])
@@ -28,6 +34,7 @@ def riempi(): # i dati di un cliente vero
     home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); tap('fav',1.5); tap('Guarda',30); print('   film',cur()); back(); home()
     area(); pin('0000'); pin(PIN); pin(PIN,5); ok('Area' in cur(),'versione vecchia: PIN scelto, si entra',cur()); home()
     tap('settings',4); scorri('Qualità video'); tap('Qualità video',2.5); tap('720p',2.5); v=valore('Qualità video'); ok('720p' in v,'versione vecchia: qualità 720p scelta',v); home(); time.sleep(3)
+    c,t=continua(); nota(c,'versione vecchia: «Continua a guardare» si vede',t); nota(profilo()=='mt','versione vecchia: le impostazioni del pannello valgono',(profilo(),busta())); home()
     p=prefs(); ok('p1:101' in p and 'p1:2' in p,'versione vecchia: preferiti e cronologia ci sono',p[-500:]); return p,codice()
 def controlli(p0,c0,nome):
     p1=prefs(); open(f'dopo-{API}.xml','w').write(p1); ok(not crash(),f'{nome}: prima apertura senza chiusure',sh('logcat -d -b crash')[:2000]); ok('Activation' not in cur(),f'{nome}: si entra senza chiedere codici e senza blocco',(cur(),txt()[:12]))
@@ -40,7 +47,7 @@ def controlli(p0,c0,nome):
     tap('live',5); t=txt(); shot('liste-'+str(API)); ok('Canale Due' in t and 'Canale Uno HD' in t,f'{nome}: la lista dei canali c\'è ancora (server della linea spento)',t[:25])
     f=next((x for x in t if x.lower().startswith('preferiti')),None); ok(bool(f),f'{nome}: la voce Preferiti c\'è',t[:25])
     if f: tap(f,4); t=[a[0] for a in nodes() if a[1]=='name']; ok('Canale Due' in t and 'Canale Uno HD' not in t,f'{nome}: nei Preferiti c\'è il canale scelto',t)
-    os.remove('spento.txt'); home(); tap('film',5); t=txt(); ok(any('Continua a guardare' in x for x in t),f'{nome}: «Continua a guardare» c\'è ancora',t[:25])
+    os.remove('spento.txt'); c,t=continua(); ok(c,f'{nome}: «Continua a guardare» c\'è ancora',t); time.sleep(5); ok(profilo()=='mt',f'{nome}: le impostazioni del pannello valgono (profilo «Come MirkoTeam»)',(profilo(),f'busta della chiave {busta()} byte: 60 = si rilegge, 64 = no'))
     area(); pin('0000'); ok('Area' not in cur(),f'{nome}: il PIN di serie non apre',cur()); home(); area(); pin(PIN,5); t=txt(); ok('Area' in cur() and 'XXX Adulti' in t,f'{nome}: il PIN del cliente apre l\'area',(cur(),t[:12])); home()
     tap('settings',4); v=valore('Qualità video'); shot(f'qualita-{API}'); ok('720p' in v,f'{nome}: la qualità scelta resta 720p',(v,re.findall(r'name="([^"]*quality[^"]*)"[^>]*>([^<]*)',p1))); home()
     lista(); tap('Canale Due',6); a=len(log()); tap('Canale Due',8); s,k=guarda(12); ok('Player' in cur() and s>=k-1,f'{nome}: il canale si vede',(cur(),s,k)); time.sleep(25)
@@ -102,7 +109,7 @@ home(); time.sleep(20); shot('nuova-'+str(API)); print('   dopo',cur(),txt()[:14
 os.remove('lock.json')
 # 2. dalla 4.1.26 in prova (che ha già la memoria dei rimedi), installata sopra
 installa('v24.apk',False); sh('logcat -c'); p0,c0=riempi(); installa('v26.apk'); ok('26' in ver(),'è la 4.1.26',ver())
-regole({2:{'ts':'rotto27','hls':'ok'}}); start({**RC,'preview':'off'}); p=trova('Canale Due'); t0=tocca(p); t=partenza(t0,60); time.sleep(15); m=memoria(); print('   4.1.26: impara un rimedio',t,m); ok('|' in m,'la 4.1.26 ha un rimedio ricordato',m); lista(); time.sleep(3); p0=prefs()
-installa('nuova.apk'); a=nap(); start({**RC,'preview':'off'}); m2=memoria(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); print('   dopo: memoria',m2,'; parte dopo',t,'s;',[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]); ok(t<=20,'dalla 4.1.26: il canale con il rimedio ricordato parte',t); lista()
+regole({2:{'ts':'rotto27','hls':'ok'}}); start({**RC,'preview':'off'}); p=trova('Canale Due'); t0=tocca(p); t=partenza(t0,60); time.sleep(15); m=memoria(); print('   4.1.26: impara un rimedio',t,m); vale=profilo()=='mt'; (ok if vale else nota)('|' in m,'la 4.1.26 ha un rimedio ricordato (senza il profilo del pannello i rimedi sono spenti)',m); lista(); time.sleep(3); p0=prefs()
+installa('nuova.apk'); a=nap(); start({**RC,'preview':'off'}); m2=memoria(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); print('   dopo: memoria',m2,'; parte dopo',t,'s;',[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]); (ok if vale else nota)(t<=20,'dalla 4.1.26: il canale con il rimedio ricordato parte',t); lista()
 regole(BUONO); json.dump(RC,open('rc.json','w')); sh('am force-stop '+P); home(); time.sleep(20); controlli(p0,c0,'dalla 4.1.26')
 fine('aggiorna')
