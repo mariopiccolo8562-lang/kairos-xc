@@ -41,6 +41,19 @@ class FilmTest {
         assertFalse(Film.go(10_000, 30_000, 5_000, 60_000, Film.FULL_MS - 1, Film.MUTE_MS - 1))
     }
 
+    @Test fun unFilmMessoInPausaRestaInPausa() {
+        // il cliente preme OK mentre gira la rotellina; poi il film è «pronto» con 6 secondi da parte e ne vorrebbe 30: senza questa regola
+        // l'app faceva scorta e alla fine lo faceva ripartire lei
+        assertFalse("in pausa: niente scorta, quindi niente ripartenza", Film.pauseFor(false, 6_000, 30_000))
+        assertTrue("senza pausa: scorta e poi si riparte", Film.pauseFor(true, 6_000, 30_000))
+        assertFalse("scorta già pronta: non ci si ferma", Film.pauseFor(true, 30_000, 30_000))
+        val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        for (f in listOf("private fun filmCushion(", "private fun cushion(", "private fun startCushion("))
+            assertTrue(f, pa.substringAfter(f).substringBefore("cushioning = true").contains("Film.pauseFor(p.playWhenReady, "))
+        assertTrue("un film in pausa non si ricarica da solo, né per attesa lunga né per un errore",
+            pa.contains("p.playbackState != Player.STATE_BUFFERING || filmPaused()") && pa.contains("if (filmPaused()) { hideSpin(); bufferingSince = 0L; return }"))
+    }
+
     @Test fun percentualeEScritta() {
         assertEquals(50, Film.pct(15_000, 30_000)); assertEquals("mai 100: a 100 si è già ripartiti", 99, Film.pct(40_000, 30_000))
         assertEquals(0, Film.pct(-10, 30_000)); assertEquals(99, Film.pct(1, 0))

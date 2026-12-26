@@ -288,8 +288,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var blkActiveMs = 0L
     private var blkLastBytes = 0L
     private var blkLastAt = 0L
-    /** 4.1.25 «Partite fluide»: questo canale va a 30 o 60 immagini al secondo, i 50 Hz qui non si chiedono */
+    /** 4.1.25 «Partite fluide»: i 50 Hz non si chiedono, il canale va a 30 o 60 immagini al secondo. 4.1.27: cambiando canale resta com'è
+     *  finché non si sa quante immagini ha quello nuovo ([fluidFps]) */
     private var fluidNo = false
+    private val fluidFps = FluidFps()
     private val drainSamples = ArrayList<Pair<Long, Long>>()
     private var drainUntil = 0L
 
@@ -346,6 +348,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** ultima lettura del contatore dei fotogrammi mostrati (-1 = da rifare) e suo istante */
     private var fpsN = -1
     private var fpsT = 0L
+    /** fotogrammi buttati a quella lettura: se crescono, il secondo non dice quante immagini ha il canale ([FluidFps]) */
+    private var fpsDrop = 0
 
     private val hideR = Runnable { hideOverlay() }
     private val tuneR = Runnable { if (ids.isNotEmpty()) tune(ids[idx]) }
@@ -896,6 +900,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val code = error.errorCode
             var name = error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.ROOT) + httpSuffix(error)
             diario.error(name)
+            // 4.1.27: film in pausa per volere del cliente e il server chiude: resta in pausa. Il suo OK riapre da questo punto ([togglePlay])
+            if (filmPaused()) { hideSpin(); bufferingSince = 0L; return }
             val cur = curUrl()
             // 3.5.0: nome del server non risolto (blocco DNS dell'operatore): lo scudo DNS lo viene a sapere anche dal
             // lettore (prima solo dalle liste, Http.kt) e il pannello riceve l'evento «dns»
@@ -1106,15 +1112,18 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         blkLastBytes = b; blkLastAt = now
     }
 
-    /** 4.1.25 «Partite fluide»: i 50 Hz si chiedono solo qui, nel lettore, mentre va un canale in diretta che non sia a 30 o 60 immagini */
+    /** 4.1.25 «Partite fluide»: i 50 Hz si chiedono solo qui, nel lettore, mentre va un canale in diretta che non sia a 30 o 60 immagini.
+     *  Entrando nel lettore si chiedono subito ([fluidNo] nasce falso); poi decide [checkFluid] */
     private fun applyFluid() { FluidScreen.apply(this, Fluid.now() && live && !fluidNo) }
 
-    /** il canale dichiara (o si misura) 30 o 60 immagini al secondo: la richiesta dei 50 Hz si toglie, una volta, fino al prossimo canale */
+    /** quando si sa quante immagini al secondo ha il canale (dichiarate dal formato, o misurate: [measureFps]) si decide, una volta per
+     *  apertura e nei due sensi: 25 o 50 = si chiedono i 50 Hz, 30 o 60 = la richiesta si toglie. Finché non si sa lo schermo resta com'è:
+     *  prima (4.1.25) a ogni cambio di canale si tornava ai 50 Hz, e fra due canali a 60 lo schermo cambiava due volte */
     private fun checkFluid() {
-        if (!live || fluidNo || !Fluid.now()) return
-        val f = player?.videoFormat?.frameRate ?: 0f
-        val fps = if (f > 0f) f.toDouble() else fpsMeas
-        if (Fluid.wrongFor(fps)) { fluidNo = true; applyFluid() }
+        if (!live || !Fluid.now() || !firstReady) return // prima del «pronto» il formato può essere ancora quello del canale di prima
+        fluidFps.declared((player?.videoFormat?.frameRate ?: 0f).toDouble())
+        val no = when (fluidFps.kind) { Fluid.WRONG -> true; Fluid.RIGHT -> false; else -> return }
+        if (no != fluidNo) { fluidNo = no; applyFluid() }
     }
 
     /** 4.1.25: il risultato della misura, se è durata abbastanza ([Film.MIN_MEASURE_MS]); va al pannello nella riga del blocco ([seen]) */
@@ -1140,7 +1149,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         filmBlocks.removeAll { now - it > Film.WINDOW_MS }
         val q = Film.ratio(p.bufferedPosition - blkBuf0, blkActiveMs) // 0 se i dati sono arrivati per meno di 3 secondi: allora conta il numero dei blocchi
         val target = Film.reserveMs(filmBlocks.size, q)
-        if (p.totalBufferedDuration >= target) return
+        if (!Film.pauseFor(p.playWhenReady, p.totalBufferedDuration, target)) return // 4.1.27: in pausa per volere del cliente non si riparte da soli (il blocco si conta lo stesso)
         cushionTarget = target
         cushioning = true
         filmFrom = now
@@ -1173,8 +1182,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      */
     private fun cushion(n: Int) {
         val p = player ?: return
-        cushionTarget = Players.buf(live, playerCls).rebuffer + (2_000L * (n + cushionExtra)).coerceAtMost(6_000L)
-        if (p.totalBufferedDuration >= cushionTarget) return
+        val target = Players.buf(live, playerCls).rebuffer + (2_000L * (n + cushionExtra)).coerceAtMost(6_000L)
+        // 4.1.27: il cliente ha messo in pausa mentre girava la rotellina: niente scorta, perché alla fine ripartirebbe da solo
+        if (!Film.pauseFor(p.playWhenReady, p.totalBufferedDuration, target)) return
+        cushionTarget = target
         cushioning = true
         cushionUntil = mono() + 15_000
         p.playWhenReady = false
@@ -1193,7 +1204,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!live || cushioning || blocked || kicked || simple || mode != Modo.OFF || fixedStart()) return
         if (Remote.player("p.buffer", "mt") == "fast") return
         val want = StartCushion.want(mono())
-        if (want <= 0L || p.totalBufferedDuration >= want) return
+        if (want <= 0L || !Film.pauseFor(p.playWhenReady, p.totalBufferedDuration, want)) return // 4.1.27: in pausa resta in pausa
         cushionTarget = want
         cushioning = true
         cushionUntil = mono() + StartCushion.MAX_WAIT_MS
@@ -1244,7 +1255,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun checkStall() {
         val p = player ?: return
         if (bufferingSince == 0L || blocked) return
-        if (p.playbackState != Player.STATE_BUFFERING) return
+        if (p.playbackState != Player.STATE_BUFFERING || filmPaused()) return // 4.1.27: un film in pausa non si ricarica (ripartirebbe da solo)
         val d = mono() - bufferingSince
         val limit = if (!firstReady) 20_000 else if (live) maxOf(12_000, (StartGuard.stuckSec(Remote.startSec()) + 2) * 1_000) else 20_000
         if (d > limit) {
@@ -2850,18 +2861,22 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /**
      * Fps misurati dal decoder per i flussi il cui formato non li dice (canali TS): fotogrammi mostrati / tempo, circa ogni
      * secondo (dal giro del lettore); fuori da 5..130 si scartano, poi media smorzata (0,6 la vecchia + 0,4 la nuova).
+     * 4.1.27: con «Partite fluide» si misura anche se il riquadro è spento dal pannello (il riquadro resta spento: [resRefresh]); per lo
+     * schermo contano le letture di un secondo, non la media ([FluidFps]).
      */
     private fun measureFps() {
         val p = player
-        if (p == null || !resOn() || (p.videoFormat?.frameRate ?: 0f) > 0f) { fpsN = -1; return }
+        if (p == null || (!resOn() && !(live && Fluid.now())) || (p.videoFormat?.frameRate ?: 0f) > 0f) { fpsN = -1; return }
         val c = p.videoDecoderCounters
         // in pausa, in caricamento o senza decoder video la lettura riparte da capo (la media resta)
         if (c == null || p.playbackState != Player.STATE_READY || !p.isPlaying) { fpsN = -1; return }
         c.ensureUpdated()
         val n = c.renderedOutputBufferCount
+        val drop = c.droppedBufferCount
         val now = mono()
         if (fpsN in 0..n && now > fpsT) {
             val f = (n - fpsN) * 1000.0 / (now - fpsT)
+            fluidFps.read(f, dropped = drop != fpsDrop)
             if (f in 5.0..130.0) {
                 val before = fpsShown()
                 fpsMeas = if (fpsMeas > 0.0) fpsMeas * 0.6 + f * 0.4 else f
@@ -2870,6 +2885,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             }
         }
         fpsN = n
+        fpsDrop = drop
         fpsT = now
     }
 
@@ -2983,8 +2999,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * «non risponde» (giveUpR). In tutti e due i casi il conteggio dei tentativi non si azzera (GiveUp.resetsCount, 3.5.2).
      */
     private fun tune(id: Long, variant: Boolean = false, retry: Boolean = false) {
-        if (!variant && !retry) fluidNo = false // 4.1.25 «Partite fluide»: canale nuovo, si rifà il conto
-        applyFluid()
+        applyFluid() // 4.1.25 «Partite fluide». 4.1.27: canale nuovo, lo schermo resta com'è finché non si sa quante immagini ha ([checkFluid])
         if (id <= 0 || kicked) return
         // seconda verifica: canale fermato con una scritta (limite di visioni del pannello, canale che ha piantato l'app): un cambio di
         // versione deciso dall'app non lo riapre. Il cliente sceglie un altro canale, o di nuovo questo
@@ -3168,7 +3183,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                         if (curId == asked && !isFinishing && !stopped && !blocked && !kicked && player != null) {
                             limitOk = true
                             // la guida può essere arrivata prima del sì: il titolo in onda va con lo stesso annuncio
-                            Pulse.watch(inArea, Pulse.Watch("live", if (inArea) "" else progs.firstOrNull()?.title ?: "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
+                            Pulse.watch(inArea, Pulse.Watch("live", if (inArea) "" else EpgRows.onAir(System.currentTimeMillis(), progs)?.title ?: "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
                         }
                     }
                     // [first]: il sì è già arrivato qui sopra, prima dell'avvio
@@ -3214,6 +3229,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         resUntil = 0L
         fpsMeas = 0.0
         fpsN = -1
+        fluidFps.reset()
         resRefresh()
         // film: si riparte dal punto in cui si era (un errore di rete non fa ricominciare da capo)
         // «tolleranza ai cali»: si riattacca solo il TS in onda ([StitchSource]); a ogni apertura si torna a velocità normale
@@ -3238,14 +3254,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun loadEpg(r: Db.Row, my: Int) {
         val p = K.pl(r.s("pl"))
         val sid = r.s("sid")
-        if ((p?.xt == null || sid.isEmpty()) && Store.epgBuiltAt <= 0L) return
+        if ((p?.xt == null || sid.isEmpty()) && !Epg.ready()) return
         // 4.1.24: una richiesta alla volta, su un thread suo, e solo dopo che il canale si è aperto ([Epg.ask])
         Epg.ask(p, sid, 3, r.s("epg"), r.s("name")) { list ->
             if (isFinishing || stopped || player == null || r.l("_id") != curId) return@ask // stesso canale anche se è cambiata la versione
             progs = list
-            val now = list.firstOrNull()
+            // 4.1.27: con un buco nella guida il primo dell'elenco non è ancora cominciato: va fra i «Dopo», non sotto il nome del canale
+            val now = EpgRows.onAir(System.currentTimeMillis(), list)
             subV.text = now?.title ?: ""
-            info.text = list.getOrNull(1)?.let { "Dopo · " + Ui.hm(it.start) + "  " + it.title } ?: ""
+            info.text = (if (now == null) list.firstOrNull() else list.getOrNull(1))?.let { "Dopo · " + Ui.hm(it.start) + "  " + it.title } ?: ""
             updateTime()
             if (now != null && limitOk) Pulse.watch(Pulse.Watch("live", now.title, r.s("name"), r.s("k"), "", r.s("pl"))) // prima del sì del pannello non si annuncia niente ([Limite])
         }
@@ -3401,6 +3418,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         updateTime()
     }
 
+    /** 4.1.27: film o episodio già partito e messo in pausa dal cliente (non fermo per la scorta): l'app non lo fa ripartire da sola */
+    private fun filmPaused(): Boolean = !live && firstReady && !cushioning && player?.playWhenReady == false
+
     private fun togglePlay() {
         val p = player ?: return
         if (cushioning) { stopCushion(); return } // il cliente vuole ripartire subito
@@ -3431,7 +3451,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun updateTime() {
         if (bottom.visibility != View.VISIBLE) return
         if (live) {
-            val now = progs.firstOrNull { it.end > System.currentTimeMillis() }
+            val now = EpgRows.onAir(System.currentTimeMillis(), progs)
             if (now != null) {
                 tStart.text = Ui.hm(now.start)
                 tEnd.text = Ui.hm(now.end)

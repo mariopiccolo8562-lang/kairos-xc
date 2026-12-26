@@ -88,7 +88,10 @@ object Epg {
             BuildResult.DONE -> {
                 backupTries = 0
                 sp.edit().putString("epg2Key", key).putLong("epg2At", System.currentTimeMillis()).apply()
-                storeCache.evictAll(); rowCache.evictAll()
+                storeCache.evictAll()
+                // 4.1.27: i titoli della lista si rileggono subito, con dentro i canali appena coperti (prima si cancellavano e basta)
+                prefetchAt = 0L
+                prefetchCurrent(pls)
             }
             // visione iniziata nel frattempo: si riprova più tardi, la guida del fornitore resta com'è
             BuildResult.ABORTED -> scheduleBackup(pls, 120_000L)
@@ -210,23 +213,24 @@ object Epg {
         return liveAfterNow(e.list, limit)
     }
 
-    fun cached(p: Playlist?, sid: String, limit: Int, epg: String = "", name: String = ""): List<Prog>? {
-        val short = shortCached(p, sid, limit)
-        if (!short.isNullOrEmpty()) return short
-        val key = storeKey(epg, name)
-        if (key.isEmpty()) return short
+    /** il programma in onda adesso, da quello che è già in memoria (niente rete né database): la risposta breve del fornitore, poi i titoli
+     *  della lista ([rowCache]), poi la guida letta da poco per quel canale. Per le righe della lista e per il cerchio LIVE della Home.
+     *  4.1.27: solo un programma già cominciato ([EpgRows.onAir]); prima, con un buco nella guida, usciva quello dopo come se fosse in onda */
+    fun now(p: Playlist?, sid: String, epg: String, name: String): Prog? {
         val now = System.currentTimeMillis()
-        rowCache.get(key)?.takeIf { now - it.t <= ROW_MS }
-            ?.let { liveAfterNow(it.list, limit) }?.takeIf { it.isNotEmpty() }?.let { return it }
-        return storeCache.get(key)?.takeIf { now - it.t <= 60_000L }
-            ?.let { liveAfterNow(it.list, limit) }?.takeIf { it.isNotEmpty() } ?: short
+        val key = storeKey(epg, name)
+        return EpgRows.onAir(
+            now,
+            shortCached(p, sid),
+            if (key.isEmpty()) null else rowCache.get(key)?.takeIf { now - it.t <= ROW_MS }?.list,
+            if (key.isEmpty()) null else storeCache.get(key)?.takeIf { now - it.t <= 60_000L }?.list,
+        )
     }
 
-    fun now(p: Playlist?, sid: String, epg: String, name: String): Prog? {
-        val items = cached(p, sid, 4, epg, name).orEmpty()
-        val now = System.currentTimeMillis()
-        return items.firstOrNull { it.start <= now && it.end > now } ?: items.firstOrNull()
-    }
+    /** c'è una guida nel database dell'app: quella del fornitore o quella di riserva. 4.1.27: prima contava solo la prima, e chi ha un
+     *  fornitore senza guida non vedeva i titoli della riserva, anche se erano già stati letti */
+    fun ready(): Boolean = Store.epgBuiltAt > 0L ||
+        App.I.getSharedPreferences("epg2", android.content.Context.MODE_PRIVATE).getLong("epg2At", 0L) > 0L
 
     fun clearCaches() {
         shortCache.evictAll()
@@ -657,7 +661,7 @@ object Epg {
             Store.saveEpgBuild(signature, System.currentTimeMillis())
             shortCache.evictAll()
             storeCache.evictAll()
-            rowCache.evictAll()
+            // 4.1.27: i titoli della lista non si cancellano prima: li sostituisce la lettura qui sotto, tutti insieme ([EpgRows.refill])
             prefetchAt = 0L
             prefetchCurrent(pls)
             BuildResult.DONE
@@ -674,25 +678,24 @@ object Epg {
     }
 
     /** 4.1.25: si apre la lista dei canali: i titoli in memoria si rileggono dal database dell'app, su un thread suo e senza chiedere
-     *  niente al fornitore. [done] (sul thread dell'interfaccia) solo se la lettura è stata fatta davvero: la lista ridisegna le righe */
+     *  niente al fornitore. [done] (sul thread dell'interfaccia): la lista ridisegna le righe a video.
+     *  4.1.27: [done] arriva sempre, anche se la lettura è appena stata fatta da un altro giro (quello dell'avvio): le righe possono essere
+     *  state disegnate prima che finisse, e restavano senza titolo finché non si scorreva */
     fun warm(done: (() -> Unit)? = null) {
         try {
             worker.execute {
-                try {
-                    val before = prefetchAt
-                    prefetchCurrent(K.active())
-                    if (prefetchAt != before && done != null) ui { try { done() } catch (_: Throwable) {} }
-                } catch (_: Throwable) {}
+                try { prefetchCurrent(K.active()) } catch (_: Throwable) {}
+                if (done != null) ui { try { done() } catch (_: Throwable) {} }
             }
         } catch (_: Throwable) {}
     }
 
     private fun prefetchCurrent(pls: List<Playlist>) {
         val now = System.currentTimeMillis()
-        if (now - prefetchAt < 60_000L || Store.epgBuiltAt <= 0L) return
-        prefetchAt = now
+        if (now - prefetchAt < 60_000L || !ready()) return
         val ids = pls.map { it.id }
-        if (K.activeIds().toSet() != ids.toSet()) return
+        if (K.activeIds().toSet() != ids.toSet()) return // qui non si è letto niente: la prossima lettura non deve aspettare
+        prefetchAt = now
         try {
             val channels = Db.epgChannels(ids)
             val channelCacheKeys = HashMap<String, MutableSet<String>>()
@@ -706,22 +709,21 @@ object Epg {
             }
             // la memoria deve contenere tutta la lista (prima 4.000 canali al massimo: gli altri restavano senza titolo)
             if (cacheKeys.size + 200 > rowCache.maxSize()) try { rowCache.resize(minOf(cacheKeys.size + 500, if (App.lite) 6_000 else 20_000)) } catch (_: Throwable) {}
-            cacheKeys.forEach { rowCache.put(it, Entry(now, emptyList())) }
             if (channelCacheKeys.isEmpty()) return
             val nowSeconds = now / 1000L
-            val found = HashMap<String, ArrayList<Prog>>()
-            Db.scanProgrammes(channelCacheKeys.keys.toList(), nowSeconds, nowSeconds + WARM_AHEAD_S, if (App.lite) 15_000 else 40_000) { row ->
-                if (row.stop > nowSeconds) {
-                    val programme = Prog(row.title, "", row.start * 1000L, row.stop * 1000L)
-                    channelCacheKeys[row.channel].orEmpty().forEach { key ->
-                        val list = found.getOrPut(key) { ArrayList(WARM_PER_CH) }
-                        if (list.size < WARM_PER_CH) list.add(programme)
-                    }
+            val shift = EpgShift.seconds(Remote.player("o.epgShift", "0")) // la stessa correzione d'orario di [fromXmltv]
+            // 4.1.27: prima si legge, poi si scrive: durante la lettura (o se fallisce) restano i titoli di prima
+            val ok = EpgRows.refill(cacheKeys, read = {
+                val found = EpgRows.Found(nowSeconds, shift, WARM_PER_CH)
+                Db.scanProgrammes(channelCacheKeys.keys.toList(), nowSeconds - shift, nowSeconds - shift + WARM_AHEAD_S, if (App.lite) 15_000 else 40_000) { row ->
+                    found.add(channelCacheKeys[row.channel].orEmpty(), row.title, row.start, row.stop)
+                    true
                 }
-                true
-            }
-            found.forEach { (key, list) -> list.sortBy { it.start }; rowCache.put(key, Entry(now, list)) }
+                found.all()
+            }) { key, list -> rowCache.put(key, Entry(now, list)) }
+            if (!ok) prefetchAt = 0L // lettura fallita: si riprova alla prossima apertura della lista
         } catch (_: Throwable) {
+            prefetchAt = 0L
         }
     }
 }

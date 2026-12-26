@@ -39,7 +39,85 @@ class FluidTest {
     }
 
     @Test fun canaliATrentaOSessantaImmaginiRestanoASessantaHertz() {
-        for (f in listOf(29.97, 30.0, 59.94, 60.0)) assertTrue("$f", Fluid.wrongFor(f))
-        for (f in listOf(0.0, 23.976, 24.0, 25.0, 50.0)) assertFalse("$f", Fluid.wrongFor(f))
+        for (f in listOf(29.97, 30.0, 59.94, 60.0)) assertEquals("$f", Fluid.WRONG, Fluid.kind(f))
+        for (f in listOf(23.976, 24.0, 25.0, 50.0)) assertEquals("$f", Fluid.RIGHT, Fluid.kind(f))
+        for (f in listOf(0.0, 15.0, 27.3, 38.0, 100.0)) assertEquals("$f", Fluid.UNKNOWN, Fluid.kind(f))
+    }
+
+    /** le letture di un secondo di un canale, una dopo l'altra */
+    private fun reads(vararg fps: Double, dropped: Boolean = false, on: FluidFps = FluidFps()): FluidFps = on.also { x -> fps.forEach { x.read(it, dropped) } }
+
+    @Test fun servonoCinqueLettureUguali() {
+        val c = reads(59.0, 60.1, 61.2, 59.5)
+        assertEquals("quattro non bastano", Fluid.UNKNOWN, c.kind)
+        assertEquals("alla quinta sì", Fluid.WRONG, reads(60.0, on = c).kind)
+        assertEquals("canale italiano", Fluid.RIGHT, reads(24.0, 26.0, 25.0, 25.1, 24.9).kind)
+        c.reset()
+        assertEquals("canale nuovo: si ricomincia", Fluid.UNKNOWN, reads(60.0, 60.0, 60.0, 60.0, on = c).kind)
+    }
+
+    @Test fun unaChiavettaCheFaticaNonFaSembrareUnaPartitaUnCanaleATrenta() {
+        // il caso trovato in revisione: 50, 20, 20 con la media di prima faceva 30,8 e i 50 Hz si toglievano
+        val c = reads(50.0, 20.0, 20.0, 50.0, 50.0)
+        assertEquals(Fluid.UNKNOWN, c.kind)
+        assertEquals("i secondi con fotogrammi buttati non contano, per quanti siano", Fluid.UNKNOWN, reads(30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, dropped = true, on = c).kind)
+        assertEquals("e non rovinano il conto già fatto", Fluid.RIGHT, reads(50.0, 49.0, 51.0, on = c).kind)
+        assertEquals("un canale a 25 che recupera un attimo (35) non è un canale a 30", Fluid.UNKNOWN, reads(25.0, 25.0, 25.0, 35.0, 25.0, 25.0).kind)
+    }
+
+    @Test fun ilFormatoCheLoDiceBastaDaSolo() {
+        val c = FluidFps()
+        c.declared(0.0); assertEquals("TS: il formato non lo dice", Fluid.UNKNOWN, c.kind)
+        c.declared(59.94); assertEquals(Fluid.WRONG, c.kind)
+        assertEquals("si decide una volta per apertura", Fluid.WRONG, reads(25.0, 25.0, 25.0, 25.0, 25.0, on = c).kind)
+    }
+
+    /** lo schermo come lo tratta il lettore (PlayerActivity: applyFluid e checkFluid): quante volte cambia modalità guardando questi canali in fila */
+    private fun switches(vararg channels: Double): Int {
+        var hz = 60
+        var n = 0
+        var no = false
+        val fps = FluidFps()
+        fun apply() { val want = if (no) 60 else 50; if (want != hz) { hz = want; n++ } }
+        for (c in channels) {
+            apply() // tune
+            fps.reset() // startUrl
+            repeat(8) {
+                fps.read(c, false)
+                val k = when (fps.kind) { Fluid.WRONG -> true; Fluid.RIGHT -> false; else -> null }
+                if (k != null && k != no) { no = k; apply() }
+            }
+        }
+        return n
+    }
+
+    @Test fun cambiandoCanaleLoSchermoCambiaSoloSeServe() {
+        assertEquals("canali italiani: solo entrando", 1, switches(25.0, 50.0, 25.0))
+        assertEquals("primo canale a 60: entrando, e poi via", 2, switches(60.0))
+        assertEquals("fra canali a 30 e 60 lo schermo non si tocca più (prima due volte a ogni cambio)", 2, switches(60.0, 60.0, 30.0, 60.0))
+        assertEquals("da 60 a 50 e ritorno: una volta per canale", 4, switches(60.0, 50.0, 60.0))
+        val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        assertEquals("decide solo checkFluid", 1, pa.split("fluidNo = no").size - 1)
+        assertEquals("falso solo alla nascita, non a ogni canale", 1, pa.split("fluidNo = false").size - 1)
+        assertTrue("si misura anche con il riquadro spento", pa.contains("(!resOn() && !(live && Fluid.now()))"))
+    }
+
+    @Test fun ilDatoPerIlPannelloRestaQuelloDeiMenu() {
+        val hz = listOf(60f, 50f)
+        assertEquals("uscendo dal lettore lo schermo è ancora a 50: si tiene il dato di prima", "60/50", Fluid.tag("60/50", true, 50f, hz))
+        assertEquals("tornato a 60", "60/50", Fluid.tag("60/50", true, 60f, hz))
+        assertEquals("l'app non ha mai chiesto niente: la TV è davvero a 50", "50", Fluid.tag("60/50", false, 50f, hz))
+        assertEquals("prima lettura", "50", Fluid.tag("", false, 50f, hz)); assertEquals("50", Fluid.tag("50", true, 50f, hz))
+    }
+
+    @Test fun cuffieStaccateInPausaTranneDoveLoSchermoCambia() {
+        assertTrue(Fluid.changes(listOf(60f, 50f))); assertTrue(Fluid.changes(listOf(59.94f, 50f, 24f)))
+        assertFalse("solo 60", Fluid.changes(listOf(60f))); assertFalse("solo 50: non cambia mai", Fluid.changes(listOf(50f)))
+        assertFalse("telefono", Fluid.changes(listOf(60f, 90f, 120f))); assertFalse(Fluid.changes(emptyList()))
+        val players = java.io.File("src/main/java/com/kairos/xc/Players.kt").readText()
+        assertTrue(players.contains("p.setHandleAudioBecomingNoisy(!FluidScreen.changes(ctx))"))
+        val screen = java.io.File("src/main/java/com/kairos/xc/FluidScreen.kt").readText()
+        assertTrue("con la voce spenta come nella 4.1.24", screen.contains("if (Build.VERSION.SDK_INT < 23 || !Fluid.now()) return false"))
+        assertTrue("il lettore dell'anteprima si rifà se la voce cambia", players.substringAfter("fun bufSig()").substringBefore("\n").contains("\"x.fluid\""))
     }
 }
