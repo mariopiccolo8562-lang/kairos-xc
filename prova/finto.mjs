@@ -4,14 +4,16 @@ reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
 const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
 const rc = () => ({ ...base, ...(existsSync('rc.json') ? JSON.parse(readFileSync('rc.json')) : {}) });
 // lock.json = {} : blocco subito, come prima. { "v": "4.1.27", "attesa": 1 } = come il pannello vero (updLockFor, watchingNow): mai mentre si
-// guarda a schermo intero, e finisce da solo quando l'app dice la versione nuova
+// guarda a schermo intero, e finisce da solo quando l'app dice la versione nuova. «attesa» 1 = la regola del pannello di oggi, copiata pari
+// pari (XC_PLAYER_SCREENS: solo le schermate «player» e «vlc»); 2 = la stessa con anche «playerover», lo schermo intero aperto dal riquadro
 const num = (v) => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1e4 + m[2] * 100 + +m[3] : 0; }; let battito = { w: false, t: 0 };
 const blocco = (b) => { if (!existsSync('lock.json')) return null; let o = {}; try { o = JSON.parse(readFileSync('lock.json', 'utf8')); } catch {} if (!o.v) return { v: '9.9.9' };
   if (num(b.ver) >= num(o.v) || (o.attesa && battito.w && Date.now() - battito.t < 90e3)) return null; return { v: o.v, pl: [] }; };
+const attesa = () => { try { return JSON.parse(readFileSync('lock.json', 'utf8')).attesa || 0; } catch { return 0; } };
 const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'utf8')); return o.v && num(b.ver) < num(o.v) ? o : null; } catch { return null; } };
 const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
 http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 9000)); s.writeHead(200, { 'Content-Type': 'application/json' });
-  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
+  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'vlc', ...(attesa() > 1 ? ['playerover'] : [])].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
   if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
   if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
@@ -30,7 +32,7 @@ if (process.env.CASI === 'modi') L.splice(0, L.length, [2, 'Canale Due', '1'], [
 // banco 4.1.27: canali guidati da regole.json (guidati.mjs)
 const G27 = {
   lenti: [[50, 'Canale Vivo', '1'], [51, 'Lento5 buono', '1'], [52, 'Lento5 manca', '1'], [53, 'Lento5 vieta', '1'], [54, 'Lento5 muto', '1'], [55, 'Lento8 buono', '3'], [56, 'Lento8 manca', '3'], [57, 'Lento8 vieta', '3'], [58, 'Lento8 muto', '3']],
-  ritorno2: [[50, 'Canale Vivo', '1'], [61, 'Torna quattro', '1'], [62, 'Torna tre', '1'], [63, 'Torna corto', '1'], [64, 'Torna lungo', '1'], [65, 'Stallo inizio', '3'], [66, 'Stallo dopo', '3']],
+  ritorno2: [[50, 'Canale Vivo', '1'], [61, 'Torna quattro', '1'], [62, 'Torna tre', '1'], [63, 'Torna corto', '1'], [64, 'Torna lungo', '1'], [65, 'Stallo inizio', '3'], [66, 'Stallo dopo', '3'], [67, 'Resta a caricare', '3']],
   ante2: [[50, 'Canale Vivo', '1'], [71, 'Ante formato', '1'], [72, 'Ante lettura', '1'], [73, 'Ante fermo', '1']],
   zapping: [[50, 'Canale Vivo', '1'], [81, 'Zap Uno', '1'], [82, 'Zap Due', '1'], [83, 'Zap Fermo', '1'], [84, 'Zap Tre', '1'], [85, 'Zap Manca', '1'], [86, 'Zap Quattro', '1'], [87, 'Zap Lento', '1']],
 };

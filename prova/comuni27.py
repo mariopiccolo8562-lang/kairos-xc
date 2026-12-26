@@ -1,10 +1,17 @@
 # attrezzi dei gruppi della 4.1.27 (lenti, ritorno2, ante2, zapping, aggiorna): sopra quelli di blocchi.py e fermo.py.
 # L'app si legge solo da fuori: lo schermo, le richieste che arrivano al server finto (srv.log) e logcat.
-import struct
+import struct,atexit
 src=open('prova/fermo.py').read(); exec(src[:src.index('# il flusso che resta fermo')]) # blocchi.py + start, entra, back, righe, volte, crash
 MT={**O['mt'],'x.vero':'on','p.buffer':'mt'}   # «Come MirkoTeam», come in fermo.py
 MXP={**O['mxp'],'x.vero':'on','p.buffer':'mt'} # «Come MaxPlayer»: la scorta «mt» serve solo a far uscire l'immagine ferma sulla TV simulata
 BRUTTI=('non disponibile','collegamento rifiutato','non risponde','non arriva','riprova','impossibile')
+nodi=nodes
+def nodes(): # la prima volta a schermo intero le TV simulate più vecchie mostrano un avviso di Android («Viewing full screen»): si chiude
+    for _ in range(3):
+        t=nodi(); b=next((a[2] for a in t if a[0].upper()=='GOT IT'),None)
+        if not b: return t
+        sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2)
+    return t
 def brutto(t=None): return [q for q in (txt() if t is None else t) if any(b in q.lower() for b in BRUTTI)]
 def radice(): adb('root'); time.sleep(4); adb('wait-for-device')
 def regole(r,giro=''): # si scrive a parte e si rinomina: il server finto non legge mai un file a metà
@@ -64,10 +71,20 @@ def lista(): # dalla visione alla lista dei canali
     back(); time.sleep(2)
     if 'Live' not in cur(): home(); tap('live',5)
 def anr(): return [q for q in sh('logcat -d').splitlines() if 'ANR in '+P in q]
+def salva():
+    try: open('logcat.log','w').write(sh('logcat -d -t 15000')); open('crash.log','w').write(sh('logcat -d -b crash'))
+    except Exception as e: print('   logcat non salvato',e)
+atexit.register(salva) # anche se la prova si interrompe a metà
 def fine(nome):
     ok(not crash(),nome+': nessuna chiusura improvvisa',sh('logcat -d -b crash')[:2500]); ok(not anr(),nome+': mai «l\'app non risponde»',anr()[:3])
-    open('logcat.log','w').write(sh('logcat -d -t 12000')); print('ERRORI:',bad); sys.exit(1 if bad else 0)
+    print('ERRORI:',bad); sys.exit(1 if bad else 0)
 def installa(apk,sopra=True):
     if not sopra: adb('uninstall',P)
-    r=sp.run(['adb','install',*(['-r'] if sopra else []),apk],capture_output=True,timeout=300); o=(r.stdout+r.stderr).decode('utf8','ignore'); ok('Success' in o,('sopra: ' if sopra else 'da zero: ')+apk+' si installa',o[-400:])
+    o=''
+    for v in range(3): # sulle TV simulate vecchie il primo giro a volte resta appeso: si riprova, e il motivo resta scritto
+        try: r=sp.run(['adb','install',*(['-r'] if sopra or v else []),apk],capture_output=True,timeout=240); o=(r.stdout+r.stderr).decode('utf8','ignore')
+        except sp.TimeoutExpired: o='appeso'; print('   installazione appesa',apk,sh('logcat -d -t 40')[-3000:])
+        if 'Success' in o: break
+        print('   installazione',v+1,o[-300:]); time.sleep(10)
+    ok('Success' in o,('sopra: ' if sopra else 'da zero: ')+apk+' si installa',o[-400:])
 def ver(): return (re.findall(r'versionName=(\S+)',sh(f'dumpsys package {P}')) or ['?'])[0]

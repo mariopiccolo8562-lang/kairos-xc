@@ -41,7 +41,8 @@ def controlli(p0,c0,nome):
     os.remove('spento.txt'); home(); tap('film',5); t=txt(); ok(any('Continua a guardare' in x for x in t),f'{nome}: «Continua a guardare» c\'è ancora',t[:25])
     area(); pin('0000'); ok('Area' not in cur(),f'{nome}: il PIN di serie non apre',cur()); home(); area(); pin(PIN,5); t=txt(); ok('Area' in cur() and 'XXX Adulti' in t,f'{nome}: il PIN del cliente apre l\'area',(cur(),t[:12])); home()
     tap('settings',4); v=valore('Qualità video'); ok('720p' in v,f'{nome}: la qualità scelta resta 720p',v); home()
-    lista(); tap('Canale Due',6); tap('Canale Due',8); s,k=guarda(12); ok('Player' in cur() and s>=k-1,f'{nome}: il canale si vede',(cur(),s,k)); lista(); home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); t=txt(); tap('Riprendi' if 'Riprendi' in t else 'Guarda',12); s,k=guarda(8); ok(s>=k-1,f'{nome}: il film riprende',(s,k,cur())); back(); home(); ok(not crash(),f'{nome}: alla fine nessuna chiusura',sh('logcat -d -b crash')[:2000])
+    lista(); tap('Canale Due',6); a=len(log()); tap('Canale Due',8); s,k=guarda(12); ok('Player' in cur() and s>=k-1,f'{nome}: il canale si vede',(cur(),s,k)); time.sleep(25)
+    h=re.findall(r'^/api/player/heartbeat .*?"state":"live".*?"screen":"(\w*)"',log()[a:],re.M); print('   schermata detta al pannello guardando a schermo intero:',h); ok(bool(h) and h[-1] in ('player','vlc'),f'{nome}: guardando a schermo intero dal riquadro l\'app dice al pannello una schermata che il pannello di oggi conta come visione',h); lista(); home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); t=txt(); tap('Riprendi' if 'Riprendi' in t else 'Guarda',12); s,k=guarda(8); ok(s>=k-1,f'{nome}: il film riprende',(s,k,cur())); back(); home(); ok(not crash(),f'{nome}: alla fine nessuna chiusura',sh('logcat -d -b crash')[:2000])
 def certificato(): # l'app scarica solo in https da un indirizzo vero: quello finto vale solo dentro questa TV simulata
     h=open('ca.hash').read().strip(); adb('push','ca.crt','/data/local/tmp/ca.crt'); open('hosts.tmp','w').write('127.0.0.1 localhost\n::1 ip6-localhost\n10.0.2.2 download.example\n'); adb('push','hosts.tmp','/data/local/tmp/hosts')
     print('  ',sh(f'''mkdir -p /data/local/tmp/ca; cp /system/etc/security/cacerts/* /data/local/tmp/ca/; mount -t tmpfs tmpfs /system/etc/security/cacerts; cp /data/local/tmp/ca/* /system/etc/security/cacerts/; cp /data/local/tmp/ca.crt /system/etc/security/cacerts/{h}.0; chmod 644 /system/etc/security/cacerts/*; chcon u:object_r:system_file:s0 /system/etc/security/cacerts /system/etc/security/cacerts/*
@@ -58,10 +59,19 @@ radice(); certificato(); print('   Android',API,'; versione nuova',NUOVA)
 sh('settings put secure install_non_market_apps 1; settings put global package_verifier_enable 0; settings put global verifier_verify_adb_installs 0')
 # 1. dalla 4.1.24, con la schermata dell'aggiornamento obbligatorio
 installa('v24.apk',False); sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow'); sh('logcat -G 8M; logcat -c'); p0,c0=riempi(); print('   codice TV letto',bool(c0))
-lista(); tap('Canale Due',6); tap('Canale Due',8); ok('Player' in cur(),'si guarda un canale',cur()); time.sleep(20)
-r0=len(log()); json.dump({'v':NUOVA,'attesa':1,'t':int(time.time())},open('lock.json','w')); s=k=0; w=set()
-for _ in range(10): a,b=guarda(7); s+=a; k+=b; w.add(cur()); 
-b=re.findall(r'^BLOCCO (\S+) (\S+) (.*)',log()[r0:],re.M); print('   mentre si guarda (circa 90 s): in movimento',s,'su',k,w,b); shot('guarda-col-blocco')
+def guardando(): lista(); tap('Canale Due',6); tap('Canale Due',8); ok('Player' in cur(),'si guarda un canale a schermo intero, aperto dal riquadro',cur()); time.sleep(20)
+def blocca(attesa): json.dump({'v':NUOVA,'attesa':attesa,'t':int(time.time())},open('lock.tmp','w')); os.replace('lock.tmp','lock.json')
+def battiti(r0): return re.findall(r'^BLOCCO (\S+) (\S+) (.*)',log()[r0:],re.M)
+# 1a. con la regola del pannello di OGGI: chi guarda a schermo intero deve restare lì
+guardando(); r0=len(log()); blocca(1); w=set(); t0=time.time()
+while time.time()-t0<75 and len(w)<2: w.add(cur() or 'Player'); time.sleep(3)
+ok(all('Player' in x for x in w),'PANNELLO DI OGGI: il blocco non interrompe chi guarda (la 4.1.24 a schermo intero dal riquadro dice «playerover»)',(w,battiti(r0)[:3])); shot('pannello-di-oggi')
+os.remove('lock.json'); sh('am force-stop com.android.packageinstaller; am force-stop com.google.android.packageinstaller; am force-stop '+P); time.sleep(5); start(RC); time.sleep(20)
+ok(ver()!=NUOVA and 'Activation' not in cur(),'tolto l\'obbligo si rientra',(ver(),cur()))
+# 1b. con la regola corretta («playerover» conta come visione)
+guardando(); r0=len(log()); blocca(2); s=k=0; w=set()
+for _ in range(10): a,b=guarda(7); s+=a; k+=b; w.add(cur() or 'Player')
+b=battiti(r0); print('   mentre si guarda (circa 90 s): in movimento',s,'su',k,w,b); shot('guarda-col-blocco')
 ok(all('Player' in x for x in w),'il blocco non arriva mentre si guarda',w); ok(s>=k*0.9,'mentre si guarda l\'immagine non si ferma',(s,k)); ok(any('heartbeat' in x[0] for x in b),'il pannello ha avuto almeno un battito in quel tempo',b)
 if 'Player' in cur(): lista()
 home(); t0=time.time(); t=[]

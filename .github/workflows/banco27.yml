@@ -73,7 +73,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { p: lenti, api: 30 }
+          - { p: lenti, api: 30, profilo: mt }
+          - { p: lenti, api: 30, profilo: mxp }
           - { p: ritorno2, api: 30, profilo: mt }
           - { p: ritorno2, api: 30, profilo: mxp }
           - { p: ante2, api: 30 }

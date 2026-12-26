@@ -5,7 +5,7 @@ exec(open('prova/comuni27.py').read())
 MARGINE=5
 C=[('Lento5 buono',51,5,'ok'),('Lento5 manca',52,5,'404'),('Lento5 vieta',53,5,'403'),('Lento5 muto',54,5,'muto'),('Lento8 buono',55,8,'ok'),('Lento8 manca',56,8,'404'),('Lento8 vieta',57,8,'403'),('Lento8 muto',58,8,'muto')]
 regole({n:{'ts':f'lento{g}','hls':h} for _,n,g,h in C}|{50:{'ts':'vivo','hls':'ok'}})
-RC={**MT,'preview':'off'} # OK apre subito lo schermo intero: si misura dal tocco
+RC={**(MXP if os.environ.get('PROFILO')=='mxp' else MT),'preview':'off'} # OK apre subito lo schermo intero: si misura dal tocco
 def apri(c,n,limite):
     p=trova(c)
     if not p: return 999,[],''

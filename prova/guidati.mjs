@@ -2,8 +2,10 @@
 // metà prova. I flussi TS sono come quelli di un server vero: un collegamento solo che resta aperto, qualche secondo subito e poi a velocità
 // vera. Tutto finto e tutto su questa macchina.
 //  ts:  vivo (diretta che va), lento5 / lento8 (primi fotogrammi, poi immagine ferma 5 o 8 s con l'audio che va, poi parte da sola, a ogni
-//       apertura), rotto27 (primi fotogrammi e poi più niente), muto (risponde e non manda niente), un numero (404, 403…), «vivo20» (va 20 s,
-//       poi tace tenendo aperto)
+//       apertura), rotto27 (primi fotogrammi e poi immagine ferma con l'audio che va), carica (lo stesso, ma in mano al lettore c'è troppo
+//       poco: primo fotogramma e poi resta a caricare), muto (risponde e non manda niente), un numero (404, 403…), «intoppo0» (per 27
+//       secondi dalla prima apertura il server tace, su ogni collegamento; poi è una diretta buona), «intoppo20» (va 20 secondi, tace per
+//       27, poi va)
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero
 //  un elenco ["rotto27","vivo"] = una voce per ogni apertura, l'ultima resta; si riparte dalla prima cambiando «giro»
 import { readFileSync } from 'node:fs';
@@ -27,7 +29,7 @@ function flusso(f) {
 }
 const volta = {}; // canale e regola → aperture già date
 const scelta = (k, v, g) => { if (!Array.isArray(v)) return String(v); const c = g + k + JSON.stringify(v), n = volta[c] = (volta[c] || 0) + 1; return String(v[Math.min(n, v.length) - 1]); };
-let aperti = 0; const ultima = {};
+let aperti = 0; const ultima = {}, inizio = {};
 const PEZZI = 225; // vivo.ts tagliato a pezzi da 4 secondi
 
 /** true = richiesta servita qui */
@@ -53,10 +55,13 @@ export function guidata(q, s, u) {
   s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec()); });
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
-  const { d, at } = flusso(come.startsWith('vivo') ? 'vivo.ts' : come + '.ts'), vivo = come.startsWith('vivo'), basta = +come.slice(4) || 0;
-  let k = vivo ? Math.floor((ora - T0) / 500) % (at.length - 700) : 0; const k0 = k;
+  const { d, at } = flusso(come === 'lento5' || come === 'lento8' ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : 'vivo.ts');
+  const vivo = come === 'vivo' || come.startsWith('intoppo'), chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
+  const tace = () => prima && Date.now() >= prima && Date.now() < prima + 27000;
+  let k = vivo ? Math.floor((ora - T0) / 500) % (at.length - 700) : 0;
   const manda = (n) => { const fine = Math.min(k + n, at.length - 1); if (fine > k) s.write(d.subarray(at[k], at[fine])); k = fine; };
-  manda(come === 'rotto27' ? 90 : vivo ? 12 : 28); // subito 6 secondi di diretta; per i flussi con il buco abbastanza da avere in mano il fotogramma dopo
-  const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (vivo && basta && k - k0 >= basta * 2) return; manda(1); }, 500);
+  // subito 6 secondi di diretta; per i flussi con il buco abbastanza da avere in mano i fotogrammi dopo (il file intero per «rotto27», come rotto.ts di fermo.py)
+  if (!tace()) manda(come === 'rotto27' ? at.length : come === 'carica' ? 60 : vivo ? 12 : 28);
+  const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (!tace()) manda(1); }, 500);
   s.on('close', () => clearInterval(it)); return true;
 }
