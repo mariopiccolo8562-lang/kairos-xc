@@ -7,7 +7,9 @@ $FF -i vivo.ts -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename
 for g in 5 8; do
   # primi fotogrammi (0,2 secondi), poi un buco di g secondi con l'audio che continua, poi il video parte da solo
   $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -vf "select='lt(t,0.2)+gte(t,$g.2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -bf 0 -g 25 -b:v 600k -pix_fmt yuv420p -c:a aac -b:a 96k lento$g.ts
+  # lo stesso canale con il peso di una TV vera (4 Mbit/s, il resto è riempitivo): con pochi dati la 4.1.27 lo prende per una radio con la copertina
+  $FF -i lento$g.ts -c copy -muxrate 4000k -f mpegts pesante$g.ts
 done
 # primi fotogrammi e poi un'immagine ogni 20 secondi: per il lettore è «immagine ferma con l'audio che va» (come rotto.ts di fermo.py)
 $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -vf "select='lt(t,0.4)+not(mod(n,500))'" -fps_mode vfr -c:v libx264 -preset ultrafast -bf 0 -g 1 -pix_fmt yuv420p -c:a aac -b:a 96k rotto27.ts
-ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts rotto27.ts
+ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts

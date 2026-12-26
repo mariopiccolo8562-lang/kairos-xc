@@ -32,6 +32,7 @@ if (process.env.CASI === 'modi') L.splice(0, L.length, [2, 'Canale Due', '1'], [
 // banco 4.1.27: canali guidati da regole.json (guidati.mjs)
 const G27 = {
   lenti: [[50, 'Canale Vivo', '1'], [51, 'Lento5 buono', '1'], [52, 'Lento5 manca', '1'], [53, 'Lento5 vieta', '1'], [54, 'Lento5 muto', '1'], [55, 'Lento8 buono', '3'], [56, 'Lento8 manca', '3'], [57, 'Lento8 vieta', '3'], [58, 'Lento8 muto', '3']],
+  lentitv: [[50, 'Canale Vivo', '1'], [151, 'Tv5 buono', '1'], [152, 'Tv5 manca', '1'], [153, 'Tv5 vieta', '1'], [154, 'Tv5 muto', '1'], [155, 'Tv8 buono', '3'], [156, 'Tv8 manca', '3'], [157, 'Tv8 vieta', '3'], [158, 'Tv8 muto', '3']],
   ritorno2: [[50, 'Canale Vivo', '1'], [61, 'Torna quattro', '1'], [62, 'Torna tre', '1'], [63, 'Torna corto', '1'], [64, 'Torna lungo', '1'], [65, 'Stallo inizio', '3'], [66, 'Stallo dopo', '3'], [67, 'Resta a caricare', '3']],
   ante2: [[50, 'Canale Vivo', '1'], [71, 'Ante formato', '1'], [72, 'Ante lettura', '1'], [73, 'Ante fermo', '1']],
   zapping: [[50, 'Canale Vivo', '1'], [81, 'Zap Uno', '1'], [82, 'Zap Due', '1'], [83, 'Zap Fermo', '1'], [84, 'Zap Tre', '1'], [85, 'Zap Manca', '1'], [86, 'Zap Quattro', '1'], [87, 'Zap Lento', '1']],

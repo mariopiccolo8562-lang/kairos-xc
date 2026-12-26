@@ -58,6 +58,7 @@ def installatore(limite=240): # preme i tasti di Android finché la versione nuo
         time.sleep(3)
     print('   installatore:',visti,'in',round(time.time()-t0),'s; versione',ver()); return ver()==NUOVA
 radice(); certificato(); print('   Android',API,'; versione nuova',NUOVA)
+sh('settings put global policy_control immersive.preconfirms=*') # niente avviso «Swipe down from the top»: su Android 5 copre tutto e si mangia i tocchi
 sh('settings put secure install_non_market_apps 1; settings put global package_verifier_enable 0; settings put global verifier_verify_adb_installs 0')
 # 1. dalla 4.1.24, con la schermata dell'aggiornamento obbligatorio
 installa('v24.apk',False); sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow'); sh('logcat -G 8M; logcat -c'); p0,c0=riempi(); print('   codice TV letto',bool(c0))

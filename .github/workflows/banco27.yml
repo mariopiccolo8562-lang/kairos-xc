@@ -75,11 +75,13 @@ jobs:
         include:
           - { p: lenti, api: 30, profilo: mt }
           - { p: lenti, api: 30, profilo: mxp }
+          - { p: lentitv, api: 30, profilo: mt }
+          - { p: lentitv, api: 30, profilo: mxp }
           - { p: ritorno2, api: 30, profilo: mt }
           - { p: ritorno2, api: 30, profilo: mxp }
           - { p: ante2, api: 30 }
           # la controprova: gli stessi gruppi con la 4.1.26 in prova (34362f3), dove devono trovare i difetti noti
-          - { p: lenti, api: 30, profilo: mt, app: v26 }
+          - { p: lentitv, api: 30, profilo: mt, app: v26 }
           - { p: ritorno2, api: 30, profilo: mt, app: v26 }
           - { p: ritorno2, api: 30, profilo: mxp, app: v26 }
           - { p: ante2, api: 30, app: v26 }

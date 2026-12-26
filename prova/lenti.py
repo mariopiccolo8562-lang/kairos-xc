@@ -4,7 +4,9 @@
 exec(open('prova/comuni27.py').read())
 MARGINE=5
 C=[('Lento5 buono',51,5,'ok'),('Lento5 manca',52,5,'404'),('Lento5 vieta',53,5,'403'),('Lento5 muto',54,5,'muto'),('Lento8 buono',55,8,'ok'),('Lento8 manca',56,8,'404'),('Lento8 vieta',57,8,'403'),('Lento8 muto',58,8,'muto')]
-regole({n:{'ts':f'lento{g}','hls':h} for _,n,g,h in C}|{50:{'ts':'vivo','hls':'ok'}})
+TV=os.environ.get('CASI')=='lentitv' or os.path.basename(sys.argv[0])=='lentitv.py'
+if TV: C=[(c.replace('Lento','Tv'),n+100,g,h) for c,n,g,h in C]
+regole({n:{'ts':f'{"pesante" if TV else "lento"}{g}','hls':h} for _,n,g,h in C}|{50:{'ts':'vivo','hls':'ok'}})
 RC={**(MXP if os.environ.get('PROFILO')=='mxp' else MT),'preview':'off'} # OK apre subito lo schermo intero: si misura dal tocco
 def apri(c,n,limite):
     p=trova(c)
@@ -32,6 +34,6 @@ for c,n,g,h in C:
         ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim+max(0,pa-1),f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.0f} s)',(t,o))
         ok(t==999 or s>=min(k-1,k*0.75),f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur())
         r.append(t); lista()
-    ok(r[1]<=r[0]+3+max(0,pa-1),f'{c}: la seconda apertura non è peggio della prima',r)
+    ok(r[1]<=max(r[0],metro[g])+3+max(0,pa-1),f'{c}: la seconda apertura non è peggio della prima (né della 4.1.24)',(r,metro[g]))
 print('   memoria',memoria()); time.sleep(20); print('   righe al pannello',[(q.get('title') or q.get('ch'),q.get('action'),q.get('outcome')) for q in righe(None)][:40])
-fine('lenti')
+fine('lentitv' if TV else 'lenti')

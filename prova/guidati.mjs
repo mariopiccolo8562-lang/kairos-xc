@@ -2,7 +2,7 @@
 // metà prova. I flussi TS sono come quelli di un server vero: un collegamento solo che resta aperto, qualche secondo subito e poi a velocità
 // vera. Tutto finto e tutto su questa macchina.
 //  ts:  vivo (diretta che va), lento5 / lento8 (primi fotogrammi, poi immagine ferma 5 o 8 s con l'audio che va, poi parte da sola, a ogni
-//       apertura), rotto27 (primi fotogrammi e poi immagine ferma con l'audio che va), carica (lo stesso, ma in mano al lettore c'è troppo
+//       apertura), pesante5 / pesante8 (uguali, ma con il peso di una TV vera: 4 Mbit/s), rotto27 (primi fotogrammi e poi immagine ferma con l'audio che va), carica (lo stesso, ma in mano al lettore c'è troppo
 //       poco: primo fotogramma e poi resta a caricare), muto (risponde e non manda niente), un numero (404, 403…), «intoppo0» (per 27
 //       secondi dalla prima apertura il server tace, su ogni collegamento; poi è una diretta buona), «intoppo20» (va 20 secondi, tace per
 //       27, poi va)
@@ -55,7 +55,7 @@ export function guidata(q, s, u) {
   s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec()); });
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
-  const { d, at } = flusso(come === 'lento5' || come === 'lento8' ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : 'vivo.ts');
+  const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : 'vivo.ts');
   const vivo = come === 'vivo' || come.startsWith('intoppo'), chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
   const tace = () => prima && Date.now() >= prima && Date.now() < prima + 27000;
   let k = vivo ? Math.floor((ora - T0) / 500) % (at.length - 700) : 0;
