@@ -351,7 +351,7 @@ object Players {
             selector.setParameters(selector.buildUponParameters().setMaxVideoSize(cap.first, cap.second).setMaxVideoBitrate(maxQualityBitrate(quality, net)))
         }
         val p = ExoPlayer.Builder(ctx, renderers)
-            .setBandwidthMeter(if (preview) meter else FilmMeter(WifiWatch.CapMeter(meter))) // 4.0.0: tetto del Wi-Fi debole, senza ricaricare; 4.1.25: si contano i byte arrivati ([FilmMeter])
+            .setBandwidthMeter(if (preview) (if (live && Modo.now() != Modo.OFF && Fermo.now()) FilmMeter(meter) else meter) else FilmMeter(WifiWatch.CapMeter(meter))) // 4.0.0: tetto del Wi-Fi debole, senza ricaricare; 4.1.25: si contano i byte arrivati ([FilmMeter]); 4.1.27: anche nell'anteprima, che al 2° OK diventa lo schermo intero
             .setTrackSelector(selector)
             .setLoadControl(load)
             .setMediaSourceFactory(factory)

@@ -38,10 +38,17 @@ class UnavailTest {
 
     /** 4.1.25: la schermata «CANALE NON DISPONIBILE» c'è solo in diretta e solo per i messaggi che dicono che il canale non va */
     @Test fun schermataSoloPerIlCanaleCheNonVa() {
-        for (t in listOf(Unavail.MSG, Unavail.MSG + "\n(OK per riprovare)", GiveUp.FINAL_LIVE, "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale."))
+        for (t in listOf(Unavail.MSG, Unavail.MSG + "\n(OK per riprovare)", GiveUp.FINAL_LIVE))
             { assertTrue(t, Unavail.screen(true, t)); assertFalse("film e serie: resta il testo", Unavail.screen(false, t)) }
         for (t in listOf(GiveUp.FINAL_VOD, "Connessione assente.\nLa visione riprende da sola appena torna la rete.", "Indirizzo del canale non valido.", VpnGate.BLOCKED_MSG, NetPolicy.CLEAR_MSG, Film.text(40), "Canale non più disponibile: scegline un altro.", ""))
             assertFalse(t, Unavail.screen(true, t))
+    }
+
+    /** 4.1.27: finché l'app riprova da sola resta il riquadro di testo della 4.1.24; la schermata rossa solo quando si è fermata */
+    @Test fun mentreRiprovaDaSoloNienteSchermataRossa() {
+        assertFalse(Unavail.screen(true, "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale."))
+        assertFalse(Unavail.screen(true, "Canale non disponibile in questo momento.\nRiprovo da solo tra poco.")); assertFalse("la riga piccola", Unavail.screen(true, Vero.NOTE))
+        for (t in listOf(Unavail.MSG, GiveUp.FINAL_LIVE)) assertFalse("un messaggio finale non promette di riprovare", t.contains(Unavail.RETRYING, ignoreCase = true))
     }
 
     @Test fun consiglioInPiccoloSenzaRipetereIlTitolo() {

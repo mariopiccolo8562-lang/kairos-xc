@@ -22,4 +22,11 @@ class PvLendTest {
         assertEquals(listOf("c", "a", "b") to 0, PvLend.urls(listOf("a", "b"), "c"))
         assertEquals(listOf("c") to 0, PvLend.urls(emptyList(), "c"))
     }
+
+    /** 4.1.27: l'anteprima che si muove si allarga e basta, anche se per quel canale c'è un rimedio ricordato */
+    @Test fun lAnteprimaSiMuoveAdesso() {
+        assertTrue("fotogrammi nuovi dopo l'ultimo controllo", PvLend.moving(true, 12, 5_000)); assertTrue("controllo appena fatto", PvLend.moving(true, 0, 100))
+        assertFalse("ferma da due secondi", PvLend.moving(true, 0, 2_000)); assertFalse("un fotogramma solo, il primo", PvLend.moving(true, 1, -1)); assertFalse("mai mosso", PvLend.moving(true, 0, -1))
+        assertFalse("sta caricando", PvLend.moving(false, 30, 100))
+    }
 }

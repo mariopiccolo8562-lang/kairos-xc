@@ -11,8 +11,13 @@ import androidx.media3.exoplayer.ExoPlayer
  * Voce del pannello «x.unico»: «off» = come prima.
  */
 object PvLend {
-    /** un lettore in prestito: canale scelto [id], versione che sta andando [playId], indirizzo [url] */
-    class Loan(val player: ExoPlayer, val id: Long, val playId: Long, val url: String, val shown: () -> Boolean, val onEnd: () -> Unit)
+    /** un lettore in prestito: canale scelto [id], versione che sta andando [playId], indirizzo [url]. 4.1.27: [moving] = al 2° OK
+     *  l'immagine si stava muovendo ([PvLend.moving]); [bytes0] = byte già contati ([FilmMeter]) quando l'anteprima si è aperta */
+    class Loan(val player: ExoPlayer, val id: Long, val playId: Long, val url: String, val shown: () -> Boolean, val moving: Boolean, val bytes0: Long, val onEnd: () -> Unit)
+
+    /** 4.1.27: il video dell'anteprima si sta muovendo adesso? [fresh] = fotogrammi mostrati dopo l'ultimo controllo (uno al secondo);
+     *  [sinceMs] = da quanto un controllo non ne trova di nuovi (meno di 0 = mai trovati). Un fotogramma solo, il primo, non è movimento */
+    fun moving(playing: Boolean, fresh: Int, sinceMs: Long): Boolean = playing && (fresh >= 2 || sinceMs in 0..1_200L)
 
     private var loan: Loan? = null
 
