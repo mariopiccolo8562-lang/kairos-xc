@@ -419,6 +419,13 @@ class LiveActivity : BaseActivity() {
     private var pvRefAt = 0L
     /** da quando il riquadro non mostra video buono (0 = va): oltre [Riapri.PREVIEW_MAX_MS] si ferma */
     private var pvDownAt = 0L
+    /** 4.1.27: fotogrammi mostrati all'ultimo controllo e quando ne sono arrivati di nuovi (0 = mai): al 2° OK dicono se l'immagine si muove
+     *  ([PvLend.moving]); byte contati all'apertura; risposte «occupato» aspettate dopo un HLS scelto dall'app ([Fermo.slotHold]) */
+    private var pvN = 0
+    private var pvMoveAt = 0L
+    private var pvBytes0 = 0L
+    private var pvSlotN = 0
+    private fun pvFrames(): Int = player?.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: 0
     private fun pvMono(): Long = android.os.SystemClock.elapsedRealtime()
     private val pvRetryR = Runnable { pvOpen() }
     private val pvTick = object : Runnable { override fun run() { pvCheck(); App.main.postDelayed(this, 1_000) } }
@@ -436,6 +443,7 @@ class LiveActivity : BaseActivity() {
         val p = player ?: return
         if (previewId == 0L || grown || handoff || isFinishing || previewUrl.isEmpty()) return
         pvOpenAt = pvMono(); pvBufAt = 0L
+        pvN = 0; pvMoveAt = 0L; pvBytes0 = FilmMeter.bytes.get()
         Solid.alien = false
         p.setMediaItem(Players.item(previewUrl))
         p.prepare()
@@ -446,9 +454,12 @@ class LiveActivity : BaseActivity() {
     private fun pvCheck() {
         val p = player ?: return
         if (previewId == 0L || grown || handoff || pvWait) return
+        val n = pvFrames()
+        if (n - pvN >= 2) pvMoveAt = pvMono()
+        pvN = n
         if (p.isPlaying) {
             pvBufAt = 0L
-            if (++pvGood >= Modo.GOOD_SEC) { pvPlayed = true; pvFails = 0; pvRefN = 0; pvDownAt = 0L }
+            if (++pvGood >= Modo.GOOD_SEC) { pvPlayed = true; pvFails = 0; pvRefN = 0; pvDownAt = 0L; pvSlotN = 0 }
             return
         }
         pvGood = 0
@@ -459,16 +470,20 @@ class LiveActivity : BaseActivity() {
     }
 
     /** il flusso del riquadro si è chiuso, ha dato errore o è fermo: si riapre lo stesso indirizzo, oppure «Anteprima non disponibile».
-     *  [net] = guaio di rete; [refused] = rifiuto chiaro del server (401, 403) */
-    private fun pvFail(net: Boolean, refused: Boolean) {
+     *  [net] = guaio di rete; [refused] = rifiuto chiaro del server (401, 403); [busy] = occupato o vietato ([SLOT_BUSY]) */
+    private fun pvFail(net: Boolean, refused: Boolean, busy: Boolean = false) {
         val p = player ?: return
         if (previewId == 0L || grown || handoff || pvWait || isFinishing) return
-        pvFails++; pvGood = 0; pvBufAt = 0L
+        pvGood = 0; pvBufAt = 0L
         val now = pvMono()
-        if (refused) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
+        // 4.1.27: tornati dallo schermo intero dove l'app era passata all'HLS: la linea può risultare ancora in uso. Si aspetta, con delle
+        // pause, senza contare il tentativo né il rifiuto (come a schermo intero, [Fermo.slotHold])
+        val slot = busy && Modo.now() != Modo.OFF && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
+        if (!slot) pvFails++
+        if (refused && !slot) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
         if (pvDownAt == 0L) pvDownAt = now
         // il riquadro non insiste per sempre: dopo due minuti senza video si ferma con la sua scritta ([Riapri.previewOver])
-        val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails, net, now - pvOpenAt, pvRefN, now - pvRefAt)
+        val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (slot) Fermo.slotWait(++pvSlotN) else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails, net, now - pvOpenAt, pvRefN, now - pvRefAt)
         if (wait == Riapri.STOP) {
             pvQuiet()
             try { p.stop() } catch (_: Exception) {}
@@ -570,7 +585,8 @@ class LiveActivity : BaseActivity() {
                             // con «x.vero»: il TS chiuso dal server prima di mandare video è un guaio del server, si riprova ([Vero.early])
                             // (solo con la sorgente che si riattacca, [PvLend]: è lei che riconosce una pagina d'errore al posto del video)
                             val early = Vero.now() && PvLend.on() && !Players.isHls(previewUrl) && Vero.early(error.errorCode, Solid.alien)
-                            pvFail(Vero.network(error.errorCode) || early, error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED)
+                            val http = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) httpCode(error) else 0
+                            pvFail(Vero.network(error.errorCode) || early, refused = http in Vero.REFUSED, busy = http in SLOT_BUSY)
                         }
                     })
                 }
@@ -578,7 +594,7 @@ class LiveActivity : BaseActivity() {
                 previewUrl = url; previewShown = false
                 Solid.liveTs = if ((Remote.solid() || chosen) && PvLend.on() && !Players.isHls(url)) url else ""; Solid.joins = 0 // prima di aprire: la tolleranza vale già dall'anteprima
                 previewPlayId = if (url == full) id else light?.id ?: id
-                pvFails = 0; pvPlayed = false; pvGood = 0; pvRefN = 0; pvDownAt = 0L
+                pvFails = 0; pvPlayed = false; pvGood = 0; pvRefN = 0; pvDownAt = 0L; pvSlotN = 0
                 App.main.removeCallbacks(pvRetryR)
                 pvOpen()
                 App.main.removeCallbacks(pvTick)
@@ -667,9 +683,10 @@ class LiveActivity : BaseActivity() {
         if (!PvLend.ok(PvLend.on(), previewId != 0L && previewK == k, Remote.engine("live"), previewUrl, p.playbackState)) return false
         videoSeq++
         grown = true
+        val moving = PvLend.moving(p.isPlaying, pvFrames() - pvN, if (pvMoveAt > 0L) pvMono() - pvMoveAt else -1L) // 4.1.27: letto prima di fermare i controlli
         pvQuiet() // 4.1.24: da qui riapre lo schermo intero, non il riquadro
         Players.previewing = false
-        PvLend.lend(PvLend.Loan(p, id, previewPlayId, previewUrl, { previewShown }) {
+        PvLend.lend(PvLend.Loan(p, id, previewPlayId, previewUrl, { previewShown }, moving, pvBytes0) {
             // lo schermo intero ha il suo lettore o si è chiuso: quello dell'anteprima si libera (il pannello lo sa già da lì)
             previewId = 0
             previewUrl = ""

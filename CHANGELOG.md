@@ -1,5 +1,47 @@
 # Novità di Kairos XC
 
+## 4.1.27 — prova (26 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
+
+Due revisioni della 4.1.26 hanno trovato casi in cui i rimedi per l'immagine ferma potevano andare peggio della 4.1.24. Questa versione li
+chiude. La regola è una: mai peggio della 4.1.24. Niente di nuovo da vedere per il cliente. Tutto sta sotto la stessa voce `x.fermo` (con
+`off` resta la 4.1.25), tranne la schermata rossa, che non dipende da quella voce.
+
+1. **Il cambio di formato dopo 4 secondi resta, ma è una prova.** Se l'altro formato non va, per qualunque motivo (errore, 404, rifiuto,
+   muto, fermo), si torna subito all'indirizzo di partenza con i 10 secondi di sempre, prima di ogni altro rimedio: un canale che parte da
+   solo dopo 5-9 secondi si vede. L'altro formato ha circa 8 secondi per far vedere qualcosa, non 15. L'app si segna che su quel canale
+   l'altro formato non serve (tre giorni; sei ore se il server era occupato o il collegamento è caduto) e la volta dopo non ci riprova: lo
+   tiene per ultimo.
+2. **Un formato imparato che peggiora si lascia** (`FermoFmt.kt`): dopo due aperture di fila senza immagine (ferma all'inizio, 404, muta),
+   dopo tre aperture con meno di un minuto di immagine in cinque minuti, o dopo qualche rifiuto di fila per almeno 8 secondi (14 se il
+   canale è appena stato scelto). Prima erano 24 riaperture in dieci minuti. Si dimentica subito se la prova è chiara, altrimenti quando il
+   canale va con il formato di partenza. Niente avanti e indietro: al formato lasciato si torna solo se anche l'altro non mostra niente per
+   due aperture di fila, o dopo una pausa che si allunga (1, 5, 15 minuti).
+3. **Quando un rimedio ricordato si toglie, il conto dei rifiuti e dei tentativi riparte da zero**: con «Come MaxPlayer» l'indirizzo di
+   partenza si prova davvero prima di scrivere «Collegamento rifiutato».
+4. **Un solo stallo non insegna più niente per 14 giorni.** Se il canale non partiva e con l'altro formato va, in quel momento si resta lì,
+   ma lo si ricorda solo se succede di nuovo, almeno dieci minuti dopo. Un'immagine ferma guarita dal formato si ricorda subito, come prima.
+5. **Dall'anteprima**: se il video del riquadro si sta muovendo si allarga e basta, come nella 4.1.24, senza una seconda apertura. Il
+   rimedio ricordato si mette solo se il riquadro non si muove, oppure se poi l'immagine si ferma (e allora è il primo).
+6. **Linee con un solo collegamento**: dopo un canale che l'app aveva messo in HLS, per 40 secondi una risposta «occupato» (403, 458, 509)
+   sul canale dopo si aspetta, con pause da 2 a 5 secondi, invece di diventare «Collegamento rifiutato». Vale anche nell'anteprima.
+7. **La radio con la copertina che cambia ogni qualche secondo non è un'immagine ferma**: se non si sa quanti fotogrammi al secondo ha e
+   arrivano pochi dati, o i fotogrammi arrivano uno ogni tanto, valgono sempre i 10 secondi della 4.1.24.
+8. **Nessun vicolo cieco**: per provare l'altro formato conta che cosa si è visto con quello in uso, non con l'altro. Prima, tolto un HLS
+   ricordato, un TS che non partiva restava lì per sempre. E con «Come MirkoTeam» (senza `x.vero`), che dopo un errore gira da solo
+   l'indirizzo: se di là l'immagine resta ferma e il formato imparato fino a un attimo prima andava, si torna subito a quello. Prima si
+   restava sul formato fermo, peggio della 4.1.24.
+9. **La schermata rossa «CANALE NON DISPONIBILE» solo quando l'app si è fermata davvero.** Finché scrive «Riprovo da solo» c'è il riquadro
+   di testo della 4.1.24.
+
+In più: un canale che parte da un rimedio ricordato ha 10 secondi, non 4, prima che il rimedio si tolga (se no un canale lento a partire lo
+faceva dimenticare); e finiti i rimedi su un formato imparato si prova quello di partenza prima di riposarsi un minuto.
+
+**Limiti**: la prima volta, su un canale lento a partire e senza l'altro formato, la prova costa una decina di secondi in più (una ventina se
+l'altro formato resta muto); poi il canale è segnato. Un formato imparato che cade ogni meno di un minuto, con l'altro fermo del tutto, si
+vede un po' meno che nella 4.1.26, perché ogni tanto si riprova l'altro; con «Come MaxPlayer» o con `x.vero` nella 4.1.24 quel canale non si
+vedeva per niente. Le regole sono provate con le prove automatiche e con una simulazione delle riaperture; il comportamento con un decoder
+vero, con le linee da un solo collegamento e con le radio va guardato su una TV vera prima di darla a tutti.
+
 ## 4.1.26 — prova, solo per le TV scelte dal titolare (22 dicembre 2026; il titolare: «Trova la causa, sistema tutto una volta per sempre»)
 
 Il titolare ha mandato un video e una foto di clienti (nel video una Fire TV Stick 4K): il canale si apre, si vede un'immagine sola,

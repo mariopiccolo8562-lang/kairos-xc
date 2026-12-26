@@ -23,7 +23,7 @@ def nap(): return len(re.findall(r'^APRE ',log(),re.M))
 def aperti(): # collegamenti TS aperti adesso verso il server finto
     v=re.findall(r'^COLLEGATI (\d+)',log(),re.M); return int(v[-1]) if v else 0
 def memoria(): # i rimedi ricordati per canale, com'è scritto sul disco dell'app
-    t=sh(f'cat /data/data/{P}/shared_prefs/*.xml').replace('&quot;','"'); m=re.search(r'name="fermoMemo">([^<]*)<',t); return m[1] if m else ''
+    t=sh(f'cat /data/data/{P}/shared_prefs/*.xml').replace('&quot;','"'); return ' '.join(x for x in re.findall(r'name="fermo\w*">([^<]*)<',t))
 # --- l'immagine: si guarda lo schermo grezzo in 48x27 punti; una differenza fra due momenti a più di un secondo = il video si muove
 ZONA=(0.2,0.12,0.8,0.62)
 def foto(z=ZONA):

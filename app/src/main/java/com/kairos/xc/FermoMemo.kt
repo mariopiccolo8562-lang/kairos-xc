@@ -8,6 +8,12 @@ import org.json.JSONObject
  * lì, senza rivedere l'immagine ferma. Un rimedio ancora in uso non scade ([touch]). Passati quei giorni senza guardare il canale, lo si
  * riprova com'è di serie; se si ferma ancora si impara di nuovo. VLC non si ricorda. Al massimo [MAX] canali, i più recenti.
  * Chiave = canale (la «k» della voce dell'elenco, come [UhdMemo]). Logica pura in [get], [mark], [drop] e [stale] (FermoTest).
+ *
+ * 4.1.27: accanto ai rimedi ci sono gli appunti ([noted], [write], [useless], [sure]), uno per canale e ognuno con la sua scadenza:
+ *  - «no-hls», «no-ts»: quell'altro formato è stato provato e lì non serve ([NO_MS]); «busy-hls», «busy-ts»: il server ha detto occupato
+ *    o vietato, o il collegamento è caduto, che non è una prova ([BUSY_MS]). Finché l'appunto vale il canale non cambia formato dopo 4 secondi;
+ *  - «once-hls», «once-ts»: il canale non partiva e con quel formato è andato, ma una volta sola. Può essere stato un attimo del server: il
+ *    rimedio si ricorda solo se succede di nuovo, almeno [GAP_MS] dopo.
  */
 object FermoMemo {
     const val KEEP_MS = 14 * 24 * 3_600_000L
@@ -37,21 +43,76 @@ object FermoMemo {
         return v.first == step && now - v.second >= TOUCH_MS
     }
 
-    /* ---- sul disco ([Store.fermoMemo]: JSON { chiave: "rimedio|quando" }) ---- */
-    private fun load(): Map<String, Pair<String, Long>> = try {
-        val o = JSONObject(Store.fermoMemo)
+    /* ---- 4.1.27: gli appunti ---- */
+    const val NO_MS = 3 * 24 * 3_600_000L
+    const val BUSY_MS = 6 * 3_600_000L
+    /** due guai più vicini di così sono lo stesso guaio */
+    const val GAP_MS = 10 * 60_000L
+    /** quanto vale un appunto; 0 = nome che non c'è (più) */
+    fun life(note: String): Long = when (note) { "no-hls", "no-ts" -> NO_MS; "busy-hls", "busy-ts" -> BUSY_MS; "once-hls", "once-ts" -> KEEP_MS; else -> 0L }
+
+    fun noted(notes: Map<String, Pair<String, Long>>, key: String, now: Long): String? {
+        val v = notes[key] ?: return null
+        return if (key.isNotEmpty() && now - v.second in 0 until life(v.first)) v.first else null
+    }
+    /** nuova mappa con l'appunto [note] scritto adesso per [key], senza quelli scaduti, al massimo [MAX] */
+    fun write(notes: Map<String, Pair<String, Long>>, key: String, note: String, now: Long): Map<String, Pair<String, Long>> {
+        if (key.isEmpty() || life(note) == 0L) return notes
+        return (notes.filter { it.key != key && now - it.value.second in 0 until life(it.value.first) } + (key to (note to now)))
+            .entries.sortedByDescending { it.value.second }.take(MAX).associate { it.key to it.value }
+    }
+    /** l'appunto [note] dice che qui l'altro formato (HLS se [hls]) non serve? */
+    fun useless(note: String?, hls: Boolean): Boolean { val f = if (hls) "hls" else "ts"; return note == "no-$f" || note == "busy-$f" }
+    private fun once(step: String): String = when (step) { Fermo.FMT_HLS -> "once-hls"; Fermo.FMT_TS -> "once-ts"; else -> "" }
+    /** il formato [step] aveva già fatto partire questo canale un'altra volta, non pochi minuti fa: adesso è una conferma */
+    fun sure(notes: Map<String, Pair<String, Long>>, key: String, step: String, now: Long): Boolean {
+        val n = once(step)
+        return n.isNotEmpty() && noted(notes, key, now) == n && now - notes.getValue(key).second >= GAP_MS
+    }
+
+    /* ---- sul disco ([Store.fermoMemo]: JSON { chiave: "rimedio|quando" }; gli appunti in [Store.fermoNotes], fatti uguali) ---- */
+    private fun load(): Map<String, Pair<String, Long>> = read(Store.fermoMemo)
+    private fun read(json: String): Map<String, Pair<String, Long>> = try {
+        val o = JSONObject(json)
         val m = HashMap<String, Pair<String, Long>>()
         for (k in o.keys()) { val v = o.optString(k); val i = v.lastIndexOf('|'); if (i > 0) m[k] = v.substring(0, i) to (v.substring(i + 1).toLongOrNull() ?: 0L) }
         m
     } catch (_: Exception) { emptyMap() }
 
-    private fun save(m: Map<String, Pair<String, Long>>) {
-        try { val o = JSONObject(); for ((k, v) in m) o.put(k, v.first + "|" + v.second); Store.fermoMemo = o.toString() } catch (_: Exception) {}
-    }
+    private fun json(m: Map<String, Pair<String, Long>>): String { val o = JSONObject(); for ((k, v) in m) o.put(k, v.first + "|" + v.second); return o.toString() }
+    private fun save(m: Map<String, Pair<String, Long>>) { try { Store.fermoMemo = json(m) } catch (_: Exception) {} }
+    private fun saveNotes(m: Map<String, Pair<String, Long>>) { try { Store.fermoNotes = json(m) } catch (_: Exception) {} }
 
     fun of(key: String): String? = if (key.isEmpty()) null else get(load(), key, System.currentTimeMillis())
-    fun remember(key: String, step: String) { if (key.isEmpty() || step !in STEPS) return; save(mark(load(), key, step, System.currentTimeMillis())) }
-    fun forget(key: String) { if (key.isEmpty()) return; val m = load(); if (m.containsKey(key)) save(drop(m, key)) }
+    /** il rimedio [step] funziona su [key]: si ricorda. Se è un formato l'appunto del canale non serve più */
+    fun remember(key: String, step: String) {
+        if (key.isEmpty() || step !in STEPS) return
+        save(mark(load(), key, step, System.currentTimeMillis()))
+        if (Fermo.base(step) == Fermo.FMT) { val n = read(Store.fermoNotes); if (n.containsKey(key)) saveNotes(drop(n, key)) }
+    }
+    /** il rimedio di [key] non è più vero: via, e con lui l'appunto «una volta ha funzionato» */
+    fun forget(key: String) {
+        if (key.isEmpty()) return
+        val m = load(); if (m.containsKey(key)) save(drop(m, key))
+        val n = read(Store.fermoNotes); if (n[key]?.first?.startsWith("once-") == true) saveNotes(drop(n, key))
+    }
+    /** l'altro formato qui non è servito ([Fermo.note]) */
+    fun note(key: String, note: String) { if (key.isEmpty() || life(note) == 0L) return; saveNotes(write(read(Store.fermoNotes), key, note, System.currentTimeMillis())) }
+    fun uselessNow(key: String, hls: Boolean): Boolean = key.isNotEmpty() && useless(noted(read(Store.fermoNotes), key, System.currentTimeMillis()), hls)
+    /**
+     * Il canale non partiva e con il formato [step] va. true = si può ricordare (lo si ricordava già, oppure è la seconda volta). Altrimenti si
+     * scrive l'appunto e si aspetta una conferma; quello di pochi minuti fa resta com'è, se no la conferma non arriverebbe mai
+     */
+    fun confirmed(key: String, step: String): Boolean {
+        val n = once(step)
+        if (key.isEmpty() || n.isEmpty()) return false
+        val now = System.currentTimeMillis()
+        if (get(load(), key, now) == step) return true
+        val notes = read(Store.fermoNotes)
+        if (sure(notes, key, step, now)) return true
+        if (noted(notes, key, now) != n) saveNotes(write(notes, key, n, now))
+        return false
+    }
     /** il rimedio ricordato è stato usato e l'immagine va: non deve scadere mentre serve */
     fun touch(key: String, step: String) {
         if (key.isEmpty() || step !in STEPS) return

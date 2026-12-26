@@ -297,6 +297,10 @@ object Store {
     var fermoMemo: String
         get() = p.getString("fermoMemo", "{}") ?: "{}"
         set(v) = p.edit().putString("fermoMemo", v).apply()
+    /** 4.1.27: appunti per canale ([FermoMemo.noted]): l'altro formato lì non serve, oppure ha funzionato una volta sola */
+    var fermoNotes: String
+        get() = p.getString("fermoNotes", "{}") ?: "{}"
+        set(v) = p.edit().putString("fermoNotes", v).apply()
     /** 4.0.6: canale che ha fatto piantare l'app (Unavail): chiave, nome, quando, e se il messaggio va ancora mostrato */
     val unavKey: String get() = p.getString("unavK", "") ?: ""
     val unavName: String get() = p.getString("unavN", "") ?: ""

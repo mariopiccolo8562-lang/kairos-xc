@@ -728,6 +728,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun adopt(l: PvLend.Loan) {
         val p = l.player
         adopted = true
+        fermoBytes0 = l.bytes0 // 4.1.27: i byte di questa apertura si contano da quando è partita l'anteprima ([fermoLean])
         startCushionArmed = false // il canale va già: niente pausa per fare scorta
         p.addListener(listener)
         p.addAnalyticsListener(analytics)
@@ -871,7 +872,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
         override fun onRenderedFirstFrame() {
             chanShown = true
-            if (live) modeShown = true // 4.1.26: da qui il canale «si è visto»
+            if (live) { modeShown = true; fermoShown.add(fmt) } // 4.1.26: da qui il canale «si è visto» (4.1.27: e con quale formato)
             Players.openEnd() // 4.1.24: canale aperto, la guida TV può chiedere al fornitore
             if (ttff < 0 && startAt > 0) ttff = mono() - startAt
             if (live) resFlash(6_000) // canale aperto: risoluzione e FPS per qualche secondo
@@ -1005,7 +1006,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 // con «x.vero»: il TS chiuso dal server prima di mandare video non è «un formato che la TV non sa leggere» ([Vero.early])
                 val early = vero && fmt == "ts" && !firstReady && Vero.early(code, Solid.alien)
                 modeFail("error", name, net = Vero.network(code) || early, refused = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in Vero.REFUSED,
-                    busy = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY)
+                    busy = code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) in SLOT_BUSY,
+                    http = if (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) httpCode(error) else 0)
                 return
             }
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
@@ -1335,10 +1337,38 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var goodN0 = 0
     private var goodD0 = 0
     private var goodAt = 0L
+    /* 4.1.27 (dopo due revisioni; diventa l'aggiornamento per tutti: mai peggio della 4.1.24) */
+    /** il formato scelto dall'app va ancora bene? ([FermoFmt]); secondi di immagine in movimento dati da questa apertura */
+    private val fermoFmt = FermoFmt()
+    private var fermoMoveSec = 0
+    /** gli stessi secondi, dell'ultima apertura finita con il formato ricordato o imparato ([FermoFmt.home]) */
+    private var fermoBaseSec = 0
+    /** formati («ts», «hls») con cui il canale scelto ha già mostrato qualcosa: la domanda di [Fermo.flip] vale per il formato in uso */
+    private val fermoShown = HashSet<String>()
+    /** qui l'altro formato non serve (provato adesso, o appunto di [FermoMemo]): niente cambio dopo 4 secondi, nella scala è l'ultimo */
+    private var fermoUseless = false
+    /** rimedio ricordato e non messo, perché l'anteprima allargata si stava già muovendo: è il primo se poi l'immagine si ferma */
+    private var fermoPend = ""
+    /** il formato ricordato è stato lasciato: si dimentica quando il canale va con quello di partenza (se non va neanche così resta vero) */
+    private var fermoForget = false
+    /** in onda c'è un HLS scelto dall'app (e su quale canale): finché riceve dati si segna l'ora ([FermoFmt.hlsAt]); risposte «occupato»
+     *  aspettate di fila */
+    private var appHls = false
+    private var appHlsId = 0L
+    private var fermoSlotN = 0
+    /** canale che manda un'immagine ogni tanto ([Fermo.lean], [Fermo.slow]): quante volte si è visto; byte all'apertura; quando il video è
+     *  partito, con i byte e il punto di quel momento */
+    private var fermoTicks = 0
+    private var fermoBytes0 = 0L
+    private var fermoPlayAt = 0L
+    private var fermoPlayB = 0L
+    private var fermoPlayPos = 0L
 
     /** una volta al secondo: si guarda e basta; si riapre solo dopo un'attesa lunga */
     private fun checkMode() {
         val p = player ?: return
+        // 4.1.27: l'HLS scelto dall'app sta ricevendo dati (anche in pausa): per il fornitore la linea è in uso ([Fermo.slotHold])
+        if (appHls && !modeWait && p.playbackState != Player.STATE_IDLE && FilmMeter.bytes.get() > fermoBytes0) { FermoFmt.hlsAt = mono(); FermoFmt.hlsId = appHlsId }
         if (blocked || kicked || gaveUp || modeWait || startAt == 0L || !p.playWhenReady) { modeFrozen = 0; modeGood = 0; fermoBlind = 0; return }
         if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) return
         val now = mono()
@@ -1350,6 +1380,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val still = fps > 0f && fps <= 5f // immagini fisse
         val radio = p.playbackState == Player.STATE_READY && hasVideoTrack() == false
         val moving = p.isPlaying && pos != modePos && (n != modeN || still || radio)
+        val arrived = FilmMeter.bytes.get()
+        if (fermo) {
+            if (modeN >= 0 && n > modeN && Fermo.tick(modeFrozen, n - modeN)) fermoTicks++ // 4.1.27: radio con la copertina, che cambia ogni qualche secondo
+            if (moving) fermoMoveSec++
+            if (fermoPlayAt == 0L && p.isPlaying) { fermoPlayAt = now; fermoPlayB = arrived; fermoPlayPos = pos }
+        }
         modeFrozen = if (p.isPlaying && pos != modePos && n == modeN && !still && !radio) modeFrozen + 1 else 0
         // 4.1.26, prove per la causa ([Fermo.proof]): dati dati al decoder e fotogrammi buttati, da quando l'immagine si è fermata
         val q = c?.queuedInputBufferCount ?: 0
@@ -1357,17 +1393,19 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (fermoN0 < 0) fermoN0 = if (loan != null) n else 0 // il lettore dell'anteprima ha già mostrato i suoi fotogrammi
         if (modeFrozen == 1) { frzQ0 = modeQ; frzD0 = modeD }
         modeQ = q; modeD = dr
-        if (radio && p.isPlaying) modeShown = true
+        if (radio && p.isPlaying) { modeShown = true; fermoShown.add(fmt) }
         modeN = n; modePos = pos
         if (moving) {
             if (modeGood == 0) { goodN0 = n; goodD0 = dr; goodAt = now }
             if (++modeGood >= Modo.GOOD_SEC) {
                 modePlayed = true; modeFails = 0; refuseN = 0; ritorno.good(row?.l("_id") ?: 0L)
+                if (fermo) { fermoFmt.good(modeGood, fermoMoved()); fermoSlotN = 0 }
                 // 4.1.26: l'immagine va davvero: l'episodio è finito ([fermoGood]); se la decodifica software in prova va a scatti si è già riaperto
                 if (fermo && !still && !radio && fermoGood(n - goodN0, dr - goodD0, now - goodAt, fps)) return
             }
         } else modeGood = 0
-        val wait = Modo.waitMs(fmt)
+        // 4.1.27: l'altro formato provato dopo pochi secondi ha poco tempo per far vedere qualcosa, poi si torna a quello di partenza ([Fermo.tryMs])
+        val wait = if (fermo && Fermo.quickTry(fermoTry, fermoDone, fermoSteps)) minOf(Modo.waitMs(fmt), Fermo.tryMs(modeStartMs())) else Modo.waitMs(fmt)
         val got = p.bufferedPosition
         if (got != modeBuf || modeBufAt == 0L) { modeBuf = got; modeBufAt = now }
         val stuck = if (p.playbackState == Player.STATE_BUFFERING && bufferingSince > 0L) now - bufferingSince else 0L
@@ -1377,13 +1415,17 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // primo fotogramma intero resta fermo anche 7-9 secondi a ogni apertura, e non è fermo
         // (il titolare, 22 dicembre: «10 secondi sono tanti, il cliente cambia prima»): canale appena aperto, mai andato per dieci secondi,
         // fermo ai primi fotogrammi e con l'altro formato a disposizione: bastano [Fermo.FIRST_SEC] secondi, poi si cambia formato
-        val quick = fermo && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && urls.size > 1 && Fermo.atStart((n - fermoN0).coerceAtLeast(0))
-        val sec = if (!fermo) Modo.FREEZE_SEC else if (quick) Fermo.first(dr > frzD0)
-            else Fermo.sec((fermoHits > 0 || fermoRestUntil != 0L) && !(fermoTry == Fermo.SAME && Fermo.atStart((n - fermoN0).coerceAtLeast(0))), dr > frzD0)
+        // 4.1.27: non dove l'altro formato non è servito o è già stato lasciato (lì nella scala è l'ultimo), e non quando si è partiti da un rimedio
+        // ricordato (lì valgono i 10 secondi, se no un canale che parte piano lo farebbe dimenticare); sì se il rimedio ricordato aspetta il suo turno ([fermoPend])
+        val quick = fermo && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && Fermo.atStart((n - fermoN0).coerceAtLeast(0)) &&
+            (fermoPend.isNotEmpty() || (fermoBase.isEmpty() && urls.size > 1 && !fermoUseless && fermoSkip != Fermo.FMT && fermoFmt.left == 0))
+        // 4.1.27: fotogrammi al secondo non noti e un'immagine ogni tanto = radio con la copertina, non un'immagine ferma: sempre 10 secondi
+        val slow = fermo && fps <= 0f && (Fermo.slow(fermoTicks) || fermoLean(p, now, arrived))
+        val sec = if (!fermo) Modo.FREEZE_SEC else if (quick) Fermo.first(dr > frzD0, slow)
+            else Fermo.sec((fermoHits > 0 || fermoRestUntil != 0L) && !(fermoTry == Fermo.SAME && Fermo.atStart((n - fermoN0).coerceAtLeast(0))), dr > frzD0, slow)
         // 4.1.26: lettura semplice scelta dall'app (gradino in prova o rimedio ricordato per il canale): il video è stato riconosciuto ma
         // non arriva nessuna immagine. Certi canali hanno bisogno della lettura speciale per partire: tocca alla scala, che la rimette.
         // Si contano solo i secondi in cui i dati arrivano: un server che tace non c'entra con la lettura (il lettore dell'anteprima non li conta: lì vale il tempo)
-        val arrived = FilmMeter.bytes.get()
         val fed = loan != null || arrived > fermoBytes
         fermoBytes = arrived
         val blind = fermo && tsPlain == true && fmt == "ts" && !chanShown && p.playbackState == Player.STATE_BUFFERING && hasVideoTrack() == true
@@ -1425,6 +1467,14 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** 4.1.26: scorta chiesta prima di partire con il profilo in uso (la stessa di [checkDrainStart]) */
     private fun modeStartMs(): Int = (if (Modo.ownBuf(mode, Remote.player("p.buffer", "mt"), Remote.startSec())) Modo.buf(mode, App.tiny) else Players.buf(true, playerCls)).start
 
+    /** 4.1.27: questa apertura riceve troppo poco per essere una TV ([Fermo.lean])? Per il TS conta l'orologio, da quando il video è partito;
+     *  l'HLS arriva a pezzi, e conta quanti secondi di video ci sono dentro (con il lettore dell'anteprima i pezzi di prima non si sanno: no) */
+    private fun fermoLean(p: ExoPlayer, now: Long, arrived: Long): Boolean = when {
+        fermoPlayAt == 0L -> false
+        fmt == "hls" -> loan == null && Fermo.lean(arrived - fermoBytes0, p.bufferedPosition - fermoPlayPos, arrived - fermoBytes0)
+        else -> Fermo.lean(arrived - fermoPlayB, now - fermoPlayAt, arrived - fermoBytes0)
+    }
+
     /** 4.1.26: coda del motivo di un'immagine ferma, con i contatori del decoder ([Fermo.proof]). [q], [dr] = dati al decoder e fotogrammi buttati adesso */
     private fun fermoProof(q: Int, dr: Int): String {
         val j = Solid.joins
@@ -1436,23 +1486,32 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** il canale è fermo o ha dato errore: si riapre, con le attese del profilo. Il messaggio solo se il video non è mai partito.
      *  4.1.24: la regola è in [Riapri] (la stessa del riquadro dell'anteprima). Con «x.vero»: stesso indirizzo, per un guaio di rete
      *  ([net]) non ci si ferma mai, e il messaggio finale c'è solo se il server rifiuta di continuo ([refused]: 401, 403) */
-    private fun modeFail(kind: String, why: String, net: Boolean = kind != "freeze", refused: Boolean = false, busy: Boolean = false) {
+    private fun modeFail(kind: String, why: String, net: Boolean = kind != "freeze", refused: Boolean = false, busy: Boolean = false, http: Int = 0) {
         if (blocked || kicked || gaveUp || modeWait || isFinishing) return
         if (drainBack(why, quiet = kind != "error")) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
+        // 4.1.27: linee con un solo collegamento: un HLS scelto dall'app, lasciato da poco, può risultare ancora «in uso»
+        val slot = fermo && busy && Fermo.slotHold(mono(), FermoFmt.hlsAt)
+        if (slot && fermoHold(why)) return
         // 4.1.26 ([Fermo]): il gradino in prova (o il rimedio ricordato) che non è servito si toglie subito ([fermoFailed]). Tocca alla scala
         // dei rimedi, non alla riapertura di prima, se l'immagine è ferma oppure se il gradino in prova si è rotto per colpa sua (un errore
         // che non è di rete: decoder, formato; oppure l'altro formato che il server non ha). Un guaio di rete non c'entra con il gradino
-        val stepBroke = fermo && fermoFailed(kind, net, busy || refused)
+        val tried = fermo && Fermo.quickTry(fermoTry, fermoDone, fermoSteps) // 4.1.27: era in prova l'altro formato, dopo pochi secondi
+        if (fermo && fermoOnBase()) fermoBaseSec = fermoMoveSec
+        val stepBroke = fermo && fermoFailed(kind, net, busy || refused, http)
         // il rimedio ricordato è appena stato tolto (qui o da [fermoSoftBad]): questa riapertura è il canale com'è di serie, da solo
         val dropped = fermoDropped; fermoDropped = false
         val ladder = fermo && (kind == "freeze" || stepBroke)
         // nelle righe del pannello resta in testa il motivo dell'immagine ferma che ha fatto partire la scala, poi quello di adesso
         val cause = if (ladder && kind != "freeze" && fermoWhy.isNotEmpty()) fermoWhy.substringBefore(" · ") + " · poi: $why" else why
-        modeFails++
+        // 4.1.27: il rimedio ricordato è appena stato tolto: i tentativi e i rifiuti contati fin qui erano suoi. L'indirizzo di partenza ha i
+        // tentativi suoi, prima di qualunque messaggio (una volta per canale scelto: se nessuno dei due va, il conto non ricomincia ogni volta)
+        if (dropped && fermoFmt.left <= 1) modeFails = 0
+        if (!tried || modeFails == 0) modeFails++ // (4.1.27: la prova dell'altro formato non toglie un tentativo all'indirizzo di partenza)
         modeFrozen = 0; modeGood = 0; modeN = -1
         if (kind != "error") { stallsHour.add(mono()); lastStallAt = mono() }
         val now = mono()
-        if (refused) { if (refuseN++ == 0) refuseAt = now } else refuseN = 0
+        // (4.1.27: un rifiuto dato all'altro formato, appena tolto, non conta contro l'indirizzo di partenza)
+        if (refused && !dropped && !stepBroke) { if (refuseN++ == 0) refuseAt = now } else refuseN = 0
         // 4.1.26: un canale già visto non si ferma più con il messaggio ([Riapri.next], «shown»)
         val shown = fermo && modeShown
         var wait = Riapri.next(mode, vero, modePlayed, modeFails, net, now - startAt, refuseN, now - refuseAt, shown)
@@ -1471,7 +1530,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         diario.reopened(why)
         if (kind != "error" && modeLighter(why)) return
         // 4.1.26: il gradino della scala ([fermoStep]): il primo è la riapertura di prima, i successivi cambiano una cosa; null = finiti
-        val rung = if (ladder) fermoStep(cause, dropped) else null
+        var rung = if (ladder) fermoStep(cause, dropped) else null
+        // 4.1.27: rimedi finiti e in onda c'è ancora il formato scelto dall'app: prima di riposarsi si prova quello di partenza (una volta sola)
+        if (ladder && rung == null && fermoMoved() && fermoFmt.left == 0) {
+            fermoLeave(forget = false); fermoDropped = false
+            modeFails = 1; refuseN = 0
+            rung = fermoStep(cause, true)
+        }
         if (rung == Fermo.VLC) return // canale mai visto passato a VLC: da qui tocca a lui ([freezeToVlc])
         var rested = false
         if (ladder && rung == null) {
@@ -1498,10 +1563,16 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // un canale che non è mai partito prova l'altro formato: subito se si apre ma non arriva niente (ha già aspettato), ogni due
         // tentativi per un errore di formato. Non per un server che rifiuta o è occupato: lì cambiare formato non serve ([Fermo.flip]).
         // Se poi con l'altro formato il canale va, se lo ricorda ([fermoGood])
-        if (fermo && rung == null && !rested && !fermoTrying() && !dropped && urlIdx == was && urls.size > 1 &&
-            Fermo.flip(modeShown, kind == "stall", net, refused || busy, modeFails)) { urlIdx = (urlIdx + 1) % urls.size; fermoFlipped = true }
+        // 4.1.27: conta che cosa si è visto con il formato in uso, non con l'altro; e a un formato già lasciato si torna solo se anche quello di
+        // partenza non mostra niente, o dopo una pausa ([FermoFmt]): niente avanti e indietro
+        if (fermo && rung == null && !rested && !fermoTrying() && !dropped && urlIdx == was && urls.size > 1 && !refused && !busy && fermoFmt.backOk(now) &&
+            (Fermo.flip(fmt in fermoShown, kind == "stall", net, false, modeFails, fermoUseless) || (fermoFmt.goBack() && !fermoMoved()))) {
+            urlIdx = (urlIdx + 1) % urls.size
+            fermoFlipped = urlIdx != fermoStartIdx
+            if (fermoFlipped) fermoFmt.back(now)
+        }
         // al pannello le prime riaperture di fila, non una riga ogni due secondi (4.1.26: i gradini della scala solo nel primo giro, con le prove)
-        if (rung != null) { if (!fermoRowsDone) event(kind, Fermo.label(if (rung == Fermo.SAME) rung else fermoTry) + " (${Modo.label(mode)})", "applicato", cause) }
+        if (rung != null) { if (!fermoRowsDone) event(kind, Fermo.label(if (rung == Fermo.SAME) rung else fermoTry.ifEmpty { fermoBase }) + " (${Modo.label(mode)})", "applicato", cause) }
         else if (!rested && modeFails <= 3) event(kind, (if (urlIdx != was) "riaperto con l'altro formato" else "riaperto lo stesso canale") + " (${Modo.label(mode)})", "applicato", cause)
         if (rung == null) fermoTell(kind, cause, net) // con un gradino appena messo in prova è presto per dire «non risolto»
         bufferingSince = 0L
@@ -1517,7 +1588,34 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(retryR)
         // dopo un'immagine ferma mai prima di [Fermo.MIN_WAIT_MS]; un gradino della scala riparte presto, il resto con le attese del profilo,
         // più lunghe se il canale già visto continua a dare un guaio per cui prima ci si sarebbe fermati ([Fermo.waitMs])
-        App.main.postDelayed(retryR, if (fermo) Fermo.waitMs(wait, kind == "freeze", rung != null || rested, shown && (!net || (!vero && !modePlayed)), modeFails) else wait)
+        val pause = if (fermo) Fermo.waitMs(wait, kind == "freeze", rung != null || rested, shown && (!net || (!vero && !modePlayed)), modeFails) else wait
+        // 4.1.27: mentre la linea risulta occupata dal nostro HLS non si bussa ogni secondo
+        App.main.postDelayed(retryR, if (slot) maxOf(pause, Fermo.slotWait(++fermoSlotN)) else pause)
+    }
+
+    /**
+     * 4.1.27: il server ha detto «occupato» o «vietato» ([Fermo.slotHold]) e può essere ancora l'HLS che l'app aveva scelto sul canale di
+     * prima: con un solo collegamento certi fornitori lo contano per una trentina di secondi. Si aspetta e si riprova lo stesso indirizzo, con
+     * delle pause, senza contare il tentativo: niente rimedi, niente «Collegamento rifiutato». Passato quel tempo valgono le regole di sempre.
+     * Torna false (e allora si va avanti come sempre) se in prova c'è l'altro formato, oppure se l'HLS era di questo stesso canale e in onda
+     * c'è ancora il formato scelto dall'app (lì decide [FermoFmt]) o i due formati si alternano già da soli («Come MirkoTeam» senza «x.vero»)
+     */
+    private fun fermoHold(why: String): Boolean {
+        val mine = FermoFmt.hlsId == curId // l'HLS era di questo stesso canale
+        if (Fermo.base(fermoTry) == Fermo.FMT || (mine && (fermoMoved() || (mode == Modo.MIRKO && !vero && fermoTry != Fermo.SAME)))) return false
+        fermoSlotN++
+        modeFrozen = 0; modeGood = 0; modeN = -1
+        refuseN = 0
+        diario.reopened(why)
+        if (fermoSlotN == 1) event("error", "riaperto lo stesso canale (${Modo.label(mode)})", "applicato", why)
+        bufferingSince = 0L
+        modeWait = true
+        showSpin()
+        try { player?.stop() } catch (_: Exception) {}
+        if (Vero.note(fermoSlotN)) notice(Vero.NOTE, 4_500)
+        App.main.removeCallbacks(retryR)
+        App.main.postDelayed(retryR, Fermo.slotWait(fermoSlotN))
+        return true
     }
 
     /* ---------------- 4.1.26 «Immagine ferma: rimedi veri» ([Fermo]) ---------------- */
@@ -1548,6 +1646,24 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      *  canale scelto (la versione del canale, o il suo video, possono non essere più quelli di quando è servita) */
     private fun fermoSoftProbe(): Boolean = fermoTry == Fermo.SOFT || (fermoBase == Fermo.SOFT && !fermoTouched)
 
+    /** 4.1.27: in onda c'è il formato del rimedio in uso ([fermoBase])? (il profilo o un server di riserva possono aver spostato l'indirizzo) */
+    private fun fermoOnBase(): Boolean = Fermo.base(fermoBase) == Fermo.FMT &&
+        urls.getOrNull(urlIdx)?.let { Players.isHls(it, forceHls) } == (fermoBase == Fermo.FMT_HLS)
+
+    /** 4.1.27: in onda c'è un formato scelto dall'app: ricordato o imparato, oppure messo perché il canale non partiva ([Fermo.flip]) */
+    private fun fermoMoved(): Boolean = fermoOnBase() || (fermoBase.isEmpty() && fermoFlipped && urlIdx != fermoStartIdx)
+
+    /** 4.1.27: il profilo è uscito dal formato imparato, che andava, e qui l'immagine resta ferma: si torna a quello ([FermoFmt.home]) */
+    private fun fermoHome(): Boolean {
+        if (Fermo.base(fermoBase) != Fermo.FMT || fermoOnBase() || urls.size < 2 || !FermoFmt.home(fermoBaseSec, fermoMoveSec)) return false
+        if (fermoTrying()) fermoRevert(fermoTry)
+        fermoTry = ""; fermoBaseSec = 0
+        fermoFmt.homeBack(mono())
+        urlIdx = (urlIdx + 1) % urls.size
+        fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0
+        return true
+    }
+
     /** ci sono ancora gradini da provare in questo giro? Un giro non ancora cominciato ne ha sempre almeno uno */
     private fun fermoMore(): Boolean = fermoSteps.isEmpty() || Fermo.next(fermoDone, fermoSteps) != null
 
@@ -1557,11 +1673,18 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * quello ricordato che non è servito. Se l'immagine si è fermata appena aperto il canale si comincia dall'altro formato ([Fermo.steps]).
      */
     private fun fermoStep(why: String, plainFirst: Boolean = false): String? {
+        // 4.1.27: l'anteprima allargata si muoveva e il rimedio ricordato era rimasto da parte: adesso l'immagine si è fermata, tocca a lui.
+        // Da qui è come se il canale fosse partito con quello ([fermoOpen])
+        if (fermoPend.isNotEmpty()) {
+            val m = fermoPend; fermoPend = ""
+            if (fermoBase.isEmpty() && fermoTake(m)) { if (fermoWhy.isEmpty()) fermoWhy = why; return Fermo.base(m) }
+        }
+        if (fermoHome()) { if (fermoWhy.isEmpty()) fermoWhy = why; return Fermo.FMT }
         if (fermoSteps.isEmpty()) {
             // subito l'altro formato solo se il canale si è fermato appena aperto e da quando è stato scelto non è mai andato per dieci
             // secondi; e non se si è appena tolto il rimedio ricordato ([plainFirst]): allora prima il canale com'è di serie, da solo
             fermoSteps = Fermo.steps(Fermo.atStart(fermoFrames) && !modePlayed && !plainFirst, fermoTs(), !soft && Remote.player("o.hw", "auto") == "auto",
-                urls.size > 1, fermoVlcOk(), if (fermoBase.isNotEmpty()) Fermo.base(fermoBase) else fermoSkip)
+                urls.size > 1, fermoVlcOk(), if (fermoBase.isNotEmpty() && (Fermo.base(fermoBase) != Fermo.FMT || fermoOnBase())) Fermo.base(fermoBase) else fermoSkip, fmtLast = fermoUseless || fermoFmt.left > 0)
             fermoDone = 0
         }
         fermoHits++
@@ -1591,7 +1714,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 fermoTry = s
             }
             Fermo.FMT -> {
-                if (urls.size < 2) return false
+                if (urls.size < 2 || !fermoFmt.backOk(mono())) return false // 4.1.27: a un formato appena lasciato non si torna subito
+                fermoFmt.back(mono())
                 fermoBackIdx = urlIdx
                 urlIdx = (urlIdx + 1) % urls.size
                 fermoTry = Fermo.memo(s, hls = Players.isHls(urls[urlIdx]))
@@ -1618,14 +1742,34 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
     }
 
-    /** il rimedio preso dalla memoria del canale non va più: si toglie, si dimentica, e il suo gradino non si rifà in questo canale scelto */
-    private fun fermoDropBase(skip: Boolean = true) {
+    /** il rimedio preso dalla memoria del canale non va più: si toglie, si dimentica, e il suo gradino non si rifà in questo canale scelto.
+     *  4.1.27, [forget] = false: si dimentica solo quando il canale va senza ([fermoGood]); se non va neanche così, il rimedio era ancora giusto */
+    private fun fermoDropBase(skip: Boolean = true, forget: Boolean = true) {
         val b = fermoBase
         if (b.isEmpty()) return
         fermoRevert(b)
-        fermoBase = ""; fermoSkip = if (skip) Fermo.base(b) else ""; fermoDropped = true
+        fermoBase = ""; fermoSkip = if (skip) Fermo.base(b) else ""; fermoDropped = true; fermoTouched = false
         fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0 // la scala si rifà da capo, dal canale com'è di serie
-        FermoMemo.forget(fermoKey())
+        if (Fermo.base(b) == Fermo.FMT) fermoFmt.leave(mono())
+        if (forget) FermoMemo.forget(fermoKey()) else fermoForget = true
+    }
+
+    /** 4.1.27: il formato scelto dall'app non va più ([FermoFmt.fail]): si torna a quello di partenza, da solo e con i tentativi da capo */
+    private fun fermoLeave(forget: Boolean) {
+        if (fermoTrying()) fermoRevert(fermoTry) // un altro gradino provato su quel formato: via anche lui
+        fermoTry = ""
+        if (fermoOnBase()) { fermoDropBase(skip = false, forget = forget); return }
+        if (fermoStartIdx in urls.indices) urlIdx = fermoStartIdx
+        fermoFlipped = false; fermoDropped = true
+        fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0
+        fermoFmt.leave(mono())
+    }
+
+    /** 4.1.27: l'altro formato, provato adesso, non è servito: per qualche giorno su questo canale non si cambia più formato dopo 4 secondi */
+    private fun fermoNoUse(kind: String, net: Boolean, busy: Boolean, http: Int) {
+        fermoUseless = true
+        val hls = urls.getOrNull(urlIdx)?.let { Players.isHls(it, forceHls) } ?: return
+        FermoMemo.note(fermoKey(), Fermo.note(hls, busy, netOnly = kind == "error" && net && http == 0))
     }
 
     /**
@@ -1637,11 +1781,28 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      *  - sempre, davanti a una prova chiara: un errore che non è di rete senza mai un'immagine; la lettura semplice che non mostra
      *    niente; il formato ricordato che non si apre (subito se non è ancora andato bene, al terzo tentativo di fila se andava).
      * Un guaio qualunque dopo che il rimedio è andato bene (un singhiozzo, una caduta di rete) non lo tocca.
+     * 4.1.27: l'altro formato provato dopo pochi secondi si toglie al primo guaio, qualunque sia ([Fermo.quickTry]); un formato scelto
+     * dall'app, anche andato bene, si lascia dopo pochi guai di fila o ravvicinati ([FermoFmt.fail]).
      */
-    private fun fermoFailed(kind: String, net: Boolean, busy: Boolean = false): Boolean {
+    private fun fermoFailed(kind: String, net: Boolean, busy: Boolean = false, http: Int = 0): Boolean {
         val blind = fermoBlindHit; fermoBlindHit = false
         val t = fermoTry
-        val b = Fermo.base(fermoBase)
+        if (Fermo.quickTry(t, fermoDone, fermoSteps)) {
+            fermoNoUse(kind, net, busy, http)
+            // «occupato» subito dopo aver chiuso l'indirizzo di partenza: è la nostra apertura di prima. Tornando lì si aspetta ([Fermo.slotHold])
+            if (busy) { FermoFmt.hlsAt = mono(); FermoFmt.hlsId = curId }
+            fermoRevert(t)
+            fermoTry = ""
+            return kind != "freeze" // il prossimo gradino è il ritorno all'indirizzo di partenza, con i suoi 10 secondi
+        }
+        if (Fermo.base(t) != Fermo.FMT) {
+            if (fermoMoved()) {
+                val netOnly = kind == "error" && net && http == 0
+                val v = fermoFmt.fail(mono(), fermoMoveSec, busy, sure = kind == "freeze" || !net || http in 400..499, netOnly = netOnly, fresh = !modePlayed)
+                if (v != FermoFmt.STAY) { fermoLeave(forget = v == FermoFmt.DROP); return false }
+            } else if (!busy) fermoFmt.origFail(fermoMoveSec)
+        }
+        val b = if (Fermo.base(fermoBase) == Fermo.FMT && !fermoOnBase()) "" else Fermo.base(fermoBase)
         // l'altro formato (in prova, o ricordato e non ancora andato bene qui) ha dato un guaio che non è l'immagine ferma. «Linea
         // occupata» o un rifiuto non sono colpa sua (si è appena chiuso l'altro collegamento): si riprova, fino a tre volte. Per il resto
         // è colpa sua se non ha mai mostrato niente, oppure al secondo guaio di fila anche dopo un'immagine (un HLS che parte e poi resta
@@ -1649,11 +1810,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         var fmtBad = false
         if (kind != "freeze" && (Fermo.base(t) == Fermo.FMT || ((t.isEmpty() || t == Fermo.SAME) && b == Fermo.FMT && !fermoTouched))) {
             // (un solo errore di rete mentre si apre non basta: può essere un attimo; basta invece se si apre e non arriva niente)
-            if (busy) { if (fermoBusy++ == 0) fermoBusyAt = mono(); fmtBad = fermoBusy >= 3 && mono() - fermoBusyAt >= 15_000L }
+            // (4.1.27: per il formato ricordato «occupato» lo conta [FermoFmt], che poi non lo dimentica finché l'altro non va)
+            if (busy) { if (fermoBusy++ == 0) fermoBusyAt = mono(); fmtBad = Fermo.base(t) == Fermo.FMT && fermoBusy >= 3 && mono() - fermoBusyAt >= 15_000L }
             else { fermoFmtFails++; fmtBad = fermoFmtFails >= 2 || (!chanShown && kind == "stall") }
         }
         if (t.isNotEmpty() && t != Fermo.SAME) {
             if (!(kind == "freeze" || (!net && !busy) || fmtBad)) return false
+            if (Fermo.base(t) == Fermo.FMT) fermoNoUse(kind, net, busy, http)
             fermoRevert(t)
             fermoTry = ""
             return kind != "freeze"
@@ -1661,10 +1824,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (kind == "freeze" || !net) fermoTry = ""
         if (b.isEmpty()) return false
         val early = !fermoTouched && kind == "freeze" && Fermo.atStart(fermoFrames)
-        val hard = (kind != "freeze" && !net && !busy && !chanShown) || (blind && b == Fermo.TS) || fmtBad ||
-            (b == Fermo.FMT && kind != "freeze" && !busy && !chanShown && modeFails >= 2 * Modo.TRIES)
+        val hard = (kind != "freeze" && !net && !busy && !chanShown) || (blind && b == Fermo.TS) || fmtBad
         // il gradino non si rifà solo se il rimedio si è dimostrato inutile (immagine ferma lo stesso); tolto per un guaio di rete può tornare
-        if (early || hard) fermoDropBase(skip = early || blind)
+        // (4.1.27: per un guaio di rete si dimentica solo quando il canale va senza)
+        if (early || hard) fermoDropBase(skip = early || blind, forget = early || blind || !net || http in 400..499)
         return false
     }
 
@@ -1695,6 +1858,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 return true
             }
         }
+        // 4.1.27: il formato lasciato si dimentica adesso, che il canale va con quello di partenza
+        if (fermoForget && urlIdx == fermoStartIdx) { fermoForget = false; FermoMemo.forget(fermoKey()) }
         // si ricorda solo quello che sta andando davvero: il formato con il nome di quello in uso (nel frattempo può essere cambiato), la
         // lettura del TS solo se il canale è ancora un TS
         val real = when (Fermo.base(t)) {
@@ -1706,13 +1871,16 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             event("freeze", Fermo.label(real), "risolto", fermoWhy)
             FermoMemo.remember(fermoKey(), real)
             fermoBase = real; fermoTouched = true // da adesso è il modo in cui va questo canale
-        } else if (fermoBase.isNotEmpty() && !fermoTouched) { fermoTouched = true; FermoMemo.touch(fermoKey(), fermoBase) }
+            if (Fermo.base(real) == Fermo.FMT) { fermoUseless = false; fermoForget = false }
+        } else if (fermoBase.isNotEmpty() && !fermoTouched && (Fermo.base(fermoBase) != Fermo.FMT || fermoOnBase())) { fermoTouched = true; FermoMemo.touch(fermoKey(), fermoBase) }
         else if (fermoBase.isEmpty() && fermoFlipped && urlIdx != fermoStartIdx && urlIdx in urls.indices) {
             // il canale non partiva e l'app ha cambiato formato da sola: con questo va, e la prossima volta parte già da qui
             val m = Fermo.memo(Fermo.FMT, hls = Players.isHls(urls[urlIdx], forceHls))
             event("stall", Fermo.label(m), "risolto", "il canale non partiva con l'altro formato")
-            FermoMemo.remember(fermoKey(), m)
+            // 4.1.27: una volta sola può essere stato il server. In questo canale scelto si resta così, ma lo si ricorda solo se succede di nuovo
+            if (FermoMemo.confirmed(fermoKey(), m)) FermoMemo.remember(fermoKey(), m)
             fermoBackIdx = fermoStartIdx; fermoBase = m; fermoTouched = true
+            fermoUseless = false; fermoForget = false
         }
         fermoFlipped = false; fermoFmtFails = 0; fermoBusy = 0
         fermoTry = ""; fermoHits = 0; fermoSteps = emptyList(); fermoDone = 0; fermoRestUntil = 0L
@@ -1736,25 +1904,43 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun fermoOpen() {
         fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRowsDone = false; fermoRestUntil = 0L
         fermoTry = ""; fermoBase = ""; fermoSkip = ""; fermoTouched = false; fermoTold = false; fermoWhy = ""
+        fermoFmt.open(); fermoShown.clear(); fermoPend = ""; fermoForget = false; fermoUseless = false; fermoSlotN = 0; fermoTicks = 0; fermoBaseSec = 0
         tsPlain = null
         if (!fermo) return
-        val d = Line.device()
+        if (urls.size > 1) fermoUseless = FermoMemo.uselessNow(fermoKey(), hls = urls.getOrNull(urlIdx)?.let { Players.isHls(it) } == false)
         val m = FermoMemo.of(fermoKey()) ?: return
-        when (m) {
-            // la lettura ricordata conta solo se è diversa da quella di serie di questa TV
-            Fermo.TS_PLAIN -> if (fermoTs() && !Fermo.plain(null, d)) { fermoBackPlain = null; tsPlain = true; fermoBase = m }
-            Fermo.TS_SPECIAL -> if (fermoTs() && Fermo.plain(null, d)) { fermoBackPlain = null; tsPlain = false; fermoBase = m }
-            // sulle chiavette da 1 GB la decodifica software dipende dalla misura del video, che qui non si sa ancora: lì decide la scala
-            Fermo.SOFT -> if (!soft && d != "D" && Remote.player("o.hw", "auto") == "auto") { soft = true; fermoBase = m }
-            // il formato ricordato con il suo nome: si sposta l'indirizzo solo se non è già quello
-            Fermo.FMT_HLS, Fermo.FMT_TS -> {
-                val i = urls.indexOfFirst { Players.isHls(it) == (m == Fermo.FMT_HLS) }
-                if (i >= 0 && i != urlIdx) { fermoBackIdx = urlIdx; urlIdx = i; fermoBase = m }
-            }
-            else -> {}
-        }
+        val lent = loan?.takeIf { !adopted }
+        // 4.1.27: l'anteprima si sta già muovendo: si allarga e basta, come nella 4.1.24, senza una seconda apertura. Il rimedio resta pronto
+        if (lent != null && lent.moving) { if (fermoCan(m)) fermoPend = m; return }
         // il rimedio vuole un lettore suo: quello prestato dall'anteprima, che sta leggendo il canale com'è di serie, si lascia
-        if (fermoBase.isNotEmpty() && loan != null && !adopted) rebuildPlayer()
+        if (fermoTake(m) && lent != null) rebuildPlayer()
+    }
+
+    /** posizione dell'indirizzo con il formato di [m] («fmt-hls» o «fmt-ts»), -1 se il canale non ce l'ha */
+    private fun fermoIdx(m: String): Int = urls.indexOfFirst { Players.isHls(it) == (m == Fermo.FMT_HLS) }
+
+    /** su questa TV e con questi indirizzi il rimedio ricordato [m] cambia qualcosa? */
+    private fun fermoCan(m: String): Boolean = when (m) {
+        // la lettura ricordata conta solo se è diversa da quella di serie di questa TV
+        Fermo.TS_PLAIN -> fermoTs() && !Fermo.plain(null, Line.device())
+        Fermo.TS_SPECIAL -> fermoTs() && Fermo.plain(null, Line.device())
+        // sulle chiavette da 1 GB la decodifica software dipende dalla misura del video, che qui non si sa ancora: lì decide la scala
+        Fermo.SOFT -> !soft && Line.device() != "D" && Remote.player("o.hw", "auto") == "auto"
+        // il formato ricordato con il suo nome: si sposta l'indirizzo solo se non è già quello
+        Fermo.FMT_HLS, Fermo.FMT_TS -> fermoIdx(m).let { it >= 0 && it != urlIdx }
+        else -> false
+    }
+
+    /** mette il rimedio ricordato [m]: da qui il canale va con quello ([fermoBase]). false = non c'è niente da cambiare ([fermoCan]) */
+    private fun fermoTake(m: String): Boolean {
+        if (!fermoCan(m)) return false
+        when (Fermo.base(m)) {
+            Fermo.TS -> { fermoBackPlain = null; tsPlain = m == Fermo.TS_PLAIN }
+            Fermo.SOFT -> soft = true
+            Fermo.FMT -> { fermoBackIdx = urlIdx; urlIdx = fermoIdx(m) }
+        }
+        fermoBase = m
+        return true
     }
 
     /** 4.1.20: il canale si blocca di continuo: una versione più leggera dello stesso canale, se c'è ([Modo.lighter]) */
@@ -2877,6 +3063,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (fermoBase == Fermo.SOFT) fermoTouched = false
                     fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRestUntil = 0L // sulla versione nuova si riparte dal controllo
                     fermoStartIdx = urlIdx; fermoFlipped = false; fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0
+                    fermoFmt.open(); fermoShown.clear(); fermoPend = ""; fermoForget = false; fermoBaseSec = 0 // 4.1.27: indirizzi nuovi, conti nuovi
                 }
                 // classe effettiva ricalcolata a ogni avvio di canale: se è cambiata il lettore si ricrea. Mai in un cambio di
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie
@@ -2923,6 +3110,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (u.isNullOrEmpty()) return
         stopCushion()
         fmt = if (Players.isHls(u, forceHls)) "hls" else if (live) "ts" else "vod"
+        // 4.1.27: HLS scelto dall'app, cioè non quello del pannello (il primo dell'elenco)
+        appHls = fermo && fmt == "hls" && urls.firstOrNull()?.let { Players.isHls(it) } == false
+        appHlsId = curId
+        fermoMoveSec = 0; fermoBytes0 = FilmMeter.bytes.get(); fermoPlayAt = 0L
         bwMs = 0L; bwBytes = 0L
         WifiWatch.newChannel(); wifiNextAt = mono() + 10_000L // 4.0.0: il tetto si rifà sul canale nuovo
         startAt = mono(); playStartAt = 0L; ttff = -1L; fill = -1.0; fillT0 = 0L
@@ -3146,6 +3337,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // 4.1.26: OK = nuova scelta, anche la scala dei rimedi riparte da capo; e una riapertura già in programma non deve arrivare dopo questa
         fermoSteps = emptyList(); fermoDone = 0; fermoHits = 0; fermoRowsDone = false; fermoRestUntil = 0L; fermoTold = false
         fermoDropped = false; fermoFmtFails = 0; fermoBusy = 0
+        fermoFmt.open(); fermoShown.clear(); fermoSlotN = 0; fermoBaseSec = 0
         App.main.removeCallbacks(retryR)
         diario.open(mono())
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
