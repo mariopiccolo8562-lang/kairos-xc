@@ -1,22 +1,44 @@
-import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync } from 'node:fs'; import { guidata } from './guidati.mjs';
 const reg = JSON.parse(readFileSync(new URL('./reg.json', import.meta.url)));
 reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
 const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
 const rc = () => ({ ...base, ...(existsSync('rc.json') ? JSON.parse(readFileSync('rc.json')) : {}) });
+// lock.json = {} : blocco subito, come prima. { "v": "4.1.27", "attesa": 1 } = come il pannello vero (updLockFor, watchingNow): mai mentre si
+// guarda a schermo intero, e finisce da solo quando l'app dice la versione nuova
+const num = (v) => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1e4 + m[2] * 100 + +m[3] : 0; }; let battito = { w: false, t: 0 };
+const blocco = (b) => { if (!existsSync('lock.json')) return null; let o = {}; try { o = JSON.parse(readFileSync('lock.json', 'utf8')); } catch {} if (!o.v) return { v: '9.9.9' };
+  if (num(b.ver) >= num(o.v) || (o.attesa && battito.w && Date.now() - battito.t < 90e3)) return null; return { v: o.v, pl: [] }; };
+const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'utf8')); return o.v && num(b.ver) < num(o.v) ? o : null; } catch { return null; } };
 const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
 http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"secret":"[^"]*",?/, '').slice(0, 9000)); s.writeHead(200, { 'Content-Type': 'application/json' });
-  const lk = existsSync('lock.json'); if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: '9.9.9' }, updMode: 'auto' } : {}) }));
-  if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver() }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
+  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
+  const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
+  if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
+  if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
   s.end('{"ok":true}'); }); }).listen(8807);
+// indirizzo dei download finto (solo https, come vuole l'app): certificato fatto al momento, valido solo sulla TV simulata
+if (existsSync('dl.key')) { const { createServer } = await import('node:https'); const { createHash } = await import('node:crypto');
+  createServer({ key: readFileSync('dl.key'), cert: readFileSync('dl.crt') }, (q, s) => { console.log('SCARICO', q.url, (Date.now() / 1000).toFixed(1));
+    const a = readFileSync('nuova.apk'); if (q.url.startsWith('/get/xc.json')) { const v = readFileSync('nuova.txt', 'utf8').trim(); s.writeHead(200, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify({ version: v, versionCode: num(v), url: 'https://download.example:8809/get/xc.apk', sha256: createHash('sha256').update(a).digest('hex'), size: a.length })); }
+    if (q.url.startsWith('/get/xc.apk')) { s.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': a.length }); return s.end(a); } s.writeHead(404); s.end(); }).listen(8809); }
 const cats = { live: [['1', 'Generali'], ['2', 'XXX Adulti'], ['3', 'Notte Rosa']], vod: [['11', 'Film Azione'], ['12', '+18 Film'], ['13', 'Erotici'], ['14', 'Horror VM18']], series: [['21', 'Serie TV'], ['22', 'Serie XXX']] };
 const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1'], [7, 'Canale Fermo', '1'], [8, 'Canale Grande FHD', '1'], [9, 'Canale Grande HD', '1']];
 if (process.env.CASI === 'blocchi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [31, 'Canale Salta FHD', '1'], [32, 'Canale Salta HD', '1'], [12, 'Canale Rifiuta', '1']);
 if (process.env.CASI === 'vero') L.splice(0, L.length, [2, 'Canale Due', '1'], [41, 'Canale Chiude', '1'], [42, 'Canale Occupato', '1'], [43, 'Canale Muto', '1']);
 if (process.env.CASI === 'opzioni') L.splice(0, L.length, [2, 'Canale Due', '1'], [13, 'Canale Cade', '1']);
 if (process.env.CASI === 'modi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [12, 'Canale Rifiuta', '1'], [13, 'Canale Cade', '1']);
+// banco 4.1.27: canali guidati da regole.json (guidati.mjs)
+const G27 = {
+  lenti: [[50, 'Canale Vivo', '1'], [51, 'Lento5 buono', '1'], [52, 'Lento5 manca', '1'], [53, 'Lento5 vieta', '1'], [54, 'Lento5 muto', '1'], [55, 'Lento8 buono', '3'], [56, 'Lento8 manca', '3'], [57, 'Lento8 vieta', '3'], [58, 'Lento8 muto', '3']],
+  ritorno2: [[50, 'Canale Vivo', '1'], [61, 'Torna quattro', '1'], [62, 'Torna tre', '1'], [63, 'Torna corto', '1'], [64, 'Torna lungo', '1'], [65, 'Stallo inizio', '3'], [66, 'Stallo dopo', '3']],
+  ante2: [[50, 'Canale Vivo', '1'], [71, 'Ante formato', '1'], [72, 'Ante lettura', '1'], [73, 'Ante fermo', '1']],
+  zapping: [[50, 'Canale Vivo', '1'], [81, 'Zap Uno', '1'], [82, 'Zap Due', '1'], [83, 'Zap Fermo', '1'], [84, 'Zap Tre', '1'], [85, 'Zap Manca', '1'], [86, 'Zap Quattro', '1'], [87, 'Zap Lento', '1']],
+};
+if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
 http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), J = (o) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(o)); };
+  if (existsSync('spento.txt') && u.pathname.endsWith('.php')) { console.log('SPENTO', a || ''); s.writeHead(503); return s.end(); }
   if (u.pathname.endsWith('player_api.php')) { if (!a) return J({ user_info: { auth: 1, status: 'Active', exp_date: '4070908800', active_cons: '0', max_connections: '1' }, server_info: {} });
     const C = { get_live_categories: 'live', get_vod_categories: 'vod', get_series_categories: 'series' }[a]; if (C) return J(cats[C].map(([i, n]) => ({ category_id: i, category_name: n })));
     if (a === 'get_live_streams') return J(L.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c })));
@@ -26,6 +48,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     if (a === 'get_short_epg' && existsSync('lenta.txt')) { console.log('GUIDA lenta'); return setTimeout(() => J({ epg_listings: [] }), 20000); } // ingresso del fornitore lento, come nelle partite
     return J({ info: {} }); }
   if (u.pathname.startsWith('/loc/')) { console.log('FOTO', u.pathname, q.headers['user-agent']); s.writeHead(200, { 'Content-Type': 'image/png' }); return s.end(readFileSync('loc.png')); }
+  if (guidata(q, s, u)) return;
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   // gruppo «fermo»: l'HLS di «Canale Due» va (lista e pezzi veri); quello degli altri canali no
   if (process.env.CASI === 'fermo' && /\/2\.m3u8$/.test(u.pathname)) { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); return s.end(readFileSync('h.m3u8')); }

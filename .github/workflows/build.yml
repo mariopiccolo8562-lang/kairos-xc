@@ -6,10 +6,9 @@ name: App Kairos XC (APK)
 # - vale ancora anche il tag vX.Y.Z creato a mano (Releases → Draft a new release). La release pubblica:
 #   https://github.com/<utente>/kairos-xc/releases/latest/download/kairos-xc.apk  (link fisso per Downloader)
 #   https://github.com/<utente>/kairos-xc/releases/latest/download/kairos-xc.json (letto dal pannello: aggiornamento automatico)
+# RAMO DEL BANCO (banco-xc-4127): qui questo flusso parte solo a mano e non può pubblicare niente (niente tag, niente release, niente
+# permessi di scrittura). Serve per i gruppi di prova di sempre; quelli nuovi sono in banco27.yml. Questo file NON va portato su main.
 on:
-  push:
-    branches: ['**']
-    tags: ['v*', 'V*', '[0-9]*']   # vale anche «V3.0.2» o «3.0.1»: la release si pubblica lo stesso
   workflow_dispatch:
     inputs:
       prova:
@@ -18,7 +17,7 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 # su main una compilazione alla volta: due modifiche vicine non pubblicano due volte la stessa versione
@@ -99,30 +98,6 @@ jobs:
           name: kairos-xc-mapping-${{ env.VERSION_NAME }}
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: ignore
-
-      - name: File per l'aggiornamento automatico
-        if: env.IS_RELEASE == '1'
-        run: |
-          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${REL_TAG}/kairos-xc.apk"
-          # 3.5.0: impronta SHA-256 dell'APK (CONTRATTO-FEED.md): l'app rifiuta un APK che non la rispetta; senza impronta i «mirrors» non valgono
-          SHA="$(sha256sum kairos-xc.apk | cut -d' ' -f1)"
-          SIZE="$(stat -c %s kairos-xc.apk)"
-          jq -n --arg v "$VERSION_NAME" --argjson c "$VERSION_CODE" --arg u "$URL" --arg d "$(date -u +%FT%TZ)" --arg s "$SHA" --argjson n "$SIZE" \
-            '{version:$v, versionCode:$c, url:$u, date:$d, sha256:$s, size:$n}' > kairos-xc.json
-          cat kairos-xc.json
-
-      - name: Pubblica la release
-        if: env.IS_RELEASE == '1'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.REL_TAG }}          # da versione.txt il tag non c'è ancora: lo crea la release, su questo commit
-          target_commitish: ${{ github.sha }}
-          files: |
-            kairos-xc.apk
-            kairos-xc.json
-          make_latest: true
-          name: Kairos XC ${{ env.VERSION_NAME }}
-          generate_release_notes: true
 
   tv:
     needs: build

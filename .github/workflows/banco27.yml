@@ -1,0 +1,115 @@
+name: Banco 4.1.27 (TV simulata)
+
+# SOLO BANCO: gira sul ramo banco-xc-4127, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
+# Compila tre app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova e quella di questo ramo numerata 4.1.27, tutte
+# puntate al pannello finto. Poi i gruppi nuovi: lenti, ritorno2, ante2, zapping, aggiorna. I gruppi di prima restano in build.yml.
+on:
+  push:
+    branches: [banco-xc-4127]
+
+permissions: { contents: read, actions: read }
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: nuova, ver: 4.1.27, code: 40127, ref: '' }
+          - { n: v26, ver: 4.1.26, code: 40126, ref: 34362f3 }
+          - { n: v24, ver: 4.1.24, code: 40124, ref: v4.1.24 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      # già compilata in un giro prima (prova/run27.txt: «nome numero-del-giro»)? allora non si rifà
+      - name: Serve compilare?
+        run: |
+          if grep -q '^${{ matrix.n }} ' prova/run27.txt 2>/dev/null; then echo SALTA=1 >> "$GITHUB_ENV"; else echo SALTA= >> "$GITHUB_ENV"; fi
+          [ -z "${{ matrix.ref }}" ] || git checkout -q ${{ matrix.ref }}
+          # come nel banco di sempre: il solo server finto (10.0.2.2) può parlare in chiaro. E, quando serve, anche il processore delle TV simulate più vecchie
+          K=app/src/main/java/com/kairos/xc/Http.kt; grep -q '10.0.2.2:' $K || sed -i 's|if (NetPolicy.isClear(url) && !clearOk)|if (NetPolicy.isClear(url) \&\& !clearOk \&\& !url.startsWith("http://10.0.2.2:"))|' $K; grep -c 'startsWith("http://10.0.2.2:")' $K
+          sed -i 's/abiFilters += listOf("armeabi-v7a", "arm64-v8a")/abiFilters += listOf("armeabi-v7a", "arm64-v8a") + (System.getenv("XC_ABI") ?: "").split(",").filter { it.isNotEmpty() }/' app/build.gradle.kts; grep -c XC_ABI app/build.gradle.kts
+          git log -1 --format='%h %s'
+      - uses: actions/setup-java@v4
+        if: env.SALTA != '1'
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        if: env.SALTA != '1'
+        with: { gradle-version: '8.10.2' }
+      - name: Compila
+        if: env.SALTA != '1'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KAIROS_SERVER_URL: "http://10.0.2.2:8807"
+          KAIROS_SERVER_URL_OLD: ""
+          KAIROS_PANEL_HOSTS: ""
+          KAIROS_DL_BASE: "https://download.example:8809"
+          KAIROS_DL_BASE2: ""
+          XC_APP_NAME: ${{ vars.XC_APP_NAME }}
+          XC_APP_ID: com.kairos.xc.locale
+          VERSION_NAME: ${{ matrix.ver }}
+          VERSION_CODE: ${{ matrix.code }}
+        run: |
+          export FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME"; bash .github/scripts/ffmpeg.sh
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/k.jks"; export KS_PATH="$RUNNER_TEMP/k.jks"; mkdir -p "$RUNNER_TEMP/fuori"
+          gradle assembleRelease --no-daemon --stacktrace; cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/fuori/${{ matrix.n }}.apk"
+          XC_ABI=x86_64 gradle assembleRelease --no-daemon --stacktrace; cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/fuori/${{ matrix.n }}-x.apk"
+          rm -f "$KS_PATH"; ls -la "$RUNNER_TEMP/fuori"
+          B="$(ls -d $ANDROID_HOME/build-tools/* | tail -1)"; for f in "$RUNNER_TEMP"/fuori/*.apk; do $B/aapt2 dump badging $f | grep -E "^package|native-code"; done
+      - uses: actions/upload-artifact@v4
+        if: env.SALTA != '1'
+        with: { name: "app-${{ matrix.n }}", path: "${{ runner.temp }}/fuori/*.apk" }
+
+  tv:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { p: lenti, api: 30 }
+          - { p: ritorno2, api: 30, profilo: mt }
+          - { p: ritorno2, api: 30, profilo: mxp }
+          - { p: ante2, api: 30 }
+          - { p: zapping, api: 30 }
+          - { p: aggiorna, api: 30 }
+          - { p: aggiorna, api: 28 }
+          - { p: aggiorna, api: 25 }
+          - { p: aggiorna, api: 22 }
+    env: { PROFILO: "${{ matrix.profilo }}", IMG: "system-images;android-${{ matrix.api }};google_apis;x86_64" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: App, file finti e TV simulata
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for n in nuova v26 v24; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
+          # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
+          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in nuova v26 v24; do cp app27/$n$X.apk $n.apk; done; echo 4.1.27 > nuova.txt; ls -la *.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
+          bash prova/file27.sh
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -g 25 -b:v 800k -pix_fmt yuv420p -c:a aac -movflags faststart v.mp4; ffmpeg -hide_banner -loglevel error -y -i v.mp4 -c copy v.ts
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=magenta:size=300x450 -frames:v 1 loc.png
+          # certificato finto per l'indirizzo finto dei download: nasce e muore con questa macchina
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj "/CN=Banco finto" 2>/dev/null; openssl req -newkey rsa:2048 -nodes -keyout dl.key -out dl.csr -subj "/CN=download.example" 2>/dev/null
+          echo "subjectAltName=DNS:download.example" > dl.ext; openssl x509 -req -in dl.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile dl.ext -out dl.crt 2>/dev/null; openssl x509 -in ca.crt -noout -subject_hash_old > ca.hash; cat ca.hash
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "emulator" "platform-tools" "$IMG" | tail -1
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n tv -k "$IMG" -d pixel -p "$ANDROID_AVD_HOME/tv.avd"; echo disk.dataPartition.size=4G >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
+          nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &
+          for i in $(seq 1 200); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 15; adb shell getprop ro.build.version.release
+          echo '{}' > rc.json; echo '{}' > regole.json; CASI=${{ matrix.p }} nohup node prova/finto.mjs > srv.log 2>&1 &
+          sleep 2
+      - name: Prova
+        run: python3 -u prova/${{ matrix.p }}.py 2>&1 | tee esito.log; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "esito-${{ matrix.p }}-${{ matrix.api }}${{ matrix.profilo }}", path: "*.log\n*.png\n*.xml\n!dl.*\n!ca.*" }

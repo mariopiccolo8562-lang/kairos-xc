@@ -1,0 +1,85 @@
+# D. L'AGGIORNAMENTO OBBLIGATORIO: dalla 4.1.24 di oggi e dalla 4.1.26 in prova, con dentro i dati di un cliente (preferiti, cronologia,
+# PIN, un'impostazione, le liste), si passa alla versione nuova. Il blocco lo dà il pannello finto come quello vero: mai mentre si guarda,
+# solo nei menu, con «Aggiorna ora» che scarica e installa. Poi tutto dev'essere ancora al suo posto.
+exec(open('prova/comuni27.py').read())
+API=int(sh('getprop ro.build.version.sdk') or 0); NUOVA=open('nuova.txt').read().strip(); PIN='4826'
+RC={k:v for k,v in {**MT}.items() if k!='p.quality'} # la qualità la sceglie il cliente: è l'impostazione che si controlla dopo
+def prefs(): return sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+def scorri(c,giri=12): # una riga delle Impostazioni
+    for _ in range(giri):
+        t=nodes()
+        if any(a[0]==c for a in t): return t
+        sh('input swipe 800 800 800 300 400'); time.sleep(1)
+    print('   NON TROVO',c); return []
+def valore(c): # il valore scritto accanto alla riga [c]
+    t=scorri(c); r=next((a for a in t if a[0]==c),None); return next((a[0] for a in t if r and a[1]=='value' and a[2][1]<r[2][3] and a[2][3]>r[2][1]),'')
+def pin(p,wait=3): typ(p); tap('OK',wait)
+def area(): home(); tap('settings',4); scorri('Area riservata'); tap('Area riservata',3)
+def codice(): return (re.findall(r'^/api/player/register .*?"code":"([^"]+)"',log(),re.M) or [''])[-1]
+def stella(): # la stella del canale scelto (quella grande a destra, non quelle delle righe)
+    f=[a for a in nodes() if a[1]=='fav']; b=max(f,key=lambda a:a[2][0])[2] if f else None
+    if b: sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2)
+BUONO={2:{'ts':'vivo','hls':'ok'}}
+def riempi(): # i dati di un cliente vero
+    regole(BUONO); start(RC); print('   versione',ver(),cur(),txt()[:10])
+    tap('Canale Due',6); stella(); tap('Canale Due',8); w=cur(); s,k=guarda(8); print('   canale',w,s,k); ok('Player' in w and s>=k-1,'versione vecchia: il canale si vede',(w,s,k)); lista()
+    home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); tap('fav',1.5); tap('Guarda',30); print('   film',cur()); back(); home()
+    area(); pin('0000'); pin(PIN); pin(PIN,5); ok('Area' in cur(),'versione vecchia: PIN scelto, si entra',cur()); home()
+    tap('settings',4); scorri('Qualità video'); tap('Qualità video',2.5); tap('720p',2.5); v=valore('Qualità video'); ok('720p' in v,'versione vecchia: qualità 720p scelta',v); home(); time.sleep(3)
+    p=prefs(); ok('p1:101' in p and 'p1:2' in p,'versione vecchia: preferiti e cronologia ci sono',p[-500:]); return p,codice()
+def controlli(p0,c0,nome):
+    p1=prefs(); open(f'dopo-{API}.xml','w').write(p1); ok(not crash(),f'{nome}: prima apertura senza chiusure',sh('logcat -d -b crash')[:2000]); ok('Activation' not in cur(),f'{nome}: si entra senza chiedere codici e senza blocco',(cur(),txt()[:12]))
+    ok(ver()==NUOVA,f'{nome}: la versione è la nuova',ver()); ok(codice()==c0 and c0!='',f'{nome}: stesso codice TV')
+    k0=set(re.findall(r'name="([^"]+)"',p0)); k1=set(re.findall(r'name="([^"]+)"',p1)); print('   voci sparite dal disco:',sorted(k0-k1)); print('   voci nuove:',sorted(k1-k0))
+    fav=lambda p:sorted(re.findall(r'<set name="(fav_[^"]+)">(.*?)</set>',p,re.S)); a,b=[[(n,sorted(re.findall(r'<string>([^<]*)',v))) for n,v in fav(q)] for q in (p0,p1)]; print('   preferiti',a,b); ok(a==b and len(a)>=2,f'{nome}: i preferiti sono gli stessi, canali e film',(a,b))
+    # le liste ci sono anche con il server della linea spento: sono quelle salvate sulla TV
+    open('spento.txt','w').write('1'); sh('am force-stop '+P); time.sleep(2); home(); time.sleep(8); t=txt()
+    if 'DOPO' in [y.upper() for y in t]: tap('DOPO',3)
+    tap('live',5); t=txt(); shot('liste-'+str(API)); ok('Canale Due' in t and 'Canale Uno HD' in t,f'{nome}: la lista dei canali c\'è ancora (server della linea spento)',t[:25])
+    f=next((x for x in t if x.lower().startswith('preferiti')),None); ok(bool(f),f'{nome}: la voce Preferiti c\'è',t[:25])
+    if f: tap(f,4); t=[a[0] for a in nodes() if a[1]=='name']; ok('Canale Due' in t and 'Canale Uno HD' not in t,f'{nome}: nei Preferiti c\'è il canale scelto',t)
+    os.remove('spento.txt'); home(); tap('film',5); t=txt(); ok(any('Continua a guardare' in x for x in t),f'{nome}: «Continua a guardare» c\'è ancora',t[:25])
+    area(); pin('0000'); ok('Area' not in cur(),f'{nome}: il PIN di serie non apre',cur()); home(); area(); pin(PIN,5); t=txt(); ok('Area' in cur() and 'XXX Adulti' in t,f'{nome}: il PIN del cliente apre l\'area',(cur(),t[:12])); home()
+    tap('settings',4); v=valore('Qualità video'); ok('720p' in v,f'{nome}: la qualità scelta resta 720p',v); home()
+    lista(); tap('Canale Due',6); tap('Canale Due',8); s,k=guarda(12); ok('Player' in cur() and s>=k-1,f'{nome}: il canale si vede',(cur(),s,k)); lista(); home(); tap('film',5); tap('Film Azione',3); tap('Azione Pura (2024)',4); t=txt(); tap('Riprendi' if 'Riprendi' in t else 'Guarda',12); s,k=guarda(8); ok(s>=k-1,f'{nome}: il film riprende',(s,k,cur())); back(); home(); ok(not crash(),f'{nome}: alla fine nessuna chiusura',sh('logcat -d -b crash')[:2000])
+def certificato(): # l'app scarica solo in https da un indirizzo vero: quello finto vale solo dentro questa TV simulata
+    h=open('ca.hash').read().strip(); adb('push','ca.crt','/data/local/tmp/ca.crt'); open('hosts.tmp','w').write('127.0.0.1 localhost\n::1 ip6-localhost\n10.0.2.2 download.example\n'); adb('push','hosts.tmp','/data/local/tmp/hosts')
+    print('  ',sh(f'''mkdir -p /data/local/tmp/ca; cp /system/etc/security/cacerts/* /data/local/tmp/ca/; mount -t tmpfs tmpfs /system/etc/security/cacerts; cp /data/local/tmp/ca/* /system/etc/security/cacerts/; cp /data/local/tmp/ca.crt /system/etc/security/cacerts/{h}.0; chmod 644 /system/etc/security/cacerts/*; chcon u:object_r:system_file:s0 /system/etc/security/cacerts /system/etc/security/cacerts/*
+chmod 644 /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts; mount -o bind /data/local/tmp/hosts /system/etc/hosts; cat /system/etc/hosts; ls /system/etc/security/cacerts | wc -l; ping -c 1 download.example 2>&1 | head -2''').strip())
+def installatore(limite=240): # preme i tasti di Android finché la versione nuova è arrivata
+    t0=time.time(); visti=[]
+    while time.time()-t0<limite and ver()!=NUOVA:
+        w=cur(); z=nodes(); b=next((a for a in z if a[1] in ('ok_button','continue_button','button1') or a[0].upper() in ('INSTALL','UPDATE','NEXT','CONTINUE','INSTALLA','AGGIORNA')),None)
+        if ('nstall' in w or 'ermission' in w or any('install' in a[0].lower() for a in z)) and b and 'xc' not in w.split('.')[0]:
+            visti.append((w,b[0])); shot('installatore'); sh(f'input tap {(b[2][0]+b[2][2])//2} {(b[2][1]+b[2][3])//2}')
+        time.sleep(3)
+    print('   installatore:',visti,'in',round(time.time()-t0),'s; versione',ver()); return ver()==NUOVA
+radice(); certificato(); print('   Android',API,'; versione nuova',NUOVA)
+sh('settings put secure install_non_market_apps 1; settings put global package_verifier_enable 0; settings put global verifier_verify_adb_installs 0')
+# 1. dalla 4.1.24, con la schermata dell'aggiornamento obbligatorio
+installa('v24.apk',False); sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow'); sh('logcat -G 8M; logcat -c'); p0,c0=riempi(); print('   codice TV letto',bool(c0))
+lista(); tap('Canale Due',6); tap('Canale Due',8); ok('Player' in cur(),'si guarda un canale',cur()); time.sleep(20)
+r0=len(log()); json.dump({'v':NUOVA,'attesa':1,'t':int(time.time())},open('lock.json','w')); s=k=0; w=set()
+for _ in range(10): a,b=guarda(7); s+=a; k+=b; w.add(cur()); 
+b=re.findall(r'^BLOCCO (\S+) (\S+) (.*)',log()[r0:],re.M); print('   mentre si guarda (circa 90 s): in movimento',s,'su',k,w,b); shot('guarda-col-blocco')
+ok(all('Player' in x for x in w),'il blocco non arriva mentre si guarda',w); ok(s>=k*0.9,'mentre si guarda l\'immagine non si ferma',(s,k)); ok(any('heartbeat' in x[0] for x in b),'il pannello ha avuto almeno un battito in quel tempo',b)
+if 'Player' in cur(): lista()
+home(); t0=time.time(); t=[]
+while time.time()-t0<150:
+    t=txt()
+    if any('Aggiornamento in corso' in x or 'Aggiorna ora' in x for x in t) or 'nstall' in cur(): break
+    time.sleep(3)
+shot('blocco-nei-menu'); print('   nei menu dopo',round(time.time()-t0),'s:',cur(),t[:14]); ok(any('Aggiorna' in x for x in t) or 'nstall' in cur(),'nei menu arriva la schermata dell\'aggiornamento',(cur(),t[:14]))
+if 'nstall' not in cur() and any(x=='Aggiorna ora' for x in t): tap('Aggiorna ora',3)
+fatto=installatore(); shot('dopo-installazione'); print('   scaricato:',re.findall(r'^SCARICO .*',log(),re.M)[-6:]); ok('/get/xc.apk' in log(),'l\'app ha scaricato la versione nuova da sola',re.findall(r'^SCARICO .*',log(),re.M)); ok(fatto,'«Aggiorna ora» installa la versione nuova',(ver(),cur(),txt()[:14]))
+if not fatto: installa('nuova.apk')
+for q in ('DONE','Done','FINE'):
+    if any(x==q for x in txt()): tap(q,2)
+home(); time.sleep(20); shot('nuova-'+str(API)); print('   dopo',cur(),txt()[:14]); print('   blocco dopo l\'aggiornamento',re.findall(r'^BLOCCO .*',log(),re.M)[-3:]); controlli(p0,c0,'dalla 4.1.24')
+os.remove('lock.json')
+# 2. dalla 4.1.26 in prova (che ha già la memoria dei rimedi), installata sopra
+installa('v24.apk',False); sh('logcat -c'); p0,c0=riempi(); installa('v26.apk'); ok('26' in ver(),'è la 4.1.26',ver())
+regole({2:{'ts':'rotto27','hls':'ok'}}); start({**RC,'preview':'off'}); p=trova('Canale Due'); t0=tocca(p); t=partenza(t0,60); time.sleep(15); m=memoria(); print('   4.1.26: impara un rimedio',t,m); ok('|' in m,'la 4.1.26 ha un rimedio ricordato',m); lista(); time.sleep(3); p0=prefs()
+installa('nuova.apk'); a=nap(); start({**RC,'preview':'off'}); m2=memoria(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); print('   dopo: memoria',m2,'; parte dopo',t,'s;',[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]); ok(t<=20,'dalla 4.1.26: il canale con il rimedio ricordato parte',t); lista()
+regole(BUONO); json.dump(RC,open('rc.json','w')); sh('am force-stop '+P); home(); time.sleep(20); controlli(p0,c0,'dalla 4.1.26')
+fine('aggiorna')
