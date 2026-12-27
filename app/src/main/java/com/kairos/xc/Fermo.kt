@@ -6,15 +6,16 @@ package com.kairos.xc
  * STESSO lettore, e dopo quattro volte «Canale non disponibile». Ora, con un profilo:
  *  1. ogni canale si apre sempre dall'indirizzo normale (quello del profilo o del «Formato» del pannello) e con la lettura di serie: di
  *     quello che è servito l'altra volta non si ricorda niente (4.1.27; il titolare: «Togli la memoria»);
- *  2. fermo ai primi fotogrammi appena aperto: dopo [ASK_SEC] secondi si chiede al server se l'HLS c'è (la lista e un pezzo di video), mentre il
- *     TS continua. Se c'è, dai [FIRST_SEC] secondi si passa all'HLS; se non c'è, o non risponde, il TS ha i suoi 10 secondi di sempre;
+ *  2. appena aperto, con la prima immagine che si vede ed è ferma ([first]): dopo [ASK_SEC] secondi si chiede al server se l'HLS c'è (la lista e
+ *     un pezzo di video), mentre il TS continua. Se c'è, dai [FIRST_SEC] secondi si passa all'HLS; se non c'è, o non risponde, il TS ha i suoi
+ *     10 secondi di sempre. Un canale che non ha ancora mostrato niente si sta aprendo: niente domanda, i tempi sono quelli della 4.1.24;
  *  3. dopo i 10 secondi (6 se si ferma di nuovo) la scala ([steps]): una riapertura di controllo, l'altro formato, la lettura del TS semplice
  *     al posto di quella speciale (o il contrario), la decodifica software ([softOk], [healthy]). Una cosa alla volta, e quella che non serve
  *     si toglie. L'altro formato è un posto dove si va e da cui si torna: quando, lo dice [FermoFmt];
  *  4. finiti i rimedi si torna com'era e non si martella il server: per [REST_MS] il canale va avanti con il suo audio, poi si ricomincia;
  *  5. un canale già visto non finisce più in «Canale non disponibile» ([Riapri.next], «shown») e non passa a VLC;
  *  6. il rimedio che ha rimesso in moto l'immagine si dice al pannello, che può proporre «Formato HLS» per tutti.
- * Sul disco resta solo che cosa NON serve: «qui l'altro formato non va», per qualche giorno ([note], [FermoMemo]).
+ * Sul disco resta solo che cosa NON serve: «qui l'altro formato non va», per qualche giorno ([note], [FermoMemo]), scritto subito.
  * Tutto spento con la voce del pannello «x.fermo» = «off»: allora è la 4.1.24, pari pari. Qui solo le regole, senza Android (FermoTest).
  */
 object Fermo {
@@ -31,10 +32,25 @@ object Fermo {
      * ([slow]: radio con la copertina, [lean])
      */
     fun sec(again: Boolean, dropping: Boolean, slow: Boolean = false): Int = if (again && !dropping && !slow) SEC else Modo.FREEZE_SEC
+    /**
+     * Si fa prima ([SEC] secondi al posto di 10)? [hit] = in questo episodio l'immagine si è già fermata; [seen] = da quando il cliente ha scelto
+     * il canale si è vista un'immagine: un canale mai visto può finire nel messaggio, e non deve arrivarci prima che nella 4.1.24, quindi ha
+     * sempre i suoi 10 secondi. [start] = questa apertura è ai primi fotogrammi; [unsure] = è la riapertura di controllo, o l'altro formato
+     * messo dall'app: lì ai primi fotogrammi restano i 10 secondi, perché un canale che parte lontano dal suo primo fotogramma intero resta
+     * fermo anche 7-9 secondi e non è fermo
+     */
+    fun again(hit: Boolean, seen: Boolean, start: Boolean, unsure: Boolean): Boolean = hit && seen && !(start && unsure)
     /** canale appena aperto che resta fermo ai primi fotogrammi: dopo [ASK_SEC] secondi si chiede se l'altro formato c'è, e se c'è da
      *  [FIRST_SEC] in poi si cambia (il titolare: «10 secondi sono tanti, il cliente cambia prima») */
     const val ASK_SEC = 3
     const val FIRST_SEC = 4
+    /**
+     * Il cambio dopo pochi secondi vale solo per un'immagine che si vede ed è ferma: [shown] = il lettore ha mostrato la prima immagine di
+     * questa apertura; [frames] = fotogrammi mostrati da quando il lettore ha aperto questo indirizzo (anche nell'anteprima: un'anteprima
+     * che andava già non è un canale appena aperto). Senza la prima immagine (schermo nero) il canale si sta ancora aprendo: può partire
+     * da solo, e ha i 10 secondi e la scala di sempre
+     */
+    fun first(shown: Boolean, frames: Int): Boolean = shown && atStart(frames)
     /** tempo che ha l'altro formato, provato dopo così pochi secondi, per far vedere qualcosa. [startMs] = scorta chiesta prima di partire: chi ne vuole di
      *  più aspetta di più */
     fun tryMs(startMs: Int): Long = Modo.lightMs(startMs) + 4_000L
@@ -93,7 +109,7 @@ object Fermo {
      * se si è fermata ai primi fotogrammi ([atStart]) il canale così non parte, e non c'è niente da ricontrollare. Poi l'altro formato, la
      * lettura del TS cambiata, la decodifica software, VLC. [ts] = il canale è un TS; [soft] = la decodifica software si può accendere;
      * [altFmt] = c'è l'altro formato; [vlc] = si può passare a VLC; [skip] = gradino già in uso; [fmtLast] = l'altro formato lì non serve (o
-     * il server ha detto che non c'è): si prova per ultimo. Mai vuota.
+     * il server ha detto che non c'è): si prova per ultimo ([fmtLast]). Mai vuota.
      */
     fun steps(atStart: Boolean, ts: Boolean, soft: Boolean, altFmt: Boolean, vlc: Boolean, skip: String = "", fmtLast: Boolean = false): List<String> {
         val l = ArrayList<String>(5)
@@ -108,6 +124,13 @@ object Fermo {
     }
 
     /**
+     * Nella scala l'altro formato va per ultimo? Sì se il server ha appena detto che non c'è ([no]) o l'appunto dice che lì non serve
+     * ([useless]). Non con «Come MirkoTeam» senza «x.vero» ([turns]): lì il profilo passava già da solo all'altro formato al secondo guaio,
+     * e mettendolo per ultimo ci si arriverebbe più tardi che nella 4.1.24
+     */
+    fun fmtLast(no: Boolean, useless: Boolean, turns: Boolean): Boolean = (no || useless) && !turns
+
+    /**
      * Il canale non parte per un guaio che non è l'immagine ferma (per quella c'è la scala): si prova l'altro formato? Solo se con quello in
      * uso non è mai andato davvero ([played]). Subito se si apre ma non arriva niente ([stall]: ha già aspettato 15-25 secondi); ogni due
      * tentativi falliti di fila ([fails]) per un errore che non è di rete (formato, decoder). Mai se il server rifiuta o è occupato: cambiare
@@ -115,6 +138,12 @@ object Fermo {
      */
     fun flip(played: Boolean, stall: Boolean, net: Boolean, fails: Int, calm: Boolean = false): Boolean =
         !played && fails > 0 && ((stall && (!calm || fails >= 2)) || (!net && fails % 2 == 0))
+
+    /**
+     * È il momento in cui la 4.1.24 scriveva «Canale non disponibile» ([Riapri.STOP]): ci si ferma davvero? Non finché la scala ha ancora
+     * rimedi ([ladder], [more]), e mai mentre si sta passando all'altro formato che il server ha appena detto di avere ([early])
+     */
+    fun stopNow(early: Boolean, ladder: Boolean, more: Boolean): Boolean = !early && !(ladder && more)
 
     /** il gradino dopo i [done] già fatti; null = finiti */
     fun next(done: Int, steps: List<String>): String? = steps.getOrNull(done)
@@ -187,7 +216,8 @@ object Fermo {
     /**
      * Pausa prima di riaprire. [wait] = quella del profilo ([Riapri.next]); [freeze] = il guaio è un'immagine ferma o nera; [stepped] = si
      * sta provando un gradino della scala; [slow] = canale già visto che continua a dare un guaio per cui prima ci si sarebbe fermati con il
-     * messaggio (non di rete, oppure di rete senza «x.vero» su un canale mai andato per 10 secondi); [fails] = tentativi di fila.
+     * messaggio (non di rete, oppure di rete senza «x.vero» su un canale mai andato per 10 secondi); [fails] = tentativi di fila che non
+     * hanno mostrato niente ([dry]): se fra un guaio e l'altro il canale si vede, le pause restano quelle del profilo, come nella 4.1.24.
      * Senza più il messaggio un guaio così sarebbe una riapertura al secondo per sempre: dal quinto tentativo di fila si aspetta 2, 4, 8,
      * 16, 30 secondi, con tutti e due i profili (mai meno di quanto aspettava già il profilo).
      */
@@ -198,6 +228,9 @@ object Fermo {
     }
     /** 2, 4, 8, 16, 30 secondi dal quinto tentativo di fila; prima niente */
     fun backoff(fails: Int): Long = if (fails > Modo.TRIES) Modo.delayMs(Modo.MAX, fails - Modo.TRIES) else 0L
+    /** tentativi di fila senza immagine, dopo un altro: [n] quelli di prima; [sec] = secondi di immagine in movimento dati da questa apertura.
+     *  Un'apertura che ha fatto vedere il canale azzera il conto; [held] = si sta solo aspettando la linea occupata, non è un tentativo */
+    fun dry(n: Int, sec: Int, held: Boolean): Int = if (sec >= FermoFmt.SEEN_SEC) 0 else if (held) n else n + 1
 
     /* ---- 4.1.27: linee con un solo collegamento ---- */
     /** quanto certi fornitori contano ancora «in uso» un collegamento già chiuso (un HLS non ne ha nemmeno uno da chiudere) */

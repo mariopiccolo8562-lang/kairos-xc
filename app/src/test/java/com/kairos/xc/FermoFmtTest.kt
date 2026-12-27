@@ -96,6 +96,41 @@ class FermoFmtTest {
         assertTrue("$moves cambi in mezz'ora", moves in 2..6)
     }
 
+    /* ---- 4.1.27: l'altro formato messo dopo pochi secondi, senza aver dato a quello di partenza i suoi 10 ---- */
+    private fun early(now: Long = 0L) = FermoFmt().apply { open(); arrive(now, early = true) }
+
+    /** TS fermo 5 secondi che poi sarebbe partito, HLS che va 20 secondi e poi fa 6 secondi di rotellina, di continuo: prima ci si restava per sempre */
+    @Test fun messoDopoPochiSecondiLeFermateCorteContano() {
+        assertEquals(4, FermoFmt.SPIN_SEC)
+        val f = early(); assertTrue(f.early); f.good(10, away = true)
+        assertFalse("una rotellina può capitare", f.spin(30_000)); assertFalse(f.spin(56_000)); assertTrue("la terza in un quarto d'ora: si torna al TS", f.spin(82_000))
+        assertTrue("e il guaio che ne segue lo fa lasciare", f.fail(82_000, 20, busy = false, busyMs = 0L, passing = true))
+        val g = early(); g.good(10, true); assertFalse(g.spin(1 * min)); assertFalse(g.spin(20 * min)); assertFalse("fermate lontane fra loro non si sommano", g.spin(40 * min))
+        val h = early(); h.good(10, true); assertFalse(h.spin(30_000)); assertFalse("insieme ai guai che fanno riaprire", h.bad(60_000, 20)); assertTrue(h.bad(90_000, 20))
+        val k = shown(); assertFalse("messo dalla scala, dopo i 10 secondi: quello di partenza era fermo davvero", k.early)
+        for (i in 1..9) assertFalse("$i", k.spin(i * 20_000L))
+    }
+
+    /** niente avanti e indietro: tornati al TS, se va peggio si torna all'HLS e da lì le fermate corte non contano più */
+    @Test fun unSoloRitornoPerApertura() {
+        val f = early(); f.good(10, true); f.spin(30_000); f.spin(56_000); assertTrue(f.spin(82_000)); f.leave(82_000, 20)
+        assertFalse("lasciato: non è più «messo dopo pochi secondi»", f.early); assertEquals(1, f.left)
+        f.homeFail(0, passing = false, frozen = true); assertTrue("il TS è fermo davvero: si torna all'HLS", f.goBack(93_000))
+        f.arrive(93_000); assertFalse(f.early); f.good(10, true)
+        for (i in 1..9) assertFalse("rotellina $i: adesso si sa che il TS va peggio", f.spin(100_000L + i * 26_000L))
+        val g = early(); g.open(); assertFalse("canale nuovo", g.early)
+    }
+
+    /** stesso ritardo nei due formati: se l'HLS messo dopo 4 secondi non si muove nei 6 che al TS restavano, il cambio non ha fatto guadagnare niente */
+    @Test fun messoDopoPochiSecondiSePartePianoLoSiScrive() {
+        assertEquals(6_000L, FermoFmt.LATE_MS)
+        val f = early(1_000); assertFalse(f.late(4_000, 0)); assertFalse("il primo fotogramma da solo non è un'immagine che va", f.late(7_900, 1))
+        assertTrue("sette secondi e ancora ferma", f.late(8_000, 1)); assertFalse("una volta sola", f.late(9_000, 1)); assertFalse(f.late(30_000, 0))
+        val g = early(1_000); assertFalse(g.late(3_000, 0)); assertFalse("si muove dopo tre secondi: il cambio è servito", g.late(4_000, FermoFmt.MOVE_SEC)); assertFalse("domanda chiusa", g.late(20_000, 0))
+        val h = away(1_000); assertFalse("messo dalla scala: il TS aveva avuto i suoi 10 secondi", h.late(30_000, 0))
+        val k = early(1_000); k.leave(5_000, 0); assertFalse("lasciato prima", k.late(9_000, 0))
+    }
+
     /* ---- la linea occupata sull'indirizzo di partenza ---- */
     @Test fun occupatoContaPerIlMessaggioSoloSeInsiste() {
         val f = back(0); assertFalse(f.homeShut(10_000)); f.homeBusy(10_000)

@@ -241,6 +241,80 @@ class FermoTest {
         assertTrue(("immagine ferma da 6 s" + Fermo.proof(1, 30, 0, 0, -1, false, false)).startsWith("immagine ferma"))
     }
 
+    /* ---- 4.1.27, dopo la revisione del 27 dicembre: il cambio a 4 secondi resta dove serve e si toglie dove fa danno ---- */
+    /** resta per l'immagine che si vede ed è ferma; un canale che non ha ancora mostrato niente si sta aprendo, e ha i tempi della 4.1.24 */
+    @Test fun ilCambioDopoPochiSecondiSoloConLaPrimaImmagine() {
+        assertTrue("la prima immagine si vede ed è ferma: si chiede e si cambia", Fermo.first(shown = true, frames = 1)); assertTrue(Fermo.first(true, Fermo.START_FRAMES))
+        assertFalse("schermo nero, nessuna immagine ancora: può partire da solo, 10 secondi come sempre", Fermo.first(shown = false, frames = 0))
+        assertFalse("senza la prima immagine i contatori non bastano", Fermo.first(false, 1)); assertFalse(Fermo.first(false, 30))
+        assertFalse("un'anteprima che andava già (fotogrammi contati da lì) non è un canale appena aperto", Fermo.first(true, 500)); assertFalse(Fermo.first(true, Fermo.START_FRAMES + 1))
+    }
+
+    /** server giù per 12-20 secondi e poi il canale va: mentre si passa all'HLS che il server ha appena detto di avere niente «Canale non disponibile» */
+    @Test fun mentreSiPassaAllAltroFormatoNienteMessaggio() {
+        assertFalse(Fermo.stopNow(early = true, ladder = false, more = false)); assertFalse(Fermo.stopNow(true, true, false))
+        assertFalse("la scala ha ancora rimedi", Fermo.stopNow(early = false, ladder = true, more = true))
+        assertTrue("rimedi finiti: come prima", Fermo.stopNow(false, true, false)); assertTrue("nessuna scala: come nella 4.1.24", Fermo.stopNow(false, false, false)); assertTrue(Fermo.stopNow(false, false, true))
+    }
+
+    /** i 6 secondi solo dove non fanno danno: mai su un canale mai visto (il messaggio non deve arrivare prima che nella 4.1.24), mai ai primi
+     *  fotogrammi della riapertura di controllo o dell'altro formato messo dall'app (prima l'HLS in prova fermo si lasciava dopo 6) */
+    @Test fun iSeiSecondiSoloDoveNonFannoDanno() {
+        assertTrue("si è già fermata, il canale si è visto, il rimedio in prova non è il controllo", Fermo.again(hit = true, seen = true, start = true, unsure = false))
+        assertTrue("non più ai primi fotogrammi", Fermo.again(true, true, start = false, unsure = true))
+        assertFalse("prima immagine ferma dell'episodio", Fermo.again(hit = false, seen = true, start = false, unsure = false))
+        assertFalse("canale mai visto: sempre 10", Fermo.again(true, seen = false, start = true, unsure = false)); assertFalse(Fermo.again(true, false, false, false))
+        assertFalse("controllo o altro formato ai primi fotogrammi: 10", Fermo.again(true, true, start = true, unsure = true))
+        // canale mai visto, un indirizzo solo: quattro tentativi da 10 secondi, come nella 4.1.24, non 10 + 6 + 6 + 6
+        assertEquals(4 * Modo.FREEZE_SEC, (0 until Modo.TRIES).sumOf { Fermo.sec(Fermo.again(hit = it > 0, seen = false, start = true, unsure = false), dropping = false) })
+        assertEquals("l'HLS in prova, fermo ai primi fotogrammi, ha i suoi 10 secondi", Modo.FREEZE_SEC, Fermo.sec(Fermo.again(true, true, true, unsure = true), false))
+    }
+
+    /** un TS che cade ogni 5-9 secondi con l'HLS dal formato rotto («Come MirkoTeam» senza x.vero): fra un guaio e l'altro il canale si vede, le
+     *  pause restano quelle del profilo. Prima crescevano fino a 30 secondi */
+    @Test fun lePauseLungheSoloSeNonSiVedeNiente() {
+        assertEquals(0, Fermo.dry(7, sec = FermoFmt.SEEN_SEC, held = false)); assertEquals(8, Fermo.dry(7, sec = 0, held = false)); assertEquals(8, Fermo.dry(7, FermoFmt.SEEN_SEC - 1, false))
+        assertEquals("aspettare la linea occupata non è un tentativo", 7, Fermo.dry(7, 0, held = true))
+        var dry = 0; val waits = ArrayList<Long>()
+        repeat(40) { i -> dry = Fermo.dry(dry, if (i % 2 == 0) 7 else 0, false); waits.add(Fermo.waitMs(800L, freeze = false, stepped = false, slow = true, fails = dry)) }
+        assertEquals("TS che dà 7 secondi, HLS che dà errore, a turno: sempre le pause del profilo", setOf(800L), waits.toSet())
+        dry = 0; val none = (1..9).map { dry = Fermo.dry(dry, 0, false); Fermo.waitMs(800L, false, false, true, dry) }
+        assertEquals("se non si vede mai niente le pause si allungano come prima", listOf(800L, 800L, 800L, 800L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L), none)
+    }
+
+    /** con «Come MirkoTeam» senza x.vero il profilo passava già all'altro formato al secondo guaio: l'appunto non lo deve far arrivare più tardi */
+    @Test fun conMirkoTeamSenzaVeroLAltroFormatoNonVaPerUltimo() {
+        assertTrue(Fermo.fmtLast(no = true, useless = false, turns = false)); assertTrue(Fermo.fmtLast(false, true, false)); assertFalse(Fermo.fmtLast(false, false, false))
+        assertFalse(Fermo.fmtLast(no = false, useless = true, turns = true)); assertFalse(Fermo.fmtLast(true, false, true))
+        assertEquals(listOf("fmt", "ts", "soft"), Fermo.steps(true, true, true, true, false, fmtLast = Fermo.fmtLast(false, true, turns = true)))
+        assertEquals(listOf("ts", "soft", "fmt"), Fermo.steps(true, true, true, true, false, fmtLast = Fermo.fmtLast(false, true, turns = false)))
+    }
+
+    /** le regole qui sopra sono usate davvero dal lettore, e l'appunto si scrive nel momento in cui si sa, non dopo dieci secondi buoni: chi
+     *  guarda un canale per mezzo minuto rifaceva la stessa prova fallita a ogni apertura */
+    @Test fun ilLettoreUsaLeRegoleELAppuntoSiScriveSubito() {
+        val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        fun body(name: String): String { val i = pa.indexOf("    private fun $name("); assertTrue(name, i >= 0); val one = pa.substring(i, pa.indexOf('\n', i)); return if (one.trimEnd().endsWith("}")) one else pa.substring(i, pa.indexOf("\n    }\n", i)) }
+        assertTrue("l'appunto va sul disco subito", body("fermoWrite").contains("FermoMemo.note(fermoKey(), note)"))
+        assertTrue("quando si lascia l'altro formato", body("fermoLeave").contains("fermoWrite(Fermo.note(fmt == \"hls\", proven))"))
+        assertTrue("quando il server dice di no, o che la linea è occupata", body("fermoAsk").contains("if (a != Fermo.YES) fermoWrite("))
+        assertFalse("non si aspetta più che il canale vada", body("fermoGood").contains("FermoMemo.note("))
+        assertTrue("messo dopo pochi secondi e partito bene, l'appunto «è partito piano» resta", body("fermoGood").contains("if (fermoAway && !fermoFmt.early && fermoNoted.isNotEmpty())"))
+        val check = body("checkMode")
+        assertTrue(check.contains("val first = fermo && Fermo.first(chanShown, if (loan != null) n else (n - fermoN0).coerceAtLeast(0))"))
+        assertTrue(check.contains("val fresh = first && !fermoAway && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && !dropping && !slow"))
+        assertTrue(check.contains("Fermo.again(fermoHits > 0 || fermoRestUntil != 0L, modeShown, start, fermoTry == Fermo.SAME || fermoAway)"))
+        assertTrue(check.contains("if (fermoAway && fermoFmt.late(now, fermoMoveSec)) fermoWrite("))
+        assertTrue(check.contains("val spun = fermoStill == FermoFmt.SPIN_SEC && fermoFmt.spin(now)")); assertTrue(check.contains("spun -> {"))
+        val fail = body("modeFail")
+        assertTrue(fail.contains("if (Fermo.stopNow(early, ladder, fermoMore()))")); assertTrue(fail.contains("fermoGo(cause, early = true)"))
+        assertTrue("la domanda ha fatto chiudere un TS che intanto era partito: non lo si lascia", fail.contains("(cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES)"))
+        assertTrue(fail.contains("val moved = fermoMoveSec >= FermoFmt.MOVE_SEC")); assertTrue("e non si chiede più per un giorno", fail.contains("if (cut && fermoNoted.isEmpty()) fermoWrite("))
+        assertTrue(fail.contains("modeDry = Fermo.dry(modeDry, fermoMoveSec, held)")); assertTrue(fail.contains("shown && (!net || (!vero && !modePlayed)), modeDry)"))
+        assertTrue(body("fermoStep").contains("Fermo.fmtLast(fermoAnswer == Fermo.NO, FermoMemo.useless(fermoNoted, fermoOtherHls()), turns = !vero && mode == Modo.MIRKO)"))
+        assertTrue(body("fermoGo").contains("fermoFmt.arrive(mono(), early)"))
+    }
+
     /* ---- sul disco solo gli appunti di che cosa NON serve ---- */
     private val hour = 3_600_000L
     private val day = 24 * hour

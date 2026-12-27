@@ -7,9 +7,12 @@ import org.json.JSONObject
  * ricorda più quale rimedio è servito: ogni canale si apre sempre dall'indirizzo normale. Resta scritto solo che cosa NON serve:
  *  - «no-hls», «no-ts»: su quel canale l'altro formato è stato provato e non va ([NO_MS]); non si cambia più dopo pochi secondi, e nella scala
  *    dei rimedi è l'ultimo;
- *  - «busy-hls», «busy-ts»: provato, ma la linea era occupata o non è partito in tempo, che non è una prova ([BUSY_MS]).
- * Si scrive quando il canale va con l'indirizzo di partenza, e si toglie se l'altro formato un giorno va. Al massimo [MAX] canali, i più
- * recenti. Chiave = canale (la «k» della voce dell'elenco, come [UhdMemo]). Logica pura in [noted] e [write] (FermoTest).
+ *  - «busy-hls», «busy-ts»: provato, ma la linea era occupata o non è partito in tempo, che non è una prova ([BUSY_MS]). Lo stesso se il
+ *    server alla domanda «c'è l'HLS?» ha detto di no o «non si sa», o se l'HLS messo dopo pochi secondi è partito piano ([FermoFmt.late]).
+ * Si scrive subito, nel momento in cui lo si sa (prima solo dopo dieci secondi buoni con l'indirizzo di partenza: chi guardava un canale per
+ * mezzo minuto rifaceva la stessa prova a ogni apertura). Si toglie se l'altro formato un giorno va dopo che quello di partenza ha avuto i
+ * suoi 10 secondi. Al massimo [MAX] canali, i più recenti. Chiave = canale (la «k» della voce dell'elenco, come [UhdMemo]). Logica pura in
+ * [noted] e [write] (FermoTest).
  */
 object FermoMemo {
     const val MAX = 150
