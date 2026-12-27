@@ -68,6 +68,17 @@ class EpgRowsTest {
         assertTrue("chi non ha più programmi resta senza titolo", memoria["b"]!!.isEmpty())
     }
 
+    @Test fun conUnaListaEnormeITitoliNonSparisconoDallaMemoria() {
+        // come la memoria vera: al massimo 6.000 voci, e quando è piena se ne va quella scritta per prima
+        val memoria = object : LinkedHashMap<String, List<Prog>>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Prog>>) = size > 6_000
+        }
+        val canali = (0 until 12_000).map { "n:$it" }
+        val conTitolo = canali.take(500) + canali.subList(6_000, 6_400) // in cima e in mezzo alla lista
+        assertTrue(EpgRows.refill(canali, read = { conTitolo.associateWith { listOf(p("In onda", h(18), h(20))) } }) { k, l -> memoria[k] = l })
+        assertEquals("tutti i canali con la guida hanno ancora il titolo", conTitolo.size, conTitolo.count { memoria[it]?.firstOrNull()?.title == "In onda" })
+    }
+
     @Test fun letturaFallitaRestanoITitoliDiPrima() {
         val memoria = hashMapOf("a" to listOf(p("Vecchio", h(17), h(19))))
         assertFalse(EpgRows.refill(listOf("a"), read = { throw OutOfMemoryError("prova") }) { k, l -> memoria[k] = l })

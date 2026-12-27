@@ -69,6 +69,7 @@ solo e radio vanno guardati su una TV vera prima di darla a tutti.
      per otto ore (era così anche nella 4.1.24).
    - Tornando indietro nella lista hanno il titolo anche le righe appena uscite dallo schermo (prima restavano com'erano, vuote).
 3. **Rileggendo la guida i titoli non spariscono più**: prima si legge, poi si sostituiscono. Se la lettura fallisce restano quelli di prima.
+   Vale anche con le liste enormi sulle chiavette da 1 GB (più di 6.000 canali diversi).
 4. **Un film messo in pausa resta in pausa.** Se si premeva OK mentre girava la rotellina, finita la scorta il film ripartiva da solo
    (anche nella 4.1.24). Ora no, neanche se nel frattempo il server è lento più di 20 secondi o chiude il collegamento: OK lo riprende da lì.
 

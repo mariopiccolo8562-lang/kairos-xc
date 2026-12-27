@@ -61,7 +61,10 @@ object EpgRows {
      */
     fun refill(keys: Collection<String>, read: () -> Map<String, List<Prog>>, put: (String, List<Prog>) -> Unit): Boolean {
         val found = try { read() } catch (_: Throwable) { return false }
-        for (key in keys) put(key, found[key] ?: emptyList())
+        // prima i canali vuoti, per ultimi quelli con un titolo: con una lista enorme la memoria è piena e butta quello scritto per primo.
+        // Al contrario restavano i vuoti e sparivano i titoli (chiavette da 1 GB, più di 6.000 canali diversi)
+        for (key in keys) if (found[key].isNullOrEmpty()) put(key, emptyList())
+        for (key in keys) found[key]?.let { if (it.isNotEmpty()) put(key, it) }
         return true
     }
 }
