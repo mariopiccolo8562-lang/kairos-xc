@@ -7,7 +7,9 @@ package com.kairos.xc
  *  - se qualcosa ha mostrato, si lascia dopo [BLANK_N] aperture di fila senza immagine, [NET_N] errori di collegamento di fila, oppure
  *    [BAD_N] guai in [WIN_MS] (un HLS che si ferma ogni 90 secondi);
  *  - se ci si è passati dopo pochi secondi ([early]: quello di partenza non ha avuto i suoi 10 secondi) fra i guai contano anche le fermate
- *    corte, quelle che non fanno riaprire ([spin]): una rotellina di 5-12 secondi ogni tanto, che prima teneva lì per sempre.
+ *    corte, quelle che non fanno riaprire ([spin]): una rotellina di 5-12 secondi ogni tanto, che prima teneva lì per sempre. E quelle più
+ *    corte ancora, che passano da sole, se sono tante ([hop]). Lì si guarda anche se parte in tempo: se dopo [UNSURE_MS] non si muove ancora
+ *    l'appunto «è partito piano» si scrive già ([unsure]), si toglie se poi si muove ([prompt]) e resta se non si muove ([late]).
  * Niente avanti e indietro: al formato lasciato si torna solo se aveva mostrato qualcosa e quello di partenza va peggio ([poor]), oppure dopo
  * una pausa che si allunga ([quiet]). Tornati lì, per [HOLD_MS] non lo si lascia più perché dà poca immagine: si è appena visto che
  * l'altro ne dà meno.
@@ -29,8 +31,31 @@ class FermoFmt {
         const val HOLD_MS = 90_000L
         /** secondi senza immagine in movimento (rotellina, o immagine ferma) che fanno una fermata, per l'altro formato messo dopo pochi secondi */
         const val SPIN_SEC = 4
+        /** per l'altro formato messo dopo pochi secondi contano anche le fermate più corte, da [HOP_SEC] secondi, che passano da sole: [HOP_N]
+         *  in [HOP_WIN_MS] e lo si lascia ([hop]) */
+        const val HOP_SEC = 2
+        const val HOP_N = 3
+        const val HOP_WIN_MS = 60_000L
         /** quanto restava all'indirizzo di partenza prima dei suoi 10 secondi, quando lo si è lasciato dopo [Fermo.FIRST_SEC] */
         const val LATE_MS = (Modo.FREEZE_SEC - Fermo.FIRST_SEC) * 1000L
+        /**
+         * Quanto ha l'altro formato, messo dopo pochi secondi, per muoversi prima che si dica «è partito piano» ([late]): i secondi che a quello
+         * di partenza restavano, più uno (si guarda una volta al secondo). [startMs] = scorta chiesta prima di partire: con «MirkoTeam Medio»
+         * (5 secondi) e «Piano» (8) il lettore aspetta di più prima di mostrare la prima immagine, e quei secondi in più non sono un HLS lento:
+         * si aggiungono, come in [Modo.lightMs]. Con la scorta di serie (2,5 secondi, o meno) non cambia niente
+         */
+        fun lateMs(startMs: Int): Long = LATE_MS + 1_000L + (startMs - 2_500).coerceAtLeast(0)
+        /** dopo così tanto dal cambio un HLS svelto si muove già da due secondi; se no non si sa ancora com'è ([unsure]). Con più scorta, di più */
+        const val UNSURE_MS = 4_000L
+        fun unsureMs(startMs: Int): Long = UNSURE_MS + (startMs - 2_500).coerceAtLeast(0)
+        /** che cosa fare dell'appunto «è partito piano» ([note]): niente, scriverlo, toglierlo */
+        const val KEEP = 0
+        const val WRITE = 1
+        const val DROP = 2
+        /** l'altro formato messo dopo pochi secondi va lasciato ([watch])? No; sì, terza fermata lunga ([spin]); sì, troppe fermate corte ([hop]) */
+        const val STAY = 0
+        const val SPIN = 1
+        const val HOP = 2
         /** secondi di immagine in movimento per dire che un'apertura si muove davvero: il primo fotogramma, da solo, ne conta già uno */
         const val MOVE_SEC = 2
         /** pausa prima di riprovare un formato lasciato già [n] volte su questo canale scelto: 1, 4, 9, 15 minuti */
@@ -71,15 +96,17 @@ class FermoFmt {
     private var gave = 0
 
     /** canale scelto dal cliente (o OK premuto): si riparte da capo */
-    fun open() { clear(); homeClear(); leftAt = 0L; holdUntil = 0L; trial = false; early = false; left = 0; gave = 0 }
+    fun open() { clear(); homeClear(); earlyClear(); leftAt = 0L; holdUntil = 0L; trial = false; early = false; left = 0; gave = 0 }
     private fun clear() { bad.clear(); blank = 0; net = 0; busy = 0 }
     private fun homeClear() { worse = 0; any = 0; homeBusy = 0 }
+    /** tutto quello che riguarda solo l'altro formato messo dopo pochi secondi */
+    private fun earlyClear() { lateTold = false; promptTold = false; unsureTold = false; mine = false; hops.clear(); tired = false; still = 0; stillPlay = false; stopSec = 0; stopFrozen = false }
 
     /** si passa adesso all'altro formato; [early] = dopo pochi secondi, senza aver dato a quello di partenza i suoi 10 */
-    fun arrive(now: Long, early: Boolean = false) { clear(); homeClear(); trial = true; this.early = early; at = now; lateTold = false; if (left > 0) holdUntil = now + HOLD_MS }
+    fun arrive(now: Long, early: Boolean = false) { clear(); homeClear(); earlyClear(); trial = true; this.early = early; at = now; if (left > 0) holdUntil = now + HOLD_MS }
 
     /** l'altro formato si lascia adesso, dopo un'apertura da [sec] secondi di immagine */
-    fun leave(now: Long, sec: Int) { clear(); homeClear(); trial = false; early = false; left++; leftAt = now; gave = sec }
+    fun leave(now: Long, sec: Int) { clear(); homeClear(); earlyClear(); trial = false; early = false; left++; leftAt = now; gave = sec }
 
     /** l'immagine va da [Modo.GOOD_SEC] secondi; [sec] = secondi dati da questa apertura, [away] = con l'altro formato */
     fun good(sec: Int, away: Boolean) { if (away) { trial = false; blank = 0; net = 0; busy = 0 } else if (!poor(sec)) homeClear() }
@@ -94,7 +121,7 @@ class FermoFmt {
         if (sec >= SEEN_SEC) {
             trial = false; blank = 0; net = 0
             bad.removeAll { now - it > WIN_MS }; bad.add(now)
-            return bad.size >= BAD_N && now >= holdUntil
+            return tired || (bad.size >= BAD_N && now >= holdUntil)
         }
         if (passing) return ++net >= (if (trial) TRIAL_NET_N else NET_N)
         return trial || ++blank >= BLANK_N
@@ -112,17 +139,102 @@ class FermoFmt {
     }
 
     /**
+     * L'altro formato, messo dopo pochi secondi ([early]), era partito, si è fermato per [HOP_SEC] secondi o più e adesso è ripartito da
+     * solo. Le fermate più corte di [SPIN_SEC] non fanno una fermata di [spin], ma se sono tante si vede male lo stesso (8 secondi sì e 3
+     * di rotellina, di continuo: un quarto della visione persa, a ogni apertura). true = con questa sono [HOP_N] in [HOP_WIN_MS]: lo si
+     * lascia adesso, e il guaio che ne segue ([fail]) lo conferma. Una fermata che non passa da sola qui non conta: ci pensano [spin] e
+     * le riaperture di sempre
+     */
+    fun hop(now: Long): Boolean {
+        if (!early) return false
+        hops.removeAll { now - it > HOP_WIN_MS }; hops.add(now)
+        if (hops.size >= HOP_N) tired = true
+        return tired
+    }
+    private val hops = ArrayList<Long>()
+    private var tired = false
+
+    /**
+     * Una volta al secondo, finché il lettore legge l'altro formato: conta i secondi di fila senza immagine in movimento, quando era già
+     * partito, e dice se lo si deve lasciare. [moving] = in questo secondo l'immagine si è mossa; [sec] = secondi di immagine in movimento
+     * di questa apertura; [playing] = il lettore va (ferma è l'immagine, non il flusso); [slow] = canale che manda un'immagine ogni tanto
+     * (radio con la copertina): non si conta; [off] = il cliente ha già scelto un altro canale: non si segna niente.
+     * [SPIN] al secondo [SPIN_SEC] di una fermata, se è la terza ([spin]). [HOP] quando una fermata di almeno [HOP_SEC] secondi è passata da
+     * sola, se è la terza in un minuto ([hop]); «da sola» = l'immagine si muove di nuovo nella stessa apertura (più di [SEEN_SEC] secondi in
+     * movimento): dopo una riapertura fatta dall'app il conto dei secondi riparte da zero, e quella fermata non conta. Poi [stopSec] e
+     * [stopFrozen] dicono com'era l'ultima fermata. Solo per l'altro formato messo dopo pochi secondi ([early])
+     */
+    fun watch(now: Long, moving: Boolean, sec: Int, playing: Boolean, slow: Boolean, off: Boolean): Int {
+        val stopped = still
+        still = if (early && sec >= SEEN_SEC && !moving && !slow) still + 1 else 0
+        if (still > 0) stillPlay = playing
+        if (off) return STAY
+        if (moving && stopped >= HOP_SEC && sec > SEEN_SEC && hop(now)) { stopSec = stopped; stopFrozen = stillPlay; return HOP }
+        if (still == SPIN_SEC && spin(now)) { stopSec = still; stopFrozen = playing; return SPIN }
+        return STAY
+    }
+    /** il lettore non sta leggendo l'altro formato, o sta riaprendo: il conto dei secondi fermi riparte */
+    fun rest() { still = 0 }
+    private var still = 0
+    private var stillPlay = false
+    /** l'ultima fermata che ha fatto dire [SPIN] o [HOP]: quanti secondi, e se era un'immagine ferma con l'audio (se no una rotellina) */
+    var stopSec = 0
+        private set
+    var stopFrozen = false
+        private set
+
+    /**
      * L'altro formato, messo dopo pochi secondi ([early]), non si muove ancora ([sec] = secondi di immagine in movimento di questa apertura) e
      * sono passati i secondi che a quello di partenza restavano ([LATE_MS], più uno: si guarda una volta al secondo): anche se adesso parte, a
      * un canale che sarebbe partito da solo il cambio non ha fatto guadagnare niente. true una volta sola: chi chiama lo scrive, e per un
      * giorno su quel canale quello di partenza ha i suoi 10 secondi. Se era fermo davvero l'appunto si toglie da solo, la volta dopo, quando
-     * l'altro formato va. Chiamata a ogni controllo: se si muove in tempo la domanda è chiusa
+     * l'altro formato va. Chiamata a ogni controllo: se si muove in tempo la domanda è chiusa. [startMs] = scorta chiesta prima di partire:
+     * chi ne vuole di più ha più tempo ([lateMs])
      */
-    fun late(now: Long, sec: Int): Boolean {
+    fun late(now: Long, sec: Int, startMs: Int = 0): Boolean {
         if (!early || lateTold) return false
-        if (sec < MOVE_SEC && now - at < LATE_MS + 1_000L) return false
+        if (sec < MOVE_SEC && now - at < lateMs(startMs)) return false
         lateTold = true; return sec < MOVE_SEC
     }
+
+    /**
+     * L'altro formato, messo dopo pochi secondi ([early]), dopo [unsureMs] non si muove ancora ([sec] = secondi di immagine in movimento di
+     * questa apertura): un HLS svelto a quest'ora andrebbe già. Non si sa ancora se è lento o se non va, ma chi guarda un canale per 9-11
+     * secondi se ne va prima di saperlo, e senza appunto rifaceva lo stesso cambio a ogni apertura. true una volta sola: chi chiama scrive
+     * già adesso l'appunto «è partito piano», e lo toglie se poi l'HLS si muove in tempo ([prompt]). Non lo si scrive nel momento stesso del
+     * cambio: chi passa su un canale con il TS fermo davvero e l'HLS buono, e se ne va prima di vedere l'HLS, la volta dopo avrebbe aspettato
+     * i 10 secondi per niente. Va chiamata a ogni controllo, prima di [prompt] e di [late]
+     */
+    fun unsure(now: Long, sec: Int, startMs: Int = 0): Boolean {
+        if (!early || lateTold || promptTold || unsureTold || sec >= MOVE_SEC || now - at < unsureMs(startMs)) return false
+        unsureTold = true; return true
+    }
+    private var unsureTold = false
+
+    /**
+     * L'altro formato, messo dopo pochi secondi ([early]), si muove ([sec] almeno [MOVE_SEC]) prima che siano passati i secondi di [late]: il
+     * cambio è servito. true una volta sola: chi chiama toglie l'appunto che aveva scritto dopo [unsure]. Va chiamata prima di [late], e
+     * chiude anche quella domanda: se poi l'HLS cade e si riapre, i secondi tornano a zero ma non è «partito piano»
+     */
+    fun prompt(sec: Int): Boolean {
+        if (!early || lateTold || promptTold || sec < MOVE_SEC) return false
+        promptTold = true; lateTold = true; return true
+    }
+    private var promptTold = false
+
+    /**
+     * Le tre domande qui sopra in una, a ogni controllo, finché il lettore legge l'altro formato: che cosa fare dell'appunto «è partito
+     * piano». [noted] = un appunto per questo canale c'è già (per esempio perché la domanda ha fatto chiudere il TS): non lo si riscrive
+     * dopo [unsure], e non lo si toglie mai se non lo si è scritto qui. [WRITE] dopo [unsure] (se non c'è già) e dopo [late] (resta);
+     * [DROP] dopo [prompt], solo se l'appunto l'aveva scritto [unsure]; [KEEP] negli altri casi
+     */
+    fun note(now: Long, sec: Int, startMs: Int, noted: Boolean): Int {
+        if (unsure(now, sec, startMs)) { if (noted) return KEEP; mine = true; return WRITE }
+        if (prompt(sec)) { val drop = mine; mine = false; return if (drop) DROP else KEEP }
+        if (late(now, sec, startMs)) { mine = false; return WRITE }
+        return KEEP
+    }
+    private var mine = false
 
     /** un'apertura dell'indirizzo di partenza con [sec] secondi di immagine è andata peggio del formato lasciato? (niente, o meno di un terzo) */
     private fun poor(sec: Int): Boolean = sec < SEEN_SEC || sec * 3 < gave

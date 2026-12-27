@@ -131,6 +131,106 @@ class FermoFmtTest {
         val k = early(1_000); k.leave(5_000, 0); assertFalse("lasciato prima", k.late(9_000, 0))
     }
 
+    /* ---- seconda revisione (27 dicembre 2026) ---- */
+    /** «MirkoTeam Medio» (5 secondi di scorta prima di partire) e «Piano» (8): il lettore mostra la prima immagine più tardi solo per la scorta.
+     *  Quei secondi si aggiungono: se no su quei canali l'appunto «è partito piano» si scriveva per la scorta e basta */
+    @Test fun conPiuScortaLHlsHaPiuTempo() {
+        assertEquals("scorta di serie, o più piccola: come prima", 7_000L, FermoFmt.lateMs(0)); assertEquals(7_000L, FermoFmt.lateMs(1_500)); assertEquals(7_000L, FermoFmt.lateMs(2_500))
+        assertEquals("Medio", 9_500L, FermoFmt.lateMs(5_000)); assertEquals("Piano", 12_500L, FermoFmt.lateMs(8_000))
+        assertEquals(4_000L, FermoFmt.unsureMs(2_500)); assertEquals(6_500L, FermoFmt.unsureMs(5_000)); assertEquals(9_500L, FermoFmt.unsureMs(8_000))
+        val f = early(1_000); assertFalse("con la scorta di serie qui sarebbe già «piano»", f.late(8_000, 0, startMs = 8_000)); assertFalse(f.late(13_400, 1, 8_000)); assertTrue(f.late(13_500, 1, 8_000))
+        val g = early(1_000); assertFalse(g.late(9_000, 0, 5_000)); assertFalse("si muove a 9,5 secondi: con «Medio» è in tempo", g.late(10_400, FermoFmt.MOVE_SEC, 5_000)); assertFalse(g.late(20_000, 0, 5_000))
+        val h = early(1_000); assertFalse(h.unsure(5_000, 0, startMs = 5_000)); assertTrue("con «Medio» si guarda a 6,5 secondi", h.unsure(7_500, 0, 5_000))
+    }
+
+    /** chi guarda il canale per 9-11 secondi se ne andava prima dei 7 del controllo, e rifaceva lo stesso cambio a ogni apertura: a 4 secondi
+     *  dal cambio, se l'HLS non si muove ancora, l'appunto si scrive già */
+    @Test fun dopoQuattroSecondiSenzaMuoversiLAppuntoSiScriveGia() {
+        assertEquals(4_000L, FermoFmt.UNSURE_MS)
+        val f = early(1_000); assertFalse(f.unsure(2_000, 0)); assertFalse("non ancora", f.unsure(4_900, 0)); assertTrue("4 secondi e niente", f.unsure(5_000, 0)); assertFalse("una volta sola", f.unsure(6_000, 0))
+        val g = early(1_000); assertTrue("la prima immagine da sola non è un'immagine che va", g.unsure(5_000, 1))
+        val h = early(1_000); assertFalse("si muove già da due secondi: un HLS svelto", h.unsure(5_000, FermoFmt.MOVE_SEC)); assertTrue(h.prompt(FermoFmt.MOVE_SEC)); assertFalse("domanda chiusa", h.unsure(9_000, 0))
+        val k = away(1_000); assertFalse("messo dalla scala: non riguarda", k.unsure(9_000, 0)); assertFalse(k.prompt(5))
+        val m = early(1_000); m.leave(3_000, 0); assertFalse("lasciato prima", m.unsure(9_000, 0))
+        val n = early(1_000); assertTrue(n.late(8_000, 0)); assertFalse("il controllo dei 7 secondi ha già detto di scriverlo", n.unsure(8_000, 0)); assertFalse("e non si toglie più", n.prompt(4))
+    }
+
+    /** le tre domande in una, come le fa il lettore a ogni secondo ([FermoFmt.note]) */
+    @Test fun lAppuntoDopoIlCambioSiScriveSiToglieOResta() {
+        fun run(f: FermoFmt, moveFrom: Int?, until: Int, noted: Boolean = false, startMs: Int = 0): List<Int> {
+            var has = noted; val out = ArrayList<Int>()
+            for (s in 1..until) { val sec = if (moveFrom == null || s < moveFrom) 0 else s - moveFrom + 1
+                val a = f.note(1_000L + s * 1000L, sec, startMs, has); out.add(a); if (a == FermoFmt.WRITE) has = true; if (a == FermoFmt.DROP) has = false }
+            return out
+        }
+        val K = FermoFmt.KEEP; val W = FermoFmt.WRITE; val D = FermoFmt.DROP
+        assertEquals("HLS svelto, si muove dal secondo 2: mai scritto", List(12) { K }, run(early(1_000), moveFrom = 2, until = 12))
+        assertEquals("si muove dal secondo 3: a 4 secondi va già da due", List(12) { K }, run(early(1_000), 3, 12))
+        assertEquals("si muove dal secondo 4: scritto a 4, tolto a 5", listOf(K, K, K, W, D, K, K, K, K, K), run(early(1_000), 4, 10))
+        assertEquals("si muove dal secondo 5: tolto a 6, in tempo", listOf(K, K, K, W, K, D, K, K, K, K), run(early(1_000), 5, 10))
+        assertEquals("si muove dal secondo 7: a 7 il tempo è finito, resta scritto e non si toglie più", listOf(K, K, K, W, K, K, W, K, K, K, K, K), run(early(1_000), 7, 12))
+        assertEquals("non si muove mai", listOf(K, K, K, W, K, K, W, K, K, K), run(early(1_000), null, 10))
+        // chi se ne va a 9-11 secondi dall'apertura (4-6 dal cambio): l'appunto c'è già
+        assertTrue(FermoFmt.WRITE in run(early(1_000), null, 4)); assertFalse("prima di 4 secondi non si sa niente", FermoFmt.WRITE in run(early(1_000), null, 3))
+        // un appunto che c'era già (la domanda ha fatto chiudere il TS) non si riscrive a 4 secondi e non si toglie se l'HLS poi va
+        assertEquals(List(6) { K }, run(early(1_000), 5, 6, noted = true))
+        assertEquals("ma se non si muove nei 7 secondi si riscrive: adesso è «partito piano»", listOf(K, K, K, K, K, K, W, K), run(early(1_000), null, 8, noted = true))
+        assertEquals("messo dalla scala: niente", List(12) { K }, run(away(1_000), null, 12))
+        assertEquals("con «Piano» si guarda a 9,5 secondi e si chiude a 12,5", listOf(10, 13), run(early(1_000), null, 15, startMs = 8_000).withIndex().filter { it.value == W }.map { it.index + 1 })
+        // l'HLS si è mosso in tempo, poi è caduto ed è stato riaperto (i secondi ripartono da zero): non è «partito piano»
+        val f = early(1_000); assertEquals(listOf(K, K, K, W, K, D), run(f, 5, 6)); for (s in 7..15) assertEquals("$s", K, f.note(1_000L + s * 1000L, 0, 0, false))
+        // canale nuovo: tutto da capo, e un appunto scritto sul canale di prima non si toglie da quello nuovo
+        val g = early(1_000); assertEquals(W, g.note(5_000, 0, 0, false)); g.open(); g.arrive(50_000, early = true); assertEquals(K, g.note(52_000, FermoFmt.MOVE_SEC, 0, true))
+    }
+
+    /** TS fermo 5 secondi che poi sarebbe partito, HLS che va 8 secondi e ne fa 3 di rotellina, di continuo: le fermate sotto i 4 secondi non
+     *  contavano mai, e ci si restava a ogni apertura con un quarto della visione persa */
+    @Test fun leFermateCorteChePassanoDaSoleContano() {
+        assertEquals(2, FermoFmt.HOP_SEC); assertEquals(3, FermoFmt.HOP_N); assertEquals(60_000L, FermoFmt.HOP_WIN_MS)
+        val f = early(); assertFalse(f.hop(10_000)); assertFalse(f.hop(21_000)); assertTrue("la terza in un minuto", f.hop(32_000))
+        assertTrue("e il guaio che ne segue lo fa lasciare, anche senza tre guai lunghi", f.fail(32_000, 20, busy = false, busyMs = 0L, passing = true))
+        val g = early(); assertFalse(g.hop(10_000)); assertFalse(g.hop(45_000)); assertFalse("la prima è più vecchia di un minuto", g.hop(80_000)); assertTrue(g.hop(100_000))
+        val h = shown(); for (i in 1..9) assertFalse("messo dalla scala: non contano", h.hop(i * 5_000L))
+        val k = early(); k.hop(1_000); k.hop(2_000); assertTrue(k.hop(3_000)); k.leave(3_000, 20); k.arrive(20_000); k.good(10, true)
+        assertFalse("lasciato e ripreso: il conto è da capo, e un guaio solo non basta", k.fail(30_000, 20, false, 0L, true))
+        val m = early(); m.hop(1_000); m.hop(2_000); assertTrue(m.hop(3_000)); m.open(); m.arrive(10_000); m.good(10, true)
+        assertFalse("canale nuovo: niente resta dal canale di prima", m.fail(20_000, 20, false, 0L, true))
+    }
+
+    /** i secondi fermi li conta [FermoFmt.watch], una volta al secondo, come li vede il lettore */
+    @Test fun ilContoDeiSecondiFermi() {
+        /** [pat]: un carattere al secondo, «m» si muove, «r» rotellina, «f» immagine ferma con l'audio; torna che cosa ha detto a ogni secondo */
+        fun run(f: FermoFmt, pat: String, from: Long = 0L, sec0: Int = 0): List<Int> { var sec = sec0
+            return pat.mapIndexed { i, c -> if (c == 'm') sec++; f.watch(from + (i + 1) * 1000L, moving = c == 'm', sec = sec, playing = c != 'r', slow = false, off = false) } }
+        val S = FermoFmt.STAY
+        // 8 secondi sì e 3 di rotellina: alla terza fermata, nel momento in cui riparte da sola
+        val f = early(); val a = run(f, "mmmmmmmm" + "rrr" + "mmmmmmmm" + "rrr" + "mmmmmmmm" + "rrr" + "mm")
+        assertEquals("una volta sola, al secondo 34", listOf(34), a.withIndex().filter { it.value != S }.map { it.index + 1 }); assertEquals(FermoFmt.HOP, a[33]); assertEquals(3, f.stopSec); assertFalse("era una rotellina", f.stopFrozen)
+        // immagine ferma di 3 secondi con l'audio: lo stesso, e si sa che era ferma
+        val g = early(); val b = run(g, "mmmmmmmm" + "fff" + "mmmmmmmm" + "fff" + "mmmmmmmm" + "fff" + "m"); assertEquals(FermoFmt.HOP, b.last()); assertTrue(g.stopFrozen)
+        g.open(); assertEquals("canale nuovo: della fermata di prima non resta niente", 0, g.stopSec); assertFalse(g.stopFrozen)
+        // fermate di un secondo: non contano
+        val h = early(); assertTrue(run(h, "mmmmm" + "rmmmmm".repeat(20)).all { it == S })
+        // tre fermate di 3 secondi ma una ogni 40: mai tre in un minuto
+        val k = early(); assertTrue(run(k, "mmmmm" + ("rrr" + "m".repeat(37)).repeat(6)).all { it == S })
+        // fermate lunghe (6 secondi): alla terza si lascia al quarto secondo, come prima ([spin]); le prime due hanno segnato anche la fermata corta
+        val m = early(); val c = run(m, "mmmmmmmm" + "rrrrrr" + "m".repeat(20) + "rrrrrr" + "m".repeat(20) + "rrrr")
+        assertEquals(FermoFmt.SPIN, c.last()); assertEquals(1, c.count { it != S }); assertEquals(4, m.stopSec)
+        // l'HLS non era ancora partito (meno di 3 secondi in movimento): i secondi fermi dell'avvio non sono fermate
+        val n = early(); assertTrue(run(n, "rrrrrrrrmm" + "rrrrrr").all { it == S })
+        // fermata finita perché l'app ha riaperto (i secondi in movimento ripartono da zero): non è «passata da sola», non conta
+        for (rest in listOf(true, false)) { val p = early(); val all = ArrayList<Int>()
+            repeat(4) { all.addAll(run(p, "mmmmmmmm" + "rrr", from = it * 20_000L)); if (rest) p.rest(); all.addAll(run(p, "mmm", from = it * 20_000L + 12_000L)) }
+            assertTrue("quattro fermate chiuse da una riapertura" + (if (rest) "" else ", anche se riapre in meno di un secondo"), all.all { it == S }) }
+        // messo dalla scala (il TS aveva avuto i suoi 10 secondi): niente
+        val q = shown(); assertTrue(run(q, ("mmmmmmmm" + "rrr").repeat(6), sec0 = 10).all { it == S })
+        // radio con la copertina, o canale nuovo che si prepara: non si segna niente
+        val r = early(); var sec = 0
+        val d = ("mmmmmmmm" + "rrr").repeat(5).mapIndexed { i, ch -> if (ch == 'm') sec++; r.watch((i + 1) * 1000L, ch == 'm', sec, true, slow = false, off = true) }
+        assertTrue(d.all { it == S })
+        val s = early(); sec = 0; assertTrue(("mmmmmmmm" + "rrr").repeat(5).mapIndexed { i, ch -> if (ch == 'm') sec++; s.watch((i + 1) * 1000L, ch == 'm', sec, true, slow = true, off = false) }.all { it == S })
+    }
+
     /* ---- la linea occupata sull'indirizzo di partenza ---- */
     @Test fun occupatoContaPerIlMessaggioSoloSeInsiste() {
         val f = back(0); assertFalse(f.homeShut(10_000)); f.homeBusy(10_000)

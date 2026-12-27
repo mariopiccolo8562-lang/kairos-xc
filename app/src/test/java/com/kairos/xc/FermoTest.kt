@@ -282,36 +282,106 @@ class FermoTest {
         assertEquals("se non si vede mai niente le pause si allungano come prima", listOf(800L, 800L, 800L, 800L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L), none)
     }
 
-    /** con «Come MirkoTeam» senza x.vero il profilo passava già all'altro formato al secondo guaio: l'appunto non lo deve far arrivare più tardi */
-    @Test fun conMirkoTeamSenzaVeroLAltroFormatoNonVaPerUltimo() {
+    /** con «Come MirkoTeam» senza x.vero il profilo passava già all'altro formato al secondo guaio: l'appunto non lo deve far arrivare più tardi,
+     *  e nemmeno prima del TS. È il secondo gradino, dopo uno sull'indirizzo di partenza. Per primo (com'era) un HLS che si sa guasto si
+     *  riprovava a ogni apertura prima del TS, che magari al secondo collegamento andava: 25,8 secondi ogni volta al posto di 12,8 */
+    @Test fun conMirkoTeamSenzaVeroLAltroFormatoVaPerSecondo() {
         assertTrue(Fermo.fmtLast(no = true, useless = false, turns = false)); assertTrue(Fermo.fmtLast(false, true, false)); assertFalse(Fermo.fmtLast(false, false, false))
         assertFalse(Fermo.fmtLast(no = false, useless = true, turns = true)); assertFalse(Fermo.fmtLast(true, false, true))
-        assertEquals(listOf("fmt", "ts", "soft"), Fermo.steps(true, true, true, true, false, fmtLast = Fermo.fmtLast(false, true, turns = true)))
-        assertEquals(listOf("ts", "soft", "fmt"), Fermo.steps(true, true, true, true, false, fmtLast = Fermo.fmtLast(false, true, turns = false)))
+        assertTrue(Fermo.fmtSecond(no = false, useless = true, turns = true)); assertTrue(Fermo.fmtSecond(true, false, true))
+        assertFalse("senza appunto e senza un «no» resta al suo posto", Fermo.fmtSecond(false, false, true)); assertFalse("gli altri profili: per ultimo", Fermo.fmtSecond(true, true, false))
+        fun st(atStart: Boolean, ts: Boolean, soft: Boolean, vlc: Boolean, turns: Boolean, skip: String = "") =
+            Fermo.steps(atStart, ts, soft, true, vlc, skip, fmtLast = Fermo.fmtLast(false, true, turns), fmtSecond = Fermo.fmtSecond(false, true, turns))
+        assertEquals(listOf("ts", "fmt", "soft"), st(true, true, true, false, turns = true)); assertEquals(listOf("ts", "soft", "fmt"), st(true, true, true, false, turns = false))
+        assertEquals("dopo un po' di visione: il controllo, poi l'altro formato", listOf("same", "fmt", "ts", "soft"), st(false, true, true, false, true))
+        assertEquals("VLC resta sempre l'ultimo", listOf("ts", "fmt", "soft", "vlc"), st(true, true, true, true, true)); assertEquals(listOf("soft", "fmt", "vlc"), st(true, false, true, true, true))
+        assertEquals("niente altro da provare: resta lui", listOf("fmt"), st(true, false, false, false, true)); assertEquals(listOf("fmt", "vlc"), st(true, false, false, true, true))
+        assertEquals(listOf("ts", "fmt"), st(true, true, false, false, true)); assertEquals(listOf("same", "fmt", "soft"), st(false, true, true, false, true, skip = "ts"))
+        for (a in listOf(true, false)) for (b in listOf(true, false)) for (c in listOf(true, false)) for (d in listOf(true, false)) for (skip in listOf("", "ts", "soft")) {
+            val s = st(a, b, c, d, true, skip); val plain = st(a, b, c, d, false, skip)
+            assertEquals("gli stessi gradini di quando va per ultimo, in un altro ordine", plain.toSet(), s.toSet()); assertEquals(s.size, s.toSet().size)
+            assertTrue("mai dopo il secondo posto", s.indexOf("fmt") <= 1); if (d) assertEquals("vlc", s.last())
+            if (s.size > 1 && s[1] != "vlc") assertEquals("se c'è un gradino sull'indirizzo di partenza viene prima", 1, s.indexOf("fmt"))
+        }
     }
 
-    /** le regole qui sopra sono usate davvero dal lettore, e l'appunto si scrive nel momento in cui si sa, non dopo dieci secondi buoni: chi
-     *  guarda un canale per mezzo minuto rifaceva la stessa prova fallita a ogni apertura */
-    @Test fun ilLettoreUsaLeRegoleELAppuntoSiScriveSubito() {
+    /* ---- seconda revisione (27 dicembre 2026) ---- */
+    /** il cambio dopo 4 secondi riapre dopo 0,8 secondi con tutti e due i profili: con «Come MaxPlayer» erano 2, l'HLS arrivava 1,2 secondi dopo */
+    @Test fun ilCambioDopoPochiSecondiRiapreSubito() {
+        for (wait in listOf(0L, 800L, 2_000L, 4_000L, 30_000L)) for (freeze in listOf(true, false)) for (stepped in listOf(true, false)) for (slow in listOf(true, false)) for (fails in 1..9)
+            assertEquals(Fermo.MIN_WAIT_MS, Fermo.waitMs(wait, freeze, stepped, slow, fails, early = true))
+        assertEquals("senza il cambio resta com'era: MaxPlayer 2 secondi", 2_000L, Fermo.waitMs(2_000L, true, true, false, 1)); assertEquals(2_000L, Fermo.waitMs(2_000L, true, true, false, 1, early = false))
+    }
+
+    /** canale mai visto con un indirizzo solo: fra un gradino e l'altro restano le pause del profilo. Con quelle corte «Come MaxPlayer» arrivava
+     *  al messaggio in 53 secondi, la 4.1.24 in 55, e un canale che si riprendeva in quei due secondi lo trovava già fermo */
+    @Test fun unIndirizzoSoloMaiVistoTieneLePauseDelProfilo() {
+        assertFalse(Fermo.stepFast(seen = false, addresses = 1)); assertTrue(Fermo.stepFast(true, 1)); assertTrue(Fermo.stepFast(false, 2)); assertTrue(Fermo.stepFast(true, 2))
+        fun pauses(mode: Int, fast: Boolean) = (1 until Modo.TRIES).map { Fermo.waitMs(Modo.delayMs(mode, it), freeze = true, stepped = fast, slow = false, fails = it) }
+        assertEquals("MaxPlayer, come nella 4.1.24: 2, 4, 8 secondi", listOf(2_000L, 4_000L, 8_000L), pauses(Modo.MAX, Fermo.stepFast(false, 1)))
+        assertEquals("prima: 2, 2, 2", listOf(2_000L, 2_000L, 2_000L), pauses(Modo.MAX, true))
+        assertEquals("MirkoTeam: uguale in tutti e due i modi", pauses(Modo.MIRKO, true), pauses(Modo.MIRKO, Fermo.stepFast(false, 1)))
+        // quattro tentativi da 10 secondi più le pause: il messaggio non arriva prima che nella 4.1.24
+        for (mode in listOf(Modo.MIRKO, Modo.MAX)) assertEquals(Modo.TRIES * Modo.FREEZE_SEC * 1000L + (1 until Modo.TRIES).sumOf { Modo.delayMs(mode, it) },
+            Modo.TRIES * Fermo.sec(Fermo.again(true, seen = false, start = true, unsure = false), false) * 1000L + pauses(mode, Fermo.stepFast(false, 1)).sum())
+    }
+
+    /** l'appunto «la domanda ha fatto chiudere il TS» solo sul canale a cui la domanda è stata fatta */
+    @Test fun lAppuntoDellaDomandaSoloSulSuoCanale() {
+        for (a in listOf(Fermo.ASKING, Fermo.YES, Fermo.NO, Fermo.MAYBE)) assertTrue("$a", Fermo.cutNote(cut = true, answer = a, noted = ""))
+        assertFalse("il cliente ha cambiato canale subito dopo la domanda: su quello nuovo nessuno ha chiesto niente", Fermo.cutNote(true, Fermo.NONE, ""))
+        assertFalse("un appunto c'è già", Fermo.cutNote(true, Fermo.YES, "no-hls")); assertFalse("il collegamento non è caduto per la domanda", Fermo.cutNote(false, Fermo.YES, ""))
+    }
+
+    /** lasciando l'altro formato l'appunto si scrive subito, tranne quando quello di partenza non ha mai mostrato niente e l'altro sì */
+    @Test fun lasciandoLAltroFormatoLAppuntoSiScriveSeSiSaQualcosa() {
+        assertTrue("il TS aveva mostrato la sua immagine: subito", Fermo.noteNow(homeSeen = true, otherSeen = true)); assertTrue(Fermo.noteNow(true, false))
+        assertTrue("nessuno dei due ha mostrato niente: che l'altro non è servito è vero comunque", Fermo.noteNow(false, false))
+        assertFalse("il TS mai, l'HLS sì: è l'unico che ogni tanto va, si aspetta di vedere se il canale va senza", Fermo.noteNow(homeSeen = false, otherSeen = true))
+    }
+
+    /** il motivo quando si lascia l'HLS perché si ferma troppo: comincia come gli altri, e con le prove sta nei 120 caratteri del pannello */
+    @Test fun ilMotivoDelleFermate() {
+        assertEquals("immagine ferma da 4 s (la terza volta)", Fermo.stopWhy(frozen = true, sec = 4, hops = false)); assertEquals("fermo da 4 s (la terza volta)", Fermo.stopWhy(false, 4, false))
+        assertEquals("immagine ferma da 3 s (3 fermate in un minuto)", Fermo.stopWhy(true, 3, hops = true)); assertEquals("fermo da 2 s (3 fermate in un minuto)", Fermo.stopWhy(false, 2, true))
+        // sull'HLS le prove non hanno la lettura del TS né i riattacchi: anche con numeri grandi ci sta tutto
+        for (frozen in listOf(true, false)) for (hops in listOf(true, false))
+            assertTrue((Fermo.stopWhy(frozen, 59, hops) + Fermo.proof(999_999, 999, 99_999, 0, -1, null, true)).length <= Fermo.WHY_MAX)
+    }
+
+    /**
+     * Qui non si prova il lettore: si guarda solo che le righe che chiamano le regole ci siano ancora nel suo sorgente, così chi le toglie se
+     * ne accorge. Che le regole facciano la cosa giusta lo dicono le prove qui sopra e in FermoFmtTest; che il lettore, messo insieme, si
+     * comporti bene lo dice solo la simulazione fatta a parte (non sta nel progetto) e, alla fine, una TV vera
+     */
+    @Test fun leRigheDelLettoreCheChiamanoLeRegoleCiSonoAncora() {
         val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
         fun body(name: String): String { val i = pa.indexOf("    private fun $name("); assertTrue(name, i >= 0); val one = pa.substring(i, pa.indexOf('\n', i)); return if (one.trimEnd().endsWith("}")) one else pa.substring(i, pa.indexOf("\n    }\n", i)) }
         assertTrue("l'appunto va sul disco subito", body("fermoWrite").contains("FermoMemo.note(fermoKey(), note)"))
-        assertTrue("quando si lascia l'altro formato", body("fermoLeave").contains("fermoWrite(Fermo.note(fmt == \"hls\", proven))"))
+        assertTrue("quando si lascia l'altro formato, se si sa qualcosa", body("fermoLeave").contains("if (Fermo.noteNow(fermoHomeSeen, otherSeen = !fermoFmt.trial)) fermoWrite(note) else { fermoNoted = note; fermoPending = note }"))
+        assertTrue(body("fermoFirstImage").contains("if (fermo && fermoOpenIdx == fermoStartIdx) fermoHomeSeen = true")); assertTrue("chiamata alla prima immagine", pa.contains("            if (live) modeShown = true // 4.1.26: da qui il canale «si è visto»\n            fermoFirstImage()\n"))
         assertTrue("quando il server dice di no, o che la linea è occupata", body("fermoAsk").contains("if (a != Fermo.YES) fermoWrite("))
-        assertFalse("non si aspetta più che il canale vada", body("fermoGood").contains("FermoMemo.note("))
+        assertTrue("l'appunto tenuto da parte si scrive quando il canale va senza", body("fermoGood").contains("else if (!fermoAway && fermoPending.isNotEmpty()) fermoWrite(fermoPending)"))
         assertTrue("messo dopo pochi secondi e partito bene, l'appunto «è partito piano» resta", body("fermoGood").contains("if (fermoAway && !fermoFmt.early && fermoNoted.isNotEmpty())"))
         val check = body("checkMode")
         assertTrue(check.contains("val first = fermo && Fermo.first(chanShown, if (loan != null) n else (n - fermoN0).coerceAtLeast(0))"))
         assertTrue(check.contains("val fresh = first && !fermoAway && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && !dropping && !slow"))
         assertTrue(check.contains("Fermo.again(fermoHits > 0 || fermoRestUntil != 0L, modeShown, start, fermoTry == Fermo.SAME || fermoAway)"))
-        assertTrue(check.contains("if (fermoAway && fermoFmt.late(now, fermoMoveSec)) fermoWrite("))
-        assertTrue(check.contains("val spun = fermoStill == FermoFmt.SPIN_SEC && fermoFmt.spin(now)")); assertTrue(check.contains("spun -> {"))
+        assertTrue(check.contains("if (fermoAway) when (fermoFmt.note(now, fermoMoveSec, modeStartMs(), fermoNoted.isNotEmpty())) {"))
+        assertTrue(check.contains("FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == \"hls\", proven = false))")); assertTrue(check.contains("FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = \"\" }"))
+        assertTrue(check.contains("val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = diaWait) else { fermoFmt.rest(); FermoFmt.STAY }"))
+        assertTrue(check.contains("stop != FermoFmt.STAY -> {")); assertTrue(check.contains("Fermo.stopWhy(fermoFmt.stopFrozen, fermoFmt.stopSec, hops = stop == FermoFmt.HOP)"))
+        assertTrue("il video dell'indirizzo di partenza si tiene a mente", check.contains("if (fermoOpenIdx == fermoStartIdx) p.videoFormat?.let { fermoVidH = it.height; fermoVidMime = it.sampleMimeType }"))
+        assertTrue(body("fermoSoftOk").contains("Fermo.softOk(f?.height ?: fermoVidH, f?.sampleMimeType ?: fermoVidMime, Line.device())"))
         val fail = body("modeFail")
+        assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano", fail.contains("        if (fermo && diaWait) return\n"))
         assertTrue(fail.contains("if (Fermo.stopNow(early, ladder, fermoMore()))")); assertTrue(fail.contains("fermoGo(cause, early = true)"))
         assertTrue("la domanda ha fatto chiudere un TS che intanto era partito: non lo si lascia", fail.contains("(cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES)"))
-        assertTrue(fail.contains("val moved = fermoMoveSec >= FermoFmt.MOVE_SEC")); assertTrue("e non si chiede più per un giorno", fail.contains("if (cut && fermoNoted.isEmpty()) fermoWrite("))
-        assertTrue(fail.contains("modeDry = Fermo.dry(modeDry, fermoMoveSec, held)")); assertTrue(fail.contains("shown && (!net || (!vero && !modePlayed)), modeDry)"))
-        assertTrue(body("fermoStep").contains("Fermo.fmtLast(fermoAnswer == Fermo.NO, FermoMemo.useless(fermoNoted, fermoOtherHls()), turns = !vero && mode == Modo.MIRKO)"))
+        assertTrue(fail.contains("val moved = fermoMoveSec >= FermoFmt.MOVE_SEC")); assertTrue("e non si chiede più per un giorno", fail.contains("if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite("))
+        assertTrue(fail.contains("modeDry = Fermo.dry(modeDry, fermoMoveSec, held)"))
+        assertTrue(fail.contains("Fermo.waitMs(wait, kind == \"freeze\", (rung != null || rested || left || turn) && Fermo.stepFast(modeShown, urls.size), shown && (!net || (!vero && !modePlayed)), modeDry, early)"))
+        assertTrue(body("fermoStep").contains("fmtLast = Fermo.fmtLast(no, useless, turns), fmtSecond = Fermo.fmtSecond(no, useless, turns))"))
+        assertTrue(body("fermoStep").contains("val no = fermoAnswer == Fermo.NO; val useless = FermoMemo.useless(fermoNoted, fermoOtherHls()); val turns = !vero && mode == Modo.MIRKO"))
         assertTrue(body("fermoGo").contains("fermoFmt.arrive(mono(), early)"))
     }
 

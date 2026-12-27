@@ -8,14 +8,16 @@ package com.kairos.xc
  *     quello che è servito l'altra volta non si ricorda niente (4.1.27; il titolare: «Togli la memoria»);
  *  2. appena aperto, con la prima immagine che si vede ed è ferma ([first]): dopo [ASK_SEC] secondi si chiede al server se l'HLS c'è (la lista e
  *     un pezzo di video), mentre il TS continua. Se c'è, dai [FIRST_SEC] secondi si passa all'HLS; se non c'è, o non risponde, il TS ha i suoi
- *     10 secondi di sempre. Un canale che non ha ancora mostrato niente si sta aprendo: niente domanda, i tempi sono quelli della 4.1.24;
+ *     10 secondi di sempre. Un canale che non ha ancora mostrato niente si sta aprendo: niente domanda, e per i primi 10 secondi i tempi sono
+ *     quelli della 4.1.24;
  *  3. dopo i 10 secondi (6 se si ferma di nuovo) la scala ([steps]): una riapertura di controllo, l'altro formato, la lettura del TS semplice
  *     al posto di quella speciale (o il contrario), la decodifica software ([softOk], [healthy]). Una cosa alla volta, e quella che non serve
  *     si toglie. L'altro formato è un posto dove si va e da cui si torna: quando, lo dice [FermoFmt];
  *  4. finiti i rimedi si torna com'era e non si martella il server: per [REST_MS] il canale va avanti con il suo audio, poi si ricomincia;
  *  5. un canale già visto non finisce più in «Canale non disponibile» ([Riapri.next], «shown») e non passa a VLC;
  *  6. il rimedio che ha rimesso in moto l'immagine si dice al pannello, che può proporre «Formato HLS» per tutti.
- * Sul disco resta solo che cosa NON serve: «qui l'altro formato non va», per qualche giorno ([note], [FermoMemo]), scritto subito.
+ * Sul disco resta solo che cosa NON serve: «qui l'altro formato non va», per qualche giorno ([note], [FermoMemo]), scritto appena lo si sa
+ * ([noteNow]).
  * Tutto spento con la voce del pannello «x.fermo» = «off»: allora è la 4.1.24, pari pari. Qui solo le regole, senza Android (FermoTest).
  */
 object Fermo {
@@ -109,15 +111,17 @@ object Fermo {
      * se si è fermata ai primi fotogrammi ([atStart]) il canale così non parte, e non c'è niente da ricontrollare. Poi l'altro formato, la
      * lettura del TS cambiata, la decodifica software, VLC. [ts] = il canale è un TS; [soft] = la decodifica software si può accendere;
      * [altFmt] = c'è l'altro formato; [vlc] = si può passare a VLC; [skip] = gradino già in uso; [fmtLast] = l'altro formato lì non serve (o
-     * il server ha detto che non c'è): si prova per ultimo ([fmtLast]). Mai vuota.
+     * il server ha detto che non c'è): si prova per ultimo ([fmtLast]); [fmtSecond] = lì non serve, ma il profilo ci passava già da solo al
+     * secondo guaio: è il secondo gradino, dopo uno sull'indirizzo di partenza ([fmtSecond]). Mai vuota.
      */
-    fun steps(atStart: Boolean, ts: Boolean, soft: Boolean, altFmt: Boolean, vlc: Boolean, skip: String = "", fmtLast: Boolean = false): List<String> {
+    fun steps(atStart: Boolean, ts: Boolean, soft: Boolean, altFmt: Boolean, vlc: Boolean, skip: String = "", fmtLast: Boolean = false, fmtSecond: Boolean = false): List<String> {
         val l = ArrayList<String>(5)
         if (!atStart) l.add(SAME)
-        if (altFmt && !fmtLast) l.add(FMT)
+        if (altFmt && !fmtLast && !fmtSecond) l.add(FMT)
         if (ts && skip != TS) l.add(TS)
         if (soft && skip != SOFT) l.add(SOFT)
-        if (altFmt && fmtLast) l.add(FMT)
+        if (altFmt && fmtLast && !fmtSecond) l.add(FMT)
+        if (altFmt && fmtSecond) l.add(minOf(1, l.size), FMT)
         if (vlc) l.add(VLC)
         if (l.isEmpty()) l.add(SAME)
         return l
@@ -126,9 +130,15 @@ object Fermo {
     /**
      * Nella scala l'altro formato va per ultimo? Sì se il server ha appena detto che non c'è ([no]) o l'appunto dice che lì non serve
      * ([useless]). Non con «Come MirkoTeam» senza «x.vero» ([turns]): lì il profilo passava già da solo all'altro formato al secondo guaio,
-     * e mettendolo per ultimo ci si arriverebbe più tardi che nella 4.1.24
+     * e mettendolo per ultimo ci si arriverebbe più tardi che nella 4.1.24 ([fmtSecond])
      */
     fun fmtLast(no: Boolean, useless: Boolean, turns: Boolean): Boolean = (no || useless) && !turns
+    /**
+     * E con «Come MirkoTeam» senza «x.vero» ([turns]) va per secondo, come il secondo guaio della 4.1.24: prima un gradino sull'indirizzo di
+     * partenza. Per primo no: un HLS che si sa guasto si riprovava a ogni apertura prima del TS, che magari al secondo collegamento andava
+     * (25,8 secondi a ogni apertura al posto di 12,8)
+     */
+    fun fmtSecond(no: Boolean, useless: Boolean, turns: Boolean): Boolean = (no || useless) && turns
 
     /**
      * Il canale non parte per un guaio che non è l'immagine ferma (per quella c'è la scala): si prova l'altro formato? Solo se con quello in
@@ -174,6 +184,14 @@ object Fermo {
     fun fmtName(hls: Boolean): String = if (hls) FMT_HLS else FMT_TS
     /** l'altro formato (HLS se [hls]) è stato provato e non è servito: come si scrive ([FermoMemo]). Senza una prova ([proven]) vale un giorno */
     fun note(hls: Boolean, proven: Boolean): String = (if (proven) "no-" else "busy-") + (if (hls) "hls" else "ts")
+    /**
+     * L'altro formato si lascia: l'appunto «qui non serve» si scrive subito? Sì se in questo canale scelto l'indirizzo di partenza ha mostrato
+     * la sua prima immagine ([homeSeen]): c'è qualcosa a cui tornare. Sì anche se l'altro formato non ha mostrato niente ([otherSeen] falso):
+     * che non è servito è vero comunque. No se quello di partenza non ha mai mostrato niente e l'altro sì: è l'unico che ogni tanto funziona, e
+     * lasciarlo non dice niente a favore di quello di partenza. Lì l'appunto si tiene da parte e si scrive solo se poi il canale va davvero
+     * senza, com'era prima: scritto subito, alla prossima apertura faceva aspettare di più prima di arrivarci
+     */
+    fun noteNow(homeSeen: Boolean, otherSeen: Boolean): Boolean = homeSeen || !otherSeen
     /** il gradino di un rimedio con il suo nome */
     fun base(name: String): String = when (name) { TS_PLAIN, TS_SPECIAL -> TS; FMT_HLS, FMT_TS -> FMT; else -> name }
 
@@ -220,12 +238,22 @@ object Fermo {
      * hanno mostrato niente ([dry]): se fra un guaio e l'altro il canale si vede, le pause restano quelle del profilo, come nella 4.1.24.
      * Senza più il messaggio un guaio così sarebbe una riapertura al secondo per sempre: dal quinto tentativo di fila si aspetta 2, 4, 8,
      * 16, 30 secondi, con tutti e due i profili (mai meno di quanto aspettava già il profilo).
+     * [early] = si sta passando all'HLS dopo pochi secondi ([FIRST_SEC]): si riapre dopo [MIN_WAIT_MS] con tutti e due i profili. Con «Come
+     * MaxPlayer» erano 2 secondi: l'HLS arrivava 1,2 secondi più tardi, e più spesso risultava «partito piano» ([FermoFmt.late])
      */
-    fun waitMs(wait: Long, freeze: Boolean, stepped: Boolean, slow: Boolean, fails: Int): Long {
+    fun waitMs(wait: Long, freeze: Boolean, stepped: Boolean, slow: Boolean, fails: Int, early: Boolean = false): Long {
+        if (early) return MIN_WAIT_MS
         if (stepped) return wait.coerceIn(MIN_WAIT_MS, STEP_MAX_MS)
         val w = if (freeze) maxOf(wait, MIN_WAIT_MS) else wait
         return if (slow && fails > Modo.TRIES) maxOf(w, backoff(fails)) else w
     }
+    /**
+     * Un gradino della scala riparte presto ([STEP_MAX_MS] al massimo)? Non su un canale mai visto ([seen]) con un indirizzo solo
+     * ([addresses]): lì la scala è fatta solo di riaperture dello stesso indirizzo e alla fine può uscire il messaggio. Con le pause corte, con
+     * «Come MaxPlayer» usciva due secondi prima che nella 4.1.24 (53 contro 55), e un canale che si riprendeva in quei due secondi lo trovava
+     * già fermo. Lì restano le pause del profilo (2, 4, 8 secondi)
+     */
+    fun stepFast(seen: Boolean, addresses: Int): Boolean = seen || addresses > 1
     /** 2, 4, 8, 16, 30 secondi dal quinto tentativo di fila; prima niente */
     fun backoff(fails: Int): Long = if (fails > Modo.TRIES) Modo.delayMs(Modo.MAX, fails - Modo.TRIES) else 0L
     /** tentativi di fila senza immagine, dopo un altro: [n] quelli di prima; [sec] = secondi di immagine in movimento dati da questa apertura.
@@ -241,6 +269,13 @@ object Fermo {
      *  già in memoria si vede ancora per qualche secondo: per questo 10 */
     const val CUT_MS = 10_000L
     fun cut(now: Long, askAt: Long): Boolean = askAt > 0L && now - askAt in 0 until CUT_MS
+    /**
+     * Il collegamento è caduto subito dopo la domanda ([cut]): si scrive l'appunto «qui la domanda costa una riapertura»? Solo se la domanda
+     * è stata fatta in questo canale scelto ([answer] non è [NONE]) e un appunto non c'è già ([noted]). Se il cliente ha cambiato canale subito
+     * dopo la domanda, il guaio è del canale nuovo, che nessuno ha interrogato: prima l'appunto finiva su quello, e per un giorno lì non si
+     * cambiava più dopo 4 secondi. Il tentativo resta «non contato» lo stesso: può essere ancora la domanda di prima a occupare la linea
+     */
+    fun cutNote(cut: Boolean, answer: Int, noted: String): Boolean = cut && answer != NONE && noted.isEmpty()
     /** pausa prima di richiedere il canale per la [n]ª volta (da 1) mentre si aspetta che la linea si liberi */
     fun slotWait(n: Int): Long = (1_000L + 1_000L * n.coerceAtLeast(1)).coerceAtMost(5_000L)
 
@@ -268,6 +303,13 @@ object Fermo {
      * del TS (null = non è un TS); [sw] = decoder software (null = non si sa). Corta: il pannello tiene 120 caratteri del motivo.
      * In coda tanti e mostrati zero = decoder muto; buttati che crescono = video in ritardo; in coda zero = fotogrammi tenuti da parte.
      */
+    /**
+     * Testa del motivo quando si lascia l'HLS messo dopo pochi secondi perché si ferma troppo spesso ([FermoFmt.spin], [FermoFmt.hop]).
+     * [frozen] = immagine ferma con l'audio (se no rotellina); [sec] = secondi dell'ultima fermata; [hops] = erano fermate corte, passate da
+     * sole. Comincia come gli altri motivi («immagine ferma da», «fermo da»): il pannello li riconosce da lì
+     */
+    fun stopWhy(frozen: Boolean, sec: Int, hops: Boolean): String =
+        (if (frozen) "immagine ferma da " else "fermo da ") + "$sec s (" + (if (hops) "${FermoFmt.HOP_N} fermate in un minuto" else "la terza volta") + ")"
     fun proof(frames: Int, queued: Int, dropped: Int, joins: Int, joinAgoSec: Int, plain: Boolean?, sw: Boolean?): String =
         " · fotogrammi $frames, coda $queued, saltati $dropped, riattacchi $joins" + (if (joins > 0 && joinAgoSec >= 0) " ($joinAgoSec s fa)" else "") +
             (if (plain == null) "" else if (plain) " · semplice" else " · speciale") + (if (sw == null) "" else if (sw) " · sw" else " · hw")
