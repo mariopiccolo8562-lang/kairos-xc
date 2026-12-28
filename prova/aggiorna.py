@@ -122,7 +122,10 @@ if ver()!=NUOVA: ok(False,'la versione nuova non è arrivata: i controlli dopo n
 # dalla 4.1.27 la memoria dei rimedi non c'è più (il titolare: «Togli la memoria»): quella della 4.1.26 si cancella da sola al primo avvio, e il
 # canale con il TS fermo riparte dal TS e arriva da solo all'HLS. Prima qui si pretendeva che partisse dal rimedio ricordato entro 20 secondi;
 # adesso deve rifare la strada (10 secondi del TS, poi l'altro formato): il limite è quello di ritorno2.py per la stessa strada, 45 secondi
-a=nap(); start({**RC,'preview':'off'}); m2=memoria(); r2=ricordi(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); o=[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]; print('   dopo: memoria',m2,'; parte dopo',t,'s;',o)
+a=nap(); start({**RC,'preview':'off'}); m2=memoria(); r2=ricordi()
+def dopo26(): # l'apertura e la sua misura: se intanto adb resta appeso si rifà (comuni27.misura)
+    p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); return t,[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]
+t,o=misura(dopo26); print('   dopo: memoria',m2,'; parte dopo',t,'s;',o)
 ok(not r2,'dalla 4.1.26: i rimedi ricordati sono spariti dal disco al primo avvio',(m,m2,r2)); ok(o[:1]!=[] and o[0][0]=='2.ts','dalla 4.1.26: il canale riparte dal TS, non dall\'HLS ricordato',o)
 (ok if vale else nota)(t<=45,'dalla 4.1.26: con il TS fermo il canale arriva da solo all\'HLS e si vede',(t,o)); ok(not brutto(),'dalla 4.1.26: nessun messaggio di errore',brutto()); lista()
 regole(BUONO); json.dump(RC,open('rc.json','w')); sh('am force-stop '+P); home(); time.sleep(20); controlli(p0,c0,'dalla 4.1.26',aveva or API>=23)

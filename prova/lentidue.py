@@ -35,7 +35,7 @@ r=apri('Canale Vivo',50,30); print('   canale normale',r['t'],r['ts']); ok(r['t'
 # 2a. prima immagine ferma, poi parte da solo; HLS lento. Un'apertura fuori tempo si rifà una volta (comuni27.rifare)
 c,num=A; lim=metro[num]+PREZZO; chiesto=[]; prima=None; rifatta=False; v=0; fatte=0
 while fatte<3:
-    v+=1; r=apri(c,num,75,16); t=r['t']; a=appunti().get(str(num)); pa1=max(0,r['pa']-1)
+    v+=1; r=misura(apri,c,num,75,16); t=r['t']; a=appunti().get(str(num)); pa1=max(0,r['pa']-1)
     print(f'   {c} apertura {v}: si muove dopo {t} s (4.1.24: {metro[num]}); poi si muove {r["s"]} volte su {r["k"]}; TS {r["ts"]}; liste HLS {r["li"][:4]}; pezzi {len(r["pz"])}; appunto prima «{prima or ""}» dopo «{a or ""}»; messaggi {r["m"]}; una foto ogni {r["pa"]} s')
     if t==999: shot(f'{num}-fermo-{v}')
     ok(t==999 or r['s']>=min(r['k']-1,r['k']*0.75),f'{c} apertura {v}: poi continua a muoversi',(r['s'],r['k'])); ok(not r['m'],f'{c} apertura {v}: nessun messaggio di errore',r['m']); ok('Player' in r['w'],f'{c} apertura {v}: resta nel lettore',r['w'])
@@ -43,9 +43,10 @@ while fatte<3:
     # con l'appunto, niente più HLS: il TS ha i suoi 10 secondi e parte da solo, come nella 4.1.24
     if prima: ok(not r['li'],f'{c} apertura {v}: con l\'appunto «{prima}» niente HLS',r)
     come24=not r['li']; limq=(metro[num]+3 if come24 else lim)+pa1 # senza HLS (appunto, o niente domanda) i tempi sono quelli della 4.1.24
-    # fra un'apertura e l'altra il momento del cambio e la partenza dell'HLS ballano di un paio di secondi; un appunto o un ricordo che
-    # rovinano l'apertura dopo ne costano almeno sei (i 10 secondi del TS al posto dei 4): per questo quattro
-    fuori=t<999 and (t>limq or (not come24 and bool(chiesto) and t>chiesto[0]+4+pa1))
+    # fra un'apertura e l'altra il momento del cambio balla di un secondo e la partenza dell'HLS di tre o quattro (pezzi da 4 secondi; nel
+    # giro 52243060522, dalla domanda all'immagine: 6,8, 7,4 e 10,3 secondi, l'ultima con una rotellina subito dopo la partenza): per questo
+    # sei. Un appunto che spegne il cambio non passa di qui: lì l'HLS non si chiede, e valgono i tempi della 4.1.24
+    fuori=t<999 and (t>limq or (not come24 and bool(chiesto) and t>chiesto[0]+6+pa1))
     if rifare(rifatta,fuori,f'{c} apertura {v}: {t} s (4.1.24: {metro[num]}; le altre con il cambio: {chiesto})',r): rifatta=True; prima=a; continue
     ok(t<999,f'{c} apertura {v}: il canale si vede',r)
     if come24:
@@ -53,14 +54,14 @@ while fatte<3:
         ok(t<=limq,f'{c} apertura {v}: senza HLS si vede con i tempi della 4.1.24 (al massimo {limq:.1f} s)',r)
     else:
         ok(t<=limq,f'{c} apertura {v}: non oltre il prezzo scritto nelle novità (4.1.24 più {PREZZO} s: al massimo {limq:.1f} s)',r)
-        if chiesto: ok(t<=chiesto[0]+4+pa1,f'{c} apertura {v}: non peggio della prima con il cambio all\'HLS (al massimo 4 s in più)',(t,chiesto))
+        if chiesto: ok(t<=chiesto[0]+6+pa1,f'{c} apertura {v}: non peggio della prima con il cambio all\'HLS (al massimo 6 s in più)',(t,chiesto))
         chiesto.append(t)
     fatte+=1; prima=a
 print(f'   {c}: aperture con il cambio all\'HLS {chiesto}')
 # 2b. schermo nero per 6 secondi, poi parte da solo; HLS lento uguale
 c,num=B; lim=metro[num]+3; rifatta=False; v=0; fatte=0
 while fatte<3:
-    v+=1; r=apri(c,num,60,12); t=r['t']; a=appunti().get(str(num))
+    v+=1; r=misura(apri,c,num,60,12); t=r['t']; a=appunti().get(str(num))
     print(f'   {c} apertura {v}: si muove dopo {t} s (4.1.24: {metro[num]}); poi si muove {r["s"]} volte su {r["k"]}; TS {r["ts"]}; liste HLS {r["li"]}; appunto «{a or ""}»; messaggi {r["m"]}; una foto ogni {r["pa"]} s')
     if t==999: shot(f'{num}-nero-{v}')
     ok(not r['li'] and not r['pz'],f'{c} apertura {v}: con lo schermo nero l\'HLS non si chiede',r); ok(len(r['ts'])==1,f'{c} apertura {v}: un solo collegamento, il TS non si riapre',r['ts'])

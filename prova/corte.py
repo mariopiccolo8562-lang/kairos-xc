@@ -56,7 +56,7 @@ r=visione('Canale Vivo',50,14); vivo=r['t']; print('   canale normale: si muove 
 # (dopo i 10 secondi del TS) vuol dire che qualcosa ha spento il cambio dopo 4 secondi
 c,num=F; tempi=[]; senza=0; durate=[22,28,21,25,29]; rifatta=False; v=0
 while v<len(durate):
-    dura=durate[v]; v+=1; prima=appunti().get(str(num)); r=visione(c,num,dura); t=r['t']; dopo=appunti().get(str(num)); avvio=round(t-r['hls'],1) if r['hls'] is not None and t<999 else 999
+    dura=durate[v]; v+=1; prima=appunti().get(str(num)); r=misura(visione,c,num,dura); t=r['t']; dopo=appunti().get(str(num)); avvio=round(t-r['hls'],1) if r['hls'] is not None and t<999 else 999
     print(f'   {c} visione {v} di {dura} s: si muove dopo {t} s; TS {r["ts"]}; domanda {r["dom"]}; HLS aperto a {r["hls"]} (liste {r["li"][:4]}); l\'HLS parte in {avvio} s; appunto prima «{prima or ""}» dopo «{dopo or ""}»; messaggi {r["m"]}; una foto ogni {r["pa"]} s')
     ok(bool(r['ts']) and (not r['li'] or r['ts'][0]<=r['li'][0]),f'{c} apertura {v}: si parte dal TS, l\'indirizzo normale',r); ok(not r['m'],f'{c} apertura {v}: nessun messaggio di errore',r['m']); ok('Player' in r['w'],f'{c} apertura {v}: resta nel lettore',r['w'])
     ok(r['hls'] is not None,f'{c} apertura {v}: nella visione l\'app arriva da sola all\'HLS',r)
@@ -81,14 +81,16 @@ ok(senza<=2,f'{c}: il cambio dopo 4 secondi c\'è in almeno tre aperture su cinq
 # le aperture dopo non devono essere peggio della prima. Si contano i secondi dalla domanda all'immagine che si muove (quelli dal tocco alla
 # domanda sono la partenza del lettore, che sulla TV simulata balla di qualche secondo). Un appunto o un ricordo che rovinano le aperture
 # dopo le rovinano tutte: una sola più lenta, fra le altre uguali, è la TV simulata e resta come NOTA; due sono un errore
-peggio=[x for x in tempi[1:] if x>tempi[0]+4]; print(f'   {c}: secondi dalla domanda all\'immagine che si muove, apertura per apertura: {tempi}')
-ok(len(peggio)<=1,f'{c}: le aperture dopo non sono peggio della prima (dalla domanda all\'immagine, al massimo 4 s in più)',tempi)
-if len(peggio)==1: nota(False,f'{c}: una sola apertura più lenta della prima di oltre 4 s, le altre no',tempi)
+# (sei secondi: l'HLS finto è una diretta con pezzi da 4 secondi, e secondo il momento in cui lo si apre parte subito o aspetta il pezzo dopo;
+# nel giro 52243060522 è partito da 0,2 a 3,6 secondi dopo l'apertura. Un appunto che spegne il cambio non passa di qui: lì la domanda manca)
+peggio=[x for x in tempi[1:] if x>tempi[0]+6]; print(f'   {c}: secondi dalla domanda all\'immagine che si muove, apertura per apertura: {tempi}')
+ok(len(peggio)<=1,f'{c}: le aperture dopo non sono peggio della prima (dalla domanda all\'immagine, al massimo 6 s in più)',tempi)
+if len(peggio)==1: nota(False,f'{c}: una sola apertura più lenta della prima di oltre 6 s, le altre no',tempi)
 ok(not ricordi(),f'{c}: sul disco nessun ricordo di che cosa è servito',ricordi())
 # 2b. TS fermo 8 secondi che poi parte da solo, HLS buono. Un'apertura fuori tempo si rifà una volta (comuni27.rifare)
 c,num=L; lim=metro[num]+MARGINE; durate=[24,22,27,23,26]; rifatta=False; v=0
 while v<len(durate):
-    dura=durate[v]; v+=1; r=visione(c,num,dura); t=r['t']; print(f'   {c} visione {v} di {dura} s: si muove dopo {t} s (4.1.24: {metro[num]}); TS {r["ts"]}; domanda {r["dom"]}; liste HLS {r["li"][:4]}; appunto «{appunti().get(str(num)) or ""}»; messaggi {r["m"]}; una foto ogni {r["pa"]} s')
+    dura=durate[v]; v+=1; r=misura(visione,c,num,dura); t=r['t']; print(f'   {c} visione {v} di {dura} s: si muove dopo {t} s (4.1.24: {metro[num]}); TS {r["ts"]}; domanda {r["dom"]}; liste HLS {r["li"][:4]}; appunto «{appunti().get(str(num)) or ""}»; messaggi {r["m"]}; una foto ogni {r["pa"]} s')
     if t==999: shot(f'{num}-lento-{v}')
     ok(bool(r['ts']) and (not r['li'] or r['ts'][0]<=r['li'][0]),f'{c} apertura {v}: si parte dal TS',r); ok(not r['m'],f'{c} apertura {v}: nessun messaggio di errore',r['m'])
     if rifare(rifatta,t<999 and t>lim+max(0,r['pa']-1),f'{c} apertura {v}: {t} s (4.1.24: {metro[num]})',r): rifatta=True; durate.append(25); continue
@@ -98,7 +100,7 @@ while v<len(durate):
 # (di solito cinque visioni: una che prova l'HLS e quattro con l'appunto; se in qualcuna l'app non fa la domanda se ne aggiungono, fino a otto)
 c,num=G; lim=metro[num]+3; buone=0; quante=5; rifatta=False; v=0
 while v<quante or (buone<3 and v<8):
-    v+=1; prima=appunti().get(str(num)); r=visione(c,num,CORTA); t=r['t']; a=appunti().get(str(num))
+    v+=1; prima=appunti().get(str(num)); r=misura(visione,c,num,CORTA); t=r['t']; a=appunti().get(str(num))
     print(f'   {c} visione {v} di {CORTA} s: si muove dopo {t} s (4.1.24: {metro[num]}); TS {r["ts"]}; domanda {r["dom"]}; liste HLS {r["li"][:4]}; pezzi {len(r["pz"])}; appunto prima «{prima or ""}» dopo «{a or ""}»; messaggi {r["m"]}; una foto ogni {r["pa"]} s')
     ok(not r['m'],f'{c} apertura {v}: nessun messaggio di errore',r['m'])
     if prima: # con l'appunto: come la 4.1.24, senza più chiedere l'HLS

@@ -149,6 +149,13 @@ class Messaggi: # i messaggi di errore a schermo, letti in un filo a parte: legg
 def rifare(fatta,fuori,nome,dati=''): # True = fuori tempo e per questo canale non se n'è ancora rifatta nessuna: non si giudica, si rifà
     if not fuori or fatta: return False
     nota(False,nome+': fuori tempo, si rifà una volta (se è la TV simulata che è rimasta ferma la volta dopo va; se è l\'app no, ed è un errore)',dati); return True
+# Se durante un'apertura il collegamento con la TV simulata (adb) resta appeso, per un minuto e più non arrivano foto: la misura non vale
+# (giro 52243060522, «aggiorna» su Android 9: «parte dopo 999 s» con le stesse richieste al server delle altre volte, TS, TS dopo 9 secondi,
+# HLS dopo 25). Si torna alla lista e si rifà, una volta
+def misura(f,*a):
+    k=APPESO[0]; r=f(*a)
+    if APPESO[0]==k: return r
+    nota(False,'il collegamento con la TV simulata (adb) è rimasto appeso durante la misura: non vale, si rifà una volta',str(r)[:300]); lista(); time.sleep(3); return f(*a)
 def trova(c,quante=4): # centro della riga del canale [c] nella lista, scorrendola se serve
     for giro in ('800 300','300 800'):
         for _ in range(quante):
@@ -169,10 +176,11 @@ atexit.register(salva) # anche se la prova si interrompe a metà
 def fine(nome):
     ok(not crash(),nome+': nessuna chiusura improvvisa',sh('logcat -d -b crash')[:2500]); ok(not anr(),nome+': mai «l\'app non risponde»',anr()[:3])
     print('ERRORI:',bad); sys.exit(1 if bad else 0)
+APPESO=[0] # quante volte adb è rimasto appeso
 def adb(*a): # se il collegamento con la TV simulata non risponde per un minuto si riapre e si riprova una volta: non è l'app
     try: return sp.run(['adb',*a],capture_output=True,timeout=60).stdout
     except sp.TimeoutExpired:
-        print('   (adb non risponde: ricollego)',str(a)[:120]); sp.run(['adb','kill-server'],capture_output=True,timeout=60); sp.run(['adb','wait-for-device'],capture_output=True,timeout=180)
+        APPESO[0]+=1; print('   (adb non risponde: ricollego)',str(a)[:120]); sp.run(['adb','kill-server'],capture_output=True,timeout=60); sp.run(['adb','wait-for-device'],capture_output=True,timeout=180)
         return sp.run(['adb',*a],capture_output=True,timeout=90).stdout
 def installa(apk,sopra=True):
     if not sopra: adb('uninstall',P)

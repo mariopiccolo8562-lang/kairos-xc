@@ -41,7 +41,9 @@ def cambia(k,atteso): # un tasto, e si guarda dal server che un canale si sia ap
         time.sleep(0.25)
     print(f'   (tasto a vuoto verso {NOME[atteso]}: lo ripremo)'); a2,b2=tasto(k); return a,b2
 def aperture(): return [(int(n),float(t)) for n,t in re.findall(r'^APRE (\d+)\.ts (\S+)',log(),re.M)]
-def hls(): return [(int(n),float(t)) for n,t in re.findall(r'^(?:APRE|LISTA) (\d+)\.m3u8 (\S+)',log(),re.M)]+[(int(n),float(t)) for n,t in re.findall(r'^PEZZO (\d+) \d+ (\S+)',log(),re.M)]
+def hlsl(): return [(int(n),float(t)) for n,t in re.findall(r'^(?:APRE|LISTA) (\d+)\.m3u8 (\S+)',log(),re.M)] # le liste HLS chieste
+def hlsp(): return [(int(n),float(t)) for n,t in re.findall(r'^PEZZO (\d+) \d+ (\S+)',log(),re.M)] # i pezzi di video HLS chiesti
+def hls(): return hlsl()+hlsp()
 def resta(tipo,d): return {'fermo':d,'fermo404':d,'lento':d,'taglia':7,'manca':12,'buono':8}[tipo]
 def giro(i,d):
     regole(R,f'g{i}a'); ev=[]; A0=appunti()
@@ -57,10 +59,21 @@ def giro(i,d):
         if tipo=='taglia': # un appunto nato durante questa sosta, e le richieste HLS di questo canale fatte fin qui (ogni appunto vero ne ha una prima)
             A1=appunti(); su=(A1.get(str(n)),[round(t-a,1) for k,t in hls() if k==n and t>=a]) if not A0.get(str(n)) else None; A0=A1
         ev.append((n,a,b,duri,molli,s,su))
-    fin=time.time(); T=aperture(); H=hls(); err0=bad
+    fin=time.time(); T=aperture(); HL=hlsl(); HP=hlsp(); H=HL+HP; err0=bad
     for j,(n,a,b,duri,molli,s,su) in enumerate(ev):
         z=ev[j+1][1] if j+1<len(ev) else fin; tipo=TIPO[n]; nome=f'giro {i} ({d} s) {"avanti" if j<META else "indietro"} {NOME[n]}'
-        qui=[round(t-a,1) for k,t in T if k==n and a<=t<z]; altri=[(NOME.get(k,k),round(t-b,1)) for k,t in T if k!=n and b+2<t<z]; dopo=[(NOME.get(k,k),round(t-b,1)) for k,t in H if k!=n and b+3<t<z]
+        qui=[round(t-a,1) for k,t in T if k==n and a<=t<z]; altri=[(NOME.get(k,k),round(t-b,1)) for k,t in T if k!=n and b+2<t<z]
+        # richieste HLS di un altro canale più di 3 secondi dopo il tasto. Una sola cosa non è un errore: il pezzo di una domanda cominciata
+        # PRIMA del cambio (la sua lista è di prima del tasto, e dopo quella lista è la prima richiesta di quel canale). La domanda sono due
+        # richieste di fila, lista e inizio di un pezzo, e l'app non la ferma al cambio di canale: butta solo la risposta. Di solito il pezzo
+        # segue la lista entro un decimo di secondo; nel giro 52243060522, una volta su 358, è partito 6,3 secondi dopo. Resta come NOTA
+        dl=[(NOME.get(k,k),round(t-b,1)) for k,t in HL if k!=n and b+3<t<z]; dp=[(k,t) for k,t in HP if k!=n and b+3<t<z]; coda=[]
+        for k,t in list(dp):
+            li=[u for q,u in HL if q==k and u<t]; pz=[u for q,u in HP if q==k and u<t]
+            if li and li[-1]<a and not [u for u in pz if u>li[-1]] and len([1 for q,u in dp if q==k])==1 and not [1 for q,u in HL if q==k and u>t and u<z]:
+                coda.append((NOME.get(k,k),round(t-b,1),round(t-li[-1],1))); dp.remove((k,t))
+        dopo=dl+[(NOME.get(k,k),round(t-b,1)) for k,t in dp]
+        if coda: nota(False,f'{nome}: il pezzo di una domanda fatta al canale di prima è stato chiesto dopo il cambio (canale, secondi dal tasto, secondi dalla lista della domanda)',coda)
         ok(len(qui)>=1,f'{nome}: il canale scelto si apre',(qui,[(NOME.get(k,k),round(t-a,1)) for k,t in T if a<=t<z]))
         if tipo in ('buono','fermo','lento') or (tipo=='fermo404' and z-b<12.5): ok(len(qui)<=1,f'{nome}: il TS si apre una volta sola',qui)
         ok(not altri,f'{nome}: dopo il cambio nessuna apertura di un altro canale',altri); ok(not dopo,f'{nome}: dopo il cambio nessuna richiesta HLS del canale di prima',dopo[:6])

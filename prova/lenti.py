@@ -11,7 +11,9 @@ RC={**(MXP if os.environ.get('PROFILO')=='mxp' else MT),'preview':'off'} # OK ap
 def apri(c,n,limite):
     p=trova(c)
     if not p: return 999,[],''
-    a=nap(); t0=tocca(p); t=partenza(t0,limite); return t,[f'{q[0]} {float(q[1])-t0:.1f}' for q in dalog(a,f'{n}.')],cur()
+    # partenza2, la misura più solida (comuni27): con quella di prima, nel giro 52243060522, «Lento8 muto» dava 10,3 secondi a un'apertura e
+    # 14,6 a quella dopo, dove la riga dell'app («ferma, ripartito», 9 secondi) è di 12,1 secondi dopo l'apertura
+    a=nap(); t0=tocca(p); t=partenza2(t0,limite); return t,[f'{q[0]} {float(q[1])-t0:.1f}' for q in dalog(a,f'{n}.')],cur()
 radice()
 # 1. la 4.1.24 di oggi: il metro
 installa('v24.apk',False); start(RC); print('   metro: versione',ver()); metro={}
@@ -28,7 +30,7 @@ t,o,w=apri('Canale Vivo',50,30); print('   canale normale',t,o,w); ok(t<15,'cana
 for c,num,g,h in C: # («n» è il contatore delle foto di shot(): qui il numero del canale ha un altro nome, se no dopo una foto saliva di uno)
     lim=metro[g]+MARGINE; r=[]; rifatta=False
     while len(r)<2: # un'apertura fuori tempo si rifà una volta (comuni27.rifare)
-        v=len(r)+1; t,o,w=apri(c,num,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
+        v=len(r)+1; t,o,w=misura(apri,c,num,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
         print(f'   {c} (HLS {h}) apertura {v}: si muove dopo {t} s (4.1.24: {metro[g]}); poi si muove {s} volte su {k}; richieste {o}; messaggi {m}; una foto ogni {pa} s')
         if t==999: shot(f'{num}-fermo-{v}')
         ok(t==999 or s>=min(k-1,k*0.75),f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur()); lista()
