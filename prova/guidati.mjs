@@ -10,6 +10,8 @@
 //       pacchetti vuoti: solo così l'app fa la domanda e cambia dopo 4 secondi), «tardi6» (ogni collegamento tace per 6 secondi e poi è
 //       una diretta buona: schermo nero, nessuna immagine, e poi parte da solo), «chiude1» (un secondo di diretta e poi il server chiude
 //       il collegamento, senza errori: il flusso finisce e basta)
+//       «poifermo» (84 secondi di video buono, poi due immagini ogni 14 secondi con l'audio che continua: l'immagine si ferma dopo un
+//       po' di visione; dato un po' alla volta, con 31 secondi di anticipo perché il lettore abbia sempre in mano le immagini dopo)
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero,
 //       «piano7» (la lista c'è subito e ogni pezzo comincia ad arrivare, ma il resto del pezzo solo 7 secondi dopo la prima richiesta della
 //       lista: a chi chiede «c'è l'HLS?» il server dice di sì, e poi l'HLS è lento a partire), «vuoto» (lo stesso, ma il resto non arriva mai)
@@ -72,7 +74,7 @@ export function guidata(q, s, u) {
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
   const tardi = /^tardi(\d+)$/.exec(come), chiude = /^chiude(\d+)$/.exec(come);
-  const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : 'vivo.ts');
+  const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : come === 'poifermo' ? 'poifermo.ts' : 'vivo.ts');
   const vivo = come === 'vivo' || come.startsWith('intoppo') || !!tardi || !!chiude, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
   const parte = tardi ? ora + 1000 * +tardi[1] : 0; // «tardi»: ogni collegamento tace fino a qui
   const tace = () => (prima && Date.now() >= prima && Date.now() < prima + 27000) || Date.now() < parte;
@@ -81,7 +83,7 @@ export function guidata(q, s, u) {
   const manda = (n) => { const fine = Math.min(k + n, at.length - 1); if (fine > k && !pesa) s.write(d.subarray(at[k], at[fine])); if (pesa) for (let j = k; j < fine; j++) { s.write(d.subarray(at[j], at[j + 1])); s.write(VUOTI); } k = fine; };
   // subito 6 secondi di diretta; per i flussi con il buco abbastanza da avere in mano i fotogrammi dopo (il file intero per «rotto27», come rotto.ts
   // di fermo.py; 31 secondi per «rottotv»: le immagini dopo sono a 14 e a 28 secondi). «tardi» li manda quando smette di tacere
-  const subito = come === 'rotto27' ? at.length : come === 'rottotv' ? 62 : come === 'carica' ? 60 : vivo ? 12 : 28;
+  const subito = come === 'rotto27' ? at.length : come === 'rottotv' || come === 'poifermo' ? 62 : come === 'carica' ? 60 : vivo ? 12 : 28;
   if (chiude) { manda(2 * +chiude[1]); s.end(); return true; }
   let dato = !tardi; if (!tace()) manda(subito);
   const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (!tace()) { manda(dato ? 1 : subito); dato = true; } }, 500);

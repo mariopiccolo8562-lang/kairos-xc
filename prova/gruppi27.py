@@ -18,6 +18,10 @@ NUOVI=[
  #    dieci secondi dopo la domanda)
  dict(p='corte',api=30,profilo='mt',app='v24',contro='Corte fermo apertura 1: nella visione'),
  dict(p='zapfermi',api=30,profilo='mxn',app='prima',contro='appunti solo sui canali'),
+ # giro finale del 28 dicembre, con il codice di e090155: il canale scelto non si può più aprire (esce la scritta) e quello di prima, rimasto
+ # dietro, si ferma. Deve riaprirsi da solo, come nella 4.1.24. Controprova con la 4.1.27 di 8dbd58b («p8d»), che non lo riapriva più
+ dict(p='dietro',api=30,profilo='mt'),dict(p='dietro',api=30,profilo='mxp'),
+ dict(p='dietro',api=30,profilo='mt',app='p8d',contro='fermo dietro la scritta, si riapre'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
@@ -31,4 +35,4 @@ if __name__=='__main__':
     vuoto=[{'p':'niente','nome':'niente'}]
     print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
     print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
-    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, v26, prima)
+    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, prima, p8d)

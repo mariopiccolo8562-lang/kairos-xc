@@ -10,12 +10,13 @@
 # I tempi degli appunti qui sono quelli della scorta «mt» del banco (8 secondi prima di partire, come nelle altre prove: vedi comuni27.py):
 # l'appunto «l'HLS è partito piano» nasce 9,5 secondi dopo il cambio e si toglie se l'HLS si muove entro 12,5. Con la scorta di serie del
 # profilo (2,5 secondi) sarebbero 4 e 7: quelli il banco non li prova.
-# Trovato nel giro 52203064952: se dal primo secondo fermo in poi il decoder butta anche un solo fotogramma, l'app non fa la domanda e non
-# cambia dopo 4 secondi: dà al TS i suoi 10 e poi passa all'HLS con la scala (è la regola «dropping» di PlayerActivity.checkMode e di
-# Fermo.sec, pensata per un decoder vivo e in ritardo). In quel giro è successo in 3 aperture su 65 dei canali con il TS fermo arrivate
-# all'HLS (righe «immagine ferma da 10 s … saltati 1» o «saltati 2»; le altre 62: «immagine ferma da 4 s … saltati 0»). Qui si riconosce
-# da quella riga e si segna come NOTA, non come errore: è la regola scritta, e se è un difetto lo decide chi guarda l'app. Più di due
-# aperture su cinque così, o una sola senza quel motivo, è un errore.
+# Trovato nel giro 52203064952, con il codice di 8dbd58b: se dal primo secondo fermo in poi il decoder buttava anche un solo fotogramma,
+# l'app non faceva la domanda e non cambiava dopo 4 secondi: dava al TS i suoi 10 e poi passava all'HLS con la scala (3 aperture su 65 dei
+# canali con il TS fermo; righe «immagine ferma da 10 s … saltati 1» o «saltati 2»). Il banco lo segnava come NOTA.
+# Dal codice di e090155 la regola è cambiata (Fermo.dropping): il decoder «butta fotogrammi» solo se lo fa in due secondi fermi diversi.
+# Quindi qui (comuni27.buttati): niente domanda con «saltati 1» è un ERRORE, perché un fotogramma solo non la deve più togliere; con
+# «saltati 2» o più resta una NOTA (possono essere due secondi diversi: è ancora la regola). Più di due aperture su cinque senza domanda, o
+# una sola senza una riga che dica perché, è un errore come prima.
 exec(open('prova/comuni27.py').read())
 MARGINE=5
 CORTA=26 # secondi della visione di «Corte guasto»: il cambio arriva 6-9 secondi dopo il tocco, l'appunto 9,5-10,5 dopo il cambio
@@ -31,14 +32,6 @@ def visione(c,k,dura): # una visione di [dura] secondi del canale [c] (numero [k
     dom=li[0] if len(li)>1 and li[1]-li[0]>=1.2 else None; hls=(li[1] if dom is not None else li[0]) if li else None
     r=dict(t=t,ts=[round(x-t0,1) for x in chiesti(l0,k)],li=li,pz=[round(x-t0,1) for x in pezzi(l0,k)],m=m,pa=pa,w=w,dom=dom,hls=hls,l0=l0)
     lista(); time.sleep(2); return r
-def saltati(c,r): # la riga dell'app che dice perché non ha cambiato dopo 4 secondi: (fotogrammi buttati, motivo), oppure (0, ''). Le righe
-    # arrivano al pannello finto qualche secondo dopo: si aspetta fino a 20 secondi
-    for _ in range(10):
-        for a,e,why in righe27(r['l0'],c):
-            m=re.search(r'immagine ferma da 10 s.*saltati (\d+)',why)
-            if a.startswith('altro formato') and m and int(m[1])>0: return int(m[1]),why
-        time.sleep(2)
-    return 0,''
 radice()
 # 1. la 4.1.24 di oggi: il metro
 installa('v24.apk',False); start(RC); print('   metro: versione',ver()); metro={}
@@ -63,8 +56,9 @@ while v<len(durate):
     if prima: # l'HLS su questa macchina era partito piano e l'app se l'è scritto: questa apertura dà al TS i suoi 10 secondi. È la regola («a turno»)
         nota(False,f'{c} apertura {v}: non giudicata, c\'era l\'appunto «{prima}» della visione prima (HLS partito piano su questa macchina)',r); senza+=1
     elif r['dom'] is None:
-        n10,why=saltati(c,r); senza+=1
-        if n10: nota(False,f'{c} apertura {v}: niente domanda e niente cambio dopo 4 secondi, l\'app ha dato al TS i suoi 10: il decoder ha buttato {n10} fotogrammi («{why[:90]}»). HLS aperto dopo {r["hls"]} s, immagine dopo {t} s')
+        b=buttati(r['l0'],c); senza+=1
+        if b and b[0]>=2: nota(False,f'{c} apertura {v}: niente domanda e niente cambio dopo 4 secondi, l\'app ha dato al TS i suoi 10: il decoder ha buttato {b[0]} fotogrammi, che possono essere in due secondi diversi («{b[1][:90]}»). HLS aperto dopo {r["hls"]} s, immagine dopo {t} s')
+        elif b and b[0]==1: ok(False,f'{c} apertura {v}: un solo fotogramma buttato dal decoder non toglie più la domanda e il cambio dopo 4 secondi (qui niente domanda, e la riga dell\'app dice «saltati 1»)',(b[1][:140],r))
         else: ok(False,f'{c} apertura {v}: l\'app chiede l\'HLS e cambia dopo pochi secondi (qui niente domanda, e le sue righe non dicono perché)',(r,righe27(r['l0'],c)[:4]))
     else:
         if t==999: shot(f'{num}-fermo-{v}')
@@ -109,7 +103,7 @@ while v<quante or (buone<3 and v<8):
         if rifare(rifatta,t<999 and t>lim+max(0,r['pa']-1),f'{c} apertura {v}: {t} s (4.1.24: {metro[num]})',r): rifatta=True; quante+=1; continue
         ok(t<=lim+max(0,r['pa']-1),f'{c} apertura {v}: con l\'appunto si vede come nella 4.1.24 (al massimo {lim:.1f} s)',r); buone+=1
     elif r['li']: ok(a=='busy-hls',f'{c} apertura {v}: provato l\'HLS guasto, dopo la visione di {CORTA} secondi l\'appunto «l\'HLS non è servito» è sul disco',(a,r))
-    else: # niente domanda (il decoder ha buttato un fotogramma: vedi in testa): il TS parte da solo, come nella 4.1.24
+    else: # niente domanda (può essere il decoder che butta fotogrammi in due secondi diversi, vedi in testa: qui il TS riparte da solo prima dei 10 secondi e l'app non manda nessuna riga che lo dica): il TS parte da solo, come nella 4.1.24
         nota(False,f'{c} apertura {v}: l\'app non ha chiesto l\'HLS, il TS è partito da solo dopo {t} s',(r,righe27(r['l0'],c)[:3]))
         if rifare(rifatta,t<999 and t>lim+max(0,r['pa']-1),f'{c} apertura {v}: {t} s (4.1.24: {metro[num]})',r): rifatta=True; quante+=1; continue
         ok(t<=lim+max(0,r['pa']-1),f'{c} apertura {v}: senza domanda si vede come nella 4.1.24 (al massimo {lim:.1f} s)',r)

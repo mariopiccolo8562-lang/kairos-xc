@@ -48,6 +48,9 @@ const G27 = {
   corte: [[50, 'Canale Vivo', '1'], [111, 'Corte fermo', '1'], [112, 'Corte lento', '1'], [113, 'Corte guasto', '1']],
   lentidue: [[50, 'Canale Vivo', '1'], [121, 'Due fermo', '1'], [122, 'Due nero', '1']],
   zapfermi: [[50, 'Canale Vivo', '1'], [91, 'Zf Fermo uno', '1'], [92, 'Zf Taglia', '1'], [93, 'Zf Fermo due', '1'], [94, 'Zf Buono uno', '1'], [95, 'Zf Fermo manca', '1'], [96, 'Zf Buono due', '1'], [97, 'Zf Lento', '1'], [98, 'Zf Manca', '1'], [99, 'Zf Buono tre', '1']],
+  // giro finale del 28 dicembre (e090155): il canale scelto non si può più aprire e quello di prima si ferma dietro la scritta. «Dietro tolto» sta
+  // nella categoria «Notte Rosa», che la prova sposta nell'Area riservata a visione aperta (voce «x.areaCat» del pannello finto)
+  dietro: [[50, 'Canale Vivo', '1'], [131, 'Dietro uno', '1'], [132, 'Dietro tolto', '3'], [133, 'Dietro dopo', '1']],
 };
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];

@@ -39,14 +39,18 @@ def giro(nome,rc):
     a,t0=apri('Resta a caricare'); t,m,_=torna(t0,60,14); print(f'   {nome} Resta a caricare: si muove dopo {t} s; {sec(a,67,t0)}; messaggi {m}'); nota(t<=60,f'{nome} Resta a caricare: arriva da solo all\'HLS (la 4.1.24 non ci arriva: non è un peggioramento)',(t,sec(a,67,t0))); lista()
     for c,n,h,lim,tieni in C:
         # 1. il TS è fermo: l'app passa da sola all'HLS, e lo si guarda. Qui serve il passaggio fatto dopo 4 secondi, con la domanda (è quello
-        # di tutti i giorni, e da lì l'app lascia un HLS guasto prima: contano anche le fermate corte). Se il decoder ha buttato un fotogramma
-        # l'app non fa la domanda e passa all'HLS dopo i 10 secondi del TS (vedi corte.py): allora si esce e si riapre il canale, una volta
+        # di tutti i giorni, e da lì l'app lascia un HLS guasto prima: contano anche le fermate corte). Se il decoder ha buttato fotogrammi in
+        # due secondi diversi l'app non fa la domanda e passa all'HLS dopo i 10 secondi del TS (vedi corte.py): allora si esce e si riapre il
+        # canale, una volta. Con un fotogramma solo («saltati 1») dal codice di e090155 la domanda ci deve essere: lì è un errore
         for giro2 in (1,2):
             a,t0=apri(c); l0=len(log()); t,m,_=torna(t0,45,14); o=sec(a,n,t0); li=liste(l0,n); dom=len(li)>1 and li[1]-li[0]>=1.2
             print(f'   {nome} {c}: con il TS fermo si muove dopo {t} s; {o}; pezzi HLS {len(pezzi(l0,n))}; domanda {"sì" if dom else "no"}; messaggi {m}')
             ok(t<999 and len(pezzi(l0,n))>=3,f'{nome} {c}: con il TS fermo va in HLS da solo',o); ok(not m,f'{nome} {c}: nessun messaggio mentre passa all\'HLS',m)
             if dom or giro2==2: break
-            nota(False,f'{nome} {c}: passata all\'HLS senza la domanda, dopo i 10 secondi del TS: si riapre il canale',righe27(l0,c)[:3]); lista()
+            b=buttati(l0,c,10)
+            if b and b[0]==1: ok(False,f'{nome} {c}: un solo fotogramma buttato dal decoder non toglie più la domanda (qui niente domanda, e la riga dell\'app dice «saltati 1»)',b[1][:140])
+            else: nota(False,f'{nome} {c}: passata all\'HLS senza la domanda, dopo i 10 secondi del TS: si riapre il canale',(b,righe27(l0,c)[:3]))
+            lista()
         # 2. adesso, mentre si guarda, l'HLS si rompe e il TS torna buono
         R[n]={'ts':'vivo','hls':h}; regole(R,nome); a=nap(); l0=len(log()); t0=time.time(); t,m,buco=torna(t0,lim+40,tieni); o=sec(a,n,t0)
         print(f'   {nome} {c} (HLS {h}, TS buono): va per davvero {t} s dopo la rottura, dopo {buco} s senza immagine; richieste {o}; HLS riaperto {giri(l0,n)} volte; messaggi {m}; {cur()}')

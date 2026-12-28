@@ -132,6 +132,28 @@ def righe27(l0,titolo): # le righe che l'app ha mandato al pannello finto per il
         try: r+=[(i.get('action',''),i.get('outcome',''),i.get('err','')) for i in json.loads(x.split(' ',1)[1]).get('items',[]) if i.get('title')==titolo]
         except Exception: pass
     return r
+# Dal giro finale del 28 dicembre (codice di e090155) un fotogramma buttato dal decoder nel momento in cui l'immagine si ferma non toglie più la
+# domanda sull'HLS e il cambio dopo 4 secondi: per l'app il decoder «butta fotogrammi» solo se lo fa in almeno due secondi fermi diversi
+# (Fermo.dropSec, Fermo.dropping). Fino a 8dbd58b bastava un fotogramma solo, e il banco lo segnava come NOTA. La riga dell'app «immagine ferma
+# da 10 s … saltati N» dice quanti ne ha buttati da quando l'immagine si è fermata: con N = 1 i secondi diversi non possono essere due, e
+# la domanda ci doveva essere (adesso è un ERRORE); con N = 2 o più possono esserlo: è ancora la regola scritta, e resta una NOTA
+def buttati(l0,titolo,aspetta=20): # (N, motivo) dalla riga «altro formato … immagine ferma da 10 s … saltati N» del canale [titolo]; None se non c'è
+    for _ in range(max(1,aspetta//2)): # le righe arrivano al pannello finto qualche secondo dopo
+        for a,e,why in righe27(l0,titolo):
+            m=re.search(r'immagine ferma da 10 s.*saltati (\d+)',why)
+            if a.startswith('altro formato') and m: return int(m[1]),why
+        time.sleep(2)
+    return None
+def fermate(): # per il rapporto: le righe «immagine ferma» mandate dall'app in tutta la prova, per secondi aspettati e fotogrammi buttati
+    c={}
+    for x in log().splitlines():
+        if not x.startswith('/api/player/errors'): continue
+        try: it=json.loads(x.split(' ',1)[1]).get('items',[])
+        except Exception: continue
+        for i in it:
+            m=re.search(r'immagine ferma da (\d+) s.*saltati (\d+)',i.get('err') or '')
+            if m and i.get('outcome')=='applicato': k=f'{m[1]} s, saltati {min(int(m[2]),3)}{"+" if int(m[2])>=3 else ""}'; c[k]=c.get(k,0)+1
+    return dict(sorted(c.items()))
 class Messaggi: # i messaggi di errore a schermo, letti in un filo a parte: leggere lo schermo può durare parecchi secondi (Android aspetta che
     # l'app stia ferma, e con la rotellina non lo è mai), e intanto le foto devono continuare, se no un buco senza immagine non si vede
     def __init__(s): s.m=[]; s.basta=threading.Event(); s.f=threading.Thread(target=s.gira,daemon=True); s.f.start()
@@ -174,6 +196,8 @@ def salva():
     except Exception as e: print('   logcat non salvato',e)
 atexit.register(salva) # anche se la prova si interrompe a metà
 def fine(nome):
+    # quante volte il decoder ha buttato fotogrammi mentre l'immagine era ferma, e se il cambio è arrivato lo stesso dopo 4 secondi
+    print('   righe «immagine ferma» dell\'app (secondi aspettati, fotogrammi buttati: quante):',fermate())
     ok(not crash(),nome+': nessuna chiusura improvvisa',sh('logcat -d -b crash')[:2500]); ok(not anr(),nome+': mai «l\'app non risponde»',anr()[:3])
     print('ERRORI:',bad); sys.exit(1 if bad else 0)
 APPESO=[0] # quante volte adb è rimasto appeso

@@ -1,2 +1,5 @@
 # Banco 4.1.27: i lavori di questo giro. «tutti», oppure un nome per riga (python3 prova/gruppi27.py nomi li elenca)
-tutti
+# giro di prova della sola scena nuova, prima del giro intero
+dietro-30-mt
+dietro-30-mxp
+dietro-30-mt-p8d

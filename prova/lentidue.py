@@ -5,7 +5,8 @@
 #    messaggi, e che un'apertura dopo non sia peggio della prima.
 #  - «Due nero»: il TS tace 6 secondi (schermo nero, nessuna immagine) e poi parte; l'HLS è lento uguale. Con lo schermo nero non si chiede
 #    e non si cambia niente: tempi della 4.1.24, un solo collegamento, nessuna richiesta HLS.
-# Se nei secondi fermi il decoder butta un fotogramma l'app non chiede l'HLS (vedi corte.py): allora il TS parte da solo, come nella 4.1.24.
+# Se nei secondi fermi il decoder butta fotogrammi in due secondi diversi l'app non chiede l'HLS (vedi corte.py; fino a 8dbd58b ne bastava
+# uno): allora il TS parte da solo, come nella 4.1.24.
 # Con la scorta «mt» del banco (8 secondi prima di partire) un HLS che si muove entro 12,5 secondi dal cambio non lascia l'appunto «è partito
 # piano»: qui quindi il prezzo si paga a ogni apertura. Con la scorta di serie del profilo (2,5 secondi) resterebbe l'appunto e dalla seconda
 # apertura il canale sarebbe come nella 4.1.24: quello il banco non lo prova.
@@ -50,7 +51,7 @@ while fatte<3:
     if rifare(rifatta,fuori,f'{c} apertura {v}: {t} s (4.1.24: {metro[num]}; le altre con il cambio: {chiesto})',r): rifatta=True; prima=a; continue
     ok(t<999,f'{c} apertura {v}: il canale si vede',r)
     if come24:
-        if not prima: nota(False,f'{c} apertura {v}: l\'app non ha chiesto l\'HLS e non c\'era nessun appunto (può essere il fotogramma buttato dal decoder, vedi corte.py: qui il TS riparte da solo prima dei 10 secondi e l\'app non manda nessuna riga che lo dica)',r)
+        if not prima: nota(False,f'{c} apertura {v}: l\'app non ha chiesto l\'HLS e non c\'era nessun appunto (può essere il decoder che ha buttato fotogrammi in due secondi diversi, vedi corte.py: uno solo non basta più. Qui il TS riparte da solo prima dei 10 secondi e l\'app non manda nessuna riga che lo dica)',r)
         ok(t<=limq,f'{c} apertura {v}: senza HLS si vede con i tempi della 4.1.24 (al massimo {limq:.1f} s)',r)
     else:
         ok(t<=limq,f'{c} apertura {v}: non oltre il prezzo scritto nelle novità (4.1.24 più {PREZZO} s: al massimo {limq:.1f} s)',r)
