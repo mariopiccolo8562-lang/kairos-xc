@@ -193,7 +193,11 @@ OGNI_TANTO={'res','codec','dec','fill','ttff','bw'} # campi di «stats» che ci 
 def spenta(nome,c,num): # una visione del canale con il TS che resta fermo: che cosa chiede l'app al server e che cosa dice al pannello
     p=trova(c)
     if not p: ok(False,f'{nome}: «{c}» è nella lista',txt()[:12]); return None
-    l0=len(log()); t0=tocca(p); u=aspetta_battito(l0,t0+30,85); time.sleep(2); w=cur()
+    # I numeri si confrontano sul primo battito partito almeno 20 secondi dopo il tocco. Nel giro di prova 52301286477 le attese contate
+    # dall'app erano a 15, 40 e 65 secondi dal tocco e i battiti a 25 e a 65: il secondo cadeva nello stesso secondo della terza attesa, e la
+    # 4.1.24 ne diceva 2 e la nuova 3 per una questione di decimi (le righe delle due app avevano gli stessi tempi). Il primo cade a metà fra
+    # due attese. Si guarda lo stesso fino al battito dopo, per confrontare più a lungo le richieste al server e le righe
+    l0=len(log()); t0=tocca(p); u=aspetta_battito(l0,t0+20,70); aspetta_battito(l0,(u['t'] if u else t0+20)+25,60); time.sleep(2); w=cur()
     r=dict(l0=l0,t0=t0,ult=u,w=w,ts=[round(x-t0,1) for x in chiesti(l0,num)],li=[round(x-t0,1) for x in liste(l0,num)],dom=None,hls=None,imm='non guardata',bb=conti(l0),reg=registro(l0),tutti=battiti(l0))
     lista(); r['righe']=aspetta_righe(l0,c); r['fot']=None
     r['campi']=sorted({k for x in r['bb'] for k in x['campi']}); r['fuori']=sorted({k for x in r['tutti'] if x['campi'] for k in x['fuori']})
@@ -214,7 +218,7 @@ if SPENTA:
         u=r['ult']; ok(u is not None,'«x.fermo» spenta: arriva un battito con i numeri del lettore',[corto(x) for x in r['bb']])
         if u is not None:
             ok(isinstance(u['vis'],int) and u['vis']>=1,'«x.fermo» spenta: il blocco si conta in stallsVis, come nella 4.1.24',(corto(u),corto(m['ult'])))
-            nota(u['vis']==m['ult']['vis'] and u['h']==m['ult']['h'],'«x.fermo» spenta: nel battito gli stessi numeri della 4.1.24 (stallsVis, stallsH)',(corto(u),corto(m['ult'])))
+            nota(u['vis']==m['ult']['vis'] and u['h']==m['ult']['h'],'«x.fermo» spenta: nel primo battito dopo 20 secondi gli stessi numeri della 4.1.24 (stallsVis, stallsH)',(corto(u,r['t0']),corto(m['ult'],m['t0'])))
             ok(any(x[0]==1 for x in r['reg'])==any(x[0]==1 for x in m['reg']),'«x.fermo» spenta: il pannello scrive il blocco visto come con la 4.1.24',(r['reg'],m['reg']))
         ok(not [x for x in r['righe'] if "HLS dell'app" in (x.get('err') or '') or x.get('action','').startswith('altro formato')],'«x.fermo» spenta: nessuna riga nuova (né code, né «HLS dell\'app lasciato», né «altro formato»)',blocchi(r['righe'])+altre(r['righe']))
         tipi=lambda q: sorted({(i.get('problem',''),re.sub(r' \(come \w+\)$','',i.get('action',''))) for i in q['righe']})
