@@ -10,7 +10,7 @@ const num = (v) => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m
 const blocco = (b) => { if (!existsSync('lock.json')) return null; let o = {}; try { o = JSON.parse(readFileSync('lock.json', 'utf8')); } catch {} if (!o.v) return { v: '9.9.9' };
   if (num(b.ver) >= num(o.v) || (o.attesa && battito.w && Date.now() - battito.t < 90e3)) return null; return { v: o.v, pl: [] }; };
 const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'utf8')); return o.v && num(b.ver) < num(o.v) ? o : null; } catch { return null; } };
-const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
+const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0, data = '';
 // solo «aggiorna»: il pannello finto controlla il segreto della TV come quello vero (register e /api/player/rekey di worker.js): il primo che
 // arriva si lega, uno diverso trova «locked», il cambio si fa una volta sola. Se l'app perde quello che ha cifrato, qui la TV resta fuori.
 // «ricollega» = il pulsante «Ricollega» del pannello (serve quando la prova disinstalla l'app). Nel registro mai i segreti, solo l'esito
@@ -38,6 +38,8 @@ http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('e
   let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) segnale(B); if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
   if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
+  // quando un battito porta all'app impostazioni diverse da quelle di prima: serve a capire una regola arrivata tardi (giro 52401365117)
+  if (p.endsWith('/heartbeat') && ver() !== data) { data = ver(); console.log('CONSEGNA', data, (Date.now() / 1000).toFixed(1)); }
   if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
   s.end('{"ok":true}'); }); }).listen(8807);
 // indirizzo dei download finto (solo https, come vuole l'app): certificato fatto al momento, valido solo sulla TV simulata
