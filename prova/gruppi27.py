@@ -35,6 +35,11 @@ NUOVI=[
  dict(p='segnale4',api=30,profilo='mt'),dict(p='segnale4',api=30,profilo='mxp'),
  dict(p='segnale4',api=30,profilo='mt',app='pa5',contro='controprova completa a5f214f'),
  dict(p='segnale4',api=30,profilo='mt',app='p5f',contro='controprova completa 5fded4f'),
+ # giro del 28 dicembre notte con il codice di 4b3cf95, «l'app lo dice» passo 5 (segnale5.py, con la scorta vera dei profili): ogni rifiuto
+ # 4xx che non è «occupato» è un «no» sicuro; il tempo scaduto alla domanda e poi l'HLS che cura; «slow-hls» solo dopo 7 secondi dal cambio,
+ # e da lì i blocchi sono blocchi visti. Controprova con l'app di 9d071f2 («p9d»), che riesce solo se si trovano tutte le differenze attese
+ dict(p='segnale5',api=30,profilo='mt'),dict(p='segnale5',api=30,profilo='mxp'),
+ dict(p='segnale5',api=30,profilo='mt',app='p9d',contro='controprova completa 9d071f2'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
@@ -48,4 +53,4 @@ if __name__=='__main__':
     vuoto=[{'p':'niente','nome':'niente'}]
     print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
     print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
-    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, prima, p8d, p09)
+    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, prima, p8d, p09, pa5, p5f, p9d)

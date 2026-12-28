@@ -23,8 +23,10 @@
 # Controprove (gruppi «segnale4 … pa5» e «… p5f»): la stessa scena con l'app di a5f214f e con quella di 5fded4f. Il lavoro riesce solo se
 # la prova trova TUTTE le differenze attese con quell'app (elenco ATTESE qui sotto): allora scrive la riga «ERRORE controprova completa».
 # Che cosa NON prova: la «terza volta di fila», l'ora che passa, il tempo scaduto alla domanda seguito da un HLS che cura (lì la scala
-# parte un secondo prima che arrivi la risposta), la pausa con la schermata fermata dal pannello, l'appunto «slow-hls» letto dalla scala
-# (la richiesta di chi fa il pannello), VLC, film. I tempi sono quelli della scorta «mt» del banco.
+# parte un secondo prima che arrivi la risposta), la pausa con la schermata fermata dal pannello, l'appunto «slow-hls», VLC, film. I tempi
+# sono quelli della scorta «mt» del banco (8 secondi). Il passo 5 (codice di 4b3cf95: quando si scrive «slow-hls», quali rifiuti sono un «no»
+# sicuro, i blocchi dove l'HLS dell'app oggi non ce l'ha fatta) è in segnale5.py, che usa gli attrezzi di questa scena. Le attese di qui
+# con quel codice non cambiano: nessuno di questi canali dipende dalle regole nuove.
 exec(open('prova/comuni27.py').read())
 import glob,traceback
 CONTRO=os.environ.get('CONTRO',''); Q=os.environ.get('PROFILO','mt')
@@ -109,18 +111,19 @@ def stampa(nome,r,t0):
     print(f'   {nome}: battiti con i numeri (secondi dal tocco, canale, numeri) {[corto(x,t0) for x in r["bb"]]}')
     print(f'   {nome}: nel registro del pannello {r["reg"]}; righe di blocco {blocchi(r["righe"])}; altre righe {altre(r["righe"])}')
 # ---------------------------------------------------------------- e. gli appunti della domanda
-def appunto(c,num,come,atteso,dopo):
+def appunto(c,num,come,atteso,dopo,p='e.'):
+    pt=p
     a=None; q=None
     for giro in (1,2): # se l'app non fa la domanda (il decoder ha buttato fotogrammi in due secondi diversi: vedi corte.py) si riapre il canale, una volta
         p=trova(c,10)
-        if not p: OK4(False,f'e. «{c}» è nella lista',txt()[:12]); return
+        if not p: OK4(False,f'{pt} «{c}» è nella lista',txt()[:12]); return
         l0=len(log()); t0=tocca(p); q=domanda(l0,num)
         if q is not None: fino(q+dopo)
-        lista(); time.sleep(1); a=appunti().get(str(num)); print(f'   e. «{c}» ({come}): domanda {None if q is None else round(q-t0,1)} s dopo il tocco; liste HLS chieste {[round(x-t0,1) for x in liste(l0,num)]}; appunto «{a or ""}»')
+        lista(); time.sleep(1); a=appunti().get(str(num)); print(f'   {pt} «{c}» ({come}): domanda {None if q is None else round(q-t0,1)} s dopo il tocco; liste HLS chieste {[round(x-t0,1) for x in liste(l0,num)]}; appunto «{a or ""}»')
         if q is not None: break
-        nota(False,f'e. «{c}»: l\'app non ha fatto la domanda (apertura {giro}): si riapre il canale una volta',righe27(l0,c)[:3])
-    if q is None: OK4(False,f'e. «{c}»: scena non riuscita due volte (nessuna domanda sull\'HLS): qui non si è misurato niente',a); return
-    OK4(a==atteso,f'e. «{c}» ({come}): l\'appunto è «{atteso}»',a)
+        nota(False,f'{pt} «{c}»: l\'app non ha fatto la domanda (apertura {giro}): si riapre il canale una volta',righe27(l0,c)[:3])
+    if q is None: OK4(False,f'{pt} «{c}»: scena non riuscita due volte (nessuna domanda sull\'HLS): qui non si è misurato niente',a); return
+    OK4(a==atteso,f'{pt} «{c}» ({come}): l\'appunto è «{atteso}»',a)
 # ---------------------------------------------------------------- a1, a2. dopo il «no» sicuro del server
 def visita_corta(c,num): # si torna sul canale con il telecomando, ci si resta 11 secondi e mezzo (il blocco è visto dopo 9-10, la scala parte dopo 15-16) e si va via
     l1=len(log()); v=vai('19',c)
@@ -159,9 +162,9 @@ def nega(c,num,lunga):
     visti=n0(u['vis'])+n0(u['own'])+n0(u['left'])
     if visti<3: return no(f'troppo pochi blocchi visti nelle visite ({visti}: il TS non ha mostrato due secondi di video prima di fermarsi?)',**{k:r[k] for k in ('bb','righe')})
     return r
-def giudica_nega(p,c,r,lunga):
+def giudica_nega(p,c,r,lunga,come='HLS 404'):
     u=r['ult']; bl=blocchi(r['righe']); pn=piene(bl); sicure=[x for x in pn if (x[3] or 0)>=5]
-    OK4(r['A1']=='deny-hls',f'{p} «{c}»: dopo il «no» sicuro del server (HLS 404) l\'appunto è «deny-hls»',r['A1'])
+    OK4(r['A1']=='deny-hls',f'{p} «{c}»: dopo il «no» sicuro del server ({come}) l\'appunto è «deny-hls»',r['A1'])
     if lunga:
         OK4(r['A2']=='deny-hls',f'{p} «{c}»: l\'appunto del «no» resta dopo che l\'app ha lasciato il suo HLS senza una prova (ancora «deny-hls»)',(r['A1'],r['A2']))
         la=[x for x in r['righe'] if LASCIATO in (x.get('err') or '')]
@@ -174,16 +177,17 @@ def giudica_nega(p,c,r,lunga):
     nota(n0(u['vis'])==quante,f'{p} «{c}»: un blocco visto per visita (stallsVis {quante})',corto(u))
     nota(any(x[0]==1 for x in r['reg']),f'{p} «{c}»: il pannello scrive i blocchi visti dal cliente (la regola del pannello vero sui battiti)',r['reg'])
 # ---------------------------------------------------------------- b. dopo un «no» che può passare, l'HLS cura
-def errore(c,num):
+def errore(c,num,dopo=3.0,fra=None): # [dopo] = quanto si resta dopo la domanda; [fra] = che cosa cambia nel server fra le due visite
     p=trova(c,10)
     if not p: return no('il canale non è nella lista')
     l0=len(log()); t0=tocca(p); q=domanda(l0,num)
     if q is None: lista(); return no('nessuna domanda sull\'HLS alla prima visita',righe=righe27(l0,c)[:3])
-    fino(q+3.0); g=vai('20',c)
+    fino(q+dopo); g=vai('20',c)
     if not g or g[0] not in BUONI: lista(); return no(f'il tasto non ha portato su un canale buono ({g})')
     r=dict(valida=True,l0=l0,t0=t0,dom=round(q-t0,1)); v1=aspetta_battito(l0,g[1]+0.5,60); r['A1']=appunti().get(str(num)); r['v1']=v1
     print(f'   «{c}» visita 1: domanda {r["dom"]} s dopo il tocco; via dopo {round(g[1]-t0,1)} s; appunto «{r["A1"] or ""}»; battito dopo {corto(v1)}')
     if v1 is None: lista(); return no('nessun battito con i numeri dopo la prima visita')
+    if fra: fra()
     l2=len(log()); v=vai('19',c)
     if not v or v[0]!=num: lista(); return no(f'il tasto non ha riportato sul canale ({v})')
     fin=time.time()+35
@@ -196,20 +200,20 @@ def errore(c,num):
     print(f'   «{c}» visita 2: l\'app apre l\'HLS {r["hls"]} s dopo l\'arrivo (None = mai, in 35 s); l\'immagine torna dopo {r["imm"]} s; appunto alla fine «{r["A3"] or ""}»')
     if r['hls'] is None: return no('alla seconda visita l\'app non è passata all\'HLS in 35 secondi',**{k:r[k] for k in ('bb','righe')})
     if r['ult'] is None: return no('nessun battito con i numeri dopo la seconda visita',**{k:r[k] for k in ('bb','righe')})
-    if not blocchi(r['righe']) and n0(r['ult']['vis'])+n0(r['ult']['own'])+n0(r['ult']['left'])==n0(v1['vis']): return no('alla seconda visita l\'app non dice nessun blocco (il TS non ha mostrato due secondi di video prima di fermarsi?)',**{k:r[k] for k in ('bb','righe')})
+    if not blocchi(r['righe']) and n0(r['ult']['vis'])+n0(r['ult']['own'])+n0(r['ult']['left'])==n0(v1['vis'])+n0(v1['own'])+n0(v1['left']): return no('alla seconda visita l\'app non dice nessun blocco (il TS non ha mostrato due secondi di video prima di fermarsi?)',**{k:r[k] for k in ('bb','righe')})
     return r
-def giudica_errore(c,r):
+def giudica_errore(c,r,p='b.',come='HTTP 500',via=0): # [via] = quanti blocchi la prima visita lascia «a metà»
     u=r['ult']; v1=r['v1']; bl=blocchi(r['righe']); cu=[x for x in bl if x[2].endswith(CODA_OK)]
-    OK4(r['A1']=='busy-hls',f'b. «{c}»: dopo un «no» che può passare da solo (HTTP 500) l\'appunto è «busy-hls», non quello del «no» sicuro',r['A1'])
-    OK4(r['hls'] is not None and r['hls']>=10,f'b. «{c}»: alla visita dopo niente cambio a 4 secondi: all\'HLS ci passa la scala, dopo i 10 secondi del TS',r['hls'])
-    OK4(r['imm'] is not None,f'b. «{c}»: con l\'HLS messo dalla scala il canale si vede',r['imm'])
-    OK4(n0(u['own'])==1,f'b. «{c}»: il blocco che la scala cura passando all\'HLS è «curato dall\'app» (stallsOwn 1)',corto(u))
-    OK4(u['vis']==v1['vis'],f'b. «{c}»: il blocco curato dalla scala non conta come blocco visto (stallsVis non sale nella seconda visita)',(corto(v1),corto(u)))
-    OK4(n0(u['left'])==0,f'b. «{c}»: niente «lasciato a metà» (stallsLeft 0)',corto(u))
-    OK4(len(cu)==1 and bool(FORMA.match(cu[0][2])) and cu[0][1]=='ripartito' and cu[0][0] in ('ferma','nero') and cu[0][2].startswith('immagine ferma da 10 s'),f'b. «{c}»: UNA riga di blocco con la coda «{CODA_OK}» e la testa della scala («immagine ferma da 10 s»)',bl)
-    OK4(not [x for x in bl if x[2].endswith(CODA_VIA)],f'b. «{c}»: nessuna riga «cliente andato via»',bl)
-    nota(not r['A3'],f'b. «{c}»: dopo 10 secondi buoni con l\'HLS messo dalla scala l\'appunto è tolto',r['A3'])
-    nota(any(x.get('outcome')=='risolto' and x.get('action','').startswith('altro formato (HLS)') for x in r['righe']),f'b. «{c}»: c\'è anche la riga di sempre «risolto: altro formato (HLS)»',altre(r['righe']))
+    OK4(r['A1']=='busy-hls',f'{p} «{c}»: dopo un «no» che può passare da solo ({come}) l\'appunto è «busy-hls», non quello del «no» sicuro',r['A1'])
+    OK4(r['hls'] is not None and r['hls']>=10,f'{p} «{c}»: alla visita dopo niente cambio a 4 secondi: all\'HLS ci passa la scala, dopo i 10 secondi del TS',r['hls'])
+    OK4(r['imm'] is not None,f'{p} «{c}»: con l\'HLS messo dalla scala il canale si vede',r['imm'])
+    OK4(n0(u['own'])==1,f'{p} «{c}»: il blocco che la scala cura passando all\'HLS è «curato dall\'app» (stallsOwn 1)',corto(u))
+    OK4(u['vis']==v1['vis'],f'{p} «{c}»: il blocco curato dalla scala non conta come blocco visto (stallsVis non sale nella seconda visita)',(corto(v1),corto(u)))
+    OK4(n0(u['left'])==via,f'{p} «{c}»: '+('niente «lasciato a metà» (stallsLeft 0)' if not via else f'«lasciato a metà» solo il blocco della prima visita (stallsLeft {via})'),corto(u))
+    OK4(len(cu)==1 and bool(FORMA.match(cu[0][2])) and cu[0][1]=='ripartito' and cu[0][0] in ('ferma','nero') and cu[0][2].startswith('immagine ferma da 10 s'),f'{p} «{c}»: UNA riga di blocco con la coda «{CODA_OK}» e la testa della scala («immagine ferma da 10 s»)',bl)
+    OK4(len([x for x in bl if x[2].endswith(CODA_VIA)])==via,f'{p} «{c}»: '+('nessuna riga «cliente andato via»' if not via else f'righe «cliente andato via»: {via}, quella della prima visita'),bl)
+    nota(not r['A3'],f'{p} «{c}»: dopo 10 secondi buoni con l\'HLS messo dalla scala l\'appunto è tolto',r['A3'])
+    nota(any(x.get('outcome')=='risolto' and x.get('action','').startswith('altro formato (HLS)') for x in r['righe']),f'{p} «{c}»: c\'è anche la riga di sempre «risolto: altro formato (HLS)»',altre(r['righe']))
 # ---------------------------------------------------------------- d. la pausa mentre l'app passa all'HLS
 def hls_del_lettore(l0,num): # (domanda, apertura): la domanda «c'è l'HLS?» è una lista più di un secondo prima di quella del lettore
     li=liste(l0,num)

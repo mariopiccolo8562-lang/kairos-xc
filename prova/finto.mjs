@@ -20,7 +20,7 @@ const guardia = (p, b) => { if (process.env.CASI !== 'aggiorna' || !/\/(register
   if (p.endsWith('/register')) { if (!buono(B.secret)) return esito('non-valido', 400, { error: 'Segreto non valido' }); if (!d) { segreti.set(B.code, { s: B.secret, r: 0 }); return esito('legata', 200); } return d.s === B.secret ? esito('ok', 200) : esito('BLOCCATA', 403, { status: 'locked' }); }
   if (!buono(B.secret) || !buono(B.newSecret) || B.secret === B.newSecret) return esito('cambio-non-valido', 400, { error: 'Segreto non valido' });
   if (d && d.s === B.newSecret) return esito('cambio-gia-fatto', 200, { ok: true, already: true }); if (!d || d.s !== B.secret || d.r) return esito('CAMBIO-RIFIUTATO', 403, { error: 'no' }); d.s = B.newSecret; d.r = 1; return esito('cambiato', 200, { ok: true }); };
-// banco 4.1.27 «l'app lo dice» (i gruppi «segnale», «segnale4» e, dal giro con il codice di 9d071f2, «zapfermi»): per ogni battito una riga con i numeri dei blocchi che l'app dice («-» = quel campo nel
+// banco 4.1.27 «l'app lo dice» (i gruppi «segnale», «segnale4», «segnale5» e, dal giro con il codice di 9d071f2, «zapfermi»): per ogni battito una riga con i numeri dei blocchi che l'app dice («-» = quel campo nel
 // battito non c'è), i nomi dei campi di «stats» e quelli di fuori. E la regola con cui il pannello vero scrive un blocco nel suo registro
 // (stallDelta e stallLogRow di worker.js, copiate pari pari): se «stallsVis» sale rispetto al battito di prima, a non più di dieci minuti, è
 // un blocco visto dal cliente, sul canale del battito di prima. Un battito senza «stats» lascia i numeri di prima, come nel pannello vero.
@@ -79,6 +79,12 @@ G27.segnale4 = [[50, 'Canale Vivo', '1'], [201, 'Quattro nega', '1'], [202, 'Qua
   [207, 'Quattro poi bis', '1'], [208, 'Quattro buono quattro', '1'], [209, 'Quattro errore', '1'], [210, 'Quattro buono cinque', '1'], [211, 'Quattro errore bis', '1'], [212, 'Quattro buono sei', '1'], [213, 'Quattro pausa', '1'],
   [214, 'Quattro pausa bis', '1'], [215, 'Quattro buono sette', '1'], [216, 'Quattro versione FHD', '1'], [217, 'Quattro buono otto', '1'], [218, 'Quattro copia FHD', '1'], [219, 'Quattro buono nove', '1'], [220, 'Quattro pagina', '1'],
   [221, 'Quattro sparito', '1'], [222, 'Quattro vuota', '1'], [223, 'Quattro tace', '1'], [224, 'Quattro buono dieci', '1'], [225, 'Quattro versione HD', '1'], [226, 'Quattro copia HD', '1']];
+// giro del 28 dicembre notte, «l'app lo dice» passo 5 (codice di 4b3cf95), scena segnale5.py: stessa regola, ogni canale da cui si va via con
+// il telecomando ha subito prima un canale buono. Gli ultimi quattro servono solo agli appunti della domanda (si esce con «indietro»)
+G27.segnale5 = [[50, 'Canale Vivo', '1'], [301, 'Cinque rifiuta', '1'], [302, 'Cinque buono uno', '1'], [303, 'Cinque rifiuta bis', '1'], [304, 'Cinque buono due', '1'], [305, 'Cinque tace', '1'], [306, 'Cinque buono tre', '1'],
+  [307, 'Cinque tace bis', '1'], [308, 'Cinque buono quattro', '1'], [309, 'Cinque piano', '1'], [310, 'Cinque buono cinque', '1'], [311, 'Cinque piano bis', '1'], [312, 'Cinque buono sei', '1'], [313, 'Cinque lascia', '1'],
+  [314, 'Cinque buono sette', '1'], [315, 'Cinque lascia bis', '1'], [316, 'Cinque buono otto', '1'], [317, 'Cinque tardi', '1'], [318, 'Cinque buono nove', '1'], [319, 'Cinque tardi bis', '1'], [320, 'Cinque chiede', '1'],
+  [321, 'Cinque legge', '1'], [322, 'Cinque occupato', '1'], [323, 'Cinque guasto', '1'], [324, 'Cinque buono dieci', '1']];
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
