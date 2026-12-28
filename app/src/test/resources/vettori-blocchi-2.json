@@ -1,18 +1,20 @@
 {
  "schema": 2,
- "about": "Second file of conformance vectors for giro10/protocollo.md: the cases added in step 4 of the app side (28 December 2026). Same format as vettori.json, which is NOT changed (it is pinned by checksum). The app replays them in VistiTest (copy: app/src/test/resources/vettori-blocchi-2.json) and, in the lab, through the real player functions. The 'panel' objects were written by hand from section 6 of the protocol: they were not run on the panel. Fake data only.",
+ "about": "Second file of conformance vectors for giro10/protocollo.md: the cases added in step 4 of the app side (28 December 2026), CORRECTED in step 5 for the rules R-A, R-B and R-C (items 26-28 of «Deviazioni dell'app»; vettori-3.json has the new cases). Same format as vettori.json, which is NOT changed (it is pinned by checksum). The app replays them in VistiTest (copy: app/src/test/resources/vettori-blocchi-2.json) and, in the lab, through the real player functions. The 'panel' objects were written by hand from section 6 of the protocol: they were not run on the panel. Fake data only.",
  "conventions": {
   "base": "everything in 'conventions' and 'constants' of vettori.json holds here too. Below only what is new.",
-  "notes": "the device keeps ONE note per channel, for 24 hours (72 for no-hls): it survives a channel change, a new screen and a killed process. A fake TV must keep it between the openings of a vector. 'noteIs' = the note of the chosen channel after that instant (\"\" = none). Names: busy-hls («non si sa»: the question answered 'busy', a NO that can pass by itself, the cut road), slow-hls (today the app's own HLS did not make it there: not moving 4 s after an early switch, or left without a proof), deny-hls (a definite NO to the question), no-hls (own HLS left with a proof). Among busy-hls < slow-hls < deny-hls a write never replaces a note that knows more; no-hls is written and replaced as before.",
-  "world.answer": "'sure' on an answer \"no\": true = definite (HTTP 404 or 410, or a 2xx body that is not empty and is not a list), false = it can pass by itself (5xx, timeout, refused or reset connection, an empty answer, any other 4xx). Missing = true. 'http' is only a comment.",
+  "notes": "the device keeps ONE note per channel, for 24 hours (72 for no-hls): it survives a channel change, a new screen and a killed process. A fake TV must keep it between the openings of a vector. 'noteIs' = the note of the chosen channel after that instant (\"\" = none). Names: busy-hls («non si sa»: the question answered 'busy', a NO that can pass by itself, the cut road, an early own HLS that did not move yet 4 s after the switch), slow-hls (today the app's own HLS did not make it there: still not moving 7 s after an early switch, or left without a proof; from the next opening a seen block is REAL at 3 s, as with deny-hls), deny-hls (a definite NO to the question), no-hls (own HLS left with a proof). Among busy-hls < slow-hls < deny-hls a write never replaces a note that knows more; no-hls is written and replaced as before.",
+  "world.answer": "'sure' on an answer \"no\": true = definite (any HTTP 4xx that is not «busy», or a 2xx body that is not empty and is not a list), false = it can pass by itself (5xx, timeout, refused or reset connection, an empty answer). Missing = true. 'http' is the code the server gives; the busy ones (403, 429, 458, 503, 509) are never a \"no\" but a \"maybe\".",
   "world.hls_error": "the HLS address answers with that HTTP error at every opening ('http').",
   "app.leaves_own_hls": "may carry 'kind' (problem of the «lasciato» row; \"error\" adds no wait), 'reason' and 'proven' (false = no proof against the HLS: note slow-hls; true = note no-hls). Missing: \"stall\", «non parte in 10 s», false.",
-  "app.notes_own_hls_slow": "the player writes the note slow-hls: the HLS put by the early switch does not move 4 s after it (FermoFmt.unsure / late). A decision of the player, like ask_hls.",
+  "app.notes_own_hls_not_yet": "the player writes the note busy-hls: the HLS put by the early switch does not move yet 4 s after it (FermoFmt.unsure). Removed if it then moves in time. A decision of the player, like ask_hls.",
+  "app.notes_own_hls_slow": "the player writes the note slow-hls, to stay: the HLS put by the early switch still does not move 7 s after it (FermoFmt.late).",
   "app.note_removed": "the player removes the note: the HLS put by the LADDER played for 10 s (never after an early switch).",
   "customer.pause / resume": "the customer pauses and takes the pause off. In pause the player counts no frozen second and decides nothing; the diary closes the block in progress with «fermato dal cliente».",
   "app.attempt_still_running / attempt_over": "inner state of the app after that instant: an own attempt is running, or not.",
   "hb": "the listed heartbeats are at least 15 s apart, and every rise of a number is followed by a listed heartbeat within 20 s. 'atHb' names the listed heartbeat that carries the rise when only the listed ones are sent.",
-  "was_5fded4f": "what the commit before this step gives at the same instant, for comparison only."
+  "was_9d071f2": "what the commit before step 5 gives at the same instant, for comparison only.",
+  "was_5fded4f": "what the commit before step 4 gives at the same instant, for comparison only."
  },
  "constants": {
   "MIN_MS": 3000,
@@ -417,7 +419,7 @@
      "is": "no",
      "sure": false,
      "http": 502,
-     "note": "a no that can pass by itself (5xx; the same for a timeout, a refused or a reset connection, any 4xx other than 404 and 410)"
+     "note": "a no that can pass by itself (5xx; the same for a timeout, a refused or a reset connection, an empty answer)"
     },
     {
      "t": 6,
@@ -609,7 +611,7 @@
   },
   {
    "name": "own_hls_slow_today_then_left_during_the_ladder_switch",
-   "covers": "REQUEST TO THE APP of the panel (its deviation 11): the early own HLS showed no picture in time (note slow-hls); at the next openings a customer who leaves while the LADDER's own switch is running leaves a REAL block, also 2.5 s after the switch. Leaving before that switch is still LEFT; a cure is still CURED",
+   "covers": "R-A and R-C (it was the REQUEST TO THE APP of the panel, its deviation 11): the early own HLS showed no picture for 7 s: note slow-hls, written at 7 s and not at 4. At the next openings every seen block is REAL at 3 s, as with deny-hls: when the customer leaves during the ladder's switch, when he leaves before it, and also when the ladder's HLS then shows the picture. 10 s of that HLS remove the note",
    "given": {
     "ver": "xc 4.1.27",
     "engine": "exo",
@@ -677,9 +679,16 @@
     },
     {
      "t": 10,
+     "app": "notes_own_hls_not_yet",
+     "noteIs": "busy-hls",
+     "why": "4 s after the early switch the HLS does not move yet (FermoFmt.unsure): not known yet, the note is the «non si sa» one",
+     "was_9d071f2": "slow-hls already here"
+    },
+    {
+     "t": 13,
      "app": "notes_own_hls_slow",
      "noteIs": "slow-hls",
-     "why": "4 s after the early switch the HLS does not move yet (FermoFmt.unsure). At 5fded4f this note was busy-hls"
+     "why": "7 s after the early switch it still does not move (FermoFmt.late): now it is known, and the note stays"
     },
     {
      "t": 13.5,
@@ -737,19 +746,27 @@
     },
     {
      "t": 36,
-     "app": "seen_and_held",
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 36
+     },
      "noteIs": "slow-hls",
-     "why": "3.2 (b): slow-hls does not forbid the own switch (no question is asked, the ladder puts the HLS first)"
+     "why": "3.2 (b) with R-C: the note slow-hls makes the state false, like deny-hls (no question is asked, the ladder still puts the HLS first)",
+     "was_9d071f2": "seen_and_held"
     },
     {
      "t": 40,
      "hb": {
-      "stallsVis": 1,
+      "stallsVis": 2,
       "stallsOwn": 0,
       "stallsLeft": 0,
       "stallsH": 1
      },
-     "held": 1
+     "held": 0,
+     "was_9d071f2": {
+      "stallsVis": 1,
+      "held": 1
+     }
     },
     {
      "t": 42,
@@ -774,20 +791,11 @@
     },
     {
      "t": 44.5,
-     "app": "real",
-     "rule": "3.4-1 with the note slow-hls: own attempt by the LADDER on a channel whose own HLS did not make it today: REAL also before OWN_LEFT_MS",
-     "real": {
-      "seenTime": 36
-     },
+     "app": "attempt_over",
      "waitsAdded": [
       42
      ],
-     "streak": {
-      "key": "Canale A",
-      "n": 0
-     },
-     "sinceOwnSwitchMs": 2500,
-     "was_5fded4f": "left (stallsLeft, tail «cliente andato via»)"
+     "why": "the block was already REAL when the attempt started: the customer goes away, the waits count (app deviation 4). No list moves"
     },
     {
      "t": 45.5,
@@ -802,12 +810,7 @@
       "stallsLeft": 0,
       "stallsH": 2
      },
-     "held": 0,
-     "was_5fded4f": {
-      "stallsVis": 1,
-      "stallsLeft": 1,
-      "stallsH": 1
-     }
+     "held": 0
     },
     {
      "t": 60,
@@ -828,23 +831,22 @@
     },
     {
      "t": 66,
-     "app": "seen_and_held"
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 66
+     },
+     "noteIs": "slow-hls",
+     "was_9d071f2": "seen_and_held, then left at 68.5: whoever went away before the ladder's switch left it «half way», with no own attempt running"
     },
     {
      "t": 68.5,
      "customer": "choose",
      "ch": "Canale B",
-     "screen": "same"
-    },
-    {
-     "t": 68.5,
-     "app": "left",
-     "blockMs": 6000,
+     "screen": "same",
      "streak": {
       "key": "Canale A",
-      "n": 1
-     },
-     "why": "the customer goes away BEFORE the ladder's switch: no own attempt is running, the new rule does not apply: LEFT as before (3.4-3)"
+      "n": 0
+     }
     },
     {
      "t": 69.5,
@@ -854,12 +856,16 @@
     {
      "t": 76,
      "hb": {
-      "stallsVis": 2,
+      "stallsVis": 3,
       "stallsOwn": 0,
-      "stallsLeft": 1,
+      "stallsLeft": 0,
       "stallsH": 2
      },
-     "held": 0
+     "held": 0,
+     "was_9d071f2": {
+      "stallsVis": 2,
+      "stallsLeft": 1
+     }
     },
     {
      "t": 90,
@@ -880,17 +886,26 @@
     },
     {
      "t": 96,
-     "app": "seen_and_held"
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 96
+     },
+     "noteIs": "slow-hls"
     },
     {
      "t": 98,
      "hb": {
-      "stallsVis": 2,
+      "stallsVis": 4,
       "stallsOwn": 0,
-      "stallsLeft": 1,
+      "stallsLeft": 0,
       "stallsH": 2
      },
-     "held": 1
+     "held": 0,
+     "was_9d071f2": {
+      "stallsVis": 2,
+      "stallsLeft": 1,
+      "held": 1
+     }
     },
     {
      "t": 102,
@@ -909,12 +924,12 @@
     },
     {
      "t": 106,
-     "app": "cured",
-     "blockMs": 12000,
+     "app": "attempt_over",
      "waitsDropped": [
       102
      ],
-     "why": "this time the own HLS cures: CURED as always, the note changes nothing here"
+     "why": "this time the own HLS shows the picture: the block stays REAL (a REAL block is never taken back, 3.1), its row is the plain one; the wait of the switch is dropped",
+     "was_9d071f2": "cured (stallsOwn 1)"
     },
     {
      "t": 114,
@@ -923,17 +938,23 @@
     {
      "t": 114,
      "app": "note_removed",
-     "noteIs": ""
+     "noteIs": "",
+     "why": "the ladder's HLS played for 10 s: from the next opening the blocks are held again"
     },
     {
      "t": 116,
      "hb": {
-      "stallsVis": 2,
-      "stallsOwn": 1,
-      "stallsLeft": 1,
+      "stallsVis": 4,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
       "stallsH": 2
      },
-     "held": 0
+     "held": 0,
+     "was_9d071f2": {
+      "stallsVis": 2,
+      "stallsOwn": 1,
+      "stallsLeft": 1
+     }
     }
    ],
    "rows": [
@@ -978,7 +999,7 @@
      "fmt": "hls",
      "tag": "",
      "errAs8dbd58b": true,
-     "note": "no tail: at 5fded4f this row was «ferma», ending «HLS dell'app: cliente andato via»"
+     "note": "no tail"
     },
     {
      "t": 68.5,
@@ -989,8 +1010,9 @@
      "dur": 6,
      "tries": 0,
      "fmt": "ts",
-     "tag": "via",
-     "err": "immagine ferma da 6 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail: at 9d071f2 this row ended «HLS dell'app: cliente andato via»"
     },
     {
      "t": 102,
@@ -1005,13 +1027,14 @@
      "t": 106,
      "title": "Canale A",
      "problem": "block",
-     "action": "ferma",
+     "action": "rotellina",
      "outcome": "ripartito",
      "dur": 12,
      "tries": 1,
      "fmt": "hls",
-     "tag": "ok",
-     "err": "immagine ferma da 10 s · fotogrammi 30 · HLS dell'app: ripartita"
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail: at 9d071f2 this row was «ferma», ending «HLS dell'app: ripartita»"
     },
     {
      "t": 114,
@@ -1031,7 +1054,22 @@
       "n": 1
      },
      {
+      "atHb": 40,
+      "seen": 1,
+      "n": 1
+     },
+     {
       "atHb": 56,
+      "seen": 0,
+      "n": 1
+     },
+     {
+      "atHb": 76,
+      "seen": 1,
+      "n": 1
+     },
+     {
+      "atHb": 98,
       "seen": 1,
       "n": 1
      }
@@ -1047,11 +1085,11 @@
      },
      {
       "title": "Canale A",
-      "solaApp": "via"
+      "solaApp": ""
      },
      {
       "title": "Canale A",
-      "solaApp": "ok"
+      "solaApp": ""
      }
     ],
     "proof": [
@@ -1064,12 +1102,12 @@
      null,
      "ok"
     ],
-    "riparaDaSolo": "2 problems counted"
+    "riparaDaSolo": "4 problems counted"
    }
   },
   {
    "name": "own_hls_left_without_proof_then_left_during_the_ladder_switch",
-   "covers": "one-connection line: the ladder's own HLS stays «busy», the block is REAL after 30 s (R4) and the app leaves its HLS without a proof (note slow-hls). At the next opening a customer who goes away 4 s after the ladder's switch leaves a REAL block",
+   "covers": "one-connection line: the ladder's own HLS stays «busy», the block is REAL after 30 s (R4) and the app leaves its HLS without a proof (note slow-hls). At the next opening the block is REAL at 3 s, before the ladder's switch (R-C); the customer who goes away 4 s after that switch changes nothing",
    "given": {
     "ver": "xc 4.1.27",
     "engine": "exo",
@@ -1221,18 +1259,27 @@
     },
     {
      "t": 106,
-     "app": "seen_and_held",
-     "noteIs": "slow-hls"
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 106
+     },
+     "noteIs": "slow-hls",
+     "why": "R-C: with slow-hls the state of 3.2 (b) is false",
+     "was_9d071f2": "seen_and_held, then real at 116"
     },
     {
      "t": 108,
      "hb": {
-      "stallsVis": 1,
+      "stallsVis": 2,
       "stallsOwn": 0,
       "stallsLeft": 0,
       "stallsH": 1
      },
-     "held": 1
+     "held": 0,
+     "was_9d071f2": {
+      "stallsVis": 1,
+      "held": 1
+     }
     },
     {
      "t": 112,
@@ -1257,20 +1304,11 @@
     },
     {
      "t": 116,
-     "app": "real",
-     "rule": "3.4-1 with the note slow-hls",
-     "real": {
-      "seenTime": 106
-     },
+     "app": "attempt_over",
      "waitsAdded": [
       112
      ],
-     "streak": {
-      "key": "Canale A",
-      "n": 0
-     },
-     "sinceOwnSwitchMs": 4000,
-     "was_5fded4f": "left: the same leave as vector ladder_road_left_soon_after_the_switch, where the note is the «non si sa» one and the block stays LEFT"
+     "why": "the block was already REAL: the waits count. The same leave as vector ladder_road_left_soon_after_the_switch, where the note is the «non si sa» one and the block is held and LEFT"
     },
     {
      "t": 117,
@@ -1285,12 +1323,7 @@
       "stallsLeft": 0,
       "stallsH": 2
      },
-     "held": 0,
-     "was_5fded4f": {
-      "stallsVis": 1,
-      "stallsLeft": 1,
-      "stallsH": 1
-     }
+     "held": 0
     }
    ],
    "rows": [
@@ -1353,8 +1386,13 @@
       "n": 1
      },
      {
-      "atHb": 125,
+      "atHb": 108,
       "seen": 1,
+      "n": 1
+     },
+     {
+      "atHb": 125,
+      "seen": 0,
       "n": 1
      }
     ],
@@ -1467,14 +1505,21 @@
     },
     {
      "t": 12,
+     "app": "notes_own_hls_not_yet",
+     "noteIs": "busy-hls",
+     "why": "6 s after the switch, and the HLS does not move yet (in pause the player checks nothing): not known yet",
+     "was_9d071f2": "slow-hls already here"
+    },
+    {
+     "t": 13,
      "app": "notes_own_hls_slow",
      "noteIs": "slow-hls",
-     "why": "6 s after the switch, and the HLS does not move yet (in pause the player checks nothing)"
+     "why": "7 s after the switch (the pause is inside them) it still does not move"
     },
     {
      "t": 15,
      "app": "seen_and_held",
-     "why": "3.2 (a): the picture is still not there, a new block is SEEN and the own attempt is running",
+     "why": "3.2 (a): the picture is still not there, a new block is SEEN and the own attempt is running. The note slow-hls is this very attempt's: it acts on 3.2 (b), from the next opening, never on the block of an attempt that is running",
      "was_5fded4f": "seen_not_held: REAL at once, also when the own HLS then cured it"
     },
     {
@@ -1690,14 +1735,21 @@
     },
     {
      "t": 12,
+     "app": "notes_own_hls_not_yet",
+     "noteIs": "busy-hls",
+     "why": "6 s after the switch, and the HLS does not move yet (in pause the player checks nothing): not known yet",
+     "was_9d071f2": "slow-hls already here"
+    },
+    {
+     "t": 13,
      "app": "notes_own_hls_slow",
      "noteIs": "slow-hls",
-     "why": "6 s after the switch, and the HLS does not move yet (in pause the player checks nothing)"
+     "why": "7 s after the switch (the pause is inside them) it still does not move"
     },
     {
      "t": 15,
      "app": "seen_and_held",
-     "why": "3.2 (a): the picture is still not there, a new block is SEEN and the own attempt is running",
+     "why": "3.2 (a): the picture is still not there, a new block is SEEN and the own attempt is running. The note slow-hls is this very attempt's: it acts on 3.2 (b), from the next opening, never on the block of an attempt that is running",
      "was_5fded4f": "seen_not_held: REAL at once, also when the own HLS then cured it"
     },
     {
@@ -1936,14 +1988,21 @@
     },
     {
      "t": 12,
+     "app": "notes_own_hls_not_yet",
+     "noteIs": "busy-hls",
+     "why": "6 s after the switch, and the HLS does not move yet (in pause the player checks nothing): not known yet",
+     "was_9d071f2": "slow-hls already here"
+    },
+    {
+     "t": 13,
      "app": "notes_own_hls_slow",
      "noteIs": "slow-hls",
-     "why": "6 s after the switch, and the HLS does not move yet (in pause the player checks nothing)"
+     "why": "7 s after the switch (the pause is inside them) it still does not move"
     },
     {
      "t": 15,
      "app": "seen_and_held",
-     "why": "3.2 (a): the picture is still not there, a new block is SEEN and the own attempt is running",
+     "why": "3.2 (a): the picture is still not there, a new block is SEEN and the own attempt is running. The note slow-hls is this very attempt's: it acts on 3.2 (b), from the next opening, never on the block of an attempt that is running",
      "was_5fded4f": "seen_not_held: REAL at once, also when the own HLS then cured it"
     },
     {

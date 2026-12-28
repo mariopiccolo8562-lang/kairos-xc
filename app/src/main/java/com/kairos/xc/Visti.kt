@@ -17,7 +17,9 @@ package com.kairos.xc
  *  - Dove il server ha detto un «no» sicuro all'HLS ([Fermo.sure], [FermoMemo.denied]) i blocchi si contano subito per tutto il giorno,
  *    anche se intanto l'HLS provato dall'app non è partito senza una prova ([Fermo.keep]); dopo un «no» che può passare da solo si
  *    tengono, e se l'HLS cura sono curati.
- *  - Dove oggi l'HLS dell'app non ce l'ha già fatta ([Fermo.SLOW]) chi va via mentre la scala lo riprova lascia un blocco vero ([known]).
+ *  - (passo 5) Lo stesso dove oggi l'HLS dell'app non ce l'ha già fatta ([Fermo.SLOW]): i blocchi si contano a 3 secondi, finché l'HLS
+ *    messo dalla scala non va per 10 secondi (l'appunto si toglie) o l'appunto scade. Prima contava solo chi andava via mentre la scala
+ *    lo riprovava: chi se ne andava un attimo prima lasciava «a metà» un blocco che l'app non stava curando.
  *  - La pausa del cliente non chiude il tentativo dell'app ([ended]): il blocco visto dopo la pausa si tiene finché l'HLS è in gioco.
  * Con «x.fermo» spenta, o senza profilo, non si tiene mai niente: tutto come nella 4.1.24, e i due numeri nuovi nel battito non ci sono ([wire]).
  * Un oggetto per schermata (una schermata nuova riparte da zero, come sempre); la «terza volta di fila» ([Fila]) vale per tutta l'app.
@@ -41,11 +43,12 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
          * ([ts]) e ha anche l'HLS ([otherHls]); su questo canale scelto non si è ancora provato niente ([hits], [restUntil], [left] a zero) e
          * l'immagine non è mai andata bene per 10 secondi ([played]); l'apertura è ai primi fotogrammi ([frames], contati come [Fermo.first]:
          * anche quelli dell'anteprima); il server non ha detto che l'HLS non c'è, né adesso ([answer]) né a un'apertura di prima (passo 3:
-         * [FermoMemo.denied]), e l'appunto non dice che lì non serve ([note])
+         * [FermoMemo.denied]); oggi l'HLS dell'app lì non ha già fallito (passo 5: [FermoMemo.slow]); e l'appunto non dice che lì non serve
+         * ([note]). Vale finché il tentativo non è partito: l'appunto che scrive il tentativo in corso non fa contare il suo blocco
          */
         fun state(home: Boolean, ts: Boolean, otherHls: Boolean, hits: Int, restUntil: Long, left: Int, played: Boolean, frames: Int, answer: Int, note: String): Boolean =
             home && ts && otherHls && hits == 0 && restUntil == 0L && left == 0 && !played && Fermo.atStart(frames) && answer != Fermo.NO &&
-                !FermoMemo.useless(note, true) && !FermoMemo.denied(note, true)
+                !FermoMemo.useless(note, true) && !FermoMemo.denied(note, true) && !FermoMemo.slow(note, true)
 
         /**
          * (passo 3) I due numeri nuovi vanno nel battito? Solo dove queste regole sono accese per il canale scelto ([on]: «x.fermo» con un
@@ -62,14 +65,6 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
          */
         fun own(on: Boolean, early: Boolean, hits: Int, done: Int, fromTs: Boolean, toHls: Boolean, left: Int, restUntil: Long, played: Boolean): Boolean =
             on && fromTs && toHls && left == 0 && restUntil == 0L && !played && (early || (hits == 1 && done == 1))
-
-        /**
-         * (passo 4) Il tentativo che parte adesso è su un canale dove l'app sa già che oggi il suo HLS non ce l'ha fatta? Sì se lo mette la
-         * scala (non [early]: dopo pochi secondi si cambia solo dove non c'è nessun appunto) e l'appunto del canale ([note]) è
-         * [Fermo.SLOW]. Lì chi va via mentre il tentativo è in corso lascia un blocco VERO, anche subito dopo il cambio: l'app non lo stava
-         * curando, e lo sapeva. Se invece questa volta l'HLS cura, il blocco è curato come sempre
-         */
-        fun known(early: Boolean, note: String): Boolean = !early && FermoMemo.slow(note, true)
 
         /**
          * (passo 4) Questo controllo è un «secondo fermo»? Sì se il lettore lo ha contato ([counted] = secondi fermi di fila). E in un caso
@@ -112,8 +107,6 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
     /** tentativo dell'app in corso: da quando (0 = no); testa del motivo e fotogrammi per la riga; secondi di fila in movimento */
     private var ownAt = 0L
     val trying: Boolean get() = ownAt != 0L
-    /** (passo 4) il tentativo in corso è su un canale dove oggi l'HLS dell'app non ce l'ha già fatta ([known]) */
-    private var ownKnown = false
     private var ownHead = ""
     private var ownF = 0
     private var good = 0
@@ -142,10 +135,9 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
     /** un'altra attesa da contare (un caricamento a metà visione) */
     fun waited(now: Long) { if (ownAt != 0L) aside.add(now) else hour.add(now) }
 
-    /** parte il tentativo dell'app ([own]): l'attesa del guaio che lo ha fatto partire era già stata contata, e passa da parte.
-     *  [known] = su questo canale oggi il suo HLS non ce l'ha già fatta ([Visti.known]) */
-    fun ownStart(now: Long, why: String, known: Boolean = false) {
-        ownAt = now; good = 0; ownHead = why.substringBefore(" · "); ownF = lastFrames; ownKnown = known
+    /** parte il tentativo dell'app ([own]): l'attesa del guaio che lo ha fatto partire era già stata contata, e passa da parte */
+    fun ownStart(now: Long, why: String) {
+        ownAt = now; good = 0; ownHead = why.substringBefore(" · "); ownF = lastFrames
         if (lastWait != 0L && hour.isNotEmpty() && hour[hour.size - 1] == lastWait) { hour.removeAt(hour.size - 1); aside.add(lastWait) }
         lastWait = 0L
     }
@@ -218,8 +210,7 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
         if (heldAt == 0L) {
             // lasciato dal cliente prima dei 3 secondi che lo fanno contare, mentre l'app stava passando (o stava per passare) all'HLS: nessun
             // numero si muove, ma la riga dice che cos'era
-            // (passo 4) non su un canale dove l'app sapeva già che oggi il suo HLS non ce l'ha fatta ([ownKnown]): lì la riga è quella di sempre
-            val row = if (!was && away(end) && (if (running) !ownKnown else (lastFrozen && state))) tail(running, TAIL_GONE) else null
+            val row = if (!was && away(end) && (running || (lastFrozen && state))) tail(running, TAIL_GONE) else null
             // con un blocco già contato fra i veri la pausa chiude il tentativo, come prima: lì le attese contano
             if (running && !(stay && !was)) { if (end == "ripartito" || (away(end) && !was)) aside.clear() else flush(); ownAt = 0L }
             return row
@@ -233,9 +224,7 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
         if (!away(end)) { release(); return null } // «non disponibile», «passato a VLC»
         // il cliente va via con l'immagine non ancora tornata
         if (!running && !state) { release(); return null }
-        // l'HLS dell'app ha avuto il suo tempo e non ha mostrato niente; oppure (passo 4) l'app sapeva già che oggi su questo canale il suo
-        // HLS non ce l'ha fatta ([ownKnown]): chi va via mentre lo riprova non lascia «a metà», lascia un blocco che l'app non stava curando
-        if (running && (ownKnown || now - ownAt >= lateMs)) { release(); return null }
+        if (running && now - ownAt >= lateMs) { release(); return null } // l'HLS dell'app ha avuto il suo tempo e non ha mostrato niente
         if (!panel && fila.leave(key, now)) { release(third = true); return null } // la terza volta di fila sullo stesso canale
         val row = tail(running, TAIL_GONE)
         gone.add(heldAt); heldAt = 0L

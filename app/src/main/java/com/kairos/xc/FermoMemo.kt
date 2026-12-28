@@ -8,13 +8,14 @@ import org.json.JSONObject
  *  - «no-hls», «no-ts»: su quel canale l'altro formato è stato provato e non va ([NO_MS]); non si cambia più dopo pochi secondi, e nella scala
  *    dei rimedi è l'ultimo;
  *  - «busy-hls», «busy-ts»: non si sa ([BUSY_MS]): alla domanda «c'è l'HLS?» il server ha detto «non si sa» o un no che può passare
- *    da solo, oppure la domanda ha fatto cadere il TS; e, per il TS come altro formato, provato ma la linea era occupata o non è
- *    partito in tempo, che non è una prova;
+ *    da solo, oppure la domanda ha fatto cadere il TS, oppure (passo 5) a 4 secondi dal cambio l'HLS non si muoveva ancora e il cliente è
+ *    andato via prima di saperne di più; e, per il TS come altro formato, provato ma la linea era occupata o non è partito in tempo, che
+ *    non è una prova;
  *  - «deny-hls» (passo 3): alla domanda il server ha detto di no, e il no è sicuro ([Fermo.sure]: l'HLS non esiste). Vale un giorno e
  *    per il lettore è come «busy-hls»; in più dice a [Visti] che lì i blocchi si contano subito ([denied]);
- *  - «slow-hls» (passo 4): oggi l'HLS messo dall'app qui non ce l'ha fatta: è partito piano, o l'app lo ha lasciato senza una prova
- *    contro di lui ([Fermo.late], [Fermo.gone]). Vale un giorno e per il lettore è come «busy-hls»; in più dice a [Visti] che chi va
- *    via mentre l'app lo sta riprovando lascia un blocco vero ([slow]).
+ *  - «slow-hls» (passo 4): oggi l'HLS messo dall'app qui non ce l'ha fatta: a 7 secondi dal cambio non si muoveva, o l'app lo ha lasciato
+ *    senza una prova contro di lui ([Fermo.late], [Fermo.gone]). Vale un giorno e per il lettore è come «busy-hls»; in più (passo 5) dice
+ *    a [Visti] che lì i blocchi si contano subito, come con «deny-hls» ([slow]).
  * Fra questi tre, uno che sa di più non si cambia con uno che sa di meno ([Fermo.keep]).
  * Si scrive subito, nel momento in cui lo si sa (prima solo dopo dieci secondi buoni con l'indirizzo di partenza: chi guardava un canale per
  * mezzo minuto rifaceva la stessa prova a ogni apertura). Un caso solo aspetta ancora che il canale vada: quando l'indirizzo di partenza non
@@ -45,7 +46,7 @@ object FermoMemo {
      *  ([calm]); per i blocchi visti vuol dire che lì l'HLS non è una cura in arrivo ([Visti.state]) */
     fun denied(note: String, hls: Boolean): Boolean = hls && note == Fermo.DENIED
     /** (passo 4) oggi l'HLS messo dall'app qui non ce l'ha fatta ([Fermo.SLOW]): per il lettore è come «l'ultima prova non è riuscita»
-     *  ([calm]); per i blocchi visti vuol dire che chi va via mentre l'app lo riprova lascia un blocco vero ([Visti.known]) */
+     *  ([calm]); per i blocchi visti (passo 5) è come il «no» sicuro: lì l'HLS non è una cura in arrivo ([Visti.state]) */
     fun slow(note: String, hls: Boolean): Boolean = hls && note == Fermo.SLOW
 
     /* ---- sul disco ([Store.fermoNotes]: JSON { chiave: "appunto|quando" }) ---- */

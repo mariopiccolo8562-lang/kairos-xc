@@ -10,7 +10,8 @@ memoria creavano guai nuovi a ogni revisione. Tolta tutta: meno codice e meno ca
 sera, dopo un altro controllo fatto da capo. Dove c'è scritto «28 dicembre» è un ritocco dopo il terzo controllo: due angoli del cambio
 canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il punto 14 viene dalla prova sulla TV simulata. Dove c'è
 scritto «28 dicembre sera» è una correzione fatta dopo il quarto controllo e dopo la prova sulla TV simulata del punto 15. Dove c'è
-scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un altro controllo ancora: riguarda solo i conti del punto 15.
+scritto «quinto controllo» o «sesto controllo» è una correzione del 28 dicembre, fatta dopo altri due controlli: riguarda solo i conti
+del punto 15 e il nome degli appunti.
 
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
@@ -73,9 +74,10 @@ scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un al
      formato che ogni tanto funziona;
    - quando il server alla domanda risponde «no» oppure «occupato». Dal 28 dicembre sera il «no» ha un nome suo sul disco
      (`deny-hls`), che vale un giorno come l'altro e per il lettore è la stessa cosa; serve solo ai conti del punto 15. Dal quinto
-     controllo quel nome lo prende solo un «no» sicuro: il server dice che quell'indirizzo non c'è (404, 410), oppure al posto della
-     lista manda una pagina. Un «no» che può passare da solo (errore del server, un altro rifiuto, nessuna risposta in 8 secondi,
-     collegamento rifiutato o caduto, risposta vuota) lascia l'appunto di «occupato»;
+     controllo quel nome lo prende solo un «no» sicuro: il server rifiuta con un codice 4xx che non vuol dire «occupato» (404, 410, e
+     dal sesto controllo anche 400, 401, 405 e gli altri), oppure al posto della lista manda una pagina. Un «no» che può passare da
+     solo (errore del server, nessuna risposta in 8 secondi, collegamento rifiutato o caduto, risposta vuota) lascia l'appunto di
+     «occupato»;
    - quattro secondi dopo il cambio, se l'HLS non si muove ancora (seconda revisione). Si toglie se l'HLS si muove entro 7 secondi dal
      cambio; se no resta: anche se poi parte, a un canale che sarebbe partito da solo il cambio non ha fatto guadagnare niente. Prima si
      scriveva solo a 7 secondi, e chi guarda un canale per 9-11 secondi se ne andava prima e rifaceva lo stesso cambio a ogni apertura.
@@ -85,8 +87,9 @@ scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un al
      (seconda revisione: se il cliente cambiava canale subito dopo la domanda, l'appunto finiva sul canale nuovo).
 
    Dal quinto controllo c'è un terzo nome, `slow-hls`: «oggi qui l'HLS messo dall'app non ce l'ha fatta». Lo scrive il controllo dei
-   quattro secondi dopo il cambio, e lo scrive l'app quando lascia l'HLS senza una prova contro di lui (non è partito in tempo, linea
-   occupata troppo a lungo, errore che può passare). Prima in questi casi il nome era quello di «occupato». Vale un giorno, e per il
+   sette secondi dopo il cambio (dal sesto controllo: a quattro secondi non si sa ancora, e lì il nome è quello di «occupato»), e lo
+   scrive l'app quando lascia l'HLS senza una prova contro di lui (non è partito in tempo, linea occupata troppo a lungo, errore che
+   può passare). Prima in questi casi il nome era quello di «occupato». Vale un giorno, e per il
    lettore i tre nomi sono la stessa cosa: servono solo ai conti del punto 15. Fra i tre, uno che sa di più non si cambia con uno che
    sa di meno: il «no» sicuro del server resta anche se poi l'HLS provato dall'app non parte. «Qui l'altro formato non va» (tre
    giorni) si scrive e si cambia come prima.
@@ -179,9 +182,10 @@ scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un al
       canale mentre l'app passava all'HLS; non si sa se bastava, non è né un guaio né una cura).
     - **Nel dubbio il blocco è vero.** Lo è se l'app lascia il suo HLS; se l'immagine riparte da sola o si mette a caricare prima del
       cambio; se il server dice che l'HLS non c'è, adesso o a un'apertura di prima (per un giorno; dal quinto controllo vale per un
-      «no» sicuro, e resta anche se intanto l'app ha provato quell'HLS e non è partito); se il cliente va via quando l'HLS
-      dell'app ha già avuto 7 secondi senza mostrare niente, o mentre l'app riprova un HLS che quel giorno su quel canale non ce
-      l'aveva già fatta (quinto controllo); alla terza volta di fila che il cliente lascia a metà lo stesso canale
+      «no» sicuro, e resta anche se intanto l'app ha provato quell'HLS e non è partito); se quel giorno, su quel canale, l'HLS messo
+      dall'app non ce l'ha già fatta (sesto controllo: da subito, dopo 3 secondi, finché quell'HLS non va per dieci secondi o passa un
+      giorno); se il cliente va via quando l'HLS dell'app ha già avuto 7 secondi senza mostrare niente; alla terza volta di fila che il
+      cliente lascia a metà lo stesso canale
       (in FHD, HD o SD è lo stesso canale); se l'app
       cambia versione, scrive «Canale non disponibile» o passa a VLC; se la TV dormiva; e in ogni caso dopo 30 secondi. Un blocco vero
       arriva quindi al pannello al massimo 30 secondi più tardi di prima, con il momento in cui è stato visto. Una rotellina ai primi
@@ -244,9 +248,8 @@ scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un al
         compresa una risposta vuota, lasciano l'appunto di «occupato»: con quello il blocco si tiene da parte e, se l'HLS cura,
         è curato. Nell'apertura in cui il «no» arriva non cambia niente: lì l'app prova prima gli altri rimedi, e il blocco è
         visto. Nelle 12.000 storie, dove metà dei «no» è tirata «sicura» e metà «passeggera»: 158 blocchi non sono più contati
-        visti (49 tornano curati, 103 tornano «a metà», 6 erano ancora in sospeso a fine storia). La regola è provata
-        (`Fermo.sure`); le due righe di `Players.askHls` che dicono se il «no» è sicuro (il codice della risposta, la pagina al
-        posto della lista) sono codice Android: le compila solo la compilazione automatica, e una prova guarda che ci siano.
+        visti (49 tornano curati, 103 tornano «a metà», 6 erano ancora in sospeso a fine storia). (Sesto controllo: «sicuro» adesso
+        è ogni rifiuto 4xx che non vuol dire «occupato», e la scelta sta tutta in una funzione provata; vedi sotto.)
       - *La richiesta di chi fa il pannello: lo stesso canale un giorno «visto» e il giorno dopo «a metà».* Dove l'HLS messo
         dall'app non ha mostrato niente in tempo, alle aperture dopo l'app non cambia più a 4 secondi: aspetta i 10 e riprova
         l'HLS con i rimedi. Chi andava via in quel momento, due o tre secondi dopo il cambio, lasciava un blocco «a metà», anche se
@@ -254,7 +257,8 @@ scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un al
         4), e chi va via mentre l'app riprova lascia un blocco visto. Se questa volta l'HLS cura, è curato come sempre; chi va via
         prima che l'app ci riprovi resta «a metà», come prima. Caso fisso (TS fermo, HLS che dice di esserci e non mostra niente,
         quattro visite da 16 secondi): prima 1 visto e 3 «a metà», ora 4 visti. Nelle 12.000 storie: 99 blocchi da «a metà» a
-        visti, e 1 al contrario (era «la terza volta di fila»; adesso le due prima sono già viste, e il conto riparte).
+        visti, e 1 al contrario (era «la terza volta di fila»; adesso le due prima sono già viste, e il conto riparte). (Sesto
+        controllo: questa regola è stata tolta, perché quella nuova prende gli stessi casi prima e senza eccezioni; vedi sotto.)
       - *La pausa.* Se il cliente metteva in pausa mentre l'app passava all'HLS, il tentativo dell'app finiva lì, e il resto della
         stessa fermata era contato visto anche quando poi l'HLS rimetteva in moto l'immagine. Ora la pausa non chiude più il
         tentativo. Il blocco di prima della pausa resta «a metà», come prima; quello dopo la pausa si tiene da parte, ed è curato
@@ -278,6 +282,42 @@ scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un al
         (le 59 di prima, le 30 del revisore, 48 sulle correzioni di oggi): 133 fanno fallire almeno una prova con il suo nome; le
         altre 4 non cambiano niente, come aveva già detto il revisore. Le due che il revisore aveva trovato «non prese» adesso
         sono prese.
+    - **Corretto dopo il sesto controllo** (28 dicembre). Tre regole decise insieme a chi fa il pannello. Anche qui il lettore a video fa
+      le stesse cose di prima; cambiano conti, righe, battito e il nome di un appunto. Nella simulazione del lettore, con `x.fermo`
+      accesa, le 769.632 righe sono quelle di prima una per una (in 2.715 cambia solo il nome dell'appunto); con `x.fermo` spenta
+      609.876 righe uguali a quelle della 4.1.24. Nelle 12.000 storie a caso: gli stessi 52.147 blocchi visti, gli stessi 255.137
+      battiti, le stesse 55.361 righe di blocco (in 479 cambia solo la coda) e le stesse aperture. 470 blocchi cambiano conto, e
+      ognuno ha la sua regola fra le tre qui sotto; il controllo fatto a parte sulle regole trova 0 differenze.
+      - *Un HLS buono preso per uno che non ce la fa.* L'appunto «oggi qui l'HLS dell'app non ce l'ha fatta» si scriveva già a 4
+        secondi dal cambio, e si toglieva se l'HLS si muoveva entro 7. Chi andava via in mezzo lo lasciava lì per un giorno, e su
+        quel canale chi poi andava via mentre l'app riprovava l'HLS lasciava un blocco visto, anche con un HLS sano. Ora a 4 secondi
+        l'appunto è quello di «non si sa», e il nome nuovo arriva solo a 7 secondi, quando si sa, o quando l'app lascia il suo HLS.
+        Caso fisso (HLS buono che parte in 3,6 secondi; una visita da 11 secondi, tre da 14 e mezzo, una lunga): prima 3 visti, 1
+        «a metà» e 1 curato; ora 4 «a metà» e 1 curato. Nelle 12.000 storie: 20 blocchi da visti a «a metà».
+      - *Lo stesso rifiuto era una prova per l'app e non per la domanda.* Se l'app prova l'HLS e il server risponde 401 (o 400, 405 e
+        simili), per l'app è una prova contro quell'HLS. Se lo stesso codice arrivava alla domanda «c'è l'HLS?», era un «no» che può
+        passare. Ora la regola è una sola: ogni rifiuto 4xx che non vuol dire «occupato» è un «no» sicuro. Errori del server, silenzio,
+        collegamento rifiutato o caduto e risposta vuota restano «può passare». Nelle 12.000 storie: 103 blocchi diventano visti (71
+        erano «a metà», 28 curati, 4 in sospeso a fine storia).
+      - *Dove l'HLS dell'app oggi non ce l'ha fatta, i blocchi si contano subito*, dopo 3 secondi, come dove il server ha detto «no».
+        Prima si contavano visti solo se il cliente andava via mentre l'app riprovava; chi andava via prima lasciava ogni volta un
+        blocco «a metà». Finisce quando l'HLS riprovato va per dieci secondi, o dopo un giorno. Un blocco visto mentre l'app sta già
+        provando il suo HLS si tiene da parte come sempre. Caso fisso (TS fermo, HLS che risponde sempre 502; quattro visite da 7
+        secondi, una da 40, tre da 7; 10 blocchi, tutti visti con `x.fermo` spenta): prima 4 visti e 6 «a metà», ora 7 e 3. I 3 sono
+        quelli prima che l'app provi quell'HLS per la prima volta. Con un 401 al posto del 502: prima 7 e 3, ora 10 visti. Nelle
+        12.000 storie: 347 blocchi diventano visti (192 erano «a metà», 135 curati, 20 in sospeso a fine storia).
+      - *La scelta «sicuro o no» era in codice mai eseguito.* Adesso sta in una funzione sola (`Fermo.sureAt`) con una prova per ogni
+        riga; nel codice Android resta solo il passaggio dei dati. In più il testo vero della domanda (`Players.askHls`) è stato fatto
+        girare a parte, in laboratorio, contro un server finto sullo stesso computer: 39 risposte diverse (rifiuti, errori, pagine,
+        liste a metà, collegamento caduto, 8 secondi di silenzio), 39 giuste; il codice di prima ne sbagliava 8, tutti rifiuti 4xx.
+        Lì la parte di rete di Android è finta: quella vera la compila solo la compilazione automatica.
+      - *Prove.* 159 prove su queste regole (erano 154). Sei casi nuovi in un terzo file (`vettori-blocchi-3.json`). Nel secondo file
+        cambiano solo i valori toccati da queste tre regole: due casi hanno i blocchi contati a 3 secondi, e in quattro cambia il nome
+        o il momento di un appunto; il primo file non si tocca, e nessuno dei suoi casi contraddice le regole nuove. Tutti e 37 passano
+        con la TV finta del progetto e, a parte, con le funzioni vere del lettore. Le modifiche fatte apposta al codice sono 151 (130
+        di prima, rimesse sul testo di adesso, e 21 sulle correzioni di oggi; 7 di prima non valgono più, perché quelle righe non ci
+        sono più o la modifica è diventata la regola): 146 fanno fallire almeno una prova con il suo nome; le altre 5 non cambiano
+        niente (le 4 già dette dal revisore, e una di oggi).
     - **Prove.** I 25 casi scritti insieme a chi fa il pannello stanno nel progetto (`vettori-blocchi.json`): 24 si rifanno uno per
       uno con una TV finta (il diario vero, le regole vere, il mondo e le scelte del lettore presi dal caso) e passano tutti; il
       venticinquesimo riguarda VLC e controlla che non sia stato toccato. Il caso con `x.fermo` spenta vuole i due numeri a zero:
@@ -293,12 +333,16 @@ scritto «quinto controllo» è una correzione del 28 dicembre, fatta dopo un al
       sopra). Resta questo: una fermata con una pausa in mezzo fa due blocchi e due righe, come nella 4.1.24. Il primo è «a metà»;
       il secondo è curato, visto o «a metà» secondo com'è finita. E se alla pausa l'HLS dell'app aveva già avuto i suoi 7 secondi,
       il primo blocco è visto, il tentativo finisce lì e il secondo è contato visto anche se poi l'HLS riparte: è la parte sicura.
-    - **Un «no» sicuro può essere sbagliato lo stesso** (scritto al quinto controllo). Se il server risponde 404 alla domanda e più
-      tardi quell'HLS va, per un giorno i blocchi di quel canale sono contati visti anche quando l'HLS li cura, finché l'HLS non va
-      per dieci secondi e l'appunto si toglie. È il conto della 4.1.24, mai uno in meno.
-    - **«Oggi non ce l'ha fatta» non è una prova** (scritto al quinto controllo). L'appunto `slow-hls` nasce anche da un HLS buono
-      ma lento, o da una linea occupata per un po'. Chi poi va via mentre l'app lo riprova lascia un blocco visto, anche se quella
-      volta l'HLS stava per partire. Si toglie quando l'HLS riprovato va per dieci secondi.
+    - **Un «no» sicuro può essere sbagliato lo stesso** (scritto al quinto controllo; dal sesto vale anche per 400, 401 e gli altri
+      rifiuti). Se il server risponde 404 alla domanda e più tardi quell'HLS va, per un giorno i blocchi di quel canale sono contati
+      visti anche quando l'HLS li cura, finché l'HLS non va per dieci secondi e l'appunto si toglie. È il conto della 4.1.24, mai uno
+      in meno.
+    - **«Oggi non ce l'ha fatta» non è una prova** (scritto al quinto controllo, cambiato al sesto). L'appunto `slow-hls` nasce anche da
+      un HLS buono ma lento (più di 7 secondi dal cambio), o da una linea occupata per un po'. Da lì i blocchi di quel canale sono
+      contati visti, anche quando poi l'HLS riprovato li cura, finché quell'HLS non va per dieci secondi o passa un giorno. È il
+      conto della 4.1.24.
+    - **Un HLS morto che risponde con un errore che può passare** (502, silenzio, collegamento caduto): finché l'app non l'ha provato lei
+      una volta, chi passa per pochi secondi lascia blocchi «a metà». Con la 4.1.24 erano visti.
 
 Al pannello arrivano le righe di prima, compresa «risolto» con il rimedio che ha funzionato, più le code e la riga del punto 15. In più,
 quando l'HLS messo dopo 4 secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» oppure «(3 fermate in un minuto)».

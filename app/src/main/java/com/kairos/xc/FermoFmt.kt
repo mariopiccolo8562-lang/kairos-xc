@@ -9,7 +9,7 @@ package com.kairos.xc
  *  - se ci si è passati dopo pochi secondi ([early]: quello di partenza non ha avuto i suoi 10 secondi) fra i guai contano anche le fermate
  *    corte, quelle che non fanno riaprire ([spin]): una rotellina di 5-12 secondi ogni tanto, che prima teneva lì per sempre. E quelle più
  *    corte ancora, che passano da sole, se sono tante ([hop]). Lì si guarda anche se parte in tempo: se dopo [UNSURE_MS] non si muove ancora
- *    l'appunto «è partito piano» si scrive già ([unsure]), si toglie se poi si muove ([prompt]) e resta se non si muove ([late]).
+ *    un appunto si scrive già ([unsure]: non si sa), si toglie se poi si muove ([prompt]) e resta, come «è partito piano», se non si muove ([late]).
  * Niente avanti e indietro: al formato lasciato si torna solo se aveva mostrato qualcosa e quello di partenza va peggio ([poor]), oppure dopo
  * una pausa che si allunga ([quiet]). Tornati lì, per [HOLD_MS] non lo si lascia più perché dà poca immagine: si è appena visto che
  * l'altro ne dà meno.
@@ -55,10 +55,12 @@ class FermoFmt {
         /** dopo così tanto dal cambio un HLS svelto si muove già da due secondi; se no non si sa ancora com'è ([unsure]). Con più scorta, di più */
         const val UNSURE_MS = 4_000L
         fun unsureMs(startMs: Int): Long = UNSURE_MS + (startMs - 2_500).coerceAtLeast(0)
-        /** che cosa fare dell'appunto «è partito piano» ([note]): niente, scriverlo, toglierlo */
+        /** che cosa fare dell'appunto dell'altro formato messo dopo pochi secondi ([note]): niente; scriverlo, ma non si sa ancora ([unsure]);
+         *  toglierlo; (passo 5) scriverlo perché adesso lo si sa: a [lateMs] dal cambio non si muoveva, e l'appunto resta ([late]) */
         const val KEEP = 0
         const val WRITE = 1
         const val DROP = 2
+        const val STAYS = 3
         /** l'altro formato messo dopo pochi secondi va lasciato ([watch])? No; sì, terza fermata lunga ([spin]); sì, troppe fermate corte ([hop]) */
         const val STAY = 0
         const val SPIN = 1
@@ -208,7 +210,7 @@ class FermoFmt {
      * L'altro formato, messo dopo pochi secondi ([early]), dopo [unsureMs] non si muove ancora ([sec] = secondi di immagine in movimento di
      * questa apertura): un HLS svelto a quest'ora andrebbe già. Non si sa ancora se è lento o se non va, ma chi guarda un canale per 9-11
      * secondi se ne va prima di saperlo, e senza appunto rifaceva lo stesso cambio a ogni apertura. true una volta sola: chi chiama scrive
-     * già adesso l'appunto «è partito piano», e lo toglie se poi l'HLS si muove in tempo ([prompt]). Non lo si scrive nel momento stesso del
+     * già adesso un appunto («non si sa»), e lo toglie se poi l'HLS si muove in tempo ([prompt]). Non lo si scrive nel momento stesso del
      * cambio: chi passa su un canale con il TS fermo davvero e l'HLS buono, e se ne va prima di vedere l'HLS, la volta dopo avrebbe aspettato
      * i 10 secondi per niente. Va chiamata a ogni controllo, prima di [prompt] e di [late]
      */
@@ -232,13 +234,16 @@ class FermoFmt {
     /**
      * Le tre domande qui sopra in una, a ogni controllo, finché il lettore legge l'altro formato: che cosa fare dell'appunto «è partito
      * piano». [noted] = un appunto per questo canale c'è già (per esempio perché la domanda ha fatto chiudere il TS): non lo si riscrive
-     * dopo [unsure], e non lo si toglie mai se non lo si è scritto qui. [WRITE] dopo [unsure] (se non c'è già) e dopo [late] (resta);
-     * [DROP] dopo [prompt], solo se l'appunto l'aveva scritto [unsure]; [KEEP] negli altri casi
+     * dopo [unsure], e non lo si toglie mai se non lo si è scritto qui. [WRITE] dopo [unsure] (se non c'è già); [STAYS] dopo [late] (resta);
+     * [DROP] dopo [prompt], solo se l'appunto l'aveva scritto [unsure]; [KEEP] negli altri casi.
+     * (passo 5) [WRITE] e [STAYS] sono due cose diverse: la prima è «non si sa ancora» (chi va via adesso lascia un HLS che può essere
+     * buono), la seconda è «oggi qui non ce l'ha fatta» ([Fermo.SLOW]). Prima avevano lo stesso nome, e un HLS buono ma non velocissimo,
+     * lasciato dal cliente fra i 4 e i 7 secondi, per un giorno contava come uno che non mostra niente
      */
     fun note(now: Long, sec: Int, startMs: Int, noted: Boolean): Int {
         if (unsure(now, sec, startMs)) { if (noted) return KEEP; mine = true; return WRITE }
         if (prompt(sec)) { val drop = mine; mine = false; return if (drop) DROP else KEEP }
-        if (late(now, sec, startMs)) { mine = false; return WRITE }
+        if (late(now, sec, startMs)) { mine = false; return STAYS }
         return KEEP
     }
     private var mine = false

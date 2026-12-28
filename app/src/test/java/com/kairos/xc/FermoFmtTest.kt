@@ -160,23 +160,27 @@ class FermoFmtTest {
         fun run(f: FermoFmt, moveFrom: Int?, until: Int, noted: Boolean = false, startMs: Int = 0): List<Int> {
             var has = noted; val out = ArrayList<Int>()
             for (s in 1..until) { val sec = if (moveFrom == null || s < moveFrom) 0 else s - moveFrom + 1
-                val a = f.note(1_000L + s * 1000L, sec, startMs, has); out.add(a); if (a == FermoFmt.WRITE) has = true; if (a == FermoFmt.DROP) has = false }
+                val a = f.note(1_000L + s * 1000L, sec, startMs, has); out.add(a); if (a == FermoFmt.WRITE || a == FermoFmt.STAYS) has = true; if (a == FermoFmt.DROP) has = false }
             return out
         }
-        val K = FermoFmt.KEEP; val W = FermoFmt.WRITE; val D = FermoFmt.DROP
+        // (passo 5) W = scritto a 4 secondi, ma non si sa ancora; S = scritto a 7, e adesso si sa: due cose diverse, con due nomi diversi
+        val K = FermoFmt.KEEP; val W = FermoFmt.WRITE; val D = FermoFmt.DROP; val S = FermoFmt.STAYS
+        assertEquals("quattro risposte diverse", 4, setOf(K, W, D, S).size)
         assertEquals("HLS svelto, si muove dal secondo 2: mai scritto", List(12) { K }, run(early(1_000), moveFrom = 2, until = 12))
         assertEquals("si muove dal secondo 3: a 4 secondi va già da due", List(12) { K }, run(early(1_000), 3, 12))
         assertEquals("si muove dal secondo 4: scritto a 4, tolto a 5", listOf(K, K, K, W, D, K, K, K, K, K), run(early(1_000), 4, 10))
         assertEquals("si muove dal secondo 5: tolto a 6, in tempo", listOf(K, K, K, W, K, D, K, K, K, K), run(early(1_000), 5, 10))
-        assertEquals("si muove dal secondo 7: a 7 il tempo è finito, resta scritto e non si toglie più", listOf(K, K, K, W, K, K, W, K, K, K, K, K), run(early(1_000), 7, 12))
-        assertEquals("non si muove mai", listOf(K, K, K, W, K, K, W, K, K, K), run(early(1_000), null, 10))
+        assertEquals("si muove dal secondo 7: a 7 il tempo è finito, resta scritto e non si toglie più", listOf(K, K, K, W, K, K, S, K, K, K, K, K), run(early(1_000), 7, 12))
+        assertEquals("non si muove mai", listOf(K, K, K, W, K, K, S, K, K, K), run(early(1_000), null, 10))
         // chi se ne va a 9-11 secondi dall'apertura (4-6 dal cambio): l'appunto c'è già
         assertTrue(FermoFmt.WRITE in run(early(1_000), null, 4)); assertFalse("prima di 4 secondi non si sa niente", FermoFmt.WRITE in run(early(1_000), null, 3))
         // un appunto che c'era già (la domanda ha fatto chiudere il TS) non si riscrive a 4 secondi e non si toglie se l'HLS poi va
         assertEquals(List(6) { K }, run(early(1_000), 5, 6, noted = true))
-        assertEquals("ma se non si muove nei 7 secondi si riscrive: adesso è «partito piano»", listOf(K, K, K, K, K, K, W, K), run(early(1_000), null, 8, noted = true))
+        assertEquals("ma se non si muove nei 7 secondi si riscrive: adesso è «partito piano»", listOf(K, K, K, K, K, K, S, K), run(early(1_000), null, 8, noted = true))
         assertEquals("messo dalla scala: niente", List(12) { K }, run(away(1_000), null, 12))
-        assertEquals("con «Piano» si guarda a 9,5 secondi e si chiude a 12,5", listOf(10, 13), run(early(1_000), null, 15, startMs = 8_000).withIndex().filter { it.value == W }.map { it.index + 1 })
+        assertEquals("con «Piano» si guarda a 9,5 secondi e si chiude a 12,5", listOf(10, 13), run(early(1_000), null, 15, startMs = 8_000).withIndex().filter { it.value != K }.map { it.index + 1 })
+        // la pausa del cliente salta i controlli: a quello subito dopo, anche oltre i 7 secondi, si scrive «non si sa», e a quello dopo ancora «partito piano»
+        val p = early(1_000); assertEquals(K, p.note(3_000, 0, 0, false)); assertEquals(W, p.note(20_000, 0, 0, false)); assertEquals(S, p.note(21_000, 0, 0, true)); assertEquals(K, p.note(22_000, 0, 0, true))
         // l'HLS si è mosso in tempo, poi è caduto ed è stato riaperto (i secondi ripartono da zero): non è «partito piano»
         val f = early(1_000); assertEquals(listOf(K, K, K, W, K, D), run(f, 5, 6)); for (s in 7..15) assertEquals("$s", K, f.note(1_000L + s * 1000L, 0, 0, false))
         // canale nuovo: tutto da capo, e un appunto scritto sul canale di prima non si toglie da quello nuovo
