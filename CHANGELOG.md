@@ -341,6 +341,9 @@ del punto 15 e il nome degli appunti.
       un HLS buono ma lento (più di 7 secondi dal cambio), o da una linea occupata per un po'. Da lì i blocchi di quel canale sono
       contati visti, anche quando poi l'HLS riprovato li cura, finché quell'HLS non va per dieci secondi o passa un giorno. È il
       conto della 4.1.24.
+      I dieci secondi contano solo quando l'app mette quell'HLS in una visita dopo: quelli della visita che ha scritto l'appunto non lo
+      tolgono. E con un HLS sempre lento l'appunto, una volta tolto, torna alla visita seguente: nello stesso giorno lo stesso canale
+      può risultare una volta visto e una volta curato. Il conto sbaglia solo dalla parte sicura.
     - **Un HLS morto che risponde con un errore che può passare** (502, silenzio, collegamento caduto): finché l'app non l'ha provato lei
       una volta, chi passa per pochi secondi lascia blocchi «a metà». Con la 4.1.24 erano visti.
 
