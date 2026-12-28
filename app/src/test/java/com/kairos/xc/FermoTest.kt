@@ -382,6 +382,16 @@ class FermoTest {
         assertFalse("dopo è partita un'altra domanda (canale nuovo, o indirizzo di partenza cambiato)", Fermo.answerMine(asked = 5, last = 6, chosen = 2, now = 2, state = Fermo.ASKING))
         assertFalse("il cliente ha scelto un altro canale", Fermo.answerMine(asked = 5, last = 5, chosen = 2, now = 3, state = Fermo.ASKING))
         for (st in listOf(Fermo.NONE, Fermo.YES, Fermo.NO, Fermo.MAYBE)) assertFalse("non si aspetta più niente: $st", Fermo.answerMine(5, 5, 2, 2, st))
+        // (passo 2) l'indirizzo di partenza è girato: lo stato è tornato «nessuna», e la risposta in viaggio è fuori anche con lo stesso numero.
+        // Se poi parte una domanda nuova prende il numero dopo: quella vecchia resta fuori, quella nuova vale
+        assertFalse(Fermo.answerMine(asked = 5, last = 5, chosen = 2, now = 2, state = Fermo.NONE))
+        assertFalse(Fermo.answerMine(asked = 5, last = 6, chosen = 2, now = 2, state = Fermo.ASKING)); assertTrue(Fermo.answerMine(asked = 6, last = 6, chosen = 2, now = 2, state = Fermo.ASKING))
+    }
+
+    /** (passo 2) mentre il canale nuovo si prepara un errore del lettore o un flusso chiuso si tengono da parte: arrivano una volta sola */
+    @Test fun ilGuaioDiUnaVoltaSolaSiTieneDaParte() {
+        assertTrue(Fermo.lateKeep("error"))
+        assertFalse("l'immagine ferma la ritrova il controllo dopo", Fermo.lateKeep("freeze")); assertFalse("e anche i dati che non arrivano", Fermo.lateKeep("stall"))
     }
 
     @Test fun lasciandoLAltroFormatoLAppuntoSiScriveSeSiSaQualcosa() {
@@ -431,14 +441,22 @@ class FermoTest {
         assertTrue("ogni domanda con il suo numero", body("fermoAsk").contains("val my = tuneSeq; val asked = ++fermoAskN")); assertTrue(body("fermoAsk").contains("if (Fermo.answerMine(asked, fermoAskN, my, tuneSeq, fermoAnswer)) {"))
         assertTrue("canale scelto: le risposte ancora in viaggio non valgono più", body("fermoOpen").contains("fermoAnswer = Fermo.NONE; fermoAskN++;"))
         val tune = body("tune")
-        assertTrue(tune.contains("if (!variant && !retry) { diaWait = lent == null; fermoGone = false }"))
+        assertTrue(tune.contains("if (!variant && !retry) { diaWait = lent == null; fermoGone = false; fermoLate = null }"))
         assertEquals("le due uscite con la scritta: tolto dall'elenco, per adulti", 2, tune.split("if (my == tuneSeq && !isFinishing) { fermoGone = true; hideSpin(); showMsg(\"Canale non più disponibile").size - 1)
+        // (passo 2) e in tutte e due il guaio di una volta sola tenuto da parte si rifà, dopo la scritta
+        assertEquals(2, tune.split("fermoRedo() } }").size - 1); assertTrue(tune.contains("showMsg(\"Canale non più disponibile: elenco aggiornato, scegline un altro.\"); loadIds(); fermoRedo() } }"))
+        assertTrue(tune.contains("showMsg(\"Canale non più disponibile: scegline un altro.\"); fermoRedo() } }")); assertFalse("con la VPN obbligatoria spenta no", tune.contains("showMsg(VpnGate.BLOCKED_MSG); fermoRedo()"))
+        assertTrue(body("fermoRedo").contains("val f = fermoLate; fermoLate = null; f?.invoke()"))
+        assertTrue("ogni riapertura lo butta via", body("startUrl").contains("        fermoLate = null "))
         assertTrue("con la VPN obbligatoria spenta il canale di prima non si riapre", tune.contains("if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG);")); assertEquals(2, tune.split("fermoGone = true").size - 1)
         assertTrue(check.contains("stop != FermoFmt.STAY -> {")); assertTrue(check.contains("Fermo.stopWhy(fermoFmt.stopFrozen, fermoFmt.stopSec, hops = stop == FermoFmt.HOP)"))
         assertTrue("il video dell'indirizzo di partenza si tiene a mente", check.contains("if (fermoOpenIdx == fermoStartIdx) p.videoFormat?.let { fermoVidH = it.height; fermoVidMime = it.sampleMimeType }"))
         assertTrue(body("fermoSoftOk").contains("Fermo.softOk(f?.height ?: fermoVidH, f?.sampleMimeType ?: fermoVidMime, Line.device())"))
         val fail = body("modeFail")
-        assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano", fail.contains("        if (fermo && Fermo.changing(diaWait, fermoGone)) return\n"))
+        assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano; quello di una volta sola si tiene da parte",
+            fail.contains("        if (fermo && Fermo.changing(diaWait, fermoGone)) { if (Fermo.lateKeep(kind)) fermoLate = { modeFail(kind, why, net, refused, busy, http) }; return }\n"))
+        // (passo 2) quando gira l'indirizzo di partenza la risposta in viaggio non vale più perché non si sta più aspettando: il numero non serve
+        assertTrue(fail.contains("if (urlIdx != was) { fermoStartIdx = urlIdx; fermoFmt.open(); fermoAnswer = Fermo.NONE; fermoVidH = 0;"))
         assertTrue(fail.contains("if (Fermo.stopNow(early, ladder, fermoMore()))")); assertTrue(fail.contains("fermoGo(cause, early = true)"))
         assertTrue("la domanda ha fatto chiudere un TS che intanto era partito: non lo si lascia", fail.contains("(cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES)"))
         assertTrue(fail.contains("val moved = fermoMoveSec >= FermoFmt.MOVE_SEC")); assertTrue("e non si chiede più per un giorno", fail.contains("if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite("))

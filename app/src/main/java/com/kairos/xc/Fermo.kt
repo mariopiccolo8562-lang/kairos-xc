@@ -302,6 +302,12 @@ object Fermo {
      */
     fun changing(wait: Boolean, lost: Boolean): Boolean = wait && !lost
     /**
+     * (passo 2) Un guaio arrivato mentre il canale nuovo si prepara ([changing]) va tenuto da parte? Solo quelli che arrivano una volta sola
+     * ([kind] «error»: errore del lettore, flusso chiuso): se il canale scelto poi non si apre, quello di prima è fermo dietro la scritta e
+     * nessun controllo lo rivede. Un'immagine ferma o i dati che non arrivano si ritrovano da soli al controllo dopo
+     */
+    fun lateKeep(kind: String): Boolean = kind == "error"
+    /**
      * La domanda «c'è l'altro formato?» si fa adesso? [fresh] = canale appena aperto, fermo sulla prima immagine; [frozen] = da quanti
      * secondi. Mai mentre il canale nuovo si prepara ([changing]): sarebbe una domanda sul canale di prima, che il cliente ha già lasciato
      */
