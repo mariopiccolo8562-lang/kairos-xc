@@ -84,6 +84,13 @@ def giro(i,d):
     print(f'   giro {i} ({d} s): aperture TS {len([1 for k,t in T if t>=ev[0][1]])}, errori {bad-err0}, appunti {A}, collegamenti aperti {aperti()}')
     ok(not mai,f'giro {i} ({d} s): appunti solo sui canali a cui l\'HLS è stato chiesto',(mai,A)); nota(not chiesti_hls,f'giro {i} ({d} s): ai canali che vanno, e a quello che cade, l\'HLS non si chiede',chiesti_hls)
     ok(not ricordi(),f'giro {i} ({d} s): sul disco nessun ricordo di che cosa è servito',ricordi()); ok('Player' in cur(),f'giro {i} ({d} s): il lettore è ancora aperto',cur())
+    # «l'app lo dice», passo 4 (codice di 9d071f2): a «Zf Fermo manca» il server risponde 404 alla domanda sull'HLS, un «no» sicuro. L'appunto
+    # è «deny-hls» (prima «busy-hls», lo stesso di «non si sa»). Nei giri lunghi (11 secondi e più) la scala può provare da sola
+    # quell'HLS e prendersi il 404: quella è una prova, e l'appunto può diventare «no-hls»
+    if 95 in ORDINE:
+        a95=A.get('95'); buoni95=('deny-hls','no-hls') if d>=11 else ('deny-hls',)
+        if a95 is not None: ok(a95 in buoni95,f'giro {i} ({d} s): su «Zf Fermo manca» (HLS 404) l\'appunto è quello del «no» sicuro del server {buoni95}',a95)
+        elif liste(L0,95): nota(False,f'giro {i} ({d} s): a «Zf Fermo manca» l\'HLS è stato chiesto ma l\'appunto non c\'è (cliente andato via prima della risposta?)',A)
 radice(); installa('nuova.apk',False); radice(); sh('logcat -G 8M; logcat -c'); regole(R,'g0'); start(RC); print('   prova: versione',ver()); L0=len(log())
 p=trova('Canale Vivo'); t0=tocca(p) if p else time.time(); t=partenza(t0,30); print('   primo canale',t); ok(t<20,'il primo canale parte',t)
 # quale tasto va avanti nella lista? Si preme «giù» e si guarda quale canale ha chiesto l'app
@@ -96,4 +103,38 @@ for i,d in enumerate(GIRI,1): giro(i,d)
 time.sleep(10); na=aperti(); ok(na<=1,'fermi da 10 secondi: un solo collegamento',na); s,k=guarda(8); ok(s>=k-1,'alla fine il canale buono va',(s,k,cur())); ok(not brutto(),'alla fine nessun messaggio',brutto())
 lista(); time.sleep(8); ok(aperti()==0,'nella lista (senza anteprima) nessun collegamento resta aperto',aperti())
 print('   appunti alla fine',appunti()); time.sleep(15); print('   righe al pannello',[(q.get('title') or q.get('ch'),q.get('action'),q.get('outcome')) for q in righe(None)][-40:])
+# --- «l'app lo dice», passo 4 (codice di 9d071f2). Tutta la prova è una schermata sola: i numeri del battito non ripartono mai da zero.
+#  1. «Zf Fermo manca» (TS fermo, HLS 404): dopo il «no» del server chi ripassa per pochi secondi lascia blocchi VISTI, come nella 4.1.24.
+#     Le righe di blocco di quel canale, dalla visita dopo la domanda in poi, non devono avere la coda «cliente andato via» (con il
+#     codice di a5f214f l'avevano tutte: giro 52304530264). Il TS «rottotv» ha 0,4 secondi di video: per l'app il canale parte davvero
+#     solo ogni tanto, e un blocco c'è solo quelle volte. Se in un giro non ce n'è nessuno resta una NOTA (la prova fissa è «segnale4»).
+#  2. I tre numeri dell'ultimo battito e le righe di blocco devono dire la stessa cosa: veri (stallsVis) = righe senza coda, curati
+#     (stallsOwn) = righe «ripartita», lasciati a metà (stallsLeft) = righe «cliente andato via». Una riga di 3-4 secondi può essere di
+#     un blocco lasciato un attimo prima di essere «visto» (non è in nessun numero), e una riga arrivata dopo l'ultimo battito può non
+#     esserci ancora dentro: per questo si chiede «almeno le righe sicure (5 secondi e più, arrivate prima dell'ultimo battito), al
+#     massimo tutte». Nel giro 52304530264 (a5f214f) erano uguali in tutti e tre i gruppi: 3/5/9, 3/4/1, 1/3/8.
+def passo4():
+    L=log().splitlines(); rig=[]; hb=[]
+    for k,x in enumerate(L):
+        if x.startswith('/api/player/errors'):
+            try: rig+=[(k,i) for i in json.loads(x.split(' ',1)[1]).get('items',[]) if i.get('problem')=='block']
+            except Exception: print('   riga non letta',x[:160])
+        elif x.startswith('/api/player/heartbeat '):
+            try: st=json.loads(x.split(' ',1)[1]).get('stats')
+            except Exception: st=None
+            if isinstance(st,dict) and 'stallsVis' in st: hb.append((k,st))
+    tipo=lambda i: 'ok' if (i.get('err') or '').endswith("HLS dell'app: ripartita") else 'via' if (i.get('err') or '').endswith("HLS dell'app: cliente andato via") else 'avvio' if i.get('action')=='avvio' else 'senza'
+    if 95 in ORDINE:
+        ap=[t for k,t in aperture() if k==95]; dom=[t for k,t in hlsl() if k==95]; dopo=[t for t in ap if dom and t>dom[0]]
+        r95=[(i.get('action'),i.get('outcome'),i.get('err'),i.get('dur')) for k,i in rig if i.get('title')==NOME[95] and dopo and (i.get('t') or 0)/1000>=dopo[0]-2]
+        con=[x for x in r95 if "HLS dell'app:" in (x[2] or '')]; visti=[x for x in r95 if x[0]!='avvio' and "HLS dell'app:" not in (x[2] or '') and (x[3] or 0)>=4]
+        print(f'   «Zf Fermo manca»: visite {len(ap)}, di cui dopo il «no» del server {len(dopo)}; righe di blocco di quelle visite {r95}')
+        ok(not con,'«Zf Fermo manca»: dopo il «no» del server all\'HLS chi ripassa per pochi secondi lascia blocchi visti (nessuna riga con la coda «cliente andato via»)',con)
+        nota(bool(visti),'«Zf Fermo manca»: in questo giro, dopo il «no», il cliente ha visto almeno un blocco (se no qui la regola non si è vista: la prova fissa è «segnale4»)',r95)
+    if not hb: ok(False,'alla fine c\'è almeno un battito con i numeri del lettore',len(L)); return
+    kh,st=hb[-1]; num={'senza':st.get('stallsVis') or 0,'ok':st.get('stallsOwn') or 0,'via':st.get('stallsLeft') or 0}
+    tutte={q:len([1 for k,i in rig if tipo(i)==q]) for q in num}; sicure={q:len([1 for k,i in rig if tipo(i)==q and k<kh and ((i.get('dur') or 0)>=5 or q=='ok')]) for q in num}
+    print(f'   ultimo battito con i numeri: veri {num["senza"]}, curati {num["ok"]}, lasciati a metà {num["via"]}; righe di blocco (senza coda, «ripartita», «cliente andato via»): sicure {sicure}, tutte {tutte}; «avvio» {len([1 for k,i in rig if tipo(i)=="avvio"])}')
+    ok(all(sicure[q]<=num[q]<=tutte[q] for q in num),'i tre numeri dell\'ultimo battito e le righe di blocco dicono la stessa cosa (veri = righe senza coda, curati = «ripartita», lasciati a metà = «cliente andato via»)',(num,sicure,tutte))
+passo4()
 fine('zapfermi')

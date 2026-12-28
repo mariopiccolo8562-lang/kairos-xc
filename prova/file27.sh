@@ -28,4 +28,8 @@ $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 270 -vf "s
 # partito davvero (due secondi di fila di video che va), e con «rottotv», che di video ne ha 0,4 secondi, succede solo per caso. Il peso di
 # una TV ce lo mette il server finto, come per «rottotv» (guidati.mjs, «mossofermo»)
 $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "select='lt(t,3)*not(mod(n,2))+gte(t,3)*lt(mod(n,350),2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 1 -pix_fmt yuv420p -c:a aac -b:a 96k mossofermo.ts
-ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts poifermo.ts mossofermo.ts
+# sedici secondi di video buono e poi fermo, con l'audio che continua (due immagini ogni 14 secondi, come «poifermo», ma subito e non dopo
+# due minuti). Serve a «segnale4», punto c: a ogni apertura il canale va per un quarto di minuto e poi l'immagine si ferma, così in un
+# minuto e mezzo il cliente vede tre blocchi e l'app scende da sola alla versione più leggera dello stesso canale
+$FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "select='lt(t,16)+gte(t,16)*lt(mod(n-400,350),2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 25 -b:v 600k -maxrate 600k -bufsize 600k -pix_fmt yuv420p -c:a aac -b:a 96k vafermo.ts
+ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts poifermo.ts mossofermo.ts vafermo.ts

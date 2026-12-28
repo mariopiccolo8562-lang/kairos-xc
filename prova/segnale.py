@@ -260,5 +260,8 @@ if r is not None:
 if not CONTRO:
     c,num=C; r=fermo(c,num)
     if r is not None: giudica_fermo(c,r)
+# (giro con il codice di 9d071f2) «Segnale fermo»: l'app ha lasciato il suo HLS senza una prova contro di lui (non è partito in 15 secondi).
+# L'appunto ha il nome nuovo, «slow-hls» («oggi qui l'HLS dell'app non ce l'ha fatta»); fino a 5fded4f era «busy-hls»
+if not CONTRO: ok(appunti().get(str(C[1]))=='slow-hls','«Segnale fermo»: lasciato l\'HLS senza una prova, sul disco c\'è l\'appunto nuovo «slow-hls»',appunti())
 print('   appunti alla fine',appunti()); ok(not ricordi(),'alla fine sul disco nessun ricordo di che cosa è servito',ricordi())
 fine('segnale')

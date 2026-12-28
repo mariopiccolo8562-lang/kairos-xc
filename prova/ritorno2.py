@@ -60,7 +60,9 @@ def giro(nome,rc):
         ok(any(q.startswith(f'{n}.ts') for q in o),f'{nome} {c}: è tornato a chiedere il TS',o); ok(not m,f'{nome} {c}: nessun messaggio mentre il TS va',m)
         ok('Player' in cur(),f'{nome} {c}: resta nel lettore',cur()); A=appunti(); print('   appunti',A)
         # lasciato l'HLS, che lì non serve è scritto subito (prima solo dopo dieci secondi buoni con il TS)
-        ok(A.get(str(n)) in ('no-hls','busy-hls'),f'{nome} {c}: lasciato l\'HLS, l\'appunto «non serve» è già sul disco',A); lista()
+        # (giro con il codice di 9d071f2) lasciato senza una prova (linea occupata, lista che non va avanti) l'appunto è «slow-hls»; fino a
+        # 5fded4f era «busy-hls». Con la prova (404) resta «no-hls»
+        ok(A.get(str(n)) in ('no-hls','slow-hls'),f'{nome} {c}: lasciato l\'HLS, l\'appunto «non serve» è già sul disco',A); lista()
         # 3. la volta dopo: dal TS, una sola apertura, e niente domanda (il TS va)
         a,t0=apri(c); t2,m,_=torna(t0,40,tieni); o=sec(a,n,t0); print(f'   {nome} {c} seconda apertura: {t2} s; {o}; messaggi {m}'); ok(t2<=20,f'{nome} {c}: la seconda apertura parte (entro 20 s)',(t2,o)); ok([q.split()[0] for q in o]==[f'{n}.ts'],f'{nome} {c}: la seconda apertura va subito sul TS, una volta sola',o); ok(not m,f'{nome} {c}: seconda apertura senza messaggi',m); lista()
     print('   memoria',memoria()); ok(not ricordi(),f'{nome}: sul disco nessun ricordo di che cosa è servito (solo appunti «no-» e «busy-»)',ricordi())

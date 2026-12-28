@@ -20,7 +20,7 @@ const guardia = (p, b) => { if (process.env.CASI !== 'aggiorna' || !/\/(register
   if (p.endsWith('/register')) { if (!buono(B.secret)) return esito('non-valido', 400, { error: 'Segreto non valido' }); if (!d) { segreti.set(B.code, { s: B.secret, r: 0 }); return esito('legata', 200); } return d.s === B.secret ? esito('ok', 200) : esito('BLOCCATA', 403, { status: 'locked' }); }
   if (!buono(B.secret) || !buono(B.newSecret) || B.secret === B.newSecret) return esito('cambio-non-valido', 400, { error: 'Segreto non valido' });
   if (d && d.s === B.newSecret) return esito('cambio-gia-fatto', 200, { ok: true, already: true }); if (!d || d.s !== B.secret || d.r) return esito('CAMBIO-RIFIUTATO', 403, { error: 'no' }); d.s = B.newSecret; d.r = 1; return esito('cambiato', 200, { ok: true }); };
-// banco 4.1.27 «l'app lo dice» (solo i gruppi «segnale»): per ogni battito una riga con i numeri dei blocchi che l'app dice («-» = quel campo nel
+// banco 4.1.27 «l'app lo dice» (i gruppi «segnale», «segnale4» e, dal giro con il codice di 9d071f2, «zapfermi»): per ogni battito una riga con i numeri dei blocchi che l'app dice («-» = quel campo nel
 // battito non c'è), i nomi dei campi di «stats» e quelli di fuori. E la regola con cui il pannello vero scrive un blocco nel suo registro
 // (stallDelta e stallLogRow di worker.js, copiate pari pari): se «stallsVis» sale rispetto al battito di prima, a non più di dieci minuti, è
 // un blocco visto dal cliente, sul canale del battito di prima. Un battito senza «stats» lascia i numeri di prima, come nel pannello vero.
@@ -29,7 +29,7 @@ const stallDelta = (old, f, t) => { if (!old || !f || f.state === 'idle' || f.st
   const vis = +(f.stalls_vis ?? -1); if (vis >= 0) { const was = +(old.stalls_vis ?? -1); if (was < 0) return null; const n = vis - was; return n > 0 ? { n: Math.min(n, 20), seen: 1 } : null; }
   const n = (+f.stalls_h || 0) - (+old.stalls_h || 0); return n > 0 ? { n: Math.min(n, 20), seen: 0 } : null; };
 let presenza = null;
-const segnale = (B) => { if (!/^segnale/.test(process.env.CASI || '')) return; const st = B.stats && typeof B.stats === 'object' ? B.stats : null, t = Date.now(), v = (k) => (st && st[k] !== undefined ? String(st[k]).replace(/\s/g, '_') : '-');
+const segnale = (B) => { if (!/^(segnale|zapfermi)/.test(process.env.CASI || '')) return; const st = B.stats && typeof B.stats === 'object' ? B.stats : null, t = Date.now(), v = (k) => (st && st[k] !== undefined ? String(st[k]).replace(/\s/g, '_') : '-');
   console.log('BATTITO', (t / 1000).toFixed(1), String(B.state || '-'), String(B.screen || '-'), JSON.stringify(String(B.ch || B.title || '')), 'vis=' + v('stallsVis'), 'own=' + v('stallsOwn'), 'left=' + v('stallsLeft'), 'h=' + v('stallsH'), 'campi=' + (st ? Object.keys(st).join(',') : ''), 'fuori=' + Object.keys(B).join(','));
   const f = { t, state: String(B.state || 'idle'), ch: String(B.ch || B.title || ''), ...(st ? { stalls_h: Math.round(+(st.stallsH !== undefined ? st.stallsH : st.stalls10) || 0), stalls_vis: st.stallsVis !== undefined ? Math.round(+st.stallsVis || 0) : -1 } : {}) };
   const sd = stallDelta(presenza, f, t); if (sd) console.log('REGISTRO', (t / 1000).toFixed(1), 'visto=' + sd.seen, 'n=' + sd.n, JSON.stringify((presenza.state !== 'idle' && presenza.ch ? presenza : f).ch));
@@ -72,6 +72,13 @@ const G27 = {
   segnale: [[50, 'Canale Vivo', '1'], [161, 'Segnale buono uno', '1'], [162, 'Segnale andato', '1'], [163, 'Segnale buono due', '1'], [164, 'Segnale buono tre', '1'], [165, 'Segnale andato bis', '1'], [166, 'Segnale buono quattro', '1'], [167, 'Segnale buono cinque', '1'], [168, 'Segnale curato', '1'], [169, 'Segnale fermo', '1'], [170, 'Segnale curato bis', '1']],
 };
 G27.segnaleoff = G27.segnale; // la stessa scena con «x.fermo» spenta (segnaleoff.py)
+// giro del 28 dicembre sera, «l'app lo dice» passo 4 (codice di 9d071f2), scena segnale4.py. L'ordine conta: i canali da cui si va via con
+// il telecomando («nega», «poi», «errore», le versioni FHD) hanno un canale buono per parte. Le due versioni HD stanno in fondo: non si
+// aprono mai a mano, ci arriva l'app da sola scendendo dalla FHD con lo stesso nome. I «bis» servono solo a rifare una volta una scena non riuscita
+G27.segnale4 = [[50, 'Canale Vivo', '1'], [201, 'Quattro nega', '1'], [202, 'Quattro buono uno', '1'], [203, 'Quattro nega bis', '1'], [204, 'Quattro buono due', '1'], [205, 'Quattro poi', '1'], [206, 'Quattro buono tre', '1'],
+  [207, 'Quattro poi bis', '1'], [208, 'Quattro buono quattro', '1'], [209, 'Quattro errore', '1'], [210, 'Quattro buono cinque', '1'], [211, 'Quattro errore bis', '1'], [212, 'Quattro buono sei', '1'], [213, 'Quattro pausa', '1'],
+  [214, 'Quattro pausa bis', '1'], [215, 'Quattro buono sette', '1'], [216, 'Quattro versione FHD', '1'], [217, 'Quattro buono otto', '1'], [218, 'Quattro copia FHD', '1'], [219, 'Quattro buono nove', '1'], [220, 'Quattro pagina', '1'],
+  [221, 'Quattro sparito', '1'], [222, 'Quattro vuota', '1'], [223, 'Quattro tace', '1'], [224, 'Quattro buono dieci', '1'], [225, 'Quattro versione HD', '1'], [226, 'Quattro copia HD', '1']];
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];

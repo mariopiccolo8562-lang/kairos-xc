@@ -1,2 +1,11 @@
 # Banco 4.1.27: i lavori di questo giro. «tutti», oppure un nome per riga (python3 prova/gruppi27.py nomi li elenca)
-tutti
+segnale4-30-mt
+segnale4-30-mxp
+segnale4-30-mt-pa5
+segnale4-30-mt-p5f
+zapfermi-30-mt
+zapfermi-30-mxp
+corte-30-mt
+ritorno2-30-mt
+segnale-30-mt
+segnaleoff-30-mt

@@ -102,7 +102,9 @@ while v<quante or (buone<3 and v<8):
         ok(not r['li'] and not r['pz'],f'{c} apertura {v}: l\'HLS non si chiede più, l\'appunto vale',r); ok(len(r['ts'])==1,f'{c} apertura {v}: il TS si apre una volta sola',r['ts'])
         if rifare(rifatta,t<999 and t>lim+max(0,r['pa']-1),f'{c} apertura {v}: {t} s (4.1.24: {metro[num]})',r): rifatta=True; quante+=1; continue
         ok(t<=lim+max(0,r['pa']-1),f'{c} apertura {v}: con l\'appunto si vede come nella 4.1.24 (al massimo {lim:.1f} s)',r); buone+=1
-    elif r['li']: ok(a=='busy-hls',f'{c} apertura {v}: provato l\'HLS guasto, dopo la visione di {CORTA} secondi l\'appunto «l\'HLS non è servito» è sul disco',(a,r))
+    # (giro con il codice di 9d071f2) l'appunto dell'HLS messo dopo pochi secondi che non si muove ha un nome suo, «slow-hls» («oggi qui
+    # l'HLS dell'app non ce l'ha fatta»): fino a 5fded4f era «busy-hls», lo stesso di «non si sa». È lo stesso fatto, scritto con il nome nuovo
+    elif r['li']: ok(a=='slow-hls',f'{c} apertura {v}: provato l\'HLS guasto, dopo la visione di {CORTA} secondi l\'appunto «l\'HLS non è servito» è sul disco',(a,r))
     else: # niente domanda (può essere il decoder che butta fotogrammi in due secondi diversi, vedi in testa: qui il TS riparte da solo prima dei 10 secondi e l'app non manda nessuna riga che lo dica): il TS parte da solo, come nella 4.1.24
         nota(False,f'{c} apertura {v}: l\'app non ha chiesto l\'HLS, il TS è partito da solo dopo {t} s',(r,righe27(r['l0'],c)[:3]))
         if rifare(rifatta,t<999 and t>lim+max(0,r['pa']-1),f'{c} apertura {v}: {t} s (4.1.24: {metro[num]})',r): rifatta=True; quante+=1; continue

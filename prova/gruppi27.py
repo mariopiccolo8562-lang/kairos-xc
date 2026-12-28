@@ -28,6 +28,13 @@ NUOVI=[
  # («p09»): il canale lo cura allo stesso modo, ma al pannello dice «blocco visto»
  dict(p='segnale',api=30,profilo='mt'),dict(p='segnale',api=30,profilo='mxp'),dict(p='segnaleoff',api=30,profilo='mt'),
  dict(p='segnale',api=30,profilo='mt',app='p09',contro='il blocco curato non conta come blocco visto'),
+ # giro del 28 dicembre sera con il codice di 9d071f2, «l'app lo dice» passo 4 (segnale4.py): gli appunti della domanda (il «no» sicuro e
+ # quello che può passare), le visite corte dopo il «no» del server contate come blocchi visti, il blocco curato dalla scala dopo un «no»
+ # che può passare, la pausa durante il passaggio all'HLS, il blocco già vero lasciato dopo un cambio di versione. Due controprove con le
+ # app di prima: quella di a5f214f («pa5») e quella di 5fded4f («p5f»). Riescono solo se la prova trova tutte le differenze attese
+ dict(p='segnale4',api=30,profilo='mt'),dict(p='segnale4',api=30,profilo='mxp'),
+ dict(p='segnale4',api=30,profilo='mt',app='pa5',contro='controprova completa a5f214f'),
+ dict(p='segnale4',api=30,profilo='mt',app='p5f',contro='controprova completa 5fded4f'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]

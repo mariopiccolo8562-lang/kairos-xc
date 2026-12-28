@@ -14,11 +14,15 @@
 //       po' di visione; dato un po' alla volta, con 31 secondi di anticipo perché il lettore abbia sempre in mano le immagini dopo)
 //       «mossofermo» (tre secondi di video che si muove, 38 fotogrammi, e poi due immagini ogni 14 secondi con l'audio che continua: il
 //       canale parte davvero e poi l'immagine si ferma, ancora ai «primi fotogrammi» dell'app; dato come «rottotv», con il peso di una TV)
+//       «vafermo» (14 secondi di video buono e poi fermo con l'audio che continua, come «poifermo» ma subito: a ogni apertura il canale
+//       va, e dopo un quarto di minuto l'immagine si ferma)
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero,
 //       «piano7» (la lista c'è subito e ogni pezzo comincia ad arrivare, ma il resto del pezzo solo 7 secondi dopo la prima richiesta della
 //       lista: a chi chiede «c'è l'HLS?» il server dice di sì, e poi l'HLS è lento a partire), «vuoto» (lo stesso, ma il resto non arriva mai)
+//       «tieni» (come «vuoto», finché la prova non scrive il file «via-<canale>»: da lì i pezzi arrivano interi, anche quelli già chiesti),
+//       «pagina» (risponde bene, ma al posto della lista manda una pagina), «vuota» (risponde bene e non manda niente: zero byte)
 //  un elenco ["rotto27","vivo"] = una voce per ogni apertura, l'ultima resta; si riparte dalla prima cambiando «giro»
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 const T0 = Date.now(), sec = () => (Date.now() / 1000).toFixed(1);
 const regole = () => { try { return JSON.parse(readFileSync('regole.json', 'utf8')); } catch { return null; } };
 const tenuti = {};
@@ -51,8 +55,10 @@ export function guidata(q, s, u) {
   if (pz) {
     const come = comeHls[pz[1]] || 'ok', d = readFileSync('vs' + String(+pz[2] % PEZZI).padStart(3, '0') + '.ts'), piano = /^piano(\d+)$/.exec(come);
     console.log('PEZZO', pz[1], pz[2], sec(), come === 'ok' ? '' : come); s.writeHead(200, { 'Content-Type': 'video/mp2t' });
-    if (come !== 'vuoto' && !piano) { s.end(d); return true; }
+    const via = () => existsSync('via-' + pz[1]); // «tieni»: la prova ha scritto il file, i pezzi possono arrivare
+    if (come !== 'vuoto' && !piano && !(come === 'tieni' && !via())) { s.end(d); return true; }
     s.write(d.subarray(0, 188 * 5)); // l'inizio arriva subito
+    if (come === 'tieni') { const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (via()) { clearInterval(it); s.end(d.subarray(188 * 5)); } }, 100); s.on('close', () => clearInterval(it)); }
     if (piano) { const t = setTimeout(() => s.end(d.subarray(188 * 5)), Math.max(0, (inizioHls[pz[1]] || 0) + 1000 * +piano[1] - Date.now())); s.on('close', () => clearTimeout(t)); }
     return true;
   }
@@ -63,8 +69,10 @@ export function guidata(q, s, u) {
     console.log(segue ? 'LISTA' : 'APRE', nome, sec(), come);
     if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
     if (come === 'muto') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); s.flushHeaders(); return true; }
+    if (come === 'pagina') { s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<!DOCTYPE html><html><body><p>Pagina finta al posto della lista</p></body></html>\n'); return true; }
+    if (come === 'vuota') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': 0 }); s.end(); return true; }
     ultima[ch] = ora; comeHls[ch] = come; if (!segue) inizioHls[ch] = ora;
-    const diretta = come === 'ok' || come === 'vuoto' || /^piano\d+$/.test(come);
+    const diretta = come === 'ok' || come === 'vuoto' || come === 'tieni' || /^piano\d+$/.test(come);
     const quanti = come === 'corto' ? 2 : 6, n0 = diretta ? Math.floor((ora - T0) / 4000) : 0, l = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:4', '#EXT-X-MEDIA-SEQUENCE:' + n0, '#EXT-X-DISCONTINUITY-SEQUENCE:' + (n0 ? Math.floor((n0 - 1) / PEZZI) : 0)];
     for (let n = n0; n < n0 + quanti; n++) { if (n && n % PEZZI === 0) l.push('#EXT-X-DISCONTINUITY'); l.push('#EXTINF:4.000,', `vs-${ch}-${n}.ts`); }
     s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' }); s.end(l.join('\n') + '\n'); return true;
@@ -76,7 +84,7 @@ export function guidata(q, s, u) {
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
   const tardi = /^tardi(\d+)$/.exec(come), chiude = /^chiude(\d+)$/.exec(come);
-  const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : come === 'poifermo' ? 'poifermo.ts' : come === 'mossofermo' ? 'mossofermo.ts' : 'vivo.ts');
+  const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : come === 'poifermo' ? 'poifermo.ts' : come === 'mossofermo' ? 'mossofermo.ts' : come === 'vafermo' ? 'vafermo.ts' : 'vivo.ts');
   const vivo = come === 'vivo' || come.startsWith('intoppo') || !!tardi || !!chiude, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
   const parte = tardi ? ora + 1000 * +tardi[1] : 0; // «tardi»: ogni collegamento tace fino a qui
   const tace = () => (prima && Date.now() >= prima && Date.now() < prima + 27000) || Date.now() < parte;
@@ -85,7 +93,7 @@ export function guidata(q, s, u) {
   const manda = (n) => { const fine = Math.min(k + n, at.length - 1); if (fine > k && !pesa) s.write(d.subarray(at[k], at[fine])); if (pesa) for (let j = k; j < fine; j++) { s.write(d.subarray(at[j], at[j + 1])); s.write(VUOTI); } k = fine; };
   // subito 6 secondi di diretta; per i flussi con il buco abbastanza da avere in mano i fotogrammi dopo (il file intero per «rotto27», come rotto.ts
   // di fermo.py; 31 secondi per «rottotv»: le immagini dopo sono a 14 e a 28 secondi). «tardi» li manda quando smette di tacere
-  const subito = come === 'rotto27' ? at.length : come === 'rottotv' || come === 'poifermo' || come === 'mossofermo' ? 62 : come === 'carica' ? 60 : vivo ? 12 : 28;
+  const subito = come === 'rotto27' ? at.length : come === 'rottotv' || come === 'poifermo' || come === 'mossofermo' || come === 'vafermo' ? 62 : come === 'carica' ? 60 : vivo ? 12 : 28;
   if (chiude) { manda(2 * +chiude[1]); s.end(); return true; }
   let dato = !tardi; if (!tace()) manda(subito);
   const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (!tace()) { manda(dato ? 1 : subito); dato = true; } }, 500);
