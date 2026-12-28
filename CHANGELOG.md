@@ -7,7 +7,8 @@ canale, quale rimedio era servito e la volta dopo partiva da lì. MirkoTeam non 
 memoria creavano guai nuovi a ogni revisione. Tolta tutta: meno codice e meno casi (`Fermo.kt`, `FermoFmt.kt`, `FermoMemo.kt`, `Players.kt`,
 `PlayerActivity.kt`; prove: `FermoTest`, `FermoFmtTest`). I ricordi della 4.1.26 si cancellano da soli al primo avvio. Tutto sotto la voce
 `x.fermo`: con `off` l'immagine ferma si tratta come nella 4.1.24. Dove c'è scritto «seconda revisione» è una correzione del 27 dicembre
-sera, dopo un altro controllo fatto da capo.
+sera, dopo un altro controllo fatto da capo. Dove c'è scritto «28 dicembre» è un ritocco dopo il terzo controllo: due angoli del cambio
+canale chiusi nel codice, il resto sono frasi di queste novità dette giuste.
 
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
@@ -33,10 +34,32 @@ sera, dopo un altro controllo fatto da capo.
      guai contano anche le fermate corte (4 secondi di rotellina o di immagine ferma), e alla terza in un quarto d'ora si torna al TS. Se
      il TS è fermo davvero, dopo i suoi 10 secondi si torna all'HLS, e da lì le fermate corte non contano più: un solo giro per apertura,
      con un buco di 18-21 secondi.
-   - **Contano anche le fermate più corte, se sono tante** (seconda revisione): tre fermate da 2 secondi o più, passate da sole, in un
-     minuto, e si torna al TS. Prima sotto i 4 secondi non contavano mai: con un HLS che va 8 secondi e ne fa 3 di rotellina ci si restava a
-     ogni apertura, con 432 secondi di immagine su 600. Ora 575-576 la prima volta, poi 594 come la 4.1.24. Dove il TS è fermo davvero
-     costa un giro in più: 414-427 secondi su 600 al posto di 432.
+   - **Contano anche le fermate più corte, se sono tante** (seconda revisione): tre fermate passate da sole in un minuto, e si torna al
+     TS. Prima sotto i 4 secondi non contavano mai: con un HLS che va 8 secondi e ne fa 3 di rotellina ci si restava a ogni apertura, con
+     432 secondi di immagine su 600. Ora 575-576 la prima volta, poi 594 come la 4.1.24. Dove il TS è fermo davvero costa un giro in più:
+     414-427 secondi su 600 al posto di 432.
+     - **Quanto deve durare una fermata per contare** (corretto il 28 dicembre: qui c'era scritto «da 2 secondi o più», e per la
+       rotellina non era vero). L'app guarda una volta al secondo e conta la fermata che prende due controlli di fila. Una rotellina da
+       2 secondi in su conta sempre; fra 1,1 e 1,9 secondi conta solo se cade a cavallo di due controlli; fino a 1 secondo mai.
+       Un'immagine ferma con l'audio che va conta sempre da 2,9 secondi, a volte da 2, mai sotto. Esempio: TS fermo davvero, HLS che va
+       8,3 secondi e fa 1,2 secondi di rotellina. La regola scatta: 241-243 secondi di immagine su 300 (senza sarebbero 256), e la
+       seconda apertura mostra l'immagine a 13,7-14,9 secondi (7,7).
+     - **Dopo che l'HLS si è lasciato così, l'apertura seguente costa di più.** Resta un appunto: di un giorno se erano rotelline, di tre
+       se era l'immagine ferma. Dove il TS parte da solo va bene (è il «poi 594 come la 4.1.24»). Dove il TS è fermo davvero, alle
+       aperture dopo non si cambia più a 4 secondi. Con l'appunto di un giorno l'immagine arriva a 13,7-14,9 secondi (senza appunto 7,7).
+       Con quello di tre giorni l'HLS non è più il primo rimedio: 21,7 secondi con «Come MirkoTeam» senza `x.vero` (lì è il secondo),
+       29,7-32,9 negli altri casi (lì è l'ultimo), e chi guarda per 12-20 secondi non vede niente. L'appunto si toglie solo quando, dopo i 10 secondi del TS, l'HLS va per 10
+       secondi di fila: con un HLS che si ferma ogni 8 secondi non succede. La 4.1.24 questi canali non li mostra mai; solo con «Come
+       MirkoTeam» senza `x.vero` li mostra, dopo 25,7 secondi.
+     - **Due correzioni provate il 28 dicembre e tolte, con i numeri della simulazione.** (1) Contare la durata vera della fermata, mai
+       sotto i 2 secondi (numeri in media sui quattro profili e su tre ritmi di fermate, una ogni 8, 13 e 20 secondi). Con il TS fermo
+       davvero e rotelline da 1,2-1,8 secondi era meglio: 255-266 secondi di immagine su 300 contro 242-264, e le aperture dopo a 7,7
+       secondi contro 9,9. Ma dove il TS sarebbe partito da solo quell'HLS non si lasciava più, a ogni apertura: 255-266 secondi su 300
+       contro 274-278 la prima volta e 279-294 dopo (4.1.24: 294). (2) Scrivere sempre
+       l'appunto di un giorno, così l'HLS resta il primo rimedio. Con il TS fermo davvero le aperture dopo arrivavano a 13,7-14,9 secondi
+       al posto di 21,7-32,9. Ma un TS che va solo con l'altra lettura o con la decodifica software, alle aperture dopo, finiva per primo
+       sull'HLS che si ferma: su 48.000 canali a caso più di 10 secondi di immagine in meno in 41 e in più in 13 (sugli altri due
+       insiemi da 48.000: 47 e 1, 77 e 8), fino a 38 secondi di immagine su 300 al posto di 271.
 4. **Sul disco resta solo che cosa NON serve, e adesso si scrive subito**: «qui l'altro formato non va» per tre giorni, «non ha risposto, o
    non è servito» per uno. Con l'appunto quel canale non si cambia più dopo 4 secondi: il TS ha i suoi 10. Prima si scriveva solo dopo dieci
    secondi buoni con il TS, e chi guarda un canale per mezzo minuto e cambia rifaceva la stessa prova fallita a ogni apertura. Si scrive:
@@ -81,6 +104,11 @@ sera, dopo un altro controllo fatto da capo.
 13. **Cambio canale: i guai del canale di prima non contano più** (seconda revisione). Fra la scelta del canale nuovo e la sua apertura
     passa un attimo. Se in quell'attimo il canale di prima cadeva o si fermava, il canale nuovo si apriva due volte e partiva con un
     tentativo già contato. Succedeva anche nella 4.1.24; con `x.fermo` spenta resta com'era.
+    - Due angoli chiusi il 28 dicembre. Se il canale scelto non si può aprire (tolto dall'elenco, o per adulti fuori dall'Area
+      riservata) esce la scritta e dietro resta il canale di prima: se si ferma adesso si riapre, come nella 4.1.24 (con la correzione
+      qui sopra restava fermo sotto la scritta). Con la VPN obbligatoria spenta no, apposta: lì il canale di prima non si riapre fuori
+      dal tunnel, e fra 5 secondi l'app riprova il canale scelto. E mentre il canale nuovo si prepara l'app non chiede più al server
+      l'HLS del canale di prima: una risposta lenta poteva passare per quella del canale nuovo, e portarlo su un HLS che non ha.
 
 Al pannello arrivano le stesse righe di prima, compresa «risolto» con il rimedio che ha funzionato. In più, quando l'HLS messo dopo 4
 secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» oppure «(3 fermate in un minuto)».
@@ -94,7 +122,9 @@ secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» o
 | lo stesso, ma l'HLS è lento a partire (da 5,5 a 9 secondi) | mai (33-35 s solo con «Come MirkoTeam» senza `x.vero`) | 11-16 s una volta, 17-24 la volta dopo, a turno |
 | Schermo nero, nessuna immagine, che parte da solo dopo 5-9 secondi | 6-10 s | uguale alla 4.1.24 |
 | TS fermo che parte da solo dopo 5 o 8 secondi, HLS che manca (404, 403) o muto | 6 / 9 s | 6 / 9 s (la prima volta 13-18, se l'HLS è muto e il server chiude il TS per rispondere) |
-| lo stesso, HLS buono e svelto | 6 / 9 s | 8-9 s a ogni apertura: è il prezzo del cambio a 4 secondi. Se il server chiude subito il TS per rispondere: 16 la prima volta, poi 6 / 9 per un giorno |
+| lo stesso, HLS buono che fa vedere la prima immagine in 1-3 secondi | 6 / 9 s | 7-9 s a ogni apertura: è il prezzo del cambio a 4 secondi. Se il server chiude subito il TS per rispondere: 16 la prima volta, poi 6 / 9 per un giorno |
+| lo stesso, HLS buono che ci mette 3,5-5 secondi | 6 / 9 s | 9,5-11 s a ogni apertura: l'HLS si muove entro 7 secondi dal cambio e l'appunto non resta |
+| TS e HLS tutti e due buoni, con la stessa prima immagine ferma per 4,2-5,6 secondi | 5-7 s | 10,6-12 s a ogni apertura, se l'HLS si collega in mezzo secondo (se si collega in 1 secondo succede solo fino a 5 secondi di ritardo; in 1,8 solo a 4,2). Negli altri casi 12-14 s la prima volta, poi resta l'appunto e si torna ai tempi della 4.1.24 |
 | lo stesso, HLS buono ma lento a partire (7-9 secondi) | 6 / 9 s | 13-16 s la prima volta (21-23 se il server chiude il TS), poi 6 / 9 per un giorno |
 | lo stesso, HLS che dice di esserci ma resta fermo o muto | 6 / 9 s | 23-30 s la prima volta (fino a 37 se il server chiude il TS), poi 6 / 9 per uno o tre giorni |
 | lo stesso, HLS che va e ogni 8-60 secondi fa 5-12 secondi di rotellina | 591-594 secondi di immagine su 600 | 554-572 la prima volta, poi come la 4.1.24 |
@@ -107,7 +137,15 @@ La cura è «Formato HLS» dal pannello, che parte subito in HLS: le righe «ris
 **Limiti**: provata con le prove automatiche e con la simulazione, **mai su una TV vera**.
 - **Il prezzo del cambio a 4 secondi resta, per scelta.** A 4 secondi l'app non sa distinguere un TS fermo davvero da uno che ha mostrato la
   prima immagine e partirà da solo fra qualche secondo. Sul secondo, la prima volta si perde tempo (tabella qui sopra); poi c'è l'appunto.
-  Senza appunto resta solo il caso dell'HLS buono e svelto: 8-9 secondi al posto di 6, a ogni apertura.
+  - **Dove l'appunto non resta il prezzo si paga a ogni apertura** (detto giusto il 28 dicembre: prima c'era scritto solo «HLS buono e
+    svelto: 8-9 secondi al posto di 6», che vale per un HLS da 2 secondi circa). L'appunto non resta ogni volta che l'HLS, dopo il
+    cambio, si muove entro 7 secondi. Con un TS che sarebbe partito da solo e avrebbe mostrato l'immagine fra 5,5 e 7 secondi
+    dall'apertura, conta quanto ci mette l'HLS a far vedere la sua prima immagine: in 1-2 secondi, 7-8 secondi dall'apertura; in 2-3
+    secondi, 8-9; in 3,5-5 secondi, 9,5-11. Se i due formati hanno lo stesso ritardo (la stessa prima immagine ferma per 4,2-5,6
+    secondi, tutti e due buoni, con un HLS che si collega in mezzo secondo) sono 10,6-12 secondi al posto di 5,2-6,6. Solo un HLS che ci
+    mette 5,5 secondi o più lascia l'appunto: 11,4 secondi la prima volta, poi come la 4.1.24.
+  - Qui il codice non è cambiato: è il prezzo del cambio a 4 secondi, e si decide dopo la prova su una TV vera, dove si vedrà quanto ci
+    mette un HLS vero a partire.
 - **Visioni più corte di 9 secondi: l'appunto non fa in tempo a nascere.** Si scrive 4 secondi dopo il cambio, cioè circa 9 secondi dopo
   l'apertura. Con un TS che sarebbe partito da solo dopo 5 secondi e un HLS guasto, chi guarda per 6-8 secondi non vede niente a ogni
   apertura (la 4.1.24 mostra l'immagine dal sesto secondo). Scriverlo nel momento stesso del cambio chiudeva anche questo, ma faceva
@@ -115,6 +153,13 @@ La cura è «Formato HLS» dal pannello, che parte subito in HLS: le righe «ris
   14 secondi al posto di 8. Provate tutte e due su 48.000 canali con sei visioni corte, contro la versione di prima della seconda
   revisione: con l'appunto subito più di 10 secondi di immagine in meno in 204 canali e in più in 424; con l'appunto dopo 4 secondi in
   meno in 105 e in più in 382.
+- **L'appunto dopo 4 secondi tocca anche il caso per cui il cambio è nato, in una finestra stretta** (scritto il 28 dicembre). TS fermo
+  davvero, HLS buono che fa vedere la prima immagine più di 2 secondi circa dopo la sua apertura. Chi lascia il canale proprio a 9
+  secondi dall'apertura (fino a 10 se l'HLS ci mette 3,5 secondi, fino a 11 se ce ne mette 4,5) lascia scritto «è partito piano»:
+  l'appunto si scrive a 9 secondi e l'HLS non ha ancora fatto in tempo a toglierlo. Le aperture dopo aspettano i 10 secondi del TS:
+  14-18 secondi al posto di 8-11, finché una visione dura 24-28 secondi o più (allora l'HLS va per 10 secondi di fila e l'appunto si
+  toglie). Nella prova sono 13 caselle su 81 (HLS da 1,2 a 5 secondi, visioni da 7 a 15). La 4.1.24, in visioni così corte, quel canale
+  non lo mostra mai.
 - Su 48.000 canali inventati a caso, due aperture da cinque minuti, rispetto alla 4.1.24: più di 10 secondi di immagine in più in 10.511
   canali (uno su cinque), più di 10 in meno in 1.911 (4 su cento; prima delle due correzioni 2.975). Di questi 1.383 sono canali con la
   prima immagine ferma che sarebbero partiti da soli: il prezzo qui sopra. Senza il cambio a 4 secondi i peggiori sarebbero 569, ma un TS

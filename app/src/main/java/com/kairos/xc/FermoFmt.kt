@@ -31,8 +31,15 @@ class FermoFmt {
         const val HOLD_MS = 90_000L
         /** secondi senza immagine in movimento (rotellina, o immagine ferma) che fanno una fermata, per l'altro formato messo dopo pochi secondi */
         const val SPIN_SEC = 4
-        /** per l'altro formato messo dopo pochi secondi contano anche le fermate più corte, da [HOP_SEC] secondi, che passano da sole: [HOP_N]
-         *  in [HOP_WIN_MS] e lo si lascia ([hop]) */
+        /**
+         * Per l'altro formato messo dopo pochi secondi contano anche le fermate più corte, che passano da sole: [HOP_N] in [HOP_WIN_MS] e lo
+         * si lascia ([hop]). Conta una fermata che prende [HOP_SEC] controlli di fila, e si guarda una volta al secondo ([watch]): una
+         * rotellina da 2 secondi in su li prende sempre; fra 1,1 e 1,9 secondi li prende solo se cade a cavallo di due controlli, e allora
+         * conta anche lei; fino a 1 secondo mai. Un'immagine ferma con l'audio che va conta sempre da 2,9 secondi, a volte da 2, mai sotto.
+         * (Ritocchi: provato a contare la durata vera, mai sotto i 2 secondi, e tolto. Con il TS fermo davvero era meglio: 255-266 secondi
+         * su 300 contro 242-264. Ma dove il TS sarebbe partito da solo un HLS con rotelline da 1,2-1,8 secondi non si lasciava più, a ogni
+         * apertura: 255-266 secondi su 300 contro 274-278 la prima volta e 279-294 dopo; la 4.1.24 ne dà 294)
+         */
         const val HOP_SEC = 2
         const val HOP_N = 3
         const val HOP_WIN_MS = 60_000L
@@ -159,8 +166,8 @@ class FermoFmt {
      * partito, e dice se lo si deve lasciare. [moving] = in questo secondo l'immagine si è mossa; [sec] = secondi di immagine in movimento
      * di questa apertura; [playing] = il lettore va (ferma è l'immagine, non il flusso); [slow] = canale che manda un'immagine ogni tanto
      * (radio con la copertina): non si conta; [off] = il cliente ha già scelto un altro canale: non si segna niente.
-     * [SPIN] al secondo [SPIN_SEC] di una fermata, se è la terza ([spin]). [HOP] quando una fermata di almeno [HOP_SEC] secondi è passata da
-     * sola, se è la terza in un minuto ([hop]); «da sola» = l'immagine si muove di nuovo nella stessa apertura (più di [SEEN_SEC] secondi in
+     * [SPIN] al secondo [SPIN_SEC] di una fermata, se è la terza ([spin]). [HOP] quando una fermata che ha preso almeno [HOP_SEC] controlli di
+     * fila è passata da sola, se è la terza in un minuto ([hop]); «da sola» = l'immagine si muove di nuovo nella stessa apertura (più di [SEEN_SEC] secondi in
      * movimento): dopo una riapertura fatta dall'app il conto dei secondi riparte da zero, e quella fermata non conta. Poi [stopSec] e
      * [stopFrozen] dicono com'era l'ultima fermata. Solo per l'altro formato messo dopo pochi secondi ([early])
      */

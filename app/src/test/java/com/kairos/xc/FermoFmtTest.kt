@@ -231,6 +231,42 @@ class FermoFmtTest {
         val s = early(); sec = 0; assertTrue(("mmmmmmmm" + "rrr").repeat(5).mapIndexed { i, ch -> if (ch == 'm') sec++; s.watch((i + 1) * 1000L, ch == 'm', sec, true, slow = true, off = false) }.all { it == S })
     }
 
+    /** come il lettore vero: [line] ha un carattere ogni 100 ms («m» si muove, «r» rotellina, «f» immagine ferma con l'audio che va); si guarda una
+     *  volta al secondo, [phase] ms dopo il secondo pieno, e si confronta con il controllo di prima come fa la schermata (video andato avanti e
+     *  fotogrammi nuovi). true = l'altro formato si lascia */
+    private fun left(line: String, phase: Int): Boolean {
+        val f = early(); var pos = 0L; var frames = 0; var pos0 = -1L; var frames0 = -1; var sec = 0; var out = false
+        line.forEachIndexed { i, c ->
+            if (c != 'r') pos += 100L
+            if (c == 'm') frames++
+            val t = (i + 1) * 100L
+            if (t % 1000L == phase.toLong()) {
+                val moving = c != 'r' && pos != pos0 && frames != frames0
+                if (moving) sec++
+                if (f.watch(t, moving, sec, playing = c != 'r', slow = false, off = false) != FermoFmt.STAY) out = true
+                pos0 = pos; frames0 = frames
+            }
+        }
+        return out
+    }
+
+    /**
+     * (ritocchi) Le fermate corte si contano a controlli, uno al secondo, non a secondi veri: qui è scritto che cosa vuol dire. Cinque fermate
+     * lunghe uguali, una ogni 10 secondi giusti (così cadono sempre nello stesso punto rispetto al controllo), provate in tutti e dieci i punti.
+     * Si è provato a contare la durata vera («mai sotto i 2 secondi») e si è tolto: dove il TS sarebbe partito da solo, un HLS con rotelline da
+     * 1,2-1,8 secondi non si lasciava più (i numeri sono in [FermoFmt.HOP_SEC])
+     */
+    @Test fun leFermateCorteSiContanoAControlli() {
+        fun phases(off: Int, kind: Char) = (0 until 1000 step 100).count { left(("m".repeat(100 - off) + kind.toString().repeat(off)).repeat(5) + "m".repeat(30), it) }
+        for (off in 1..10) assertEquals("rotellina di $off decimi: prende un controllo solo, non conta mai", 0, phases(off, 'r'))
+        for (off in 11..19) assertEquals("rotellina di $off decimi: conta solo quando cade a cavallo di due controlli", off - 10, phases(off, 'r'))
+        for (off in 20..39) assertEquals("rotellina di $off decimi: conta sempre", 10, phases(off, 'r'))
+        // immagine ferma con l'audio che va: un controllo «fermo» vuol dire un secondo intero senza un fotogramma nuovo
+        for (off in 1..19) assertEquals("ferma $off decimi: mai", 0, phases(off, 'f'))
+        for (off in 20..28) assertEquals("ferma $off decimi: solo se prende due secondi interi", off - 19, phases(off, 'f'))
+        for (off in 29..39) assertEquals("ferma $off decimi: sempre", 10, phases(off, 'f'))
+    }
+
     /* ---- la linea occupata sull'indirizzo di partenza ---- */
     @Test fun occupatoContaPerIlMessaggioSoloSeInsiste() {
         val f = back(0); assertFalse(f.homeShut(10_000)); f.homeBusy(10_000)

@@ -334,6 +334,29 @@ class FermoTest {
     }
 
     /** lasciando l'altro formato l'appunto si scrive subito, tranne quando quello di partenza non ha mai mostrato niente e l'altro sì */
+    /** (ritocchi) mentre il canale nuovo si prepara i guai di quello di prima non contano, e su di lui non si chiede e non si cambia niente. Ma se
+     *  il canale nuovo non si può aprire (tolto dall'elenco, per adulti) ed esce la scritta, dietro resta quello di prima: da lì torna a essere
+     *  curato, come nella 4.1.24 */
+    @Test fun mentreIlCanaleNuovoSiPreparaQuelloDiPrimaNonSiTocca() {
+        assertFalse("nessun cambio canale in corso", Fermo.changing(wait = false, lost = false)); assertTrue(Fermo.changing(wait = true, lost = false))
+        assertFalse("il canale scelto non si apre: non si prepara più niente", Fermo.changing(wait = true, lost = true)); assertFalse(Fermo.changing(wait = false, lost = true))
+        assertEquals(3, Fermo.ASK_SEC); assertEquals(4, Fermo.FIRST_SEC)
+        assertFalse(Fermo.askNow(fresh = true, frozen = 2, changing = false)); assertTrue(Fermo.askNow(fresh = true, frozen = 3, changing = false))
+        assertFalse("la domanda sarebbe sul canale di prima", Fermo.askNow(fresh = true, frozen = 9, changing = true)); assertFalse(Fermo.askNow(fresh = false, frozen = 9, changing = false))
+        assertTrue(Fermo.earlyNow(fresh = true, frozen = 4, answer = Fermo.YES, changing = false)); assertFalse(Fermo.earlyNow(fresh = true, frozen = 3, answer = Fermo.YES, changing = false))
+        for (a in listOf(Fermo.NONE, Fermo.ASKING, Fermo.NO, Fermo.MAYBE)) assertFalse("senza il sì del server: $a", Fermo.earlyNow(fresh = true, frozen = 9, answer = a, changing = false))
+        assertFalse("il cambio sarebbe sul canale di prima", Fermo.earlyNow(fresh = true, frozen = 9, answer = Fermo.YES, changing = true))
+        assertFalse(Fermo.earlyNow(fresh = false, frozen = 9, answer = Fermo.YES, changing = false))
+    }
+
+    /** (ritocchi) una risposta lenta, partita per il canale di prima o per un'altra domanda, non passa per quella che si aspetta adesso */
+    @Test fun laRispostaValeSoloPerLaSuaDomanda() {
+        assertTrue(Fermo.answerMine(asked = 5, last = 5, chosen = 2, now = 2, state = Fermo.ASKING))
+        assertFalse("dopo è partita un'altra domanda (canale nuovo, o indirizzo di partenza cambiato)", Fermo.answerMine(asked = 5, last = 6, chosen = 2, now = 2, state = Fermo.ASKING))
+        assertFalse("il cliente ha scelto un altro canale", Fermo.answerMine(asked = 5, last = 5, chosen = 2, now = 3, state = Fermo.ASKING))
+        for (st in listOf(Fermo.NONE, Fermo.YES, Fermo.NO, Fermo.MAYBE)) assertFalse("non si aspetta più niente: $st", Fermo.answerMine(5, 5, 2, 2, st))
+    }
+
     @Test fun lasciandoLAltroFormatoLAppuntoSiScriveSeSiSaQualcosa() {
         assertTrue("il TS aveva mostrato la sua immagine: subito", Fermo.noteNow(homeSeen = true, otherSeen = true)); assertTrue(Fermo.noteNow(true, false))
         assertTrue("nessuno dei due ha mostrato niente: che l'altro non è servito è vero comunque", Fermo.noteNow(false, false))
@@ -369,12 +392,21 @@ class FermoTest {
         assertTrue(check.contains("Fermo.again(fermoHits > 0 || fermoRestUntil != 0L, modeShown, start, fermoTry == Fermo.SAME || fermoAway)"))
         assertTrue(check.contains("if (fermoAway) when (fermoFmt.note(now, fermoMoveSec, modeStartMs(), fermoNoted.isNotEmpty())) {"))
         assertTrue(check.contains("FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == \"hls\", proven = false))")); assertTrue(check.contains("FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = \"\" }"))
-        assertTrue(check.contains("val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = diaWait) else { fermoFmt.rest(); FermoFmt.STAY }"))
+        assertTrue(check.contains("val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = changing) else { fermoFmt.rest(); FermoFmt.STAY }"))
+        // (ritocchi) mentre il canale nuovo si prepara: niente domanda, niente cambio, niente riapertura per il canale di prima
+        assertTrue(check.contains("val changing = Fermo.changing(diaWait, fermoGone)")); assertTrue(check.contains("if (Fermo.askNow(fresh, modeFrozen, changing)) fermoAsk()"))
+        assertTrue(check.contains("fermoEarly = Fermo.earlyNow(fresh, modeFrozen, fermoAnswer, changing)")); assertTrue(check.contains("else if (!Fermo.resting(now, fermoRestUntil) && !changing) {"))
+        assertTrue("ogni domanda con il suo numero", body("fermoAsk").contains("val my = tuneSeq; val asked = ++fermoAskN")); assertTrue(body("fermoAsk").contains("if (Fermo.answerMine(asked, fermoAskN, my, tuneSeq, fermoAnswer)) {"))
+        assertTrue("canale scelto: le risposte ancora in viaggio non valgono più", body("fermoOpen").contains("fermoAnswer = Fermo.NONE; fermoAskN++;"))
+        val tune = body("tune")
+        assertTrue(tune.contains("if (!variant && !retry) { diaWait = lent == null; fermoGone = false }"))
+        assertEquals("le due uscite con la scritta: tolto dall'elenco, per adulti", 2, tune.split("if (my == tuneSeq && !isFinishing) { fermoGone = true; hideSpin(); showMsg(\"Canale non più disponibile").size - 1)
+        assertTrue("con la VPN obbligatoria spenta il canale di prima non si riapre", tune.contains("if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG);")); assertEquals(2, tune.split("fermoGone = true").size - 1)
         assertTrue(check.contains("stop != FermoFmt.STAY -> {")); assertTrue(check.contains("Fermo.stopWhy(fermoFmt.stopFrozen, fermoFmt.stopSec, hops = stop == FermoFmt.HOP)"))
         assertTrue("il video dell'indirizzo di partenza si tiene a mente", check.contains("if (fermoOpenIdx == fermoStartIdx) p.videoFormat?.let { fermoVidH = it.height; fermoVidMime = it.sampleMimeType }"))
         assertTrue(body("fermoSoftOk").contains("Fermo.softOk(f?.height ?: fermoVidH, f?.sampleMimeType ?: fermoVidMime, Line.device())"))
         val fail = body("modeFail")
-        assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano", fail.contains("        if (fermo && diaWait) return\n"))
+        assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano", fail.contains("        if (fermo && Fermo.changing(diaWait, fermoGone)) return\n"))
         assertTrue(fail.contains("if (Fermo.stopNow(early, ladder, fermoMore()))")); assertTrue(fail.contains("fermoGo(cause, early = true)"))
         assertTrue("la domanda ha fatto chiudere un TS che intanto era partito: non lo si lascia", fail.contains("(cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES)"))
         assertTrue(fail.contains("val moved = fermoMoveSec >= FermoFmt.MOVE_SEC")); assertTrue("e non si chiede più per un giorno", fail.contains("if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite("))
