@@ -30,10 +30,23 @@ object Fermo {
     /**
      * Secondi di immagine ferma con l'audio che va prima di fare qualcosa. La prima volta i 10 di sempre: un canale che parte lontano dal suo
      * primo fotogramma intero, o che manda un'immagine ogni 6-10 secondi, non è fermo. [again] = in questo episodio si è già fermata:
-     * si fa prima. Restano 10 se il decoder butta fotogrammi ([dropping]: è vivo, in ritardo) o se il canale manda un'immagine ogni tanto
-     * ([slow]: radio con la copertina, [lean])
+     * si fa prima. Restano 10 se il decoder butta fotogrammi di continuo ([dropping]: è vivo, in ritardo) o se il canale manda un'immagine
+     * ogni tanto ([slow]: radio con la copertina, [lean])
      */
     fun sec(again: Boolean, dropping: Boolean, slow: Boolean = false): Int = if (again && !dropping && !slow) SEC else Modo.FREEZE_SEC
+    /**
+     * Il decoder «butta fotogrammi» solo se continua a farlo (28 dicembre, trovato sulla TV simulata). Prima bastava un fotogramma buttato dal
+     * primo secondo fermo in poi: l'app lo prendeva per un decoder vivo e in ritardo, e per tutta l'apertura niente domanda sull'HLS e niente
+     * cambio dopo [FIRST_SEC] secondi. Ma uno o due fotogrammi si perdono anche nel momento in cui l'immagine si ferma, e non dicono niente.
+     * Un decoder vivo e in ritardo ne butta a ogni secondo: qui si contano i secondi fermi in cui il contatore è cresciuto, e ne servono
+     * [DROP_SEC] diversi.
+     * [n] = i secondi contati fin qui; [frozen] = da quanti secondi l'immagine è ferma (0 = non lo è; 1 = si è appena fermata: si riparte da
+     * zero); [grew] = dall'ultimo controllo il contatore dei fotogrammi buttati è cresciuto
+     */
+    const val DROP_SEC = 2
+    fun dropSec(n: Int, frozen: Int, grew: Boolean): Int = if (frozen <= 0) 0 else (if (frozen == 1) 0 else n) + (if (grew) 1 else 0)
+    /** [sec] = secondi fermi in cui il decoder ha buttato fotogrammi ([dropSec]): è vivo e in ritardo? */
+    fun dropping(sec: Int): Boolean = sec >= DROP_SEC
     /**
      * Si fa prima ([SEC] secondi al posto di 10)? [hit] = in questo episodio l'immagine si è già fermata; [seen] = da quando il cliente ha scelto
      * il canale si è vista un'immagine: un canale mai visto può finire nel messaggio, e non deve arrivarci prima che nella 4.1.24, quindi ha

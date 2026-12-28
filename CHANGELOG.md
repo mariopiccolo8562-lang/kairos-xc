@@ -8,7 +8,7 @@ memoria creavano guai nuovi a ogni revisione. Tolta tutta: meno codice e meno ca
 `PlayerActivity.kt`; prove: `FermoTest`, `FermoFmtTest`). I ricordi della 4.1.26 si cancellano da soli al primo avvio. Tutto sotto la voce
 `x.fermo`: con `off` l'immagine ferma si tratta come nella 4.1.24. Dove c'è scritto «seconda revisione» è una correzione del 27 dicembre
 sera, dopo un altro controllo fatto da capo. Dove c'è scritto «28 dicembre» è un ritocco dopo il terzo controllo: due angoli del cambio
-canale chiusi nel codice, il resto sono frasi di queste novità dette giuste.
+canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il punto 14 viene dalla prova sulla TV simulata.
 
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
@@ -109,6 +109,28 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste.
       qui sopra restava fermo sotto la scritta). Con la VPN obbligatoria spenta no, apposta: lì il canale di prima non si riapre fuori
       dal tunnel, e fra 5 secondi l'app riprova il canale scelto. E mentre il canale nuovo si prepara l'app non chiede più al server
       l'HLS del canale di prima: una risposta lenta poteva passare per quella del canale nuovo, e portarlo su un HLS che non ha.
+14. **Un fotogramma perso mentre l'immagine si ferma non toglie più il cambio a 4 secondi** (28 dicembre, trovato sulla TV simulata).
+    Se il decoder butta fotogrammi l'app lo prende per «vivo e in ritardo» e gli lascia i 10 secondi di sempre, senza domanda e senza
+    cambio. Ma bastava un fotogramma solo, e uno o due si perdono anche nel momento in cui l'immagine si ferma. In quell'apertura niente
+    domanda: il TS aveva i suoi 10 secondi e all'HLS si arrivava dopo, con i rimedi. Sulla TV simulata è successo in 6 aperture su 265
+    di un canale con il TS fermo e l'HLS buono: l'immagine arrivava 6-7 secondi più tardi delle altre volte. Nessun messaggio, niente
+    di perso.
+    - Ora il decoder è «vivo e in ritardo» solo se butta fotogrammi **in almeno due secondi fermi diversi** (l'app guarda una volta al
+      secondo). Uno che lo è davvero ne butta a ogni secondo, e lo si sa prima della domanda.
+    - Nella simulazione, a cui per questa prova ho aggiunto il contatore dei fotogrammi buttati (TS fermo sulla prima immagine, HLS
+      buono che parte in 1,8 secondi, un fotogramma buttato nel primo secondo fermo): prima l'HLS si apriva a 11,8-13 secondi e
+      l'immagine arrivava a 13,7-14,9; ora a 5,8 e a 7,7, come senza quel fotogramma. Un decoder che ne butta 10 al secondo ha ancora
+      i suoi 10 secondi, senza domanda: uguale a prima.
+    - **Che cosa cambia insieme.** In quelle aperture torna il cambio a 4 secondi anche per un TS che sarebbe partito da solo, come in
+      tutte le altre aperture: è il prezzo scritto nei limiti qui sotto. Prima, per caso, lì aveva i suoi 10 secondi. Con un fotogramma
+      buttato a ogni immagine che si ferma (il caso peggiore), su 48.000 canali a caso con due aperture da cinque minuti: rispetto a
+      prima più di 10 secondi di immagine in più in 2.209 canali e in meno in 1.790, e di questi 1.322 sono canali con la prima
+      immagine ferma che sarebbero partiti da soli. Le righe sono le stesse, una per una, di quando non si butta nessun fotogramma.
+    - Limiti. Due fotogrammi persi a cavallo di due controlli contano come due secondi: lì resta come prima, 10 secondi e poi i rimedi.
+      Un decoder che ne butta uno ogni due o tre secondi, e non a ogni secondo, prima non riceveva mai la domanda: ora a volte sì, e
+      con uno ogni tre secondi a volte c'è anche il cambio a 4 secondi (dipende da dove cadono i controlli). E non so quanto spesso una
+      TV vera perde un fotogramma in quel momento, né se ne perde in più secondi: sulla TV simulata erano uno o due, in 6 aperture su
+      265.
 
 Al pannello arrivano le stesse righe di prima, compresa «risolto» con il rimedio che ha funzionato. In più, quando l'HLS messo dopo 4
 secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» oppure «(3 fermate in un minuto)».

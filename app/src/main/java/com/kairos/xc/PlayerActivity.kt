@@ -1359,6 +1359,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var modeD = 0
     private var frzQ0 = 0
     private var frzD0 = 0
+    /** in quanti dei secondi fermi in corso il decoder ha buttato fotogrammi ([Fermo.dropSec]) */
+    private var frzDrops = 0
     private var fermoFrames = 0
     /** secondi con il video riconosciuto e i dati che arrivano ma senza immagine, con la lettura semplice in prova ([Fermo.blindSec]); byte
      *  arrivati al lettore all'ultimo controllo ([FilmMeter]) */
@@ -1404,6 +1406,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val q = c?.queuedInputBufferCount ?: 0
         val dr = c?.droppedBufferCount ?: 0
         if (fermoN0 < 0) fermoN0 = if (loan != null) n else 0 // il lettore dell'anteprima ha già mostrato i suoi fotogrammi
+        // (28 dicembre) in quanti secondi fermi il decoder ha buttato fotogrammi ([Fermo.dropSec]); si conta prima di segnare [modeD]
+        frzDrops = Fermo.dropSec(frzDrops, modeFrozen, dr > modeD)
         if (modeFrozen == 1) { frzQ0 = modeQ; frzD0 = modeD }
         modeQ = q; modeD = dr
         if (radio && p.isPlaying) modeShown = true
@@ -1428,7 +1432,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // La riapertura di controllo si giudica ancora con i 10 finché è ai primi fotogrammi: un canale che parte lontano dal suo primo
         // fotogramma intero resta fermo anche 7-9 secondi a ogni apertura, e non è fermo
         val start = Fermo.atStart((n - fermoN0).coerceAtLeast(0))
-        val dropping = dr > frzD0
+        // (28 dicembre) il decoder è vivo e in ritardo solo se butta fotogrammi di continuo ([Fermo.dropping]): uno perso mentre l'immagine si
+        // ferma non conta più. Prima bastava quello ([dr] sopra [frzD0]) per dare al canale i 10 secondi, senza domanda e senza cambio
+        val dropping = Fermo.dropping(frzDrops)
         // 4.1.27: fotogrammi al secondo non noti e un'immagine ogni tanto = radio con la copertina, non un'immagine ferma: sempre 10 secondi
         val slow = fermo && fps <= 0f && (Fermo.slow(fermoTicks) || fermoLean(p, now, arrived, Fermo.few(q - frzQ0)))
         // 4.1.27 (il titolare, 22 dicembre: «10 secondi sono tanti, il cliente cambia prima»): canale appena aperto, con la prima immagine che si
