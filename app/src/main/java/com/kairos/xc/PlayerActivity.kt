@@ -1724,7 +1724,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 fermoAnswer = a
                 // «no», o «non si sa» (linea occupata dal TS): scritto subito, per un giorno non si richiede. Certi server per rispondere
                 // chiudono il TS, e chi guarda mezzo minuto e cambia rifaceva la domanda, e perdeva il TS, a ogni apertura
-                if (a != Fermo.YES) fermoWrite(Fermo.note(hls = true, proven = false))
+                // (passo 3) il «no» ha il suo appunto ([Fermo.asked]): per il lettore vale come l'altro, ma alle aperture dopo i blocchi si
+                // contano subito, come nella 4.1.24. Prima chi ripassava per pochi secondi li lasciava tutti «a metà mentre l'app passava
+                // all'HLS», un HLS che il server aveva già detto di non avere
+                if (a != Fermo.YES) fermoWrite(Fermo.asked(a))
             }
         } }
     }
@@ -2846,7 +2849,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (fmt.isNotEmpty()) o.put("fmt", fmt)
         if (live) o.put("var", variantLabel())
         if (waitMs >= 0) o.put("wait", waitMs) // attesa prima dell'avvio (VPN, limite visioni), prima invisibile al pannello
-        o.put("stallsOwn", vis[1]).put("stallsLeft", vis[2]) // sempre presenti; 0 con «x.fermo» spenta
+        // (passo 3) i due numeri nuovi partono solo dove «l'app lo dice» è acceso ([Visti.wire]): con «x.fermo» spenta, senza profilo e nei
+        // film il battito è quello della 4.1.24 campo per campo
+        if (Visti.wire(fermo, vis[1], vis[2])) o.put("stallsOwn", vis[1]).put("stallsLeft", vis[2])
         return o
     }
 
@@ -2930,10 +2935,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         vero = live && Vero.now()
         fermo = live && mode != Modo.OFF && Fermo.now() // 4.1.26: i rimedi per l'immagine ferma, solo con un profilo ([Fermo])
         diario.longTries = if (vero) Modo.TRIES else 0 // con «x.vero» l'attesa lunga di un canale che alla fine parte resta nel diario
-        if (!variant) { modeFails = 0; modeMine = 0; modeDry = 0; modePlayed = false; modeShown = false; modeGood = 0; modeWait = false; modeDowns = 0; modeEps.clear(); refuseN = 0 }
         // diario dei blocchi: si chiude quello del canale lasciato e se ne apre uno nuovo; un'altra versione dello stesso canale continua
         // «l'app lo dice»: il blocco tenuto da parte si giudica adesso ([diaLeave]); un'altra versione dello stesso canale lo rende vero
+        // (passo 3) e si giudica PRIMA di azzerare i conti del canale lasciato: «è già andato bene per 10 secondi» ([modePlayed]) è suo. Azzerato
+        // prima, un blocco lasciato sotto i 3 secondi prendeva la coda «cliente andato via» anche su un canale che andava da un pezzo, dove
+        // il passaggio all'HLS non era la prossima cosa
         if (variant) { diario.reopened(""); visti.variant() } else if (!retry) { diaLeave("cambiato canale"); diario.open(mono()) }
+        if (!variant) { modeFails = 0; modeMine = 0; modeDry = 0; modePlayed = false; modeShown = false; modeGood = 0; modeWait = false; modeDowns = 0; modeEps.clear(); refuseN = 0 }
         simple = live && mode == Modo.OFF && Remote.simple() // 16 dicembre 2026: la modalità semplice vale solo per la TV in diretta (film neri con «Migliora»)
         sameTries = 0
         App.main.removeCallbacks(retryR)

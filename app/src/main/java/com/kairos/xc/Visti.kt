@@ -13,7 +13,7 @@ package com.kairos.xc
  * Un blocco che il cliente ha visto davvero non si nasconde mai: nel dubbio è vero, e al massimo dopo [HOLD_MAX_MS] lo diventa da solo.
  * La riga del diario di un blocco curato o lasciato lo dice in coda al motivo ([TAIL_OK], [TAIL_GONE]): il pannello legge quella.
  *
- * Con «x.fermo» spenta, o senza profilo, non si tiene mai niente: tutto come nella 4.1.24, più i due numeri nuovi a zero.
+ * Con «x.fermo» spenta, o senza profilo, non si tiene mai niente: tutto come nella 4.1.24, e i due numeri nuovi nel battito non ci sono ([wire]).
  * Un oggetto per schermata (una schermata nuova riparte da zero, come sempre); la «terza volta di fila» ([Fila]) vale per tutta l'app.
  * Logica pura, senza Android: il tempo lo dà chi chiama, sempre l'orologio che non torna indietro (VistiTest, dai vettori del protocollo).
  */
@@ -34,10 +34,19 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
          * Il primo rimedio che l'app farebbe adesso è il suo passaggio all'HLS? [home] = il lettore è sull'indirizzo di partenza, che è un TS
          * ([ts]) e ha anche l'HLS ([otherHls]); su questo canale scelto non si è ancora provato niente ([hits], [restUntil], [left] a zero) e
          * l'immagine non è mai andata bene per 10 secondi ([played]); l'apertura è ai primi fotogrammi ([frames], contati come [Fermo.first]:
-         * anche quelli dell'anteprima); il server non ha detto che l'HLS non c'è ([answer]) e l'appunto non dice che lì non serve ([note])
+         * anche quelli dell'anteprima); il server non ha detto che l'HLS non c'è, né adesso ([answer]) né a un'apertura di prima (passo 3:
+         * [FermoMemo.denied]), e l'appunto non dice che lì non serve ([note])
          */
         fun state(home: Boolean, ts: Boolean, otherHls: Boolean, hits: Int, restUntil: Long, left: Int, played: Boolean, frames: Int, answer: Int, note: String): Boolean =
-            home && ts && otherHls && hits == 0 && restUntil == 0L && left == 0 && !played && Fermo.atStart(frames) && answer != Fermo.NO && !FermoMemo.useless(note, true)
+            home && ts && otherHls && hits == 0 && restUntil == 0L && left == 0 && !played && Fermo.atStart(frames) && answer != Fermo.NO &&
+                !FermoMemo.useless(note, true) && !FermoMemo.denied(note, true)
+
+        /**
+         * (passo 3) I due numeri nuovi vanno nel battito? Solo dove queste regole sono accese per il canale scelto ([on]: «x.fermo» con un
+         * profilo, in diretta), o finché non sono a zero. Con «x.fermo» spenta, senza profilo e nei film restano fuori: lì il battito è
+         * quello della 4.1.24, campo per campo
+         */
+        fun wire(on: Boolean, own: Int, left: Int): Boolean = on || own > 0 || left > 0
 
         /**
          * Il passaggio all'altro formato che si sta per fare è «il tentativo dell'app»? Sì se è il PRIMO rimedio del canale scelto: dopo pochi
@@ -87,8 +96,6 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
     private var lastSec = 0
     private var lastShown = false
     private var lastFrames = 0
-    /** il blocco in corso è già stato visto (tenuto o contato) */
-    private var blockSeen = false
     /** attesa appena contata dal guaio in corso (0 = nessuna): se da quel guaio parte il tentativo dell'app, si mette da parte anche lei */
     private var lastWait = 0L
     /** canale scelto, per la «terza volta di fila» ([Fila]) */
@@ -131,7 +138,7 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
     /** il canale si apre da capo (canale scelto, OK dopo «non risponde», altra versione): quello che è ancora in sospeso si conta come sempre */
     fun opened() {
         if (heldAt != 0L) release() else flush()
-        ownAt = 0L; good = 0; lastFrozen = false; lastSec = 0; lastShown = false; lastFrames = 0; lastWait = 0L; blockSeen = false
+        ownAt = 0L; good = 0; lastFrozen = false; lastSec = 0; lastShown = false; lastFrames = 0; lastWait = 0L
     }
 
     /**
@@ -144,10 +151,12 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
      * l'ha perso (la TV dormiva), se il passaggio all'HLS non è più la prossima cosa, o se sono passati [HOLD_MAX_MS]
      */
     fun tick(d: Diario, now: Long, on: Boolean, moving: Boolean, how: String, hold: Boolean, frozen: Boolean, state: Boolean, sec: Int, shown: Boolean, frames: Int, panel: Boolean, lateMs: Long): Step {
+        // (passo 3) «il blocco in corso era già stato visto?» lo sa il diario ([Diario.seen]), e si chiede prima che lo chiuda
+        val was = d.seen
         val ep = d.tick(now, on, moving, how)
-        val row = if (ep != null) ended(now, ep.kind, ep.end, state, panel, lateMs) else null
+        val row = if (ep != null) ended(now, ep.kind, ep.end, state, panel, lateMs, was) else null
         val seen = d.justSeen(now)
-        if (seen) { blockSeen = true; if (hold && (ownAt != 0L || (frozen && state))) heldAt = now else real.add(now) }
+        if (seen) { if (hold && (ownAt != 0L || (frozen && state))) heldAt = now else real.add(now) }
         if (heldAt != 0L && (!d.open || (ownAt == 0L && !(frozen && state)) || now - heldAt >= HOLD_MAX_MS)) release()
         // il tentativo dell'app ha rimesso in moto l'immagine senza che ci fosse un blocco: finisce qui, e le sue attese non contano
         if (ownAt != 0L) { good = if (moving) good + 1 else 0; if (good >= Diario.BACK && heldAt == 0L) { aside.clear(); ownAt = 0L } }
@@ -157,17 +166,19 @@ class Visti(private val hour: MutableList<Long>, private val fila: Fila = Fila.a
 
     /** il cliente va via ([how]: «cambiato canale», «uscito»), l'app si arrende («non disponibile») o passa a VLC: come [Diario.leave] */
     fun leave(d: Diario, now: Long, how: String, state: Boolean, panel: Boolean, lateMs: Long): Step {
+        val was = d.seen
         val ep = d.leave(now, how)
-        if (ep != null) return Step(ep, ended(now, ep.kind, ep.end, state, panel, lateMs), false)
+        if (ep != null) return Step(ep, ended(now, ep.kind, ep.end, state, panel, lateMs, was), false)
         // nessun blocco dal diario: se ne teneva uno l'ha perso, ed è vero. Senza blocco le attese da parte non contano se è il cliente che va via
         if (heldAt != 0L) release() else if (away(how)) aside.clear() else flush()
-        ownAt = 0L; blockSeen = false
+        ownAt = 0L
         return Step(null, null, false)
     }
 
-    /** il diario ha chiuso un blocco: com'è finito per i conti, e la riga con la coda se serve */
-    private fun ended(now: Long, kind: String, end: String, state: Boolean, panel: Boolean, lateMs: Long): Row? {
-        val was = blockSeen; blockSeen = false
+    /** il diario ha chiuso un blocco: com'è finito per i conti, e la riga con la coda se serve. [was] = quel blocco era già stato visto (tenuto
+     *  o contato): un blocco già contato fra i veri non prende mai la coda, e le attese messe da parte dopo contano, anche se nel frattempo
+     *  l'app ha cambiato versione del canale */
+    private fun ended(now: Long, kind: String, end: String, state: Boolean, panel: Boolean, lateMs: Long, was: Boolean): Row? {
         val running = ownAt != 0L
         // un canale che non era ancora partito non è un blocco: la riga è quella di sempre
         if (kind == Diario.START) { if (running) { if (end == "ripartito" || away(end)) aside.clear() else flush(); ownAt = 0L }; return null }

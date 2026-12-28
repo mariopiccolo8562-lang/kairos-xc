@@ -8,7 +8,8 @@ memoria creavano guai nuovi a ogni revisione. Tolta tutta: meno codice e meno ca
 `PlayerActivity.kt`; prove: `FermoTest`, `FermoFmtTest`). I ricordi della 4.1.26 si cancellano da soli al primo avvio. Tutto sotto la voce
 `x.fermo`: con `off` l'immagine ferma si tratta come nella 4.1.24. Dove c'è scritto «seconda revisione» è una correzione del 27 dicembre
 sera, dopo un altro controllo fatto da capo. Dove c'è scritto «28 dicembre» è un ritocco dopo il terzo controllo: due angoli del cambio
-canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il punto 14 viene dalla prova sulla TV simulata.
+canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il punto 14 viene dalla prova sulla TV simulata. Dove c'è
+scritto «28 dicembre sera» è una correzione fatta dopo il quarto controllo e dopo la prova sulla TV simulata del punto 15.
 
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
@@ -69,7 +70,8 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
    - quando l'HLS si lascia. Un caso solo aspetta ancora (seconda revisione): se il TS non ha mai mostrato niente e l'HLS sì, l'appunto
      si scrive quando poi il canale va senza l'HLS. Scritto subito, la volta dopo faceva aspettare di più prima di arrivare all'unico
      formato che ogni tanto funziona;
-   - quando il server alla domanda risponde «no» oppure «occupato»;
+   - quando il server alla domanda risponde «no» oppure «occupato». Dal 28 dicembre sera il «no» ha un nome suo sul disco
+     (`deny-hls`), che vale un giorno come l'altro e per il lettore è la stessa cosa; serve solo ai conti del punto 15;
    - quattro secondi dopo il cambio, se l'HLS non si muove ancora (seconda revisione). Si toglie se l'HLS si muove entro 7 secondi dal
      cambio; se no resta: anche se poi parte, a un canale che sarebbe partito da solo il cambio non ha fatto guadagnare niente. Prima si
      scriveva solo a 7 secondi, e chi guarda un canale per 9-11 secondi se ne andava prima e rifaceva lo stesso cambio a ogni apertura.
@@ -145,8 +147,10 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
       265.
     - **Due correzioni per questi limiti provate il 28 dicembre e tolte**, perché spostavano il danno su altri canali. (1) «Vivo e in
       ritardo» solo finché continua: non più se da due controlli non butta altri fotogrammi. Nei 4.316 casi del revisore sistema i due
-      fotogrammi a cavallo di un controllo (456 righe su 1.056: la prima immagine in media a 8,7 secondi al posto di 10,9; nessuna
-      apertura peggiore). Ma con due fotogrammi buttati a ogni immagine che si ferma, a un secondo l'uno dall'altro (il caso peggiore),
+      fotogrammi a cavallo di un controllo: cambiano 456 righe su 1.056, e in quelle 456 la prima immagine arriva in media a 9,6 secondi
+      al posto di 14,6 (facendo la media su tutte le 1.056 righe, 8,7 al posto di 10,9; detto giusto il 28 dicembre sera, prima le due
+      medie sembravano delle 456). Nessuna apertura peggiore. Ma con due fotogrammi buttati a ogni immagine che si ferma, a un
+      secondo l'uno dall'altro (il caso peggiore),
       su 275.880 canali la prima immagine arriva più di 3 secondi prima in 23.757 aperture e più di 3 secondi dopo in 9.255: sono i TS
       che sarebbero partiti da soli e che lì, per caso, avevano i loro 10 secondi. Con un fotogramma solo non cambia niente. (2) Una
       raffica di 10 o più fotogrammi in un secondo vale «vivo e in ritardo» per tutta la fermata. Rimette a 6,0 secondi il TS che parte
@@ -163,8 +167,9 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
       curato), **curato dall'HLS dell'app** (`stallsOwn`, nuovo), **lasciato a metà** (`stallsLeft`, nuovo: il cliente ha cambiato
       canale mentre l'app passava all'HLS; non si sa se bastava, non è né un guaio né una cura).
     - **Nel dubbio il blocco è vero.** Lo è se l'app lascia il suo HLS; se l'immagine riparte da sola o si mette a caricare prima del
-      cambio; se il server dice che l'HLS non c'è; se il cliente va via quando l'HLS dell'app ha già avuto 7 secondi senza mostrare
-      niente; alla terza volta di fila che il cliente lascia a metà lo stesso canale (in FHD, HD o SD è lo stesso canale); se l'app
+      cambio; se il server dice che l'HLS non c'è, adesso o a un'apertura di prima (per un giorno); se il cliente va via quando l'HLS
+      dell'app ha già avuto 7 secondi senza mostrare niente; alla terza volta di fila che il cliente lascia a metà lo stesso canale
+      (in FHD, HD o SD è lo stesso canale); se l'app
       cambia versione, scrive «Canale non disponibile» o passa a VLC; se la TV dormiva; e in ogni caso dopo 30 secondi. Un blocco vero
       arriva quindi al pannello al massimo 30 secondi più tardi di prima, con il momento in cui è stato visto. Una rotellina ai primi
       fotogrammi non si tiene mai: lì l'app non cambia formato, e si conta dopo 3 secondi come sempre.
@@ -175,12 +180,40 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
       scrive «… · poi: HLS dell'app lasciato: …», una volta per canale scelto (di nuovo solo se intanto l'HLS era risultato
       «risolto»): è l'unico «no» che l'app dà sul suo HLS. Dopo il cambio a 4 secondi prende il posto della riga «riaperto lo stesso
       canale» di prima; dopo un gradino dei rimedi è una riga in più. Le altre righe sono quelle di prima.
-    - **Con `x.fermo` spenta, senza profilo, nei film e con VLC non si tiene mai niente**: i conti sono quelli della 4.1.24. Nel
-      battito del lettore a schermo intero ci sono in più i due numeri nuovi, a zero (lo chiede il protocollo; il pannello di oggi
-      non li legge). VLC e l'anteprima non cambiano.
+    - **Con `x.fermo` spenta, senza profilo, nei film e con VLC non si tiene mai niente**: i conti sono quelli della 4.1.24, e anche
+      il battito, campo per campo: i due numeri nuovi lì non ci sono (28 dicembre sera; prima c'erano, a zero, e la TV simulata l'ha
+      segnato). Ci sono, anche a zero, solo dove queste regole sono accese: in diretta, con un profilo e `x.fermo` accesa. VLC e
+      l'anteprima non cambiano.
+    - **Corretto il 28 dicembre sera**, dopo il quarto controllo e la prova sulla TV simulata. Nessuna di queste correzioni cambia
+      quello che il lettore fa a video: cambiano solo conti, righe e battito. Nella simulazione del lettore le 1.375.192 righe sono
+      quelle di prima, una per una (in 12.920 cambia solo il nome dell'appunto del «no»); con `x.fermo` spenta 605.560 righe uguali
+      a quelle della 4.1.24.
+      - *Un blocco già contato fra i veri prendeva la coda «cliente andato via»* se l'app cambiava versione dello stesso canale (per
+        esempio scende da sola a quella più leggera al secondo blocco in 5 minuti) e poi il cliente cambiava canale con la versione
+        nuova ancora ferma. Il pannello lo avrebbe letto come «il cliente ha cambiato canale mentre l'app passava all'HLS». Le regole
+        tenevano una copia loro di «questo blocco è già stato visto», che al cambio di versione si azzerava; ora lo chiedono al
+        diario, che lo sa. Nelle 12.000 storie a caso del revisore: prima 21 righe sbagliate e 2 battiti con un'attesa in meno, ora
+        nessuna. Sistema anche il caso contrario (dopo il sonno della TV la copia restava vecchia: una riga su 12.000 senza la coda).
+      - *Cambio canale su un canale che andava da un pezzo*: un blocco lasciato fra 3 e 4 secondi prendeva la coda anche lì, dove il
+        passaggio all'HLS non era la prossima cosa. Nel cambio canale i conti del canale lasciato si azzeravano prima di giudicarlo;
+        ora prima lo si giudica. 6 righe su 12.000 storie, nessun numero si muoveva.
+      - *HLS che manca*: dove il server alla domanda aveva detto «no», alle aperture dopo (per un giorno la domanda non si rifà) chi
+        ripassava per pochi secondi lasciava ogni volta un blocco «a metà mentre l'app passava all'HLS», mai un blocco visto: con la
+        4.1.24 era visto ogni volta. Ora il «no» lascia un appunto suo e lì i blocchi si contano dopo 3 secondi, come nella 4.1.24.
+        Caso fisso (TS fermo, HLS 404, quattro passaggi da 7 secondi con un altro canale in mezzo): prima 1 visto e 3 a metà, ora 4
+        visti, come con `x.fermo` spenta. Il lettore fa le stesse cose di prima, riga per riga. **Il prezzo**: se quel «no» era
+        sbagliato (server lento a rispondere, errore passeggero) e più tardi l'HLS cura, quel blocco conta come visto e non come
+        curato, finché l'HLS non va per dieci secondi e l'appunto si toglie. Nelle 12.000 storie a caso, dove il «no» è tirato a
+        sorte anche su canali con l'HLS buono, 238 blocchi passano da «a metà» a visti e 132 da curati a visti, su 52.147.
+      - *Il battito con `x.fermo` spenta*: scritto qui sopra.
+      - *Sei regole che nessuna prova prendeva*: ora ognuna ha la sua (attese quando il cliente va via senza blocco o con un blocco
+        già vero, tentativo finito bene solo dopo due secondi buoni di fila, l'ora esatta, la rotellina contata subito che non tocca
+        la «terza volta di fila», e il blocco ripartito da solo senza tentativo). Tutte le 59 modifiche fatte apposta al codice
+        (le 44 del revisore e 15 sulle correzioni di oggi) fanno fallire almeno una prova con il suo nome.
     - **Prove.** I 25 casi scritti insieme a chi fa il pannello stanno nel progetto (`vettori-blocchi.json`): 24 si rifanno uno per
       uno con una TV finta (il diario vero, le regole vere, il mondo e le scelte del lettore presi dal caso) e passano tutti; il
-      venticinquesimo riguarda VLC e controlla che non sia stato toccato. Il battito più lungo che l'app può mandare, con tutti i
+      venticinquesimo riguarda VLC e controlla che non sia stato toccato. Il caso con `x.fermo` spenta vuole i due numeri a zero:
+      le regole li danno a zero, e nel battito non partono. Il battito più lungo che l'app può mandare, con tutti i
       campi e ogni valore alla lunghezza massima, misura 2.112 byte (2.077 senza i due numeri nuovi); il pannello ne accetta 4.096.
       Dove il codice non mette un limite ho preso lunghezze larghe: 120 caratteri per il titolo del programma, 80 per il canale.
     - **Limiti.** Mai provato su una TV vera. Qui girano le regole (`Visti.kt`) e una prova che guarda che nel lettore ci siano le righe
@@ -188,6 +221,15 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
       (il cliente torna all'elenco dopo 13-30 secondi su un canale fermo) non arriva a nessun battito: la sua riga parte lo stesso, e
       i conti del titolare lo vedono da lì. Se l'app viene chiusa di forza durante il rimedio quel blocco non si conta. I 7 secondi e
       la «terza volta di fila» sono scelte del protocollo, non misure.
+    - **La pausa durante il passaggio all'HLS** (limite del protocollo, scritto il 28 dicembre sera; il codice fa quello che c'è
+      scritto). Se il cliente mette in pausa mentre l'app sta passando all'HLS, per i conti è «andato via»: il blocco è lasciato a
+      metà e il tentativo dell'app finisce lì. Tolta la pausa, il resto della stessa fermata è un blocco nuovo, contato visto dopo 3
+      secondi anche se poi l'HLS dell'app rimette in moto l'immagine (la 4.1.24 ne avrebbe contati due visti). Nelle 12.000 storie a
+      caso, dove le pause sono molte più che nella realtà: 335 pause così, dopo le quali 162 blocchi contati visti, e di questi 19
+      ripartiti con l'HLS dell'app. Farlo durare oltre la pausa è una scelta di chi scrive il protocollo: non l'ho provata.
+    - **Un secondo che il conto del lettore salta** (visto nelle storie a caso, c'era già): dopo la riga «il canale continua a
+      fermarsi», quando il lettore non viene riaperto, per un controllo l'immagine ferma non risulta «ferma». Lì il passaggio all'HLS
+      non è mai la prossima cosa (il canale sta riposando), quindi nessun conto cambia: 14 controlli su 12.000 storie.
 
 Al pannello arrivano le righe di prima, compresa «risolto» con il rimedio che ha funzionato, più le code e la riga del punto 15. In più,
 quando l'HLS messo dopo 4 secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» oppure «(3 fermate in un minuto)».

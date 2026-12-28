@@ -198,6 +198,14 @@ object Fermo {
     /** l'altro formato (HLS se [hls]) è stato provato e non è servito: come si scrive ([FermoMemo]). Senza una prova ([proven]) vale un giorno */
     fun note(hls: Boolean, proven: Boolean): String = (if (proven) "no-" else "busy-") + (if (hls) "hls" else "ts")
     /**
+     * (passo 3) L'appunto che lascia la domanda «c'è l'HLS?» quando la risposta non è un sì. «Non si sa» (linea occupata dal TS) è l'appunto
+     * di sempre, senza prova. Il «no» ha un nome suo, [DENIED], e vale anche lui un giorno. Per il lettore è lo stesso appunto
+     * ([FermoMemo.calm]: niente domanda e niente cambio dopo pochi secondi, e nei rimedi l'HLS resta al suo posto). Lo legge solo
+     * [Visti.state]: dove il server ha già detto che l'HLS non c'è, il passaggio all'HLS non è una cura in arrivo e i blocchi si contano subito
+     */
+    const val DENIED = "deny-hls"
+    fun asked(answer: Int): String = if (answer == NO) DENIED else note(hls = true, proven = false)
+    /**
      * L'altro formato si lascia: l'appunto «qui non serve» si scrive subito? Sì se in questo canale scelto l'indirizzo di partenza ha mostrato
      * la sua prima immagine ([homeSeen]): c'è qualcosa a cui tornare. Sì anche se l'altro formato non ha mostrato niente ([otherSeen] falso):
      * che non è servito è vero comunque. No se quello di partenza non ha mai mostrato niente e l'altro sì: è l'unico che ogni tanto funziona, e
