@@ -6,8 +6,9 @@ import android.content.Intent
 /**
  * «Area riservata» (4.1.13, 18 dicembre 2026): canali, film e serie per adulti stanno SOLO qui. Nel resto dell'app non esistono
  * (elenchi, «Tutti», ricerca, recenti, preferiti, numero del canale, Home, eventi): lo garantisce Db, che di serie li esclude.
- * - Si apre da Impostazioni con il PIN (0000 la prima volta, e va cambiato subito); il PIN si rimette per OGNI canale, film o episodio.
- * - Si richiude uscendo dall'area e quando l'app va in sfondo.
+ * - Si apre da Impostazioni con il PIN (0000 la prima volta, e va cambiato subito); dentro non si chiede più (4.1.27, il titolare, 29 dicembre 2026:
+ *   «il pin sia inserito una sola volta per accedere all'area dedicata»; prima si rimetteva per ogni canale, film o episodio).
+ * - Si richiude uscendo dall'area e quando l'app va in sfondo: la volta dopo il PIN si rimette.
  * - Non lascia tracce: niente ultimi visti, continua a guardare, già visto, posizione, preferiti, parole cercate. Al pannello
  *   arriva solo «Area riservata», mai il titolo.
  * - Il titolare la spegne dal pannello (voce «x.area» = off): spariscono la voce e tutti i contenuti. Mai nel profilo bambini.
@@ -37,6 +38,9 @@ object Area {
             }
         }
     }
+
+    /** si apre un titolo dell'area: con l'area già aperta parte subito, altrimenti (chiusa nel frattempo) serve il PIN */
+    fun play(a: Activity, title: String, onOk: () -> Unit) { if (!on()) return; if (open) onOk() else ask(a, title, onOk = onOk) }
 
     /** PIN nuovo, scritto due volte */
     fun choose(a: Activity, onDone: () -> Unit) {

@@ -73,13 +73,15 @@ goarea(); t=txt(); shot('pin'); print('   ',t); pin('1111'); ok('Area' not in cu
 goarea(); pin('0000'); t=txt(); shot('scegli'); ok(any('Scegli il tuo PIN' in x for x in t),'0000: obbliga a scegliere',t); ok(not leak(t),'prima del PIN nuovo non si vede niente',leak(t))
 pin('1234'); t=txt(); ok(any('Scegli il tuo PIN' in x for x in t),'1234 rifiutato',t); pin('4826'); pin('4826',5); t=txt(); shot('area'); print('   ',cur(),t); ok('Area' in cur(),'entra nell area'); ok(any('XXX Adulti' in x for x in t) and any('+18 Film' in x for x in t) and any('Serie XXX' in x for x in t),'categorie per adulti',t); ok(not any(x in ('Canale Uno HD','Azione Pura (2024)') for x in t),'niente di normale nell area')
 tap('XXX Adulti',3); t=txt(); shot('categoria'); ok(any('Rosso Adulti Uno' in x for x in t),'canali della categoria',t)
-tap('Rosso Adulti Uno',2.5); t=txt(); shot('pin-canale'); ok(any('PIN di 4' in x for x in t),'PIN chiesto per il canale',t); ok('APRE 3' not in open('srv.log').read(),'prima del PIN non si apre'); pin('4826',9); print('   ',cur()); shot('canale'); ok('APRE 3' in open('srv.log').read(),'col PIN il canale si apre'); key('KEYCODE_DPAD_UP',4); ok('APRE 4' not in open('srv.log').read(),'le frecce non passano a un altro canale'); time.sleep(20); key('KEYCODE_BACK'); 
+tap('Rosso Adulti Uno',2.5); t=txt(); shot('pin-canale'); ok(not any('PIN di 4' in x for x in t),'dentro l area il canale parte senza PIN',t); time.sleep(8); print('   ',cur()); shot('canale'); ok('APRE 3' in open('srv.log').read(),'il canale si apre'); key('KEYCODE_DPAD_UP',4); ok('APRE 4' not in open('srv.log').read(),'le frecce non passano a un altro canale'); time.sleep(20); key('KEYCODE_BACK'); 
 if 'Player' in cur(): key('KEYCODE_BACK')
-tap('Rosso Adulti Due',2.5); t=txt(); ok(any('PIN di 4' in x for x in t),'PIN di nuovo per un altro canale',t); tap('Annulla',1.5); key('KEYCODE_BACK')
-tap('+18 Film',3); tap('Film Riservato Uno',4); t=txt(); shot('scheda'); print('   ',t); tap('Guarda',2.5); t=txt(); ok(any('PIN di 4' in x for x in t),'PIN per il film',t); pin('4826',24); shot('film'); ok('APRE 102' in open('srv.log').read(),'film aperto'); key('KEYCODE_BACK'); 
+tap('Rosso Adulti Due',2.5); t=txt(); ok(not any('PIN di 4' in x for x in t),'nessun PIN per un altro canale',t); time.sleep(8); ok('APRE 4' in open('srv.log').read(),'il secondo canale si apre'); key('KEYCODE_BACK')
+if 'Player' in cur(): key('KEYCODE_BACK')
+key('KEYCODE_BACK')
+tap('+18 Film',3); tap('Film Riservato Uno',4); t=txt(); shot('scheda'); print('   ',t); tap('Guarda',2.5); t=txt(); ok(not any('PIN di 4' in x for x in t),'nessun PIN per il film',t); time.sleep(24); shot('film'); ok('APRE 102' in open('srv.log').read(),'film aperto'); key('KEYCODE_BACK'); 
 if 'Player' in cur(): key('KEYCODE_BACK')
 t=txt(); ok('Guarda' in t,'film interrotto: nessun «Riprendi»',t); key('KEYCODE_BACK'); key('KEYCODE_BACK')
-tap('Serie XXX',3); tap('Serie Riservata',6); t=txt(); shot('serie-scheda'); print('   ',t); tap('1. Episodio 1',3); t=txt(); ok(any('PIN di 4' in x for x in t),'PIN per l episodio',t); pin('4826',10); ok('APRE 901' in open('srv.log').read(),'episodio aperto'); key('KEYCODE_BACK')
+tap('Serie XXX',3); tap('Serie Riservata',6); t=txt(); shot('serie-scheda'); print('   ',t); tap('1. Episodio 1',3); t=txt(); ok(not any('PIN di 4' in x for x in t),'nessun PIN per l episodio',t); time.sleep(10); ok('APRE 901' in open('srv.log').read(),'episodio aperto'); key('KEYCODE_BACK')
 if 'Player' in cur(): key('KEYCODE_BACK')
 key('KEYCODE_BACK'); key('KEYCODE_BACK'); print('   ',cur())
 tap('query',1); typ('infiltrato',3); t=txt(); shot('cerca-area'); ok(any('XXX Infiltrato' in x for x in t) and any('Brazzers Infiltrato' in x for x in t),'ricerca dell area',t); ok(not any('Canale' in x and 'CANALE' not in x for x in t),'la ricerca dell area trova solo adulti',t)

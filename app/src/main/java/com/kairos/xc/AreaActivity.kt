@@ -16,7 +16,7 @@ import androidx.recyclerview.widget.RecyclerView
 
 /** Schermata dell'«Area riservata» (vedi [Area]): categorie, titoli e una ricerca che cerca solo qui. Le parole non si salvano. */
 class AreaActivity : BaseActivity() {
-    /** riga dell'elenco: categoria (click = si apre), titolo (click = PIN) o comando */
+    /** riga dell'elenco: categoria (click = si apre), titolo (click = si apre) o comando */
     private class Line(val name: String, val sub: String, val tag: String, val img: String, val logo: Boolean, val click: () -> Unit)
 
     private lateinit var query: EditText
@@ -109,7 +109,7 @@ class AreaActivity : BaseActivity() {
                         Db.areaCats(pls).forEachIndexed { i, x ->
                             lines.add(Line(x.name, plural(x.kind, x.count), when (x.kind) { "live" -> "CANALI"; "vod" -> "FILM"; else -> "SERIE" }, "", false) { cat = x; catPos = i; load(focus = 0) })
                         }
-                        head = if (lines.isEmpty()) "Nella tua lista non ci sono contenuti per adulti" else "Il PIN si rimette per ogni canale, film o episodio"
+                        head = if (lines.isEmpty()) "Nella tua lista non ci sono contenuti per adulti" else "Uscendo da qui il PIN si rimette"
                         lines.add(Line("Cambia PIN", "Serve il PIN attuale", "", "", false) { Area.ask(this, "PIN attuale") { Area.choose(this) {} } })
                     }
                 }
@@ -133,12 +133,12 @@ class AreaActivity : BaseActivity() {
     private fun item(h: Db.Hit) = Line(h.name, h.sub, when (h.table) { "live" -> "CANALE"; "vod" -> "FILM"; else -> "SERIE" }, h.img, h.table == "live") { openHit(h) }
 
     private fun openHit(h: Db.Hit) {
-        if (h.table != "live") { // il PIN lo chiede la scheda, su «Guarda» o sull'episodio
+        if (h.table != "live") { // dalla scheda si apre con «Guarda» o con l'episodio
             open(DetailActivity::class.java) { putExtra("table", h.table); putExtra("id", h.id); putExtra("k", h.k); putExtra(Area.EXTRA, true) }
             return
         }
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
-        Area.ask(this, h.name) {
+        Area.play(this, h.name) {
             val target = if (Play.liveVlc()) VlcActivity::class.java else PlayerActivity::class.java
             startActivity(Intent(this, target).putExtra("kind", "live").putExtra("cat", Db.ALL).putExtra("rowId", h.id).putExtra("byTs", Play.liveByTs()).putExtra(Area.EXTRA, true))
         }
