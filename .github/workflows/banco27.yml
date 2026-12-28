@@ -122,7 +122,8 @@ jobs:
           echo "subjectAltName=DNS:download.example" > dl.ext; openssl x509 -req -in dl.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile dl.ext -out dl.crt 2>/dev/null; openssl x509 -in ca.crt -noout -subject_hash_old > ca.hash; cat ca.hash
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "emulator" "platform-tools" "$IMG" | tail -1
+          # lo scarico da Google a volte si interrompe («Premature EOF», giro 52393530996: la TV simulata non è nemmeno partita): si riprova
+          for k in 1 2 3 4; do sdkmanager "emulator" "platform-tools" "$IMG" > sdk.txt 2>&1 && [ -x "$ANDROID_HOME/emulator/emulator" ] && break; tail -3 sdk.txt; [ "$k" = 4 ] && exit 1; sleep $((k*20)); done; rm -f sdk.txt
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n tv -k "$IMG" -d pixel -c 512M -p "$ANDROID_AVD_HOME/tv.avd"; echo disk.dataPartition.size=4G >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
           nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &
@@ -167,7 +168,8 @@ jobs:
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 600 -c:v libx264 -preset ultrafast -g 25 -b:v 800k -maxrate 800k -bufsize 800k -pix_fmt yuv420p -c:a aac -movflags faststart lungo.mp4
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "emulator" "platform-tools" "system-images;android-30;google_apis;x86_64" | tail -1
+          # lo scarico da Google a volte si interrompe («Premature EOF», giro 52393530996: la TV simulata non è nemmeno partita): si riprova
+          for k in 1 2 3 4; do sdkmanager "emulator" "platform-tools" "system-images;android-30;google_apis;x86_64" > sdk.txt 2>&1 && [ -x "$ANDROID_HOME/emulator/emulator" ] && break; tail -3 sdk.txt; [ "$k" = 4 ] && exit 1; sleep $((k*20)); done; rm -f sdk.txt
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n tv -k "system-images;android-30;google_apis;x86_64" -d pixel -p "$ANDROID_AVD_HOME/tv.avd"
           (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &)

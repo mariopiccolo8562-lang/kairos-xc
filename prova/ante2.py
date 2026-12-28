@@ -30,6 +30,7 @@ def giro(nome,rc):
             a=nap(); f=log().count('\nCOLLEGATI'); t0=tocca(p); s=0; w=''; k=[]
             for i in range(9): k.append(int(simuove())); w=w if 'Player' in w else cur()
             o=[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,f'{n}.')]; print(f'   {nome} {c} {v}: schermo intero {w}, in movimento {k}, aperture nuove {o}, collegamenti {log().count(chr(10)+"COLLEGATI")-f}, aperti {aperti()}')
+            if sum(k)<9: print(f'   (foto: serve uno scarto sopra {MUOVE}; scarti {PROVE[-9:]})')
             ok('Player' in w,f'{nome} {c} {v}: schermo intero',w); ok(not o,f'{nome} {c} {v}: nessuna seconda apertura (l\'immagine nel riquadro si muoveva)',o); ok(sum(k)>=8,f'{nome} {c} {v}: l\'immagine non si ferma nel passaggio',k); ok(aperti()<=1,f'{nome} {c} {v}: un solo collegamento',aperti()); lista(); time.sleep(4)
             tap('Canale Vivo',4) if n!=50 else tap('Ante fermo',4) # si cambia riga: la volta dopo l'anteprima riparte da capo
     # riquadro FERMO (TS che non va mai): a schermo intero l'app deve arrivare da sola all'HLS. Stesso limite di prima, 20 secondi (allora

@@ -102,7 +102,14 @@ shot('blocco-nei-menu'); print('   nei menu dopo',round(time.time()-t0),'s:',cur
 time.sleep(8)
 if 'nstall' in cur(): key('KEYCODE_BACK',4)
 home(); time.sleep(3)
-if 'nstall' in cur(): key('KEYCODE_BACK',4)
+# (giro 52393530996, Android 9) su una macchina lenta la schermata di Android si apre dopo questi controlli, quando la prova sta già leggendo
+# i testi: il cliente non l'aveva ancora chiusa. Si aspetta che ci sia stata e la si chiude. L'attesa è la stessa di prima: deve restare la
+# schermata dell'obbligo con il suo tasto; se l'app riaprisse l'installazione da sola ogni volta, qui resterebbe rossa
+fin=time.time()+90
+while time.time()<fin:
+    if 'nstall' in cur(): key('KEYCODE_BACK',4); continue
+    if 'Installa ora' in txt() and 'nstall' not in cur(): break
+    time.sleep(2)
 t=txt(); shot('obbligo-resta'); print('   schermata dell\'obbligo:',cur(),t[:8]); ok(any(x in ('Aggiorna ora','Installa ora') for x in t),'chiusa l\'installazione resta la schermata dell\'obbligo con il suo tasto',(cur(),t[:10]))
 for q in ('Aggiorna ora','Installa ora'):
     if q in t: tap(q,3)

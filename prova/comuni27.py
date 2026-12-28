@@ -74,11 +74,14 @@ def foto(z=ZONA):
 def nero(a): return a is None or (max(a)-min(a)<12)
 def scarto(a,b): return 0 if a is None or b is None else diff(a,b)
 MUOVE=1.6
+PROVE=[] # che cosa hanno visto le ultime coppie di foto, solo per spiegare un rosso: scarto, «nera», «niente foto» (nessuna attesa cambia)
+def detto(a,b): return 'niente foto' if a is None or b is None else 'nera' if nero(b) else round(scarto(a,b),2)
 def simuove(z=ZONA): # una coppia di foto a 1,2 secondi
-    a=foto(z); time.sleep(1.2); b=foto(z); return not nero(b) and scarto(a,b)>MUOVE
+    a=foto(z); time.sleep(1.2); b=foto(z); PROVE.append(detto(a,b)); del PROVE[:-60]; return not nero(b) and scarto(a,b)>MUOVE
 def guarda(secondi,z=ZONA): # quante volte si muove in [secondi]: (sì, prove)
     t0=time.time(); s=k=0
     while time.time()-t0<secondi: s+=simuove(z); k+=1
+    if s<k: print(f'   (foto: {s} su {k} in movimento, serve uno scarto sopra {MUOVE}; scarti {PROVE[-k:]})')
     return s,k
 PASSO=0.5 # ogni quanti secondi si è riusciti a fotografare nell'ultima [partenza]: sulle macchine lente di GitHub può diventare di qualche secondo
 def conta(l): # [l] = foto (secondi, punti): da quando il video si muove e non smette più. None = non ancora
@@ -99,6 +102,7 @@ def partenza(t0,limite,z=ZONA): # secondi dal tocco [t0] al primo momento in cui
         # prima che si apra il lettore a schermo c'è la lista: il passaggio dalla lista al video non è un video che si muove
         if 'Player' in w or 'Live' in w and z!=ZONA: l.append((t,q))
         PASSO=round((time.time()-t0-l[0][0])/len(l),1) if l else 0.5; r=conta(l); time.sleep(0.1)
+    if r is None: print('   (foto: mai cinque secondi di seguito in movimento; secondi dal tocco e scarto con la foto di almeno un secondo dopo:',[(round(ta,1),detto(fa,next((fb for tb,fb in l[i+1:] if tb-ta>=1.0),None))) for i,(ta,fa) in enumerate(l)][-45:],')')
     return 999 if r is None else r
 # --- misura più robusta, per i gruppi del 28 dicembre (corte, lentidue). partenza() vuole che da un certo punto in poi TUTTE le coppie di foto
 # siano diverse: basta una foto non riuscita, o un attimo fermo, e l'inizio si sposta di secondi (visto nel giro 52203064952: 9,6 e 17,6
