@@ -60,6 +60,11 @@ class Diario {
      *  il diario ha perso il blocco che teneva da parte (la TV dormiva: [GAP_MS]) */
     val open: Boolean get() = started && from > 0L
 
+    /** 4.1.27 (passo 3): il blocco in corso è già stato «visto» ([justSeen])? [Visti] lo chiede qui, prima di [tick] e di [leave] che lo
+     *  chiudono, invece di tenerne una copia sua: la copia si perdeva quando l'app cambiava versione dello stesso canale (il blocco continua,
+     *  ma [Visti.opened] la azzerava) e restava vecchia dopo il sonno della TV (qui il blocco riparte da capo, [GAP_MS]) */
+    val seen: Boolean get() = started && from > 0L && told
+
     /** nuovo canale o contenuto scelto dal cliente. Prima va chiamato [leave] per quello che lascia */
     fun open(now: Long) { started = false; from = now; good = 0; last = now; kind = START; tries = 0; why = ""; told = false }
 

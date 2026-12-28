@@ -1333,6 +1333,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private val visti = Visti(stallsHour)
     /** in questo controllo [checkMode] ha contato un secondo di immagine ferma o nera con il lettore che va */
     private var frzTick = false
+    /** (passo 4) finiti i rimedi il canale è rimasto com'era, senza riaprirlo ([Fermo.restAsIs]): fotogrammi a video in quel momento
+     *  (-1 = non è successo adesso). Serve solo a [Visti.frozen], per il controllo subito dopo: lì il conto del lettore riparte da capo
+     *  e non vede che l'immagine è ancora ferma. Il lettore non lo legge mai: quello che fa a video non cambia */
+    private var frzHold = -1
     /** la riga «HLS dell'app lasciato» ([Visti.leftRow]) è già partita per questo canale scelto, e l'HLS non è più risultato «risolto»;
      *  [fermoLeave] ha appena deciso che va scritta adesso */
     private var fermoNoTold = false
@@ -1396,6 +1400,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** una volta al secondo: si guarda e basta; si riapre solo dopo un'attesa lunga */
     private fun checkMode() {
         frzTick = false
+        val hold = frzHold; frzHold = -1 // vale per un controllo solo, anche se si esce subito
         val p = player ?: return
         // 4.1.27: l'HLS messo dall'app sta ricevendo dati (anche in pausa): per il fornitore la linea è in uso ([Fermo.slotHold])
         if (fermoAway && fmt == "hls" && !modeWait && p.playbackState != Player.STATE_IDLE && FilmMeter.bytes.get() > fermoBytes0) FermoFmt.hlsAt = mono()
@@ -1418,7 +1423,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             if (fermoOpenIdx == fermoStartIdx) p.videoFormat?.let { fermoVidH = it.height; fermoVidMime = it.sampleMimeType }
         }
         modeFrozen = if (p.isPlaying && pos != modePos && n == modeN && !still && !radio) modeFrozen + 1 else 0
-        frzTick = modeFrozen > 0 // «l'app lo dice»: è il conto che porta al passaggio all'HLS ([Visti.tick])
+        // «l'app lo dice»: è il conto che porta al passaggio all'HLS ([Visti.tick]). (passo 4) Più il controllo subito dopo «il canale
+        // continua a fermarsi», quando il lettore non è stato riaperto: il conto lì riparte da capo, ma l'immagine è ancora ferma ([Visti.frozen])
+        frzTick = Visti.frozen(modeFrozen, hold, p.isPlaying, pos != modePos, n, still || radio)
         // 4.1.26, prove per la causa ([Fermo.proof]): dati dati al decoder e fotogrammi buttati, da quando l'immagine si è fermata
         val q = c?.queuedInputBufferCount ?: 0
         val dr = c?.droppedBufferCount ?: 0
@@ -1471,7 +1478,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // rifaceva lo stesso cambio a ogni apertura. Dopo 4 secondi dal cambio, se l'HLS non si muove ancora, l'appunto si scrive già
         // ([FermoFmt.unsure]); se poi si muove in tempo si toglie ([FermoFmt.prompt]); se non si muove resta ([FermoFmt.late]). Tutto in [FermoFmt.note]
         if (fermoAway) when (fermoFmt.note(now, fermoMoveSec, modeStartMs(), fermoNoted.isNotEmpty())) {
-            FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == "hls", proven = false))
+            FermoFmt.WRITE -> fermoWrite(Fermo.late(fmt == "hls")) // (passo 4) «oggi qui l'HLS dell'app non ce l'ha fatta»: un nome suo
             FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = "" }
         }
         // e se, già partito, si ferma per qualche secondo (rotellina o immagine ferma) si segna: alla terza volta si torna al TS ([FermoFmt.spin])
@@ -1589,6 +1596,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!held) modeFails++
         // per «Canale non disponibile» contano solo i guai dell'indirizzo di partenza, e «occupato» solo se insiste ([FermoFmt.homeShut])
         if (!fermo || !(away || slot || (busy && !fermoFmt.homeShut(now)))) modeMine++
+        val onScreen = modeN // (passo 4) fotogrammi a video adesso, prima di azzerare il conto: serve se il canale resta com'è, più sotto
         modeFrozen = 0; modeGood = 0; modeN = -1
         // «l'app lo dice»: l'attesa si conta come sempre; mentre il tentativo dell'app è in corso si tiene da parte ([Visti.trouble])
         visti.trouble(mono(), kind != "error"); if (kind != "error") lastStallAt = mono()
@@ -1632,7 +1640,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 notice(Fermo.REST_NOTE, 6_000)
                 // se il lettore è già com'è di serie e sta andando non si tocca; altrimenti (c'era un rimedio da togliere, o è fermo) si riapre
                 // una volta qui sotto, in silenzio per il pannello, e poi si riposa sull'indirizzo di partenza, che intanto può mettersi ad andare
-                if (Fermo.restAsIs(kind == "freeze", fermoOpenIdx == urlIdx, builtRight(), player?.isPlaying == true)) return
+                if (Fermo.restAsIs(kind == "freeze", fermoOpenIdx == urlIdx, builtRight(), player?.isPlaying == true)) { frzHold = onScreen; return }
             }
         }
         // con «x.vero» il formato non è un rimedio: stesso indirizzo. Senza, il profilo gira l'indirizzo dopo un errore come sempre: non mentre un
@@ -1719,12 +1727,17 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         fermoAskAt = mono(); FermoFmt.hlsAt = fermoAskAt
         // (ritocchi) ogni domanda ha il suo numero: vale solo la risposta all'ultima, fatta per questo canale scelto ([Fermo.answerMine])
         val my = tuneSeq; val asked = ++fermoAskN
-        Players.askHls(this, urls[fermoOther()]) { a -> App.main.post {
+        Players.askHls(this, urls[fermoOther()]) { a, sure -> App.main.post {
             if (Fermo.answerMine(asked, fermoAskN, my, tuneSeq, fermoAnswer)) {
                 fermoAnswer = a
                 // «no», o «non si sa» (linea occupata dal TS): scritto subito, per un giorno non si richiede. Certi server per rispondere
                 // chiudono il TS, e chi guarda mezzo minuto e cambia rifaceva la domanda, e perdeva il TS, a ogni apertura
-                if (a != Fermo.YES) fermoWrite(Fermo.note(hls = true, proven = false))
+                // (passo 3) il «no» ha il suo appunto ([Fermo.asked]): per il lettore vale come l'altro, ma alle aperture dopo i blocchi si
+                // contano subito, come nella 4.1.24. Prima chi ripassava per pochi secondi li lasciava tutti «a metà mentre l'app passava
+                // all'HLS», un HLS che il server aveva già detto di non avere
+                // (passo 4) solo il «no» sicuro ([sure]: 404, 410, o un'altra cosa al posto della lista). Un «no» che può passare da solo
+                // (5xx, tempo scaduto, collegamento caduto) lascia l'appunto di sempre: alle aperture dopo l'HLS può ancora curare
+                if (a != Fermo.YES) fermoWrite(Fermo.asked(a, sure))
             }
         } }
     }
@@ -1802,7 +1815,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         urlIdx = fermoOther().coerceAtLeast(0)
         fermoFmt.arrive(mono(), early); fermoSlotN = 0
         fermoTry = Fermo.fmtName(Players.isHls(urls[urlIdx], forceHls)); fermoWhy = why
-        if (own) visti.ownStart(mono(), why)
+        // (passo 4) se lo mette la scala su un canale dove oggi l'HLS dell'app non ce l'ha già fatta ([Visti.known]), chi va via intanto
+        // lascia un blocco vero
+        if (own) visti.ownStart(mono(), why, Visti.known(early, fermoNoted))
     }
 
     /** (passo 2) il canale scelto non si apre ed è uscita la scritta ([fermoGone]): se intanto quello di prima aveva dato un guaio di una volta
@@ -1811,7 +1826,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     /** 4.1.27: l'appunto «qui l'altro formato non serve» si scrive subito, non più solo dopo dieci secondi buoni con l'indirizzo di partenza: chi
      *  guarda un canale per mezzo minuto e cambia rifaceva la stessa prova fallita a ogni apertura. Si toglie se l'altro formato un giorno va ([fermoGood]) */
-    private fun fermoWrite(note: String) { fermoNoted = note; fermoPending = ""; FermoMemo.note(fermoKey(), note) }
+    private fun fermoWrite(note: String) {
+        // (passo 4) un appunto che sa di più non si cambia con uno che sa di meno ([Fermo.keep]): il «no» sicuro del server resta anche se
+        // poi l'HLS provato dall'app non parte senza una prova. Si riscrive con l'ora di adesso, come prima
+        val n = Fermo.keep(fermoNoted, note)
+        fermoNoted = n; fermoPending = ""; FermoMemo.note(fermoKey(), n)
+    }
 
     /** il lettore ha mostrato la prima immagine di questa apertura: se sta leggendo l'indirizzo di partenza, da qui si sa che lì qualcosa c'è */
     private fun fermoFirstImage() { if (fermo && fermoOpenIdx == fermoStartIdx) fermoHomeSeen = true }
@@ -1824,7 +1844,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // tentativo dell'app finisce qui: il blocco tenuto da parte è vero ([Visti.ownLeft])
         if (Visti.leftDue(urls.getOrNull(urlIdx)?.let { Players.isHls(it, forceHls) } == true, fermoWhy, fermoNoTold)) { fermoNoTold = true; fermoGoneRow = true }
         visti.ownLeft()
-        val note = Fermo.note(fmt == "hls", proven)
+        // (passo 4) senza una prova contro l'HLS l'appunto è «oggi qui non ce l'ha fatta» ([Fermo.gone]), e non prende il posto di un «no»
+        // sicuro del server ([Fermo.keep])
+        val note = Fermo.keep(fermoNoted, Fermo.gone(fmt == "hls", proven))
         if (Fermo.noteNow(fermoHomeSeen, otherSeen = !fermoFmt.trial)) fermoWrite(note) else { fermoNoted = note; fermoPending = note }
         fermoFmt.leave(mono(), fermoMoveSec); FermoFmt.hlsAt = mono(); fermoSlotN = 0
         urlIdx = fermoStartIdx
@@ -2846,7 +2868,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (fmt.isNotEmpty()) o.put("fmt", fmt)
         if (live) o.put("var", variantLabel())
         if (waitMs >= 0) o.put("wait", waitMs) // attesa prima dell'avvio (VPN, limite visioni), prima invisibile al pannello
-        o.put("stallsOwn", vis[1]).put("stallsLeft", vis[2]) // sempre presenti; 0 con «x.fermo» spenta
+        // (passo 3) i due numeri nuovi partono solo dove «l'app lo dice» è acceso ([Visti.wire]): con «x.fermo» spenta, senza profilo e nei
+        // film il battito è quello della 4.1.24 campo per campo
+        if (Visti.wire(fermo, vis[1], vis[2])) o.put("stallsOwn", vis[1]).put("stallsLeft", vis[2])
         return o
     }
 
@@ -2930,10 +2954,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         vero = live && Vero.now()
         fermo = live && mode != Modo.OFF && Fermo.now() // 4.1.26: i rimedi per l'immagine ferma, solo con un profilo ([Fermo])
         diario.longTries = if (vero) Modo.TRIES else 0 // con «x.vero» l'attesa lunga di un canale che alla fine parte resta nel diario
-        if (!variant) { modeFails = 0; modeMine = 0; modeDry = 0; modePlayed = false; modeShown = false; modeGood = 0; modeWait = false; modeDowns = 0; modeEps.clear(); refuseN = 0 }
         // diario dei blocchi: si chiude quello del canale lasciato e se ne apre uno nuovo; un'altra versione dello stesso canale continua
         // «l'app lo dice»: il blocco tenuto da parte si giudica adesso ([diaLeave]); un'altra versione dello stesso canale lo rende vero
+        // (passo 3) e si giudica PRIMA di azzerare i conti del canale lasciato: «è già andato bene per 10 secondi» ([modePlayed]) è suo. Azzerato
+        // prima, un blocco lasciato sotto i 3 secondi prendeva la coda «cliente andato via» anche su un canale che andava da un pezzo, dove
+        // il passaggio all'HLS non era la prossima cosa
         if (variant) { diario.reopened(""); visti.variant() } else if (!retry) { diaLeave("cambiato canale"); diario.open(mono()) }
+        if (!variant) { modeFails = 0; modeMine = 0; modeDry = 0; modePlayed = false; modeShown = false; modeGood = 0; modeWait = false; modeDowns = 0; modeEps.clear(); refuseN = 0 }
         simple = live && mode == Modo.OFF && Remote.simple() // 16 dicembre 2026: la modalità semplice vale solo per la TV in diretta (film neri con «Migliora»)
         sameTries = 0
         App.main.removeCallbacks(retryR)

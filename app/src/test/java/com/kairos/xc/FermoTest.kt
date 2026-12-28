@@ -417,7 +417,7 @@ class FermoTest {
     @Test fun leRigheDelLettoreCheChiamanoLeRegoleCiSonoAncora() {
         val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
         fun body(name: String): String { val i = pa.indexOf("    private fun $name("); assertTrue(name, i >= 0); val one = pa.substring(i, pa.indexOf('\n', i)); return if (one.trimEnd().endsWith("}")) one else pa.substring(i, pa.indexOf("\n    }\n", i)) }
-        assertTrue("l'appunto va sul disco subito", body("fermoWrite").contains("FermoMemo.note(fermoKey(), note)"))
+        assertTrue("l'appunto va sul disco subito", body("fermoWrite").contains("FermoMemo.note(fermoKey(), n)"))
         assertTrue("quando si lascia l'altro formato, se si sa qualcosa", body("fermoLeave").contains("if (Fermo.noteNow(fermoHomeSeen, otherSeen = !fermoFmt.trial)) fermoWrite(note) else { fermoNoted = note; fermoPending = note }"))
         assertTrue(body("fermoFirstImage").contains("if (fermo && fermoOpenIdx == fermoStartIdx) fermoHomeSeen = true")); assertTrue("chiamata alla prima immagine", pa.contains("            if (live) modeShown = true // 4.1.26: da qui il canale «si è visto»\n            fermoFirstImage()\n"))
         assertTrue("quando il server dice di no, o che la linea è occupata", body("fermoAsk").contains("if (a != Fermo.YES) fermoWrite("))
@@ -433,7 +433,7 @@ class FermoTest {
         assertEquals("i secondi da aspettare si decidono con quel conto, in un posto solo", 2, check.split("dropping, slow)").size); assertFalse(check.contains("dr > frzD0"))
         assertTrue(check.contains("Fermo.again(fermoHits > 0 || fermoRestUntil != 0L, modeShown, start, fermoTry == Fermo.SAME || fermoAway)"))
         assertTrue(check.contains("if (fermoAway) when (fermoFmt.note(now, fermoMoveSec, modeStartMs(), fermoNoted.isNotEmpty())) {"))
-        assertTrue(check.contains("FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == \"hls\", proven = false))")); assertTrue(check.contains("FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = \"\" }"))
+        assertTrue(check.contains("FermoFmt.WRITE -> fermoWrite(Fermo.late(fmt == \"hls\"))")); assertTrue(check.contains("FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = \"\" }"))
         assertTrue(check.contains("val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = changing) else { fermoFmt.rest(); FermoFmt.STAY }"))
         // (ritocchi) mentre il canale nuovo si prepara: niente domanda, niente cambio, niente riapertura per il canale di prima
         assertTrue(check.contains("val changing = Fermo.changing(diaWait, fermoGone)")); assertTrue(check.contains("if (Fermo.askNow(fresh, modeFrozen, changing)) fermoAsk()"))

@@ -228,26 +228,31 @@ object Players {
     /**
      * 4.1.27 ([Fermo.answer]): il canale c'è anche in HLS? Si chiedono la lista [url] e l'inizio dell'ultimo pezzo di video che contiene (se la
      * lista ne indica un'altra si passa da lì), per conto proprio e per la stessa strada dei flussi. [done] arriva da un altro filo. Un server
-     * che tace è un «no» dopo 8 secondi
+     * che tace è un «no» dopo 8 secondi.
+     * (passo 4) Con la risposta [done] riceve anche se il «no» è sicuro ([Fermo.sure]): il server dice che quell'indirizzo non c'è (404,
+     * 410), oppure al posto della lista manda un'altra cosa. Un «no» che può passare da solo (5xx, tempo scaduto, collegamento rifiutato
+     * o caduto, una risposta vuota, un pezzo di video ancora vuoto) non lo è
      */
-    fun askHls(ctx: Context, url: String, done: (Int) -> Unit) {
+    fun askHls(ctx: Context, url: String, done: (Int, Boolean) -> Unit) {
         val src = lineNet(ctx.applicationContext, NetPolicy.httpsOnly, 8_000).createDataSource()
         Thread({
-            var a = Fermo.MAYBE; var u = url; val b = ByteArray(65_536)
+            var a = Fermo.MAYBE; var sure = false; var u = url; val b = ByteArray(65_536)
             try {
                 for (hop in 1..3) {
                     src.open(DataSpec(Uri.parse(u)))
                     var n = src.read(b, 0, b.size).coerceAtLeast(0)
                     val list = Fermo.listed(String(b, 0, n))
-                    if (!list) { a = if (hop > 1 && n > 0) Fermo.YES else Fermo.NO; break } // il video c'è; oppure una pagina al posto della lista
+                    // il video c'è; oppure una pagina al posto della lista: un no sicuro solo se è la lista chiesta a non esserci ([hop] 1)
+                    // e il server ha mandato qualcosa. Una risposta vuota non dice niente: può passare
+                    if (!list) { a = if (hop > 1 && n > 0) Fermo.YES else Fermo.NO; sure = Fermo.sure(0, page = hop == 1 && n > 0); break }
                     while (n < b.size) { val k = src.read(b, n, b.size - n); if (k < 0) break; n += k }
                     val next = Fermo.lastIn(String(b, 0, n))
                     if (next.isEmpty() || n == b.size) break // il server la sta ancora preparando: non si sa
                     u = UriUtil.resolve(src.uri?.toString() ?: u, next)
                     src.close()
                 }
-            } catch (e: Throwable) { a = Fermo.answer(httpCode(e)) } finally { try { src.close() } catch (_: Throwable) {} }
-            done(a)
+            } catch (e: Throwable) { val h = httpCode(e); a = Fermo.answer(h); sure = Fermo.sure(h, page = false) } finally { try { src.close() } catch (_: Throwable) {} }
+            done(a, sure)
         }, "kx-ask").apply { isDaemon = true }.start()
     }
 
