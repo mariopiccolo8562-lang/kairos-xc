@@ -10,7 +10,7 @@
 //       pacchetti vuoti: solo così l'app fa la domanda e cambia dopo 4 secondi), «tardi6» (ogni collegamento tace per 6 secondi e poi è
 //       una diretta buona: schermo nero, nessuna immagine, e poi parte da solo), «chiude1» (un secondo di diretta e poi il server chiude
 //       il collegamento, senza errori: il flusso finisce e basta)
-//       «poifermo» (84 secondi di video buono, poi due immagini ogni 14 secondi con l'audio che continua: l'immagine si ferma dopo un
+//       «poifermo» (112 secondi di video buono, poi due immagini ogni 14 secondi con l'audio che continua: l'immagine si ferma dopo un
 //       po' di visione; dato un po' alla volta, con 31 secondi di anticipo perché il lettore abbia sempre in mano le immagini dopo)
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero,
 //       «piano7» (la lista c'è subito e ogni pezzo comincia ad arrivare, ma il resto del pezzo solo 7 secondi dopo la prima richiesta della
