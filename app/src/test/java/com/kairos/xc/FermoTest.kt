@@ -454,14 +454,14 @@ class FermoTest {
         assertTrue(body("fermoSoftOk").contains("Fermo.softOk(f?.height ?: fermoVidH, f?.sampleMimeType ?: fermoVidMime, Line.device())"))
         val fail = body("modeFail")
         assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano; quello di una volta sola si tiene da parte",
-            fail.contains("        if (fermo && Fermo.changing(diaWait, fermoGone)) { if (Fermo.lateKeep(kind)) fermoLate = { modeFail(kind, why, net, refused, busy, http) }; return }\n"))
+            fail.contains("        if (fermo && Fermo.changing(diaWait, fermoGone)) { if (Fermo.lateKeep(kind)) fermoLate = { modeFail(kind, why, net, refused, busy, http, code) }; return }\n"))
         // (passo 2) quando gira l'indirizzo di partenza la risposta in viaggio non vale più perché non si sta più aspettando: il numero non serve
         assertTrue(fail.contains("if (urlIdx != was) { fermoStartIdx = urlIdx; fermoFmt.open(); fermoAnswer = Fermo.NONE; fermoVidH = 0;"))
         assertTrue(fail.contains("if (Fermo.stopNow(early, ladder, fermoMore()))")); assertTrue(fail.contains("fermoGo(cause, early = true)"))
         assertTrue("la domanda ha fatto chiudere un TS che intanto era partito: non lo si lascia", fail.contains("(cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES)"))
         assertTrue(fail.contains("val moved = fermoMoveSec >= FermoFmt.MOVE_SEC")); assertTrue("e non si chiede più per un giorno", fail.contains("if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite("))
         assertTrue(fail.contains("modeDry = Fermo.dry(modeDry, fermoMoveSec, held)"))
-        assertTrue(fail.contains("Fermo.waitMs(wait, kind == \"freeze\", (rung != null || rested || left || turn) && Fermo.stepFast(modeShown, urls.size), shown && (!net || (!vero && !modePlayed)), modeDry, early)"))
+        assertTrue(fail.contains("Fermo.waitMs(wait, kind == \"freeze\", (rung != null || rested || left || turn) && Fermo.stepFast(modeShown, urls.size), shown && (!net || (!vero && !modePlayed)), modeDry, early || (noHls && urlIdx != was))"))
         assertTrue(body("fermoStep").contains("fmtLast = Fermo.fmtLast(no, useless, turns), fmtSecond = Fermo.fmtSecond(no, useless, turns))"))
         assertTrue(body("fermoStep").contains("val no = fermoAnswer == Fermo.NO; val useless = FermoMemo.useless(fermoNoted, fermoOtherHls()); val turns = !vero && mode == Modo.MIRKO"))
         assertTrue(body("fermoGo").contains("fermoFmt.arrive(mono(), early)"))

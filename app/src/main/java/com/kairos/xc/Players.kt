@@ -21,6 +21,8 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -257,6 +259,17 @@ object Players {
     }
 
     /**
+     * 4.1.27 ([HlsNo]): di suo il lettore, prima di dire che una lista HLS non si apre, la richiede altre tre volte in tre secondi. Mentre si apre
+     * un HLS che al primo «no» lascerebbe il posto al TS, quel «no» arriva subito. In tutti gli altri casi (canale già partito, linea occupata, TS,
+     * «x.fermo» spenta) resta la regola di serie, com'è sempre stata
+     */
+    private class ListPolicy : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(i: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST && HlsNo.opening?.now(0, httpCode(i.exception)) == true) C.TIME_UNSET
+            else super.getRetryDelayMsFor(i)
+    }
+
+    /**
      * [soft] = decodifica software (rimedio quando il decoder hardware si blocca); [cls] = classe effettiva (Line.cls(): memoria,
      * buffer, distanza dalla diretta); [net] = classe della linea (Line.net(): qualità, ABR). La chiavetta da 1 GB ha buffer
      * più piccoli ma, con la linea buona, la stessa qualità degli altri dispositivi.
@@ -290,6 +303,7 @@ object Players {
         fun net(ms: Int) = lineNet(ctx, httpsOnly, ms)
         val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)
+        if (live) sources.setLoadErrorHandlingPolicy(ListPolicy()) // 4.1.27: solo per l'HLS che non si apre ([HlsNo])
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET
         // 4.1.23: la «Scorta» vale anche per il lettore dell'anteprima, che al 2° OK è lo schermo intero: prima sul primo canale non faceva niente
