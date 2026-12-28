@@ -6,10 +6,10 @@
 //       poco: primo fotogramma e poi resta a caricare), muto (risponde e non manda niente), un numero (404, 403…), «intoppo0» (per 27
 //       secondi dalla prima apertura il server tace, su ogni collegamento; poi è una diretta buona), «intoppo20» (va 20 secondi, tace per
 //       27, poi va)
-//       «rottotv» (come rotto27, ma dato un po' alla volta e con il peso di una TV vera, 4 Mbit/s, fatto con pacchetti vuoti: solo così l'app
-//       fa la domanda e cambia dopo 4 secondi), «tardi6»
-//       (ogni collegamento tace per 6 secondi e poi è una diretta buona: schermo nero, nessuna immagine, e poi parte da solo), «rst» (il
-//       collegamento cade senza nessuna risposta: un guaio di rete, non un «no» del server)
+//       «rottotv» (prime immagini e poi due ogni 14 secondi, dato un po' alla volta e con il peso di una TV, circa 2 Mbit/s, fatto con
+//       pacchetti vuoti: solo così l'app fa la domanda e cambia dopo 4 secondi), «tardi6» (ogni collegamento tace per 6 secondi e poi è
+//       una diretta buona: schermo nero, nessuna immagine, e poi parte da solo), «chiude1» (un secondo di diretta e poi il server chiude
+//       il collegamento, senza errori: il flusso finisce e basta)
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero,
 //       «piano7» (la lista c'è subito e ogni pezzo comincia ad arrivare, ma il resto del pezzo solo 7 secondi dopo la prima richiesta della
 //       lista: a chi chiede «c'è l'HLS?» il server dice di sì, e poi l'HLS è lento a partire), «vuoto» (lo stesso, ma il resto non arriva mai)
@@ -38,7 +38,7 @@ const scelta = (k, v, g) => { if (!Array.isArray(v)) return String(v); const c =
 let aperti = 0; const ultima = {}, inizio = {};
 const comeHls = {}, inizioHls = {}; // per canale: com'è l'HLS dell'ultima lista data, e quando è stata chiesta la prima lista di questa apertura
 const PEZZI = 225; // vivo.ts tagliato a pezzi da 4 secondi
-const VUOTI = (() => { const p = Buffer.alloc(188, 0xff); p[0] = 0x47; p[1] = 0x1f; p[2] = 0xff; p[3] = 0x10; return Buffer.concat(Array(1300).fill(p)); })(); // 1300 pacchetti TS vuoti (PID 0x1FFF), circa 245 kB
+const VUOTI = (() => { const p = Buffer.alloc(188, 0xff); p[0] = 0x47; p[1] = 0x1f; p[2] = 0xff; p[3] = 0x10; return Buffer.concat(Array(690).fill(p)); })(); // 690 pacchetti TS vuoti (PID 0x1FFF), circa 130 kB: con il flusso fanno poco più di 2 Mbit/s
 
 /** true = richiesta servita qui */
 export function guidata(q, s, u) {
@@ -67,22 +67,22 @@ export function guidata(q, s, u) {
   }
   const come = scelta(nome, R[ch].ts ?? 'vivo', R.giro); console.log('APRE', nome, sec(), come);
   if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
-  if (come === 'rst') { q.socket.destroy(); return true; }
   aperti++; console.log('COLLEGATI', aperti, '+' + nome, sec());
   s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec()); });
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
-  const tardi = /^tardi(\d+)$/.exec(come);
+  const tardi = /^tardi(\d+)$/.exec(come), chiude = /^chiude(\d+)$/.exec(come);
   const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : 'vivo.ts');
-  const vivo = come === 'vivo' || come.startsWith('intoppo') || !!tardi, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
+  const vivo = come === 'vivo' || come.startsWith('intoppo') || !!tardi || !!chiude, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
   const parte = tardi ? ora + 1000 * +tardi[1] : 0; // «tardi»: ogni collegamento tace fino a qui
   const tace = () => (prima && Date.now() >= prima && Date.now() < prima + 27000) || Date.now() < parte;
   let k = vivo ? Math.floor((ora - T0) / 500) % (at.length - 700) : 0;
-  const pesa = come === 'rottotv'; // dopo ogni mezzo secondo di flusso, pacchetti vuoti fino a 250 kB: il lettore li butta, ma per l'app sono dati arrivati
+  const pesa = come === 'rottotv'; // dopo ogni mezzo secondo di flusso, 130 kB di pacchetti vuoti: il lettore li butta, ma per l'app sono dati arrivati
   const manda = (n) => { const fine = Math.min(k + n, at.length - 1); if (fine > k && !pesa) s.write(d.subarray(at[k], at[fine])); if (pesa) for (let j = k; j < fine; j++) { s.write(d.subarray(at[j], at[j + 1])); s.write(VUOTI); } k = fine; };
   // subito 6 secondi di diretta; per i flussi con il buco abbastanza da avere in mano i fotogrammi dopo (il file intero per «rotto27», come rotto.ts
-  // di fermo.py; 45 secondi per «rottotv»: le immagini dopo sono a 20 e a 40 secondi). «tardi» li manda quando smette di tacere
-  const subito = come === 'rotto27' ? at.length : come === 'rottotv' ? 90 : come === 'carica' ? 60 : vivo ? 12 : 28;
+  // di fermo.py; 31 secondi per «rottotv»: le immagini dopo sono a 14 e a 28 secondi). «tardi» li manda quando smette di tacere
+  const subito = come === 'rotto27' ? at.length : come === 'rottotv' ? 62 : come === 'carica' ? 60 : vivo ? 12 : 28;
+  if (chiude) { manda(2 * +chiude[1]); s.end(); return true; }
   let dato = !tardi; if (!tace()) manda(subito);
   const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (!tace()) { manda(dato ? 1 : subito); dato = true; } }, 500);
   s.on('close', () => clearInterval(it)); return true;

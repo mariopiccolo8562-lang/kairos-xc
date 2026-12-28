@@ -13,9 +13,11 @@ done
 # primi fotogrammi e poi un'immagine ogni 20 secondi: per il lettore è «immagine ferma con l'audio che va» (come rotto.ts di fermo.py)
 $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -vf "select='lt(t,0.4)+not(mod(n,500))'" -fps_mode vfr -c:v libx264 -preset ultrafast -bf 0 -g 1 -pix_fmt yuv420p -c:a aac -b:a 96k rotto27.ts
 # lo stesso flusso fermo, da dare un po' alla volta come una diretta vera: qui i fotogrammi stanno al loro posto nel file («zerolatency»: in
-# rotto27.ts il codificatore li scrive in ritardo, e per questo quello si manda tutto intero). Il peso di una TV vera (4 Mbit/s) ce lo mette
-# il server finto, con dei pacchetti vuoti (guidati.mjs, «rottotv»). 150 secondi bastano: le prove lo guardano per meno di mezzo minuto.
-# Ogni 20 secondi le immagini sono due, una dopo l'altra: il lettore dà per arrivata un'immagine solo quando vede cominciare quella dopo, e
-# con una sola crederebbe di avere in mano meno di mezzo secondo di video (resterebbe a caricare, senza l'immagine ferma con l'audio che va)
-$FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "select='lt(t,0.4)+lt(mod(n,500),2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 1 -pix_fmt yuv420p -c:a aac -b:a 96k rottotv.ts
+# rotto27.ts il codificatore li scrive in ritardo, e per questo quello si manda tutto intero). Il peso di una TV (l'app deve vedere arrivare
+# qualche MB, se no lo prende per una radio con la copertina) ce lo mette il server finto, con dei pacchetti vuoti (guidati.mjs, «rottotv»).
+# Dopo le prime, due immagini ogni 14 secondi: due, perché il lettore dà per arrivata un'immagine solo quando vede cominciare quella dopo (con
+# una sola crederebbe di avere in mano meno di mezzo secondo di video e resterebbe a caricare, senza l'immagine ferma con l'audio che va); e
+# 14 secondi, non 20, perché prima di partire il lettore deve leggere fino a lì: con 20 secondi a 4 Mbit/s sulla TV simulata partiva 3 secondi
+# più tardi dei canali «pesante». 150 secondi bastano: le prove lo guardano per meno di mezzo minuto
+$FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "select='lt(t,0.4)+lt(mod(n,350),2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 1 -pix_fmt yuv420p -c:a aac -b:a 96k rottotv.ts
 ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts

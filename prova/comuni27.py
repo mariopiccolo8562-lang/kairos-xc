@@ -1,6 +1,6 @@
 # attrezzi dei gruppi della 4.1.27 (lenti, ritorno2, ante2, zapping, aggiorna): sopra quelli di blocchi.py e fermo.py.
 # L'app si legge solo da fuori: lo schermo, le richieste che arrivano al server finto (srv.log) e logcat.
-import struct,atexit
+import struct,atexit,threading
 src=open('prova/fermo.py').read(); exec(src[:src.index('# il flusso che resta fermo')]) # blocchi.py + start, entra, back, righe, volte, crash
 MT={**O['mt'],'x.vero':'on','p.buffer':'mt'}   # «Come MirkoTeam», come in fermo.py
 MXP={**O['mxp'],'x.vero':'on','p.buffer':'mt'} # «Come MaxPlayer»: la scorta «mt» serve solo a far uscire l'immagine ferma sulla TV simulata
@@ -25,7 +25,7 @@ def nodes(): # la prima volta a schermo intero le TV simulate più vecchie mostr
         sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2)
     return t
 def brutto(t=None): return [q for q in (txt() if t is None else t) if any(b in q.lower() for b in BRUTTI)]
-def radice(): adb('root'); time.sleep(4); adb('wait-for-device')
+def radice(): adb('root'); time.sleep(4); adb('wait-for-device'); sh('logcat -G 4M') # più posto al registro della TV: serve a capire che cosa è successo
 def regole(r,giro=''): # si scrive a parte e si rinomina: il server finto non legge mai un file a metà
     json.dump({'giro':giro,**{str(k):v for k,v in r.items()}},open('regole.tmp','w')); os.replace('regole.tmp','regole.json')
 def log(): return open('srv.log').read()
@@ -100,6 +100,55 @@ def partenza(t0,limite,z=ZONA): # secondi dal tocco [t0] al primo momento in cui
         if 'Player' in w or 'Live' in w and z!=ZONA: l.append((t,q))
         PASSO=round((time.time()-t0-l[0][0])/len(l),1) if l else 0.5; r=conta(l); time.sleep(0.1)
     return 999 if r is None else r
+# --- misura più robusta, per i gruppi del 28 dicembre (corte, lentidue). partenza() vuole che da un certo punto in poi TUTTE le coppie di foto
+# siano diverse: basta una foto non riuscita, o un attimo fermo, e l'inizio si sposta di secondi (visto nel giro 52203064952: 9,6 e 17,6
+# secondi per due aperture che per l'app erano uguali: la riga «risolto» era partita tutte e due le volte 20,7 secondi dopo l'apertura).
+# Qui le foto non riuscite si saltano e nei 5 secondi dopo basta che 4 coppie su 5 si muovano (con le foto rade, una ogni 1,5-2 secondi,
+# le prime quattro coppie, tutte). Un cambio solo (dall'immagine ferma del TS alla prima dell'HLS, un avviso che compare) non basta: sono
+# una o due coppie
+def conta2(l): # [l] = foto riuscite (secondi, punti)
+    v=[]
+    for i,(ta,fa) in enumerate(l):
+        c=next(((tb,fb) for tb,fb in l[i+1:] if tb-ta>=0.9),None)
+        v.append(None if c is None else (not nero(fa) and not nero(c[1]) and scarto(fa,c[1])>MUOVE,c[0]))
+    for i in range(len(v)):
+        if not (v[i] and v[i][0]) or l[-1][0]-l[i][0]<6: continue
+        w=[x[0] for (t,_),x in zip(l[i:],v[i:]) if x is not None and t<=l[i][0]+5]
+        if len(w)<4: w=[x[0] for x in v[i:] if x is not None][:4]
+        if len(w)>=4 and sum(w)>=0.8*len(w): return round(max(l[i][0],v[i][1]-1.0),1)
+    return None
+def partenza2(t0,limite,z=ZONA): # secondi dal tocco [t0] a quando il video comincia a muoversi e continua (999 = mai)
+    global PASSO
+    l=[]; r=None
+    while r is None and time.time()-t0<limite:
+        w=cur(); t=time.time()-t0; q=foto(z)
+        if q is not None and ('Player' in w or 'Live' in w and z!=ZONA): l.append((t,q))
+        PASSO=round((time.time()-t0-l[0][0])/len(l),1) if l else 0.5; r=conta2(l); time.sleep(0.1)
+    return 999 if r is None else r
+def righe27(l0,titolo): # le righe che l'app ha mandato al pannello finto per il canale [titolo], dal punto [l0] del registro: (azione, esito, motivo)
+    r=[]
+    for x in log()[l0:].splitlines():
+        if not x.startswith('/api/player/errors'): continue
+        try: r+=[(i.get('action',''),i.get('outcome',''),i.get('err','')) for i in json.loads(x.split(' ',1)[1]).get('items',[]) if i.get('title')==titolo]
+        except Exception: pass
+    return r
+class Messaggi: # i messaggi di errore a schermo, letti in un filo a parte: leggere lo schermo può durare parecchi secondi (Android aspetta che
+    # l'app stia ferma, e con la rotellina non lo è mai), e intanto le foto devono continuare, se no un buco senza immagine non si vede
+    def __init__(s): s.m=[]; s.basta=threading.Event(); s.f=threading.Thread(target=s.gira,daemon=True); s.f.start()
+    def gira(s):
+        while not s.basta.is_set():
+            try: s.m+=[q for q in brutto() if q not in s.m]
+            except Exception as e: print('   (schermo non letto)',e)
+            s.basta.wait(4)
+    def fine(s): s.basta.set(); s.f.join(30); return s.m
+# Un'apertura fuori tempo si rifà UNA volta per canale, e si giudica quella rifatta: la TV simulata ogni tanto resta ferma per qualche secondo
+# (nel giro 52203064952, «Tv5 buono» seconda apertura con «Come MaxPlayer»: nel registro della TV il decoder nasce 5,2 secondi dopo il tocco e
+# non dopo 0,6, mentre Android avviava un suo programma; il canale si è mosso dopo 12,4 secondi al posto di 8,9). Se il ritardo è dell'app
+# succede anche la volta dopo, ed è un errore. Vale solo per i secondi:
+# un canale che non si vede mai, un messaggio, un'apertura in più sono errori subito. Ogni apertura rifatta resta nel registro come NOTA
+def rifare(fatta,fuori,nome,dati=''): # True = fuori tempo e per questo canale non se n'è ancora rifatta nessuna: non si giudica, si rifà
+    if not fuori or fatta: return False
+    nota(False,nome+': fuori tempo, si rifà una volta (se è la TV simulata che è rimasta ferma la volta dopo va; se è l\'app no, ed è un errore)',dati); return True
 def trova(c,quante=4): # centro della riga del canale [c] nella lista, scorrendola se serve
     for giro in ('800 300','300 800'):
         for _ in range(quante):
@@ -113,7 +162,8 @@ def lista(): # dalla visione alla lista dei canali
     if 'Live' not in cur(): home(); tap('live',5)
 def anr(): return [q for q in sh('logcat -d').splitlines() if 'ANR in '+P in q]
 def salva():
-    try: open('logcat.log','w').write(sh('logcat -d -t 15000')); open('crash.log','w').write(sh('logcat -d -b crash'))
+    # senza le righe del nocciolo di Android (sulla TV simulata sono migliaia, tutte uguali, e si mangiavano il registro: ne restavano due minuti)
+    try: open('logcat.log','w').write(sh('logcat -d -b main -b system -b crash -t 30000')); open('crash.log','w').write(sh('logcat -d -b crash'))
     except Exception as e: print('   logcat non salvato',e)
 atexit.register(salva) # anche se la prova si interrompe a metà
 def fine(nome):

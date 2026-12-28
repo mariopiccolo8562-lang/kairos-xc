@@ -14,16 +14,21 @@ def apri(c): p=trova(c); a=nap(); return a,(tocca(p) if p else time.time())
 def giri(a,n): # quante volte l'HLS è stato riaperto da capo: ogni volta richiede di nuovo il suo primo pezzo
     v=re.findall(rf'^PEZZO {n} (\d+)',log()[a:],re.M); return max([v.count(x) for x in set(v)] or [0])
 def torna(t0,limite,tieni=20): # secondi prima che si muova e resti in movimento per [tieni] secondi; i messaggi visti intanto; e il buco senza immagine subito prima
-    da=None; m=[]; giri=0; visto=None; buco=0
+    # i messaggi li legge un filo a parte (comuni27.Messaggi): leggere lo schermo può durare parecchi secondi, e nel giro 52203064952 in quei
+    # secondi un buco senza immagine non si vedeva
+    # una foto non riuscita non è un'immagine ferma: quella coppia non si conta (adesso le foto sono molte di più, e ne basterebbe una
+    # mancata in 45 secondi per far ripartire il conto)
+    da=None; visto=None; buco=0; M=Messaggi()
     while time.time()-t0<limite+tieni:
-        t=time.time()-t0; s=simuove() and t>=2.5; giri+=1 # prima di 2,5 secondi cambia la schermata, non il video
+        t=time.time()-t0; a=foto(); time.sleep(1.2); b=foto()
+        if a is None or b is None: continue
+        s=not nero(b) and scarto(a,b)>MUOVE and t>=2.5 # prima di 2,5 secondi cambia la schermata, non il video
         if s and da is None: da=t; buco=round(t-visto,1) if visto is not None else round(t,1)
         if s: visto=t
         else: da=None
         if da is not None and time.time()-t0-da>=tieni: break
         if da is None and t>limite: break
-        if giri%3==0: m+=[q for q in brutto() if q not in m]
-    return (round(da,1) if da is not None else 999),m,buco
+    return (round(da,1) if da is not None else 999),M.fine(),buco
 def sec(a,n,t0): return [f'{q[0]} {float(q[1])-t0:.0f}' for q in dalog(a,f'{n}.')]
 def giro(nome,rc):
     global bad
@@ -33,9 +38,15 @@ def giro(nome,rc):
     # il TS dà il primo fotogramma e poi resta a caricare (non è «immagine ferma con l'audio»): l'HLS è buono e ci si deve arrivare lo stesso
     a,t0=apri('Resta a caricare'); t,m,_=torna(t0,60,14); print(f'   {nome} Resta a caricare: si muove dopo {t} s; {sec(a,67,t0)}; messaggi {m}'); nota(t<=60,f'{nome} Resta a caricare: arriva da solo all\'HLS (la 4.1.24 non ci arriva: non è un peggioramento)',(t,sec(a,67,t0))); lista()
     for c,n,h,lim,tieni in C:
-        # 1. il TS è fermo: l'app passa da sola all'HLS, e lo si guarda
-        a,t0=apri(c); l0=len(log()); t,m,_=torna(t0,45,14); o=sec(a,n,t0); print(f'   {nome} {c}: con il TS fermo si muove dopo {t} s; {o}; pezzi HLS {len(pezzi(l0,n))}; messaggi {m}')
-        ok(t<999 and len(pezzi(l0,n))>=3,f'{nome} {c}: con il TS fermo va in HLS da solo',o); ok(not m,f'{nome} {c}: nessun messaggio mentre passa all\'HLS',m)
+        # 1. il TS è fermo: l'app passa da sola all'HLS, e lo si guarda. Qui serve il passaggio fatto dopo 4 secondi, con la domanda (è quello
+        # di tutti i giorni, e da lì l'app lascia un HLS guasto prima: contano anche le fermate corte). Se il decoder ha buttato un fotogramma
+        # l'app non fa la domanda e passa all'HLS dopo i 10 secondi del TS (vedi corte.py): allora si esce e si riapre il canale, una volta
+        for giro2 in (1,2):
+            a,t0=apri(c); l0=len(log()); t,m,_=torna(t0,45,14); o=sec(a,n,t0); li=liste(l0,n); dom=len(li)>1 and li[1]-li[0]>=1.2
+            print(f'   {nome} {c}: con il TS fermo si muove dopo {t} s; {o}; pezzi HLS {len(pezzi(l0,n))}; domanda {"sì" if dom else "no"}; messaggi {m}')
+            ok(t<999 and len(pezzi(l0,n))>=3,f'{nome} {c}: con il TS fermo va in HLS da solo',o); ok(not m,f'{nome} {c}: nessun messaggio mentre passa all\'HLS',m)
+            if dom or giro2==2: break
+            nota(False,f'{nome} {c}: passata all\'HLS senza la domanda, dopo i 10 secondi del TS: si riapre il canale',righe27(l0,c)[:3]); lista()
         # 2. adesso, mentre si guarda, l'HLS si rompe e il TS torna buono
         R[n]={'ts':'vivo','hls':h}; regole(R,nome); a=nap(); l0=len(log()); t0=time.time(); t,m,buco=torna(t0,lim+40,tieni); o=sec(a,n,t0)
         print(f'   {nome} {c} (HLS {h}, TS buono): va per davvero {t} s dopo la rottura, dopo {buco} s senza immagine; richieste {o}; HLS riaperto {giri(l0,n)} volte; messaggi {m}; {cur()}')

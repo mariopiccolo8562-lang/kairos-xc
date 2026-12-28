@@ -10,12 +10,14 @@ NUOVI=[
  dict(p='aggiorna',api=30),dict(p='aggiorna',api=28),dict(p='aggiorna',api=25),dict(p='aggiorna',api=22),
  # giro del 28 dicembre: visioni corte, server lento con tutti e due i formati, cambi veloci sui canali fermi
  dict(p='corte',api=30,profilo='mt'),dict(p='corte',api=30,profilo='mxp'),dict(p='lentidue',api=30,profilo='mt'),dict(p='lentidue',api=30,profilo='mxp'),
- dict(p='zapfermi',api=30,profilo='mt'),dict(p='zapfermi',api=30,profilo='mxp'),
+ dict(p='zapfermi',api=30,profilo='mt'),dict(p='zapfermi',api=30,profilo='mxp'),dict(p='zapfermi',api=30,profilo='mxn'),
  # controprove: la stessa prova con un'app dove il difetto c'è. Il lavoro riesce solo se la prova trova l'errore scritto in «contro»:
  #  - «corte» con la 4.1.24, che un TS fermo non lo lascia mai;
  #  - «zapfermi» con la 4.1.27 di prima della seconda revisione (231229b), che scriveva l'appunto sul canale dove si arrivava dopo
- dict(p='corte',api=30,profilo='mt',app='v24',contro='Corte fermo apertura 1: il canale si vede'),
- dict(p='zapfermi',api=30,profilo='mt',app='prima',contro='appunti solo sui canali'),
+ #    (con il profilo «mxn», Come MaxPlayer senza «x.vero»: il giro corto di zapfermi.py, fatto apposta per arrivare su «Taglia» nei
+ #    dieci secondi dopo la domanda)
+ dict(p='corte',api=30,profilo='mt',app='v24',contro='Corte fermo apertura 1: nella visione'),
+ dict(p='zapfermi',api=30,profilo='mxn',app='prima',contro='appunti solo sui canali'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]

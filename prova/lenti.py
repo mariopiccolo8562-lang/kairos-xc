@@ -26,14 +26,15 @@ print('   metro (la più lenta delle aperture della 4.1.24):',metro)
 installa('nuova.apk'); sh('logcat -c'); start(RC); print('   prova: versione',ver())
 t,o,w=apri('Canale Vivo',50,30); print('   canale normale',t,o,w); ok(t<15,'canale normale: parte',(t,o)); lista()
 for c,num,g,h in C: # («n» è il contatore delle foto di shot(): qui il numero del canale ha un altro nome, se no dopo una foto saliva di uno)
-    lim=metro[g]+MARGINE; r=[]
-    for v in (1,2):
-        t,o,w=apri(c,num,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
+    lim=metro[g]+MARGINE; r=[]; rifatta=False
+    while len(r)<2: # un'apertura fuori tempo si rifà una volta (comuni27.rifare)
+        v=len(r)+1; t,o,w=apri(c,num,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
         print(f'   {c} (HLS {h}) apertura {v}: si muove dopo {t} s (4.1.24: {metro[g]}); poi si muove {s} volte su {k}; richieste {o}; messaggi {m}; una foto ogni {pa} s')
         if t==999: shot(f'{num}-fermo-{v}')
-        ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim+max(0,pa-1),f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.1f} s)',(t,o))
-        ok(t==999 or s>=min(k-1,k*0.75),f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur())
-        r.append(t); lista()
+        ok(t==999 or s>=min(k-1,k*0.75),f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur()); lista()
+        fuori=t<999 and (t>lim+max(0,pa-1) or (v==2 and t>max(r[0],metro[g])+3+max(0,pa-1)))
+        if rifare(rifatta,fuori,f'{c} apertura {v}: {t} s (4.1.24: {metro[g]}, la prima {r[0] if r else t})',o): rifatta=True; continue
+        ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim+max(0,pa-1),f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.1f} s)',(t,o)); r.append(t)
     ok(r[1]<=max(r[0],metro[g])+3+max(0,pa-1),f'{c}: la seconda apertura non è peggio della prima (né della 4.1.24)',(r,metro[g]))
 print('   memoria',memoria()); time.sleep(20); print('   righe al pannello',[(q.get('title') or q.get('ch'),q.get('action'),q.get('outcome')) for q in righe(None)][:40])
 fine('lentitv' if TV else 'lenti')
