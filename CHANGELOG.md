@@ -1,65 +1,149 @@
 # Novità di Kairos XC
 
-## 4.1.27 — prova (26 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
+## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
-Due revisioni della 4.1.26 hanno trovato casi in cui i rimedi per l'immagine ferma potevano andare peggio della 4.1.24. Questa versione li
-chiude. La regola è una: mai peggio della 4.1.24. Niente di nuovo da vedere per il cliente. I punti da 1 a 8 stanno sotto la stessa voce
-`x.fermo` (con `off` resta la 4.1.25); la schermata rossa e le parti «Guida, film in pausa e Partite fluide» e «Fire TV vecchie» più
-sotto no.
+**Immagine ferma: via la memoria dei 14 giorni** (il titolare, 26 dicembre 2026: «Togli la memoria»). La 4.1.26 si ricordava, canale per
+canale, quale rimedio era servito e la volta dopo partiva da lì. MirkoTeam non lo fa, e le eccezioni che servivano a tenere in piedi quella
+memoria creavano guai nuovi a ogni revisione. Tolta tutta: meno codice e meno casi (`Fermo.kt`, `FermoFmt.kt`, `FermoMemo.kt`, `Players.kt`,
+`PlayerActivity.kt`; prove: `FermoTest`, `FermoFmtTest`). I ricordi della 4.1.26 si cancellano da soli al primo avvio. Tutto sotto la voce
+`x.fermo`: con `off` l'immagine ferma si tratta come nella 4.1.24. Dove c'è scritto «seconda revisione» è una correzione del 27 dicembre
+sera, dopo un altro controllo fatto da capo.
 
-1. **Il cambio di formato dopo 4 secondi resta, ma è una prova.** Se l'altro formato non va, per qualunque motivo (errore, 404, rifiuto,
-   muto, fermo), si torna subito all'indirizzo di partenza con i 10 secondi di sempre, prima di ogni altro rimedio: un canale che parte da
-   solo dopo 5-9 secondi si vede. L'altro formato ha circa 8 secondi per far vedere qualcosa, non 15.
-   - Se era una prova chiara (immagine ferma, 404, formato rotto) l'app si segna per tre giorni che lì l'altro formato non serve, non lo
-     prova più dopo 4 secondi e lo tiene per ultimo.
-   - Se non diceva niente (linea occupata, rete, HLS lento a partire) non è una bocciatura: se l'indirizzo di partenza resta fermo per tutti
-     i suoi 10 secondi, l'altro formato è subito il rimedio dopo, con tutto il suo tempo e con le pause per la linea occupata. Se invece il
-     canale parte da solo, l'appunto vale un giorno.
-2. **Un formato imparato che peggiora si lascia** (`FermoFmt.kt`): dopo due aperture di fila senza immagine (ferma all'inizio, 404, muta),
-   dopo tre guai in un quarto d'ora anche se in mezzo andava per qualche minuto (un HLS che si ferma ogni 70-180 secondi), o dopo qualche
-   rifiuto di fila per almeno 8 secondi (14 se il canale è appena stato scelto). Prima erano 24 riaperture in dieci minuti. Quando poi il
-   canale va con il formato di partenza lo si scrive: la volta dopo c'è una sola apertura.
-   Niente avanti e indietro: si torna al formato lasciato solo se l'ultima volta aveva mostrato davvero qualcosa e quello di partenza va
-   peggio. Se non aveva mostrato niente ha un tentativo solo, e poi una pausa che si allunga (1, 5, 15 minuti). Gli errori di rete e i 5xx
-   dell'indirizzo di partenza non contano: passano da soli.
-3. **Quando un rimedio ricordato si toglie, il conto dei rifiuti e dei tentativi riparte da zero**, e **«Canale non disponibile» dipende solo
-   dai tentativi dell'indirizzo di partenza**: un HLS rotto messo dall'app non ferma più un canale che sta per ripartire.
-4. **Un solo stallo, o un solo avvio lento, non insegna più niente per 14 giorni.** In quel momento si resta sul formato che va, ma lo si
-   ricorda solo se succede di nuovo, almeno dieci minuti dopo. Un'immagine rimasta ferma per tutti i 10 secondi, o dopo un po' di visione, e
-   guarita dal formato si ricorda subito, come prima.
-5. **Dall'anteprima**: se il video del riquadro si sta muovendo si allarga e basta, come nella 4.1.24, senza una seconda apertura. Il
-   rimedio ricordato si mette solo se il riquadro non si muove, oppure se poi l'immagine si ferma (e allora è il primo).
-6. **Linee con un solo collegamento**: dopo un canale che l'app aveva messo in HLS, per 40 secondi una risposta «occupato» (403, 458, 509)
-   sul canale dopo si aspetta, con pause da 2 a 5 secondi, invece di diventare «Collegamento rifiutato». Vale anche nell'anteprima, e quando
-   l'app lascia un formato sullo stesso canale. Se poi l'indirizzo di partenza sa solo rifiutare, si torna al formato che qualcosa mostrava.
-7. **La radio con la copertina che cambia ogni qualche secondo non è un'immagine ferma**: se non si sa quanti fotogrammi al secondo ha e
-   arrivano pochi dati, o al decoder non arriva quasi niente (radio da 700-1500 kbit/s), o i fotogrammi arrivano uno ogni tanto, valgono
-   sempre i 10 secondi della 4.1.24.
-8. **Nessun vicolo cieco**: per provare l'altro formato conta che cosa si è visto con quello in uso, non con l'altro, e un formato tolto non
-   si esclude più: resta l'ultimo dei rimedi. Con «Come MirkoTeam» senza `x.vero`, che dopo un errore gira da solo l'indirizzo:
-   - se di là l'immagine resta ferma e il formato imparato fino a un attimo prima andava, si torna subito a quello;
-   - se il formato imparato non va più e il canale va senza, il ricordo si toglie: subito con una prova chiara, se no la seconda volta;
-   - se trova solo la linea occupata si aspetta, non si gira.
-9. **La schermata rossa «CANALE NON DISPONIBILE» solo quando l'app si è fermata davvero.** Finché scrive «Riprovo da solo» c'è il riquadro
+1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
+   video che va si allarga e basta, senza una seconda apertura.
+2. **Il cambio da solo resta, dentro la visione, ma prima si chiede, e solo se un'immagine si vede.** Se il canale appena aperto mostra la
+   prima immagine e resta fermo da 3 secondi, l'app chiede al server se l'HLS c'è davvero (la lista e l'inizio di un pezzo di video), mentre
+   il TS continua. Se c'è, a 4 secondi si passa all'HLS (il titolare, 27 dicembre: «un cliente 10 secondi non aspetta e cambia canale»). Se
+   non c'è (404, 403, muto) il TS ha i suoi 10 secondi di sempre.
+   - **Schermo ancora nero, nessuna immagine: il canale si sta aprendo.** Niente domanda e niente cambio a 4 secondi: per i primi 10
+     secondi è tutto come nella 4.1.24. Prima anche lì si cambiava a 4 secondi, e un canale che sarebbe partito da solo ricominciava da
+     capo. Passati i 10 secondi cominciano i rimedi, e il primo è l'altro formato (la 4.1.24 riapriva lo stesso indirizzo). Costa quando il
+     TS è nero solo al primo collegamento e l'HLS risponde ma è guasto: la prima volta l'immagine arriva dopo 25-28 secondi (4.1.24:
+     12-14); poi c'è l'appunto e sono 13-14 secondi, come nella 4.1.24.
+   - **Un'anteprima che andava già da un paio di secondi** (più di 50 immagini mostrate), allargata a schermo intero, non è un canale
+     appena aperto: se si ferma ha i suoi 10 secondi. Se andava da meno vale come appena aperto, e a 4 secondi si cambia.
+   - Se per rispondere il server ha chiuso il TS e il TS intanto era partito, si richiede il TS: non si passa all'HLS.
+   - Il passaggio all'HLS si fa dopo 0,8 secondi con tutti e due i profili (seconda revisione). Con «Come MaxPlayer» erano 2 secondi:
+     l'HLS arrivava 1,2 secondi più tardi.
+3. **L'altro formato è una prova.** Ha circa 10 secondi per far vedere qualcosa, anche se resta fermo sulla prima immagine (prima 6: un HLS
+   buono ma lento a partire si scartava, e ci si tornava dopo 50 secondi). Se non va si torna all'indirizzo di partenza. Se ha mostrato
+   qualcosa si lascia dopo due aperture vuote di fila o tre guai in un quarto d'ora. Niente avanti e indietro: ci si torna solo se quello di
+   partenza va peggio, o dopo una pausa che si allunga (1, 4, 9, 15 minuti); appena tornati ci si resta almeno 90 secondi (prima 5 minuti).
+   - **L'HLS messo dopo 4 secondi che poi fa la rotellina non tiene più lì per sempre.** Lì il TS non aveva avuto i suoi 10 secondi: fra i
+     guai contano anche le fermate corte (4 secondi di rotellina o di immagine ferma), e alla terza in un quarto d'ora si torna al TS. Se
+     il TS è fermo davvero, dopo i suoi 10 secondi si torna all'HLS, e da lì le fermate corte non contano più: un solo giro per apertura,
+     con un buco di 18-21 secondi.
+   - **Contano anche le fermate più corte, se sono tante** (seconda revisione): tre fermate da 2 secondi o più, passate da sole, in un
+     minuto, e si torna al TS. Prima sotto i 4 secondi non contavano mai: con un HLS che va 8 secondi e ne fa 3 di rotellina ci si restava a
+     ogni apertura, con 432 secondi di immagine su 600. Ora 575-576 la prima volta, poi 594 come la 4.1.24. Dove il TS è fermo davvero
+     costa un giro in più: 414-427 secondi su 600 al posto di 432.
+4. **Sul disco resta solo che cosa NON serve, e adesso si scrive subito**: «qui l'altro formato non va» per tre giorni, «non ha risposto, o
+   non è servito» per uno. Con l'appunto quel canale non si cambia più dopo 4 secondi: il TS ha i suoi 10. Prima si scriveva solo dopo dieci
+   secondi buoni con il TS, e chi guarda un canale per mezzo minuto e cambia rifaceva la stessa prova fallita a ogni apertura. Si scrive:
+   - quando l'HLS si lascia. Un caso solo aspetta ancora (seconda revisione): se il TS non ha mai mostrato niente e l'HLS sì, l'appunto
+     si scrive quando poi il canale va senza l'HLS. Scritto subito, la volta dopo faceva aspettare di più prima di arrivare all'unico
+     formato che ogni tanto funziona;
+   - quando il server alla domanda risponde «no» oppure «occupato»;
+   - quattro secondi dopo il cambio, se l'HLS non si muove ancora (seconda revisione). Si toglie se l'HLS si muove entro 7 secondi dal
+     cambio; se no resta: anche se poi parte, a un canale che sarebbe partito da solo il cambio non ha fatto guadagnare niente. Prima si
+     scriveva solo a 7 secondi, e chi guarda un canale per 9-11 secondi se ne andava prima e rifaceva lo stesso cambio a ogni apertura.
+     Con «MirkoTeam Medio» e «Piano» (5 e 8 secondi di scorta prima di partire) i due tempi si allungano di 2,5 e di 5,5 secondi: lì l'HLS
+     parte più tardi solo per la scorta;
+   - quando per rispondere il server ha chiuso il TS: lì la domanda costa una riapertura. Solo sul canale a cui la domanda è stata fatta
+     (seconda revisione: se il cliente cambiava canale subito dopo la domanda, l'appunto finiva sul canale nuovo).
+
+   L'appunto si toglie da solo se poi il TS resta fermo i suoi 10 secondi e l'HLS va.
+5. **Linee con un solo collegamento**: una risposta «occupato» dopo un HLS dell'app si aspetta fino a 40 secondi, con pause da 2 a 5, e non conta
+   per «Canale non disponibile»: con «Come MirkoTeam» senza `x.vero` il messaggio usciva anche su canali che si riprendevano. Se il server
+   chiude il TS per rispondere alla domanda del punto 2, quella caduta non conta.
+6. **Un TS lento ha il suo tempo** (25 secondi) anche se prima andava l'HLS.
+7. **La radio con la copertina che cambia ogni qualche secondo non è un'immagine ferma**: valgono i 10 secondi della 4.1.24.
+8. **La schermata rossa «CANALE NON DISPONIBILE» solo quando l'app si è fermata davvero.** Finché scrive «Riprovo da solo» c'è il riquadro
    di testo della 4.1.24.
+9. **«Canale non disponibile» mai prima della 4.1.24, e mai mentre si cambia formato.** Un canale mai visto ha 10 secondi a ogni tentativo
+   (prima 10 e poi 6: con un indirizzo solo il messaggio usciva dopo 32 secondi, nella 4.1.24 dopo 44). Con un indirizzo solo restano
+   anche le pause del profilo fra un tentativo e l'altro (seconda revisione): con «Come MaxPlayer» il messaggio usciva dopo 53 secondi,
+   nella 4.1.24 dopo 55; ora dopo 55. E il messaggio non esce nel momento in cui si passa all'HLS che il server ha appena detto di avere
+   (usciva dopo un server irraggiungibile per 12-20 secondi). Guardato sui casi fissi della simulazione (15.792 aperture): nessun
+   messaggio in più e nessuno prima della 4.1.24.
+10. **Le pause lunghe solo se non si vede niente.** Un TS che cade ogni 5-9 secondi, con un HLS dal formato rotto («Come MirkoTeam» senza
+    `x.vero`): le pause crescevano fino a 30 secondi. Ora, se fra un guaio e l'altro il canale si vede, restano quelle del profilo.
+11. **«Come MirkoTeam» senza `x.vero`: con l'appunto «l'HLS non va» l'HLS è il secondo rimedio**, dopo un tentativo sul TS (seconda
+    revisione). Lì il profilo passava già da solo all'altro formato al secondo guaio. Per ultimo, com'era all'inizio, con un appunto
+    sbagliato (l'HLS è tornato buono) e il TS fermo ci si arrivava dopo 30 secondi (4.1.24: 26), e dopo 53 su una linea con un posto
+    solo (4.1.24: 21). Per primo, com'era dopo la prima correzione, un HLS che si sa guasto si riprovava a ogni apertura prima del TS:
+    con un TS che va al secondo collegamento erano 25,8 secondi ogni volta (4.1.24: 12,8). Ora, per secondo: 12,8 dalla seconda
+    apertura; con l'appunto sbagliato e il TS fermo 22 secondi su una linea libera (4.1.24: 26) e 38 su una linea con un posto solo
+    (4.1.24: 21), una volta, poi l'appunto si toglie.
+12. **La decodifica software non si salta più dopo un HLS guasto** (seconda revisione). Quel rimedio guarda com'è fatto il video del TS.
+    Se toccava a lui subito dopo l'altro formato, che non aveva mostrato niente, non lo sapeva e si saltava: un canale che andava solo con
+    la decodifica software non ci arrivava mai. Ora vale l'ultimo video visto sul TS.
+13. **Cambio canale: i guai del canale di prima non contano più** (seconda revisione). Fra la scelta del canale nuovo e la sua apertura
+    passa un attimo. Se in quell'attimo il canale di prima cadeva o si fermava, il canale nuovo si apriva due volte e partiva con un
+    tentativo già contato. Succedeva anche nella 4.1.24; con `x.fermo` spenta resta com'era.
 
-In più: un canale che parte da un rimedio ricordato ha 10 secondi, non 4, prima che il rimedio si tolga (se no un canale lento a partire lo
-faceva dimenticare); finiti i rimedi su un formato imparato si prova quello di partenza prima di riposarsi un minuto; e il riposo si fa
-sull'indirizzo di partenza, non sull'ultimo formato provato rimasto a schermo.
+Al pannello arrivano le stesse righe di prima, compresa «risolto» con il rimedio che ha funzionato. In più, quando l'HLS messo dopo 4
+secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» oppure «(3 fermate in un minuto)».
 
-**Quanto costa, quando va male** (tempi della simulazione, la prima volta; poi il canale è segnato e riparte come nella 4.1.24):
-- canale lento a partire (7 secondi) su una linea con un solo collegamento: prima immagine dopo circa 20 secondi, fino a una trentina se il
-  fornitore conta il collegamento chiuso per 15 secondi. Nella 4.1.24 erano 8;
-- HLS ricordato che il server adesso rifiuta (403): da 17 a 25 secondi. Con 404 o errore 500 da 2 a 12, secondo il profilo e il server;
-- TS sempre fermo e HLS buono, un solo collegamento contato a lungo: da 30 a 50 secondi (80 se il fornitore lo conta per mezzo minuto).
-  Nella 4.1.24 quel canale non si vedeva;
-- HLS imparato che si ferma ogni uno-tre minuti: circa un minuto di immagine in meno, una volta, prima di lasciarlo.
+**Quanto ci mette** (simulazione delle riaperture, prima immagine; «TS fermo» vuol dire fermo sulla prima immagine, con l'audio che va):
 
-**Limiti**: provata con le prove automatiche e con una simulazione delle riaperture, **mai su una TV vera**. Su 20.000 casi inventati a caso il
-messaggio finale non esce mai dove la 4.1.24 non lo dava, e in media si vede più immagine. Non sempre però: in dieci minuti, in circa un caso
-su otto si perdono più di dieci secondi rispetto alla 4.1.24, e in circa uno su cento più di un minuto (quasi sempre un formato ricordato che
-peggiora, o un canale che cambia comportamento proprio mentre l'app sta provando).
-Il comportamento con un decoder vero, con le linee da un solo collegamento e con le radio va guardato su una TV vera prima di darla a tutti.
+| Canale | 4.1.24 | adesso |
+|---|---|---|
+| TS sempre fermo, HLS buono che parte in 1-5 secondi | mai (28 s solo con «Come MirkoTeam» senza `x.vero`) | 7-11 s a ogni apertura, secondo quanto ci mette l'HLS (16 se il server chiude subito il TS per rispondere, 15-16 la volta dopo) |
+| lo stesso, ma la linea ha un posto solo e il server rifiuta il secondo collegamento | mai (22-34 s solo con «Come MirkoTeam» senza `x.vero`) | 18-19 s se conta il posto per 4 secondi, 23 per 8, 30-31 per 15, 45 per 30 |
+| lo stesso, ma l'HLS è lento a partire (da 5,5 a 9 secondi) | mai (33-35 s solo con «Come MirkoTeam» senza `x.vero`) | 11-16 s una volta, 17-24 la volta dopo, a turno |
+| Schermo nero, nessuna immagine, che parte da solo dopo 5-9 secondi | 6-10 s | uguale alla 4.1.24 |
+| TS fermo che parte da solo dopo 5 o 8 secondi, HLS che manca (404, 403) o muto | 6 / 9 s | 6 / 9 s (la prima volta 13-18, se l'HLS è muto e il server chiude il TS per rispondere) |
+| lo stesso, HLS buono e svelto | 6 / 9 s | 8-9 s a ogni apertura: è il prezzo del cambio a 4 secondi. Se il server chiude subito il TS per rispondere: 16 la prima volta, poi 6 / 9 per un giorno |
+| lo stesso, HLS buono ma lento a partire (7-9 secondi) | 6 / 9 s | 13-16 s la prima volta (21-23 se il server chiude il TS), poi 6 / 9 per un giorno |
+| lo stesso, HLS che dice di esserci ma resta fermo o muto | 6 / 9 s | 23-30 s la prima volta (fino a 37 se il server chiude il TS), poi 6 / 9 per uno o tre giorni |
+| lo stesso, HLS che va e ogni 8-60 secondi fa 5-12 secondi di rotellina | 591-594 secondi di immagine su 600 | 554-572 la prima volta, poi come la 4.1.24 |
+| lo stesso, HLS che va e ogni 5-20 secondi fa 2-4 secondi di rotellina o di immagine ferma | 594 secondi di immagine su 600 | 572-579 la prima volta, poi come la 4.1.24 (prima della seconda revisione 370-517 a ogni apertura). Un'immagine ferma di 2 secondi esatti l'app la vede più corta e non la conta: lì restano 474 secondi a ogni apertura |
+| HLS che parte bene e poi si rompe (gira a vuoto, resta fermo, cade); il TS sarebbe partito da solo dopo 7 secondi | tutta la visione con il TS | la prima volta 13-32 secondi di immagine in meno su un quarto d'ora, poi uguale per uno o tre giorni. Se l'HLS cade solo ogni 6-7 minuti non si scrive niente: 4-8 secondi in meno a ogni apertura |
+
+**Che cosa si perde senza memoria**: un canale con il TS sempre fermo rifà il cambio a ogni apertura (7-11 secondi, di più con un posto solo).
+La cura è «Formato HLS» dal pannello, che parte subito in HLS: le righe «risolto» dicono per quali canali serve.
+
+**Limiti**: provata con le prove automatiche e con la simulazione, **mai su una TV vera**.
+- **Il prezzo del cambio a 4 secondi resta, per scelta.** A 4 secondi l'app non sa distinguere un TS fermo davvero da uno che ha mostrato la
+  prima immagine e partirà da solo fra qualche secondo. Sul secondo, la prima volta si perde tempo (tabella qui sopra); poi c'è l'appunto.
+  Senza appunto resta solo il caso dell'HLS buono e svelto: 8-9 secondi al posto di 6, a ogni apertura.
+- **Visioni più corte di 9 secondi: l'appunto non fa in tempo a nascere.** Si scrive 4 secondi dopo il cambio, cioè circa 9 secondi dopo
+  l'apertura. Con un TS che sarebbe partito da solo dopo 5 secondi e un HLS guasto, chi guarda per 6-8 secondi non vede niente a ogni
+  apertura (la 4.1.24 mostra l'immagine dal sesto secondo). Scriverlo nel momento stesso del cambio chiudeva anche questo, ma faceva
+  danno al caso contrario: chi passa per pochi secondi su un canale con il TS fermo davvero e l'HLS buono, la volta dopo avrebbe aspettato
+  14 secondi al posto di 8. Provate tutte e due su 48.000 canali con sei visioni corte, contro la versione di prima della seconda
+  revisione: con l'appunto subito più di 10 secondi di immagine in meno in 204 canali e in più in 424; con l'appunto dopo 4 secondi in
+  meno in 105 e in più in 382.
+- Su 48.000 canali inventati a caso, due aperture da cinque minuti, rispetto alla 4.1.24: più di 10 secondi di immagine in più in 10.511
+  canali (uno su cinque), più di 10 in meno in 1.911 (4 su cento; prima delle due correzioni 2.975). Di questi 1.383 sono canali con la
+  prima immagine ferma che sarebbero partiti da soli: il prezzo qui sopra. Senza il cambio a 4 secondi i peggiori sarebbero 569, ma un TS
+  fermo davvero si aprirebbe in 14-15 secondi e non in 8. Gli altri sono canali dove il TS stesso è guasto (si ferma, cade, cambia
+  comportamento durante la visione, rete che va e viene): lì i tentativi dell'app cadono in momenti diversi da quelli della 4.1.24, e in
+  quei tipi di canale va peggio in 528 casi e meglio in 9.701. «Canale non disponibile» dove la 4.1.24 non lo dà: nessuno (prima 19).
+- Visioni corte (sei aperture dello stesso canale da 8-45 secondi, 48.000 canali): l'apertura non fa in tempo a mostrare niente, e nella
+  4.1.24 sì, 956 volte su 288.000 (prima delle due correzioni 4.845); il contrario 24.988 volte. Messaggi in più: nessuno (prima 22).
+- Restano due casi con un messaggio dove la 4.1.24 non lo dà, uno su 24.000 canali con la lista che parte dall'HLS («Formato HLS» dal
+  pannello) e uno su 48.000 con un server che chiude il TS quando arriva la domanda. Nel primo l'app lascia un HLS lento per un TS che sa
+  solo rispondere «occupato», lo aspetta 40 secondi, e quando torna l'HLS si è rotto del tutto: il canale non si è mai visto. Nel secondo
+  il cambio a 4 secondi porta su un HLS che cade ogni 45 secondi, e quando a metà visione il server comincia a rifiutare tutti, l'app
+  deve ricollegarsi e la 4.1.24, rimasta sul suo TS, no. Con un indirizzo solo: nessuno (prima 20).
+- **Tre difetti che c'erano già e restano, perché le correzioni provate spostavano il danno su altri canali:**
+  - finiti i rimedi, un canale già visto riposa 60 secondi. Con un indirizzo solo e un TS fermo che riparte fra 28 e 35 secondi
+    dall'apertura, l'immagine torna dopo 89 secondi (4.1.24: 36). Un primo riposo di 20 secondi migliora 323 canali su 24.000 e ne
+    peggiora 115; due riaperture in più prima del riposo ne migliorano 96 e ne peggiorano 265;
+  - un HLS che dice di esserci e poi resta muto si riprova per primo a ogni apertura: con un TS che va solo al secondo collegamento,
+    29-31 secondi ogni volta (4.1.24: 12-14). Scrivere «non va» per un HLS muto lo corregge, ma segna allo stesso modo un HLS buono che
+    ci mette 11 secondi a partire: con il TS fermo davvero, su 19 aperture da un minuto l'immagine non arrivava più;
+  - con un TS fermo davvero e un HLS lento a partire (più di 5 secondi) le aperture vanno a turno, una svelta e una lenta (tabella).
+- La prova `leRigheDelLettoreCheChiamanoLeRegoleCiSonoAncora` guarda solo che nel sorgente del lettore ci siano le righe che chiamano le
+  regole. Il lettore intero gira solo sulla TV: che si comporti bene lo dice la simulazione, che non sta nel progetto.
+- Non so quanto spesso, su una TV vera, un canale suona senza nessuna immagine: il lettore di solito aspetta la prima immagine per partire.
+  Se è raro, la regola dello schermo nero cambia poco e il caso comune resta la prima immagine ferma, che tiene il cambio a 4 secondi.
+- Non so nemmeno quanto ci mette un HLS vero a partire, né quanto spesso un canale mostra la prima immagine e poi parte da solo: i secondi
+  degli appunti (4 e 7) sono scelti sulla simulazione.
+- Decoder veri, linee con un posto solo, server che chiudono il TS quando arriva un'altra richiesta, «MirkoTeam Medio» e «Piano» e radio
+  vanno guardati su una TV vera prima di darla a tutti.
 
 **Guida, film in pausa e «Partite fluide»: i difetti trovati in due revisioni, corretti** (`EpgRows.kt`, `Epg.kt`, `LiveActivity.kt`,
 `Fluid.kt`, `FluidScreen.kt`, `PlayerActivity.kt`; prove: `EpgRowsTest`, `EpgReserveTest`, `EpgWarmTest`, `FluidTest`, `FilmTest`).
@@ -76,8 +160,14 @@ Il comportamento con un decoder vero, con le linee da un solo collegamento e con
      si scaricava ogni 8 ore ma saltava i canali che avevano un programma qualsiasi, anche finito: dopo un giorno la guida restava vuota e
      non tornava più (era così anche nella 4.1.24). Ora si rinnova quando restano meno di 12 ore di programmi; quelli vecchi si
      sostituiscono, senza doppioni. I canali con la guida del fornitore non si toccano.
+   - I canali con programmi cortissimi (cartoni da 6-10 minuti) tengono fino a 14 ore di titoli (12 sulle chiavette da 1 GB con la guida
+     del fornitore): il limite di 60 programmi bastava per poche ore e poi il titolo spariva fino al giro dopo. Vale per una sessantina di
+     canali da 6 minuti, una trentina sulle chiavette da 1 GB. Gli altri canali non perdono niente.
+   - Se la prima guida di riserva si interrompe a metà, la seconda adesso riempie tutti i canali. Prima quelli già letti restavano vuoti
+     per otto ore (era così anche nella 4.1.24).
    - Tornando indietro nella lista hanno il titolo anche le righe appena uscite dallo schermo (prima restavano com'erano, vuote).
 3. **Rileggendo la guida i titoli non spariscono più**: prima si legge, poi si sostituiscono. Se la lettura fallisce restano quelli di prima.
+   Vale anche con le liste enormi sulle chiavette da 1 GB (più di 6.000 canali diversi).
 4. **Un film messo in pausa resta in pausa.** Se si premeva OK mentre girava la rotellina, finita la scorta il film ripartiva da solo
    (anche nella 4.1.24). Ora no, neanche se nel frattempo il server è lento più di 20 secondi o chiude il collegamento: OK lo riprende da lì.
 
@@ -104,8 +194,11 @@ Il comportamento con un decoder vero, con le linee da un solo collegamento e con
 - Su Android 5.1 dopo l'aggiornamento si riaprono i dati dell'ultima volta che l'app è stata aperta; quelli più vecchi sono persi (la
   loro chiave non c'è più), valgono «vuoto» come adesso e tornano dal pannello. Codice della TV, preferiti e PIN non erano cifrati così:
   restano dove sono.
-- Da sapere: queste TV ora fanno anche il cambio del segreto con il pannello, come tutte le altre dalla 3.5. Quindi, come per le altre, se
-  il cliente disinstalla l'app o svuota i dati la TV va ricollegata dal pannello («Da ricollegare»). Finora su Android 5.1 non serviva.
+- Se Android per un momento non dice l'identificativo del dispositivo, l'app non rifà la chiave sopra quella buona: riprova dopo 5 secondi.
+- Da sapere: queste TV ora fanno anche il cambio del segreto con il pannello, come tutte le altre dalla 3.5. Se il cliente disinstalla l'app
+  o svuota i dati, il pannello la ricollega da solo se l'indirizzo internet di casa è ancora quello dell'ultimo collegamento (con molti
+  operatori cambia spesso) e la TV si è vista negli ultimi 30 giorni, una volta al giorno; se no va in «Da ricollegare». È lo stesso
+  delle altre TV.
 
 Provato solo con le prove automatiche. Prima di accendere «Partite fluide» a un cliente va guardata su una TV vera: anteprima, secondo OK,
 poi un canale a 60 immagini.

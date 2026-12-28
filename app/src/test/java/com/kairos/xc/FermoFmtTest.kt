@@ -5,214 +5,243 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 4.1.27: il formato scelto dall'app va ancora bene, o si torna a quello del pannello? */
+/** 4.1.27: l'app è passata da sola all'altro formato: va bene, o si torna a quello di partenza? */
 class FermoFmtTest {
-    private val stay = FermoFmt.STAY
-    private val leave = FermoFmt.LEAVE
-    private val drop = FermoFmt.DROP
-    private fun FermoFmt.freeze(now: Long, sec: Int = 0) = fail(now, sec, busy = false, sure = true, netOnly = false, fresh = false)
-    private fun FermoFmt.stall(now: Long, sec: Int = 0) = fail(now, sec, busy = false, sure = false, netOnly = false, fresh = false)
-    private fun FermoFmt.http404(now: Long) = fail(now, 0, busy = false, sure = true, netOnly = false, fresh = false)
-    private fun FermoFmt.offline(now: Long) = fail(now, 0, busy = false, sure = false, netOnly = true, fresh = false)
-    private fun FermoFmt.busy(now: Long, fresh: Boolean = false) = fail(now, 0, busy = true, sure = false, netOnly = false, fresh = fresh)
+    private val min = 60_000L
+    /** appena passati all'altro formato */
+    private fun away(now: Long = 0L) = FermoFmt().apply { open(); arrive(now) }
+    /** l'altro formato è andato davvero per dieci secondi */
+    private fun shown(now: Long = 0L) = away(now).apply { good(10, away = true) }
+    private fun FermoFmt.bad(now: Long, sec: Int = 0) = fail(now, sec, busy = false, busyMs = 0L, passing = false)
+    private fun FermoFmt.net(now: Long) = fail(now, 0, busy = false, busyMs = 0L, passing = true)
+    private fun FermoFmt.busy(now: Long, ms: Long = Fermo.SLOT_MS) = fail(now, 0, busy = true, busyMs = ms, passing = false)
 
-    @Test fun fermaAllInizioO404AllaSecondaSiLascia() {
-        val f = FermoFmt()
-        assertEquals(stay, f.freeze(1_000)); assertEquals("due aperture senza immagine: via, e si dimentica subito", drop, f.freeze(12_000))
-        val g = FermoFmt()
-        assertEquals(stay, g.http404(1_000)); assertEquals(drop, g.http404(3_000))
-        val h = FermoFmt()
-        assertEquals(stay, h.stall(1_000)); assertEquals("muto due volte: può essere il server, si dimentica solo se l'altro va", leave, h.stall(20_000))
+    /* ---- l'altro formato in prova ---- */
+    @Test fun inProvaSiLasciaAlPrimoGuaioChiaro() {
+        assertTrue("fermo, 404, muto: subito indietro", away().bad(7_000))
+        val f = away(); assertTrue(f.trial); assertFalse("un errore di collegamento può essere un caso", f.net(1_000)); assertTrue("due no", f.net(4_000))
+        val g = away(); g.good(10, away = true); assertFalse("è andato davvero: non è più una prova", g.trial)
     }
 
-    @Test fun pochiSecondiDiImmagineTreVolteSiLascia() {
-        val f = FermoFmt()
-        assertEquals(stay, f.stall(20_000, sec = 8)); assertEquals(stay, f.freeze(45_000, sec = 12)); assertEquals("terza in cinque minuti", leave, f.stall(70_000, sec = 5))
-        val g = FermoFmt()
-        g.stall(0, 8); g.stall(60_000, 8)
-        assertEquals("la prima è di oltre un quarto d'ora fa", stay, g.stall(FermoFmt.LONG_MS + 1_000, 8))
-        val m = FermoFmt()
-        m.stall(0, 0); m.stall(60_000, 8); assertEquals("una senza immagine conta solo per cinque minuti", stay, m.stall(FermoFmt.WIN_MS + 1_000, 8))
-        val h = FermoFmt()
-        h.stall(0, 8); h.stall(30_000, 8); h.good(10, moved = true)
-        assertEquals("dieci secondi buoni non bastano a cancellare il conto", leave, h.stall(60_000, 12))
-        val k = FermoFmt()
-        k.stall(0, 8); k.good(FermoFmt.SHORT_SEC, moved = true)
-        assertEquals("un minuto buono sì", stay, k.stall(120_000, 65)); assertEquals("due in un quarto d'ora", stay, k.stall(FermoFmt.LONG_MS + 10_000, 8))
+    @Test fun inProvaLaLineaOccupataSiAspetta() {
+        // il server conta ancora il TS appena chiuso: 2, 3, 4, 5, 5… secondi di pausa ([Fermo.slotWait])
+        val f = away(); var t = 0L; var n = 0
+        while (!f.busy(t)) { assertTrue("non si molla prima di ${Fermo.SLOT_MS / 1000} s", t < Fermo.SLOT_MS); t += Fermo.slotWait(++n) }
+        assertTrue("dopo $t ms", t in Fermo.SLOT_MS..Fermo.SLOT_MS + 5_000L)
+        // chi conta il collegamento chiuso per mezzo minuto viene preso
+        val g = away(); for (s in listOf(0L, 5L, 10L, 15L, 20L, 25L, 30L)) assertFalse("$s", g.busy(s * 1000))
+        val h = away(); assertFalse(h.busy(0, 15_000)); assertFalse(h.busy(14_000, 15_000)); assertTrue("403 e 503: 15 secondi", h.busy(16_000, 15_000))
+        val k = away(); assertFalse("mai con meno di tre risposte", k.busy(0, 0)); assertFalse(k.busy(1, 0)); assertTrue(k.busy(2, 0))
     }
 
-    /** un HLS che si ferma ogni 70-180 secondi: ogni apertura è «buona», ma un'ora così sono 20-40 riaperture. Al terzo guaio in un quarto d'ora via */
-    @Test fun treGuaiInUnQuartoDOraAncheDopoApertureBuone() {
-        for (every in listOf(70, 100, 180, 400)) {
-            val f = FermoFmt(); var t = 0L; var n = 0
-            while (n < 40) { t += every * 1_000L; n++; f.good(10, true); f.good(FermoFmt.SHORT_SEC, true); if (f.stall(t, every - 15) != stay) break }
-            assertEquals("ogni $every secondi", 3, n)
+    @Test fun seHaMostratoQualcosaHaPiuTentativi() {
+        val f = shown(); assertFalse("una apertura senza immagine", f.bad(100_000)); assertTrue("due di fila", f.bad(110_000))
+        val g = shown(); g.bad(100_000); g.good(10, away = true); assertFalse("in mezzo è andato", g.bad(200_000))
+        val h = shown(); for (i in 1..3) assertFalse("rete, $i", h.net(100_000L + i)); assertTrue("quattro di fila", h.net(100_010))
+    }
+
+    @Test fun treGuaiInUnQuartoDOraSiLascia() {
+        val f = shown() // un HLS che si ferma ogni 90 secondi
+        assertFalse(f.bad(90_000, 80)); assertFalse(f.bad(180_000, 80)); assertTrue(f.bad(270_000, 80))
+        val g = shown() // un singhiozzo ogni dieci minuti: si resta
+        for (i in 1..12) assertFalse("$i", g.bad(i * 10 * min, 590))
+    }
+
+    /* ---- tornati all'indirizzo di partenza ---- */
+    /** l'altro formato lasciato dopo [sec] secondi di immagine */
+    private fun back(sec: Int, now: Long = 10_000L) = away().apply { leave(now, sec) }
+
+    @Test fun unFormatoCheNonHaMostratoNienteRestaLasciatoPerUnPo() {
+        val f = back(0); assertEquals(1, f.left); assertFalse(f.trial)
+        f.homeFail(0, passing = false, frozen = true); f.homeFail(0, passing = false, frozen = true)
+        assertFalse("niente avanti e indietro", f.goBack(20_000)); assertFalse(f.backOk(20_000))
+        assertTrue("dopo un minuto si può riprovare", f.backOk(10_000 + min)); assertTrue(f.goBack(10_000 + min))
+        // ogni volta che non serve la pausa si allunga
+        assertEquals(listOf(1L, 4L, 9L, 15L, 15L), (1..5).map { FermoFmt.quiet(it) / min })
+        assertTrue("mai lasciato: si può provare", FermoFmt().backOk(0))
+    }
+
+    @Test fun seQuelloDiPartenzaVaPeggioSiTornaSubito() {
+        val f = back(80); assertFalse("ancora nessun guaio", f.goBack(11_000))
+        f.homeFail(0, passing = false, frozen = true); assertTrue("fermo per tutti i suoi 10 secondi: basta una volta", f.goBack(22_000))
+        val g = back(80); g.homeFail(0, passing = false, frozen = false); assertFalse("muto una volta", g.goBack(40_000)); g.homeFail(0, false, false); assertTrue("due", g.goBack(65_000 - 1))
+        val h = back(80); h.homeFail(5, passing = true, frozen = false); h.homeFail(5, true, false); assertTrue("cade ogni 5 secondi, l'altro ne dava 80", h.goBack(30_000))
+        val k = back(20); k.homeFail(40, false, true); k.homeFail(40, false, true); assertFalse("quello di partenza ne dà di più: si resta", k.goBack(100_000))
+    }
+
+    @Test fun gliErroriDiReteDiPartenzaNonRiportanoIndietro() {
+        val f = back(80); for (i in 1..5) f.homeFail(0, passing = true, frozen = false)
+        assertFalse("la rete non c'entra con il formato", f.goBack(30_000)); assertTrue("dopo la pausa si può", f.goBack(10_000 + min))
+        val g = back(80); g.homeFail(0, false, false); g.good(10, away = false); assertFalse("dieci secondi non sono ancora meglio di 80", g.trial)
+        g.good(40, away = false); g.homeFail(0, false, false); assertFalse("è andato bene: il conto riparte", g.goBack(60_000))
+    }
+
+    /** tornati a un formato già lasciato: i cinque minuti di prima erano troppi, 90 secondi bastano a non rimbalzare */
+    @Test fun tornatiLiNonLoSiLasciaPerNovantaSecondi() {
+        assertEquals(90_000L, FermoFmt.HOLD_MS)
+        val f = back(80); f.arrive(100_000); f.good(10, away = true)
+        assertFalse(f.bad(120_000, 5)); assertFalse(f.bad(140_000, 5)); assertFalse("terzo guaio, ma ci si è appena tornati", f.bad(160_000, 5))
+        assertTrue("passati i 90 secondi si lascia", f.bad(191_000, 5))
+        val g = back(80); g.arrive(100_000); assertTrue("se non mostra niente non c'è pausa che tenga", g.bad(107_000))
+        val h = shown(); h.bad(1_000, 5); h.bad(2_000, 5); assertTrue("la prima volta nessuna pausa", h.bad(3_000, 5))
+    }
+
+    /** nessun ping-pong: due formati rotti tutti e due non fanno cambiare di continuo */
+    @Test fun dueFormatiRottiNonRimbalzano() {
+        val f = FermoFmt(); f.open(); var t = 0L; var home = true; var moves = 0
+        while (t < 30 * min) {
+            if (home) { t += 11_000; f.homeFail(0, false, true); if (f.left == 0 || f.goBack(t)) { f.arrive(t); home = false; moves++ } }
+            else { t += 10_000; if (f.bad(t)) { f.leave(t, 0); home = true } }
         }
-        val f = FermoFmt()
-        for (i in 1..12) { f.good(FermoFmt.SHORT_SEC, true); assertEquals("un guaio ogni dieci minuti: si resta", stay, f.stall(i * 600_000L, 590)) }
-        // il conto lungo riparte solo quando si cambia formato o si sceglie di nuovo il canale
-        val g = FermoFmt(); g.stall(0, 100); g.stall(110_000, 100); g.open(); assertEquals(stay, g.stall(220_000, 100))
+        assertTrue("$moves cambi in mezz'ora", moves in 2..6)
     }
 
-    @Test fun unaCadutaDiReteNonEColpaDelFormato() {
-        val f = FermoFmt()
-        for (i in 1..3) assertEquals("tentativo $i", stay, f.offline(i * 5_000L))
-        assertEquals("alla quarta si prova l'altro, senza dimenticare", leave, f.offline(20_000))
-        val g = FermoFmt()
-        g.offline(0); g.offline(2_000); g.good(10, true)
-        for (i in 1..3) assertEquals(stay, g.offline(60_000L + i))
-        assertEquals("un'ora buona e poi un singhiozzo", stay, FermoFmt().stall(0, 3_600))
+    /* ---- 4.1.27: l'altro formato messo dopo pochi secondi, senza aver dato a quello di partenza i suoi 10 ---- */
+    private fun early(now: Long = 0L) = FermoFmt().apply { open(); arrive(now, early = true) }
+
+    /** TS fermo 5 secondi che poi sarebbe partito, HLS che va 20 secondi e poi fa 6 secondi di rotellina, di continuo: prima ci si restava per sempre */
+    @Test fun messoDopoPochiSecondiLeFermateCorteContano() {
+        assertEquals(4, FermoFmt.SPIN_SEC)
+        val f = early(); assertTrue(f.early); f.good(10, away = true)
+        assertFalse("una rotellina può capitare", f.spin(30_000)); assertFalse(f.spin(56_000)); assertTrue("la terza in un quarto d'ora: si torna al TS", f.spin(82_000))
+        assertTrue("e il guaio che ne segue lo fa lasciare", f.fail(82_000, 20, busy = false, busyMs = 0L, passing = true))
+        val g = early(); g.good(10, true); assertFalse(g.spin(1 * min)); assertFalse(g.spin(20 * min)); assertFalse("fermate lontane fra loro non si sommano", g.spin(40 * min))
+        val h = early(); h.good(10, true); assertFalse(h.spin(30_000)); assertFalse("insieme ai guai che fanno riaprire", h.bad(60_000, 20)); assertTrue(h.bad(90_000, 20))
+        val k = shown(); assertFalse("messo dalla scala, dopo i 10 secondi: quello di partenza era fermo davvero", k.early)
+        for (i in 1..9) assertFalse("$i", k.spin(i * 20_000L))
     }
 
-    @Test fun occupatoOVietatoSiLasciaPrimaDelMessaggio() {
-        val f = FermoFmt()
-        assertEquals(stay, f.busy(0)); assertEquals(stay, f.busy(2_000)); assertEquals("tre volte ma in cinque secondi: può liberarsi", stay, f.busy(5_000)); assertEquals(leave, f.busy(9_000))
-        val g = FermoFmt()
-        g.busy(0, true); g.busy(2_000, true); g.busy(5_000, true)
-        assertEquals("canale appena scelto: può essere la linea di quello di prima", stay, g.busy(9_000, true)); assertEquals(leave, g.busy(14_000, true))
-        val h = FermoFmt()
-        h.busy(0); h.busy(2_000); h.good(10, true)
-        assertEquals("in mezzo è andato: il conto riparte", stay, h.busy(60_000)); assertEquals(stay, h.busy(62_000)); assertEquals(leave, h.busy(70_000))
+    /** niente avanti e indietro: tornati al TS, se va peggio si torna all'HLS e da lì le fermate corte non contano più */
+    @Test fun unSoloRitornoPerApertura() {
+        val f = early(); f.good(10, true); f.spin(30_000); f.spin(56_000); assertTrue(f.spin(82_000)); f.leave(82_000, 20)
+        assertFalse("lasciato: non è più «messo dopo pochi secondi»", f.early); assertEquals(1, f.left)
+        f.homeFail(0, passing = false, frozen = true); assertTrue("il TS è fermo davvero: si torna all'HLS", f.goBack(93_000))
+        f.arrive(93_000); assertFalse(f.early); f.good(10, true)
+        for (i in 1..9) assertFalse("rotellina $i: adesso si sa che il TS va peggio", f.spin(100_000L + i * 26_000L))
+        val g = early(); g.open(); assertFalse("canale nuovo", g.early)
     }
 
-    /** MaxPlayer: 2, 4, 8, 16 secondi fra un tentativo e l'altro. Il formato che dà 403 si lascia prima che i rifiuti diventino «Collegamento
-     *  rifiutato», e l'indirizzo di partenza ha i suoi quattro tentativi e i suoi venti secondi */
-    @Test fun maxPlayerProvaLIndirizzoDiPartenzaPrimaDelMessaggio() {
-        for (mode in listOf(Modo.MAX, Modo.MIRKO)) for (fresh in listOf(true, false)) {
-            val f = FermoFmt(); var t = 0L; var n = 0; var refused = 0
-            while (true) {
-                n++; refused++
-                if (f.busy(t, fresh) != stay) break
-                assertTrue("modo $mode: nessun messaggio prima di aver lasciato il formato", Riapri.next(mode, true, false, n, true, 500, refused, t) != Riapri.STOP)
-                t += maxOf(Riapri.next(mode, true, false, n, true, 500, refused, t), Fermo.slotWait(n)) + 300
-                assertTrue("si lascia entro poco", n < 10 && t < 40_000)
-            }
-            // l'indirizzo di partenza: conti da zero
-            assertTrue(Riapri.next(mode, true, false, 1, true, 500, 0, 0) != Riapri.STOP)
-            for (i in 1..3) assertTrue(Riapri.next(mode, true, false, i, true, 500, i, 14_000) != Riapri.STOP)
+    /** stesso ritardo nei due formati: se l'HLS messo dopo 4 secondi non si muove nei 6 che al TS restavano, il cambio non ha fatto guadagnare niente */
+    @Test fun messoDopoPochiSecondiSePartePianoLoSiScrive() {
+        assertEquals(6_000L, FermoFmt.LATE_MS)
+        val f = early(1_000); assertFalse(f.late(4_000, 0)); assertFalse("il primo fotogramma da solo non è un'immagine che va", f.late(7_900, 1))
+        assertTrue("sette secondi e ancora ferma", f.late(8_000, 1)); assertFalse("una volta sola", f.late(9_000, 1)); assertFalse(f.late(30_000, 0))
+        val g = early(1_000); assertFalse(g.late(3_000, 0)); assertFalse("si muove dopo tre secondi: il cambio è servito", g.late(4_000, FermoFmt.MOVE_SEC)); assertFalse("domanda chiusa", g.late(20_000, 0))
+        val h = away(1_000); assertFalse("messo dalla scala: il TS aveva avuto i suoi 10 secondi", h.late(30_000, 0))
+        val k = early(1_000); k.leave(5_000, 0); assertFalse("lasciato prima", k.late(9_000, 0))
+    }
+
+    /* ---- seconda revisione (27 dicembre 2026) ---- */
+    /** «MirkoTeam Medio» (5 secondi di scorta prima di partire) e «Piano» (8): il lettore mostra la prima immagine più tardi solo per la scorta.
+     *  Quei secondi si aggiungono: se no su quei canali l'appunto «è partito piano» si scriveva per la scorta e basta */
+    @Test fun conPiuScortaLHlsHaPiuTempo() {
+        assertEquals("scorta di serie, o più piccola: come prima", 7_000L, FermoFmt.lateMs(0)); assertEquals(7_000L, FermoFmt.lateMs(1_500)); assertEquals(7_000L, FermoFmt.lateMs(2_500))
+        assertEquals("Medio", 9_500L, FermoFmt.lateMs(5_000)); assertEquals("Piano", 12_500L, FermoFmt.lateMs(8_000))
+        assertEquals(4_000L, FermoFmt.unsureMs(2_500)); assertEquals(6_500L, FermoFmt.unsureMs(5_000)); assertEquals(9_500L, FermoFmt.unsureMs(8_000))
+        val f = early(1_000); assertFalse("con la scorta di serie qui sarebbe già «piano»", f.late(8_000, 0, startMs = 8_000)); assertFalse(f.late(13_400, 1, 8_000)); assertTrue(f.late(13_500, 1, 8_000))
+        val g = early(1_000); assertFalse(g.late(9_000, 0, 5_000)); assertFalse("si muove a 9,5 secondi: con «Medio» è in tempo", g.late(10_400, FermoFmt.MOVE_SEC, 5_000)); assertFalse(g.late(20_000, 0, 5_000))
+        val h = early(1_000); assertFalse(h.unsure(5_000, 0, startMs = 5_000)); assertTrue("con «Medio» si guarda a 6,5 secondi", h.unsure(7_500, 0, 5_000))
+    }
+
+    /** chi guarda il canale per 9-11 secondi se ne andava prima dei 7 del controllo, e rifaceva lo stesso cambio a ogni apertura: a 4 secondi
+     *  dal cambio, se l'HLS non si muove ancora, l'appunto si scrive già */
+    @Test fun dopoQuattroSecondiSenzaMuoversiLAppuntoSiScriveGia() {
+        assertEquals(4_000L, FermoFmt.UNSURE_MS)
+        val f = early(1_000); assertFalse(f.unsure(2_000, 0)); assertFalse("non ancora", f.unsure(4_900, 0)); assertTrue("4 secondi e niente", f.unsure(5_000, 0)); assertFalse("una volta sola", f.unsure(6_000, 0))
+        val g = early(1_000); assertTrue("la prima immagine da sola non è un'immagine che va", g.unsure(5_000, 1))
+        val h = early(1_000); assertFalse("si muove già da due secondi: un HLS svelto", h.unsure(5_000, FermoFmt.MOVE_SEC)); assertTrue(h.prompt(FermoFmt.MOVE_SEC)); assertFalse("domanda chiusa", h.unsure(9_000, 0))
+        val k = away(1_000); assertFalse("messo dalla scala: non riguarda", k.unsure(9_000, 0)); assertFalse(k.prompt(5))
+        val m = early(1_000); m.leave(3_000, 0); assertFalse("lasciato prima", m.unsure(9_000, 0))
+        val n = early(1_000); assertTrue(n.late(8_000, 0)); assertFalse("il controllo dei 7 secondi ha già detto di scriverlo", n.unsure(8_000, 0)); assertFalse("e non si toglie più", n.prompt(4))
+    }
+
+    /** le tre domande in una, come le fa il lettore a ogni secondo ([FermoFmt.note]) */
+    @Test fun lAppuntoDopoIlCambioSiScriveSiToglieOResta() {
+        fun run(f: FermoFmt, moveFrom: Int?, until: Int, noted: Boolean = false, startMs: Int = 0): List<Int> {
+            var has = noted; val out = ArrayList<Int>()
+            for (s in 1..until) { val sec = if (moveFrom == null || s < moveFrom) 0 else s - moveFrom + 1
+                val a = f.note(1_000L + s * 1000L, sec, startMs, has); out.add(a); if (a == FermoFmt.WRITE) has = true; if (a == FermoFmt.DROP) has = false }
+            return out
         }
+        val K = FermoFmt.KEEP; val W = FermoFmt.WRITE; val D = FermoFmt.DROP
+        assertEquals("HLS svelto, si muove dal secondo 2: mai scritto", List(12) { K }, run(early(1_000), moveFrom = 2, until = 12))
+        assertEquals("si muove dal secondo 3: a 4 secondi va già da due", List(12) { K }, run(early(1_000), 3, 12))
+        assertEquals("si muove dal secondo 4: scritto a 4, tolto a 5", listOf(K, K, K, W, D, K, K, K, K, K), run(early(1_000), 4, 10))
+        assertEquals("si muove dal secondo 5: tolto a 6, in tempo", listOf(K, K, K, W, K, D, K, K, K, K), run(early(1_000), 5, 10))
+        assertEquals("si muove dal secondo 7: a 7 il tempo è finito, resta scritto e non si toglie più", listOf(K, K, K, W, K, K, W, K, K, K, K, K), run(early(1_000), 7, 12))
+        assertEquals("non si muove mai", listOf(K, K, K, W, K, K, W, K, K, K), run(early(1_000), null, 10))
+        // chi se ne va a 9-11 secondi dall'apertura (4-6 dal cambio): l'appunto c'è già
+        assertTrue(FermoFmt.WRITE in run(early(1_000), null, 4)); assertFalse("prima di 4 secondi non si sa niente", FermoFmt.WRITE in run(early(1_000), null, 3))
+        // un appunto che c'era già (la domanda ha fatto chiudere il TS) non si riscrive a 4 secondi e non si toglie se l'HLS poi va
+        assertEquals(List(6) { K }, run(early(1_000), 5, 6, noted = true))
+        assertEquals("ma se non si muove nei 7 secondi si riscrive: adesso è «partito piano»", listOf(K, K, K, K, K, K, W, K), run(early(1_000), null, 8, noted = true))
+        assertEquals("messo dalla scala: niente", List(12) { K }, run(away(1_000), null, 12))
+        assertEquals("con «Piano» si guarda a 9,5 secondi e si chiude a 12,5", listOf(10, 13), run(early(1_000), null, 15, startMs = 8_000).withIndex().filter { it.value == W }.map { it.index + 1 })
+        // l'HLS si è mosso in tempo, poi è caduto ed è stato riaperto (i secondi ripartono da zero): non è «partito piano»
+        val f = early(1_000); assertEquals(listOf(K, K, K, W, K, D), run(f, 5, 6)); for (s in 7..15) assertEquals("$s", K, f.note(1_000L + s * 1000L, 0, 0, false))
+        // canale nuovo: tutto da capo, e un appunto scritto sul canale di prima non si toglie da quello nuovo
+        val g = early(1_000); assertEquals(W, g.note(5_000, 0, 0, false)); g.open(); g.arrive(50_000, early = true); assertEquals(K, g.note(52_000, FermoFmt.MOVE_SEC, 0, true))
     }
 
-    @Test fun nienteAvantiEIndietro() {
-        val f = FermoFmt()
-        assertTrue("mai lasciato: si può provare", f.backOk(0)); assertFalse(f.goBack(0))
-        for ((n, pause) in listOf(1 to 60_000L, 2 to 60_000L, 3 to 300_000L, 4 to 900_000L)) {
-            val t = n * 10_000_000L
-            f.leave(t); assertEquals(n, f.left)
-            assertFalse("appena lasciato", f.backOk(t + 1_000)); assertFalse(f.backOk(t + pause - 1)); assertTrue("volta $n", f.backOk(t + pause))
-            f.back(t + pause)
-        }
-        assertEquals(FermoFmt.quiet(4), FermoFmt.quiet(30)); assertEquals(FermoFmt.quiet(1), FermoFmt.quiet(0))
-        assertEquals(listOf(300_000L, 900_000L, 1_800_000L, 1_800_000L), (1..4).map { FermoFmt.hold(it) })
-        f.open(); assertEquals(0, f.left); assertEquals(0, f.gave); assertTrue("canale scelto di nuovo: da capo", f.backOk(50_000_001))
+    /** TS fermo 5 secondi che poi sarebbe partito, HLS che va 8 secondi e ne fa 3 di rotellina, di continuo: le fermate sotto i 4 secondi non
+     *  contavano mai, e ci si restava a ogni apertura con un quarto della visione persa */
+    @Test fun leFermateCorteChePassanoDaSoleContano() {
+        assertEquals(2, FermoFmt.HOP_SEC); assertEquals(3, FermoFmt.HOP_N); assertEquals(60_000L, FermoFmt.HOP_WIN_MS)
+        val f = early(); assertFalse(f.hop(10_000)); assertFalse(f.hop(21_000)); assertTrue("la terza in un minuto", f.hop(32_000))
+        assertTrue("e il guaio che ne segue lo fa lasciare, anche senza tre guai lunghi", f.fail(32_000, 20, busy = false, busyMs = 0L, passing = true))
+        val g = early(); assertFalse(g.hop(10_000)); assertFalse(g.hop(45_000)); assertFalse("la prima è più vecchia di un minuto", g.hop(80_000)); assertTrue(g.hop(100_000))
+        val h = shown(); for (i in 1..9) assertFalse("messo dalla scala: non contano", h.hop(i * 5_000L))
+        val k = early(); k.hop(1_000); k.hop(2_000); assertTrue(k.hop(3_000)); k.leave(3_000, 20); k.arrive(20_000); k.good(10, true)
+        assertFalse("lasciato e ripreso: il conto è da capo, e un guaio solo non basta", k.fail(30_000, 20, false, 0L, true))
+        val m = early(); m.hop(1_000); m.hop(2_000); assertTrue(m.hop(3_000)); m.open(); m.arrive(10_000); m.good(10, true)
+        assertFalse("canale nuovo: niente resta dal canale di prima", m.fail(20_000, 20, false, 0L, true))
     }
 
-    /** nessun vicolo cieco: se l'indirizzo di partenza non dà niente si torna a quello che almeno qualcosa dava, e ci si resta */
-    @Test fun seAncheQuelloDiPartenzaNonVaSiTorna() {
-        val f = FermoFmt()
-        f.leave(0, 20)
-        f.origFail(0); assertFalse("una volta non basta", f.backOk(5_000)); f.origFail(1); assertTrue(f.goBack(6_000)); assertTrue(f.backOk(6_000))
-        f.back(6_000)
-        assertFalse("tornati", f.goBack(6_000))
-        for (i in 1..6) assertEquals("poca immagine: è comunque più dell'altro, non si lascia", stay, f.stall(10_000L + i * 20_000L, 8))
-        assertEquals("cinque minuti dopo si può riprovare l'altro", leave, f.stall(6_000 + FermoFmt.hold(1) + 1_000, 8))
-        val g = FermoFmt()
-        g.leave(0, 20); g.back(6_000); g.freeze(10_000)
-        assertEquals("ma se non dà più niente si lascia lo stesso", drop, g.freeze(20_000))
-        val h = FermoFmt()
-        h.leave(0, 20); h.origFail(0); h.origFail(20); h.origFail(0)
-        assertFalse("in mezzo l'immagine si è vista", h.goBack(9_000)); h.origFail(0); assertTrue(h.goBack(9_000)); h.good(10, moved = false); assertFalse(h.goBack(9_000))
-        val k = FermoFmt()
-        k.leave(0, 40); k.origFail(0, clear = true, frozen = true)
-        assertTrue("ferma per tutti i suoi dieci secondi: basta una volta", k.goBack(12_000))
-        val p = FermoFmt()
-        p.leave(0, 90); p.origFail(6); p.origFail(6); assertTrue("sei secondi contro novanta: va peggio", p.goBack(20_000))
-        val q = FermoFmt()
-        q.leave(0, 15); q.origFail(6); q.origFail(6); assertFalse("sei contro quindici: non è un motivo per girare", q.goBack(20_000))
+    /** i secondi fermi li conta [FermoFmt.watch], una volta al secondo, come li vede il lettore */
+    @Test fun ilContoDeiSecondiFermi() {
+        /** [pat]: un carattere al secondo, «m» si muove, «r» rotellina, «f» immagine ferma con l'audio; torna che cosa ha detto a ogni secondo */
+        fun run(f: FermoFmt, pat: String, from: Long = 0L, sec0: Int = 0): List<Int> { var sec = sec0
+            return pat.mapIndexed { i, c -> if (c == 'm') sec++; f.watch(from + (i + 1) * 1000L, moving = c == 'm', sec = sec, playing = c != 'r', slow = false, off = false) } }
+        val S = FermoFmt.STAY
+        // 8 secondi sì e 3 di rotellina: alla terza fermata, nel momento in cui riparte da sola
+        val f = early(); val a = run(f, "mmmmmmmm" + "rrr" + "mmmmmmmm" + "rrr" + "mmmmmmmm" + "rrr" + "mm")
+        assertEquals("una volta sola, al secondo 34", listOf(34), a.withIndex().filter { it.value != S }.map { it.index + 1 }); assertEquals(FermoFmt.HOP, a[33]); assertEquals(3, f.stopSec); assertFalse("era una rotellina", f.stopFrozen)
+        // immagine ferma di 3 secondi con l'audio: lo stesso, e si sa che era ferma
+        val g = early(); val b = run(g, "mmmmmmmm" + "fff" + "mmmmmmmm" + "fff" + "mmmmmmmm" + "fff" + "m"); assertEquals(FermoFmt.HOP, b.last()); assertTrue(g.stopFrozen)
+        g.open(); assertEquals("canale nuovo: della fermata di prima non resta niente", 0, g.stopSec); assertFalse(g.stopFrozen)
+        // fermate di un secondo: non contano
+        val h = early(); assertTrue(run(h, "mmmmm" + "rmmmmm".repeat(20)).all { it == S })
+        // tre fermate di 3 secondi ma una ogni 40: mai tre in un minuto
+        val k = early(); assertTrue(run(k, "mmmmm" + ("rrr" + "m".repeat(37)).repeat(6)).all { it == S })
+        // fermate lunghe (6 secondi): alla terza si lascia al quarto secondo, come prima ([spin]); le prime due hanno segnato anche la fermata corta
+        val m = early(); val c = run(m, "mmmmmmmm" + "rrrrrr" + "m".repeat(20) + "rrrrrr" + "m".repeat(20) + "rrrr")
+        assertEquals(FermoFmt.SPIN, c.last()); assertEquals(1, c.count { it != S }); assertEquals(4, m.stopSec)
+        // l'HLS non era ancora partito (meno di 3 secondi in movimento): i secondi fermi dell'avvio non sono fermate
+        val n = early(); assertTrue(run(n, "rrrrrrrrmm" + "rrrrrr").all { it == S })
+        // fermata finita perché l'app ha riaperto (i secondi in movimento ripartono da zero): non è «passata da sola», non conta
+        for (rest in listOf(true, false)) { val p = early(); val all = ArrayList<Int>()
+            repeat(4) { all.addAll(run(p, "mmmmmmmm" + "rrr", from = it * 20_000L)); if (rest) p.rest(); all.addAll(run(p, "mmm", from = it * 20_000L + 12_000L)) }
+            assertTrue("quattro fermate chiuse da una riapertura" + (if (rest) "" else ", anche se riapre in meno di un secondo"), all.all { it == S }) }
+        // messo dalla scala (il TS aveva avuto i suoi 10 secondi): niente
+        val q = shown(); assertTrue(run(q, ("mmmmmmmm" + "rrr").repeat(6), sec0 = 10).all { it == S })
+        // radio con la copertina, o canale nuovo che si prepara: non si segna niente
+        val r = early(); var sec = 0
+        val d = ("mmmmmmmm" + "rrr").repeat(5).mapIndexed { i, ch -> if (ch == 'm') sec++; r.watch((i + 1) * 1000L, ch == 'm', sec, true, slow = false, off = true) }
+        assertTrue(d.all { it == S })
+        val s = early(); sec = 0; assertTrue(("mmmmmmmm" + "rrr").repeat(5).mapIndexed { i, ch -> if (ch == 'm') sec++; s.watch((i + 1) * 1000L, ch == 'm', sec, true, slow = true, off = false) }.all { it == S })
     }
 
-    /** la rete e i 5xx passano da soli: non dicono che il formato di partenza è peggio, e non fanno tornare a uno che non mostrava niente */
-    @Test fun laReteNonFaTornareAUnFormatoMorto() {
-        val f = FermoFmt()
-        f.leave(0, 0)
-        for (i in 1..10) f.origFail(0, clear = false)
-        assertFalse("canale giù da 40 secondi", f.goBack(40_000)); assertFalse(f.backOk(40_000))
-        assertTrue("dopo un minuto un tentativo solo", f.goBack(60_000)); f.back(60_000)
-        assertEquals("non mostra niente: si lascia al primo guaio", leave, f.offline(61_000)); f.leave(61_000, 0)
-        f.origFail(0); f.origFail(0); assertFalse("e la seconda volta si aspetta la pausa anche con guai chiari", f.goBack(70_000)); assertTrue(f.goBack(121_000))
-        // guai chiari (404, formato rotto) anche di là: la prima volta un tentativo subito, può essere rimasto solo quello
-        val g = FermoFmt(); g.leave(0, 0); g.origFail(0); assertFalse(g.goBack(3_000)); g.origFail(0); assertTrue(g.goBack(6_000))
-        // il tentativo solo finisce se l'immagine va
-        g.back(6_000); g.good(10, true); assertEquals(stay, g.stall(60_000, 0))
-        // un formato che qualcosa mostrava: la rete non basta lo stesso, finché non è passata la pausa
-        val h = FermoFmt(); h.leave(0, 30); h.origFail(0, clear = false); h.origFail(0, clear = false); assertFalse(h.goBack(10_000)); assertTrue(h.goBack(60_000))
+    /* ---- la linea occupata sull'indirizzo di partenza ---- */
+    @Test fun occupatoContaPerIlMessaggioSoloSeInsiste() {
+        val f = back(0); assertFalse(f.homeShut(10_000)); f.homeBusy(10_000)
+        assertFalse(f.homeShut(12_000)); assertFalse("il canale di prima può risultare in uso per mezzo minuto", f.homeShut(45_000)); assertTrue(f.homeShut(10_000 + Fermo.SLOT_MS))
+        f.homeFail(0, passing = true, frozen = false); assertFalse("un altro guaio: il conto dell'occupato riparte", f.homeShut(10_000 + Fermo.SLOT_MS))
+        val g = back(80); g.homeBusy(20_000); g.homeBusy(25_000); assertFalse(g.goBack(25_000)); g.homeBusy(36_000)
+        assertTrue("sa solo rifiutare da 15 secondi: si torna a quello che mostrava", g.goBack(36_000))
     }
 
-    /** l'indirizzo di partenza sa solo rifiutare: si torna al formato che dava immagini a pezzi, non a «Collegamento rifiutato» */
-    @Test fun seQuelloDiPartenzaRifiutaSoltantoSiTorna() {
-        val f = FermoFmt(); f.leave(0, 40)
-        f.origBusy(1_000); f.origBusy(5_000); f.origBusy(9_000); assertFalse("può essere ancora la sua apertura di prima", f.goBack(9_000))
-        f.origBusy(1_000 + FermoFmt.BUSY_FRESH_MS); assertTrue(f.goBack(16_000))
-        val g = FermoFmt(); g.leave(0, 40); g.origBusy(1_000); g.origBusy(5_000); g.origFail(20); g.origBusy(40_000); g.origBusy(42_000)
-        assertFalse("in mezzo l'immagine si è vista", g.goBack(42_000))
-        val h = FermoFmt(); h.leave(0, 0); for (i in 0..9) h.origBusy(i * 4_000L)
-        assertFalse("quello lasciato non mostrava niente: riaprirlo occuperebbe la linea un'altra volta", h.goBack(36_000)); h.origBusy(Fermo.SLOT_MS); assertTrue(h.goBack(Fermo.SLOT_MS))
-    }
-
-    /** HLS ricordato che non va più mentre il canale è giù per 10-40 secondi (5xx, server che riparte): l'indirizzo di partenza si riprova finché
-     *  torna, e il guaio dato dall'altro formato non fa mai uscire «Canale non disponibile». Stessi conti di PlayerActivity.modeFail */
-    private fun downThenGood(mode: Int, down: Long, net: Boolean, http: Int): Long? {
-        val f = FermoFmt(); var t = 0L; var hls = true; var fails = 0; var mine = 0
-        for (i in 1..200) {
-            t += 300
-            if (!hls && t >= down) return t
-            val away = hls
-            if (hls) { f.http404(t); f.leave(t, 0); hls = false; if (f.left <= 1) fails = 0 } else f.origFail(0, clear = !(net && (http == 0 || http >= 500)))
-            val turn = !away && f.goBack(t)
-            fails++; if (!away) mine++
-            val w = Riapri.next(mode, true, false, fails, if (away) false else net, 500, mine = if (away || turn) 0 else mine)
-            if (w == Riapri.STOP) return null
-            if (turn) { hls = true; f.back(t) }
-            t += maxOf(w, 800L)
-        }
-        return null
-    }
-    @Test fun ricordatoRottoECanaleGiuPerQualcheSecondo() {
-        for (mode in listOf(Modo.MIRKO, Modo.MAX)) for (down in listOf(10_000L, 15_000L, 20_000L, 30_000L, 40_000L)) for (http in listOf(0, 500, 503)) {
-            val t = downThenGood(mode, down, true, http)
-            assertTrue("modo $mode, giù per $down, errore $http: si è fermato", t != null)
-            assertTrue("riparte entro una pausa del profilo ($t)", t!! <= down + 31_000)
-        }
-        assertEquals("un guaio che non è di rete anche di là, per sempre: allora il messaggio", null, downThenGood(Modo.MAX, 3_600_000, false, 0))
-    }
-
-    /** «Come MirkoTeam» senza «x.vero» esce da solo dal formato ricordato: se poi il canale va senza, il ricordo è ancora vero? */
-    @Test fun ilProfiloEscoDalFormatoRicordato() {
-        assertEquals("404 o formato rotto senza un'immagine: non va più", FermoFmt.OUT_SURE, FermoFmt.out(0, true))
-        assertEquals("occupato, rete: è un dubbio", FermoFmt.OUT_DOUBT, FermoFmt.out(0, false))
-        assertEquals("andava da venti secondi", FermoFmt.OUT_DOUBT, FermoFmt.out(20, true)); assertEquals(FermoFmt.OUT_DOUBT, FermoFmt.out(59, false))
-        assertEquals("un'ora buona e poi un singhiozzo non dice niente", FermoFmt.OUT_NO, FermoFmt.out(3_600, true)); assertEquals(FermoFmt.OUT_NO, FermoFmt.out(60, false))
-        // quanto deve andare bene l'indirizzo di partenza per scrivere che l'altro lì non serve
-        assertEquals(Modo.GOOD_SEC, FermoFmt.need(0)); assertEquals("dava un po' di immagine: serve un'apertura buona", FermoFmt.SHORT_SEC, FermoFmt.need(20))
-    }
-
-    /** «Come MirkoTeam» gira l'indirizzo dopo un errore: se di là è fermo si torna al formato imparato, che andava. Prima si restava lì */
-    @Test fun uscitiDalFormatoCheAndavaSiTorna() {
-        assertEquals("il profilo gira l'indirizzo al primo errore", 0, Modo.nextIdx(Modo.MIRKO, true, 1, 2, 1))
-        assertTrue("HLS andato 100 secondi, poi TS fermo", FermoFmt.home(100, 0))
-        assertTrue("anche se ne dava pochi: di là non ce n'è", FermoFmt.home(8, 1))
-        assertFalse("l'HLS non aveva mostrato niente: non si rincorre", FermoFmt.home(0, 0))
-        assertFalse("il TS si muoveva: si resta", FermoFmt.home(100, 30))
-        val f = FermoFmt(); f.open(); f.homeBack(0)
-        for (i in 1..6) assertEquals("dà 40 secondi alla volta, ma di là niente: si resta", FermoFmt.STAY, f.stall(i * 45_000L, 40))
-        assertEquals(FermoFmt.STAY, f.http404(280_000))
-        assertEquals("se non mostra più niente si lascia lo stesso", FermoFmt.DROP, f.http404(282_000))
-    }
-
-    /** prima: 24 riaperture in dieci minuti sul formato imparato che dava una ventina di secondi alla volta */
-    @Test fun unFormatoPeggioratoSiLasciaInPocheRiaperture() {
-        val f = FermoFmt(); var t = 0L; var n = 0
-        while (n < 24) { t += 25_000; n++; if (f.stall(t, 20) != stay) break }
-        assertEquals(3, n); assertTrue(t <= 90_000)
+    @Test fun canaleNuovoTuttoDaCapo() {
+        val f = back(80); f.homeFail(0, false, true); f.homeBusy(20_000); f.open()
+        assertEquals(0, f.left); assertFalse(f.trial); assertFalse(f.goBack(10 * min)); assertTrue(f.backOk(21_000)); assertFalse(f.homeShut(10 * min))
     }
 }

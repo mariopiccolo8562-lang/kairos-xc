@@ -295,11 +295,9 @@ object Store {
     var uhdMemo: String
         get() = p.getString("uhdMemo", "{}") ?: "{}"
         set(v) = p.edit().putString("uhdMemo", v).apply()
-    /** 4.1.26: rimedio che su un canale ha rimesso in moto l'immagine ferma ([FermoMemo]): JSON { chiave: "rimedio|quando" } */
-    var fermoMemo: String
-        get() = p.getString("fermoMemo", "{}") ?: "{}"
-        set(v) = p.edit().putString("fermoMemo", v).apply()
-    /** 4.1.27: appunti per canale ([FermoMemo.noted]): l'altro formato lì non serve, oppure ha funzionato una volta sola */
+    /** 4.1.27: via i rimedi ricordati dalla prova 4.1.26 ([FermoMemo.clean]); true = c'erano */
+    fun dropFermoMemo(): Boolean { if (!p.contains("fermoMemo")) return false; p.edit().remove("fermoMemo").apply(); return true }
+    /** 4.1.27: appunti per canale ([FermoMemo]): l'altro formato lì non serve */
     var fermoNotes: String
         get() = p.getString("fermoNotes", "{}") ?: "{}"
         set(v) = p.edit().putString("fermoNotes", v).apply()

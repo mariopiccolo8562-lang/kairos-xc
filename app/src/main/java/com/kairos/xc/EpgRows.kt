@@ -42,6 +42,12 @@ object EpgRows {
      *  ne sono altre 4 di margine (TV spenta, o il cliente che guarda: durante la visione non si scarica) */
     const val RENEW_S = 12 * 3600L
 
+    /** i canali con programmi cortissimi tengono i programmi fino a 14 ore avanti ([XmltvLimiter]): più di [RENEW_S] e più di un giro. Meno se
+     *  la guida stessa è più corta (12 ore quella del fornitore sulle chiavette da 1 GB) */
+    const val NEAR_S = 14 * 3600L
+    /** quanti di questi programmi in più, per tutti i canali insieme: una sessantina di canali da 6 minuti (una trentina sulle chiavette da 1 GB) */
+    fun nearTotal(small: Boolean): Int = if (small) 3_000 else 6_000
+
     /** nel database non c'è (più) la guida del fornitore: mai costruita ([builtAt] = 0), o costruita da più di un giorno. In secondi */
     fun onlyReserve(now: Long, builtAt: Long): Boolean = builtAt <= 0L || now - builtAt >= PROVIDER_S
 
@@ -55,7 +61,10 @@ object EpgRows {
      */
     fun refill(keys: Collection<String>, read: () -> Map<String, List<Prog>>, put: (String, List<Prog>) -> Unit): Boolean {
         val found = try { read() } catch (_: Throwable) { return false }
-        for (key in keys) put(key, found[key] ?: emptyList())
+        // prima i canali vuoti, per ultimi quelli con un titolo: con una lista enorme la memoria è piena e butta quello scritto per primo.
+        // Al contrario restavano i vuoti e sparivano i titoli (chiavette da 1 GB, più di 6.000 canali diversi)
+        for (key in keys) if (found[key].isNullOrEmpty()) put(key, emptyList())
+        for (key in keys) found[key]?.let { if (it.isNotEmpty()) put(key, it) }
         return true
     }
 }

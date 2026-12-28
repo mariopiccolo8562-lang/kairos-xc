@@ -8,6 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.UriUtil
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -193,6 +194,63 @@ object Players {
         }
     }
 
+    /** la strada verso il server delle linee: nome anonimo, regole della rete (http, https), DNS cifrato. Un server muto si lascia dopo [readMs] */
+    private fun lineNet(ctx: Context, httpsOnly: Boolean, readMs: Int): androidx.media3.datasource.DataSource.Factory {
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(Remote.streamUa()) // nome anonimo (o quello scelto dal pannello): mai «KairosXC» nei flussi (3.5.0)
+            // «auto»: i redirect da https a http si seguono (bilanciatori dei fornitori, come nelle altre app); «solo https»: no
+            .setAllowCrossProtocolRedirects(!httpsOnly)
+            .setConnectTimeoutMs(8_000) // con IPv6 morto si perderebbe tutto il timeout prima di passare all'IPv4
+            // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
+            .setReadTimeoutMs(readMs)
+        // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
+        // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)
+        val resolver = ResolvingDataSource.Resolver { given ->
+            // rete (6 dicembre 2026, sera): il sistema ora permette il chiaro, la regola la fa il codice per ogni richiesta del lettore.
+            // «solo https»: un http si rifiuta (onPlayerError lo riconosce con NetPolicy.cleartextError e prova una volta in https);
+            // «auto»: un http va al gemello https se la prova lo ha trovato valido (Http.lineUrl, solo memoria), altrimenti resta
+            var spec = given
+            val u = spec.uri.toString()
+            if (NetPolicy.isClear(u)) {
+                if (httpsOnly) throw java.net.UnknownServiceException(NetPolicy.CLEAR_MSG)
+                val real = Http.lineUrl(u)
+                if (real != u) spec = spec.withUri(Uri.parse(real))
+            }
+            if (spec.isFlagSet(DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)) spec.buildUpon().setFlags(spec.flags or DataSpec.FLAG_MIGHT_NOT_USE_FULL_NETWORK_SPEED).build() else spec
+        }
+        // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
+        // spento, tutto come prima (DefaultHttpDataSource)
+        // 4.0.3: senza il DNS cifrato del pannello, la strada di sempre; il DNS cifrato solo per il server che l'operatore blocca (SmartDns)
+        val doh = DirectDoh.factory(Remote.streamUa(), 8_000L, readMs.toLong(), !httpsOnly)
+        return DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(if (DnsInApp.on) doh else SmartSource.Factory(http, doh), resolver))
+    }
+
+    /**
+     * 4.1.27 ([Fermo.answer]): il canale c'è anche in HLS? Si chiedono la lista [url] e l'inizio dell'ultimo pezzo di video che contiene (se la
+     * lista ne indica un'altra si passa da lì), per conto proprio e per la stessa strada dei flussi. [done] arriva da un altro filo. Un server
+     * che tace è un «no» dopo 8 secondi
+     */
+    fun askHls(ctx: Context, url: String, done: (Int) -> Unit) {
+        val src = lineNet(ctx.applicationContext, NetPolicy.httpsOnly, 8_000).createDataSource()
+        Thread({
+            var a = Fermo.MAYBE; var u = url; val b = ByteArray(65_536)
+            try {
+                for (hop in 1..3) {
+                    src.open(DataSpec(Uri.parse(u)))
+                    var n = src.read(b, 0, b.size).coerceAtLeast(0)
+                    val list = Fermo.listed(String(b, 0, n))
+                    if (!list) { a = if (hop > 1 && n > 0) Fermo.YES else Fermo.NO; break } // il video c'è; oppure una pagina al posto della lista
+                    while (n < b.size) { val k = src.read(b, n, b.size - n); if (k < 0) break; n += k }
+                    val next = Fermo.lastIn(String(b, 0, n))
+                    if (next.isEmpty() || n == b.size) break // il server la sta ancora preparando: non si sa
+                    u = UriUtil.resolve(src.uri?.toString() ?: u, next)
+                    src.close()
+                }
+            } catch (e: Throwable) { a = Fermo.answer(httpCode(e)) } finally { try { src.close() } catch (_: Throwable) {} }
+            done(a)
+        }, "kx-ask").apply { isDaemon = true }.start()
+    }
+
     /**
      * [soft] = decodifica software (rimedio quando il decoder hardware si blocca); [cls] = classe effettiva (Line.cls(): memoria,
      * buffer, distanza dalla diretta); [net] = classe della linea (Line.net(): qualità, ABR). La chiavetta da 1 GB ha buffer
@@ -211,33 +269,10 @@ object Players {
         val stitch = solid || (vero && (!preview || PvLend.on()))
         if (solid && preview) { alloc = null; allocCap = 0L } // la scorta dell'anteprima ha il suo freno ([SafeLoad])
         if (preview) stabMaxMs = 0 // quello del lettore di prima non vale qui: si rimette sotto, se la scorta c'è
-        fun plain(readMs: Int) = DefaultHttpDataSource.Factory()
-            .setUserAgent(Remote.streamUa()) // nome anonimo (o quello scelto dal pannello): mai «KairosXC» nei flussi (3.5.0)
-            // «auto»: i redirect da https a http si seguono (bilanciatori dei fornitori, come nelle altre app); «solo https»: no
-            .setAllowCrossProtocolRedirects(!httpsOnly)
-            .setConnectTimeoutMs(8_000) // con IPv6 morto si perderebbe tutto il timeout prima di passare all'IPv4
-            // modalità semplice: un flusso muto per 8 s si chiude e si riapre lo stesso indirizzo (prima 20 s di attesa)
-            .setReadTimeoutMs(readMs)
         // con la tolleranza ai cali: un server muto si lascia dopo 8 s, 5 dopo un riattacco (la scorta copre)
         // 4.1.24: in diretta un server muto si lascia dopo 10 secondi, non 20 (MaxPlayer 10, MirkoTeam 8): dieci secondi di rotellina in
         // meno a ogni caduta. Dove erano già 8 restano 8, e 8 anche con «Come MirkoTeam» e «x.vero»
         val readMs = liveReadMs(live, (Remote.simple() && Modo.now() == Modo.OFF) || solid || (vero && Modo.now() == Modo.MIRKO)) // 16 dicembre 2026: film e serie aspettano come sempre
-        val http = plain(readMs)
-        // flussi progressivi (TS in diretta, film mp4/mkv): arrivano alla velocità del canale, o frenati dal buffer pieno,
-        // non alla velocità della linea: il misuratore di banda non li conta (misura solo i segmenti HLS)
-        val resolver = ResolvingDataSource.Resolver { given ->
-            // rete (6 dicembre 2026, sera): il sistema ora permette il chiaro, la regola la fa il codice per ogni richiesta del lettore.
-            // «solo https»: un http si rifiuta (onPlayerError lo riconosce con NetPolicy.cleartextError e prova una volta in https);
-            // «auto»: un http va al gemello https se la prova lo ha trovato valido (Http.lineUrl, solo memoria), altrimenti resta
-            var spec = given
-            val u = spec.uri.toString()
-            if (NetPolicy.isClear(u)) {
-                if (httpsOnly) throw java.net.UnknownServiceException(NetPolicy.CLEAR_MSG)
-                val real = Http.lineUrl(u)
-                if (real != u) spec = spec.withUri(Uri.parse(real))
-            }
-            if (spec.isFlagSet(DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)) spec.buildUpon().setFlags(spec.flags or DataSpec.FLAG_MIGHT_NOT_USE_FULL_NETWORK_SPEED).build() else spec
-        }
         // 3.6.2 (9 dicembre 2026, il titolare: «MaxPlayer con lo stesso TS sulla chiavetta da 1 GB va alla grande, la XC si blocca»):
         // sulle chiavette da 1 GB (Line.device() == "D") il TS si legge come ExoPlayer di serie, senza le due opzioni speciali
         // (fotogrammi non IDR come punto di partenza, ricerca dei confini dei fotogrammi): sui decoder MediaTek possono lasciare
@@ -247,13 +282,7 @@ object Players {
         val extractors = DefaultExtractorsFactory()
         if (!Fermo.plain(plainTs, Line.device())) extractors
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
-        // 3.6.1: con il DNS cifrato acceso il video va DIRETTO al server (DirectDoh: indirizzo dal DNS cifrato, nessun ponte);
-        // spento, tutto come prima (DefaultHttpDataSource)
-        // 4.0.3: senza il DNS cifrato del pannello, la strada di sempre; il DNS cifrato solo per il server che l'operatore blocca (SmartDns)
-        fun upstream(ms: Int): androidx.media3.datasource.DataSource.Factory = if (DnsInApp.on)
-            DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly)
-            else SmartSource.Factory(if (ms == readMs) http else plain(ms), DirectDoh.factory(Remote.streamUa(), 8_000L, ms.toLong(), !httpsOnly))
-        fun net(ms: Int) = DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(upstream(ms), resolver))
+        fun net(ms: Int) = lineNet(ctx, httpsOnly, ms)
         val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
