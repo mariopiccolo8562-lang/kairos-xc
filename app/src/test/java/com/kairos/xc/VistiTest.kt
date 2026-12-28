@@ -17,6 +17,9 @@ import kotlin.math.roundToLong
  * ([Visti]); dal vettore prende che cosa fa il mondo (il TS va, si ferma, l'HLS parte…) e che cosa decide il lettore (chiede l'HLS,
  * cambia formato, lo lascia), e controlla quello che il vettore si aspetta: i numeri a ogni battito, se il blocco è tenuto, le righe.
  * Poi le regole una per una, e le righe del lettore che le chiamano. Dati finti.
+ * (passo 4) I casi nuovi stanno in un secondo file, con la stessa forma (src/test/resources/vettori-blocchi-2.json): il primo non si
+ * tocca, perché chi fa il pannello ne tiene una copia identica. Per rifarli la TV finta sa in più: gli appunti del canale, che restano
+ * da un'apertura all'altra come sul disco ([FermoMemo]); il «no» sicuro o che può passare; la pausa del cliente.
  */
 class VistiTest {
     /* ---------------- lettore minimo del file dei vettori: nessuna libreria in più per le prove ---------------- */
@@ -57,6 +60,12 @@ class VistiTest {
         Json(t).value().obj()
     }
     private val vectors: List<Map<String, Any?>> by lazy { file["vectors"].arr().map { it.obj() } }
+    /** (passo 4) il secondo file dei vettori: i casi aggiunti dopo, stessa forma */
+    private val file2: Map<String, Any?> by lazy {
+        val t = (VistiTest::class.java.getResourceAsStream("/vettori-blocchi-2.json") ?: java.io.File("src/test/resources/vettori-blocchi-2.json").inputStream()).use { String(it.readBytes(), Charsets.UTF_8) }
+        Json(t).value().obj()
+    }
+    private val vectors2: List<Map<String, Any?>> by lazy { file2["vectors"].arr().map { it.obj() } }
 
     /* ---------------- la TV finta ---------------- */
     private companion object {
@@ -67,7 +76,9 @@ class VistiTest {
     }
 
     /** una schermata del lettore a schermo intero: il mondo ([pic], [frames]…), quello che il lettore sa ([home], [hits], [answer]…) e le regole vere */
-    private inner class Tv(val on: Boolean, val fila: Fila, var title: String, val pv: Int, val rows: ArrayList<Map<String, Any?>>, val log: ArrayList<Pair<Long, String>>) {
+    private inner class Tv(val on: Boolean, val fila: Fila, var title: String, val pv: Int, val rows: ArrayList<Map<String, Any?>>, val log: ArrayList<Pair<Long, String>>,
+        /** (passo 4) gli appunti sul disco, canale per canale: restano fra un'apertura e l'altra, e fra una schermata e l'altra */
+        val notes: HashMap<String, String> = HashMap()) {
         val hour = ArrayList<Long>(); val v = Visti(hour, fila); val d = Diario()
         val seenAt = ArrayList<Long>(); val heldAt = ArrayList<Long>()
         var pic = LOAD; var frames = 0; var shown = false; var fmt = "ts"
@@ -79,7 +90,11 @@ class VistiTest {
         val streakAt = HashMap<Long, Pair<String, Int>>()
         val pending = ArrayList<Map<String, Any?>>()
         var next = 0L; var sleepUntil = 0L
+        /** (passo 4) il cliente ha messo in pausa: il lettore non conta e non decide niente, il diario chiude il blocco in corso */
+        var paused = false
         private var was = intArrayOf(0, 0, 0)
+        /** (passo 4) l'appunto si scrive come fa il lettore ([PlayerActivity.fermoWrite]): uno che sa di più non si cambia con uno che sa di meno */
+        private fun write(n: String) { note = Fermo.keep(note, n); notes[family(title)] = note }
 
         fun state(): Boolean = on && Visti.state(home, home, true, hits, 0L, left, played, pv + frames, answer, note)
         /** dopo ogni cosa che può spostare un blocco: che cosa è cambiato nelle tre liste */
@@ -88,7 +103,7 @@ class VistiTest {
             rows.add(mapOf("t" to t, "title" to title, "problem" to "block", "outcome" to e.end, "action" to (r?.action ?: e.kind), "err" to (r?.err ?: e.why),
                 "dur" to Math.round(e.ms / 1000.0), "tries" to e.tries.toLong(), "fmt" to fmt))
         }
-        fun open(t: Long) { d.open(t); v.chosen(if (on) family(title) else ""); v.opened(); next = t + 1000 }
+        fun open(t: Long) { d.open(t); v.chosen(if (on) family(title) else ""); v.opened(); next = t + 1000; note = if (on) notes[family(title)] ?: "" else ""; paused = false }
         /** il cliente sceglie un altro canale nella stessa schermata: come [PlayerActivity.tune] */
         fun retune(t: Long, ch: String) {
             leave(t, "cambiato canale")
@@ -107,17 +122,23 @@ class VistiTest {
                     hits++; if (!early) done = 1
                     val own = Visti.own(on, early, hits, done, home, true, left, 0L, played)
                     home = false; why = w
-                    if (own) v.ownStart(t, if (early) w else ""); v.ownWhy(why)
+                    if (own) v.ownStart(t, if (early) w else "", Visti.known(early, note)); v.ownWhy(why)
                     rows.add(mapOf("t" to t, "title" to title, "problem" to "freeze", "action" to "altro formato (HLS) (come MirkoTeam)", "outcome" to "applicato", "err" to w))
                     wait = true; frozen = 0
                 }
                 "leaves_own_hls" -> {
-                    val reason = "non parte in 10 s"
-                    if (Visti.leftDue(!home, why, noTold)) { noTold = true; rows.add(mapOf("t" to t, "title" to title, "problem" to "stall", "action" to "riaperto lo stesso canale (come MirkoTeam)", "outcome" to "applicato", "err" to Visti.leftRow(why, reason), "new" to true)) }
+                    // (passo 4) il vettore può dire il guaio («kind»: un errore non fa un'attesa), il motivo e se è una prova contro l'HLS
+                    val kind = e["kind"] as String? ?: "stall"; val reason = e["reason"] as String? ?: "non parte in 10 s"
+                    if (Visti.leftDue(!home, why, noTold)) { noTold = true; rows.add(mapOf("t" to t, "title" to title, "problem" to kind, "action" to "riaperto lo stesso canale (come MirkoTeam)", "outcome" to "applicato", "err" to Visti.leftRow(why, reason), "new" to true)) }
                     v.ownLeft(); left++; home = true
-                    v.trouble(t, true); d.reopened(reason)
+                    write(Fermo.gone(hls = true, proven = e["proven"] == true))
+                    v.trouble(t, kind != "error"); d.reopened(reason)
                     wait = true; frozen = 0
                 }
+                // (passo 4) l'HLS messo dopo pochi secondi non si muove ancora: «oggi qui non ce l'ha fatta» ([FermoFmt.note])
+                "notes_own_hls_slow" -> write(Fermo.late(hls = true))
+                // l'HLS messo dalla scala è andato bene per 10 secondi: l'appunto non è più vero e si toglie ([PlayerActivity.fermoGood])
+                "note_removed" -> { note = ""; notes.remove(family(title)) }
                 "reopen_same_channel", "ladder_first_rung_same", "ladder_first_rung_is_not_the_other_format" -> { v.trouble(t, true); d.reopened("immagine ferma da $frozen s"); hits++; done = 1; wait = true; frozen = 0 }
                 "hls_opens" -> { wait = false; pic = LOAD; fmt = "hls"; frames = 0; shown = false; bufAt = 0L; playAt = 0L }
                 "row_risolto" -> noTold = false
@@ -139,20 +160,22 @@ class VistiTest {
                 "ts_reopened_frozen_at_first_frames" -> { wait = false; pic = FROZEN; fmt = "ts"; frames = 30; shown = true }
                 "buffering", "hls_shows_nothing", "hls_answers_busy" -> pic = LOAD
                 "hls_moves" -> { wait = false; pic = MOVES; frames = 9_999; shown = true }
-                "answer" -> { val a = e["is"] as String; answer = if (a.startsWith("yes")) Fermo.YES else if (a.startsWith("no")) Fermo.NO else Fermo.MAYBE; if (answer != Fermo.YES) note = Fermo.note(hls = true, proven = false) }
+                // (passo 4) il «no» è sicuro se il vettore non dice il contrario («sure»: false = può passare da solo)
+                "answer" -> { val a = e["is"] as String; answer = if (a.startsWith("yes")) Fermo.YES else if (a.startsWith("no")) Fermo.NO else Fermo.MAYBE; if (answer != Fermo.YES) write(Fermo.asked(answer, e["sure"] != false)) }
                 "ticks_stop" -> sleepUntil = e["until"].ms()
             }
         }
 
         /** un controllo, come [PlayerActivity.tickR]: prima il lettore (secondi fermi, quello che decide), poi il diario e i blocchi */
         fun tick(t: Long) {
-            val frz = !wait && pic == FROZEN
+            // (passo 4) in pausa il lettore non va: nessun secondo fermo, nessun secondo buono, e per il diario non si sta guardando
+            val frz = !wait && pic == FROZEN && !paused
             frozen = if (frz) frozen + 1 else 0
-            if (!wait && pic == MOVES) { if (++good >= Modo.GOOD_SEC) { played = true; hits = 0; done = 0 } } else good = 0
+            if (!wait && pic == MOVES && !paused) { if (++good >= Modo.GOOD_SEC) { played = true; hits = 0; done = 0 } } else good = 0
             for (e in pending) app(t, e); pending.clear()
             if (on && played) v.played()
-            val how = if (wait || pic == LOAD) Diario.SPIN else if (frames <= 0 || !shown) Diario.BLACK else Diario.STILL
-            val s = v.tick(d, t, true, !wait && pic == MOVES, how, on, on && frz, state(), frozen, shown, frames, false, LATE)
+            val how = if (wait || pic == LOAD || paused) Diario.SPIN else if (frames <= 0 || !shown) Diario.BLACK else Diario.STILL
+            val s = v.tick(d, t, !paused, !wait && pic == MOVES && !paused, how, on, on && frz, state(), frozen, shown, frames, false, LATE)
             s.ep?.let { row(t, it, s.row) }
             if (s.seen) { seenAt.add(t); if (v.held) heldAt.add(t) }
             mark(t)
@@ -167,6 +190,7 @@ class VistiTest {
         val on = x["given"].obj()["x.fermo"] == "on"
         val rows = ArrayList<Map<String, Any?>>(); val log = ArrayList<Pair<Long, String>>()
         var fila = Fila(); var tv: Tv? = null; var pvFrames = 0; var preview = false
+        val notes = HashMap<String, String>() // (passo 4) il disco: resta anche se il processo muore
         fun want(ok: Boolean, what: String) { if (!ok) bad.add(what) }
         val tl = x["timeline"].arr().map { it.obj() }
         val times = tl.map { it["t"].ms() }.distinct().sorted()
@@ -186,11 +210,13 @@ class VistiTest {
                     val ch = e["ch"] as String
                     val old = tv
                     if ((e["screen"] as String).startsWith("same") && old != null) { old.retune(t, ch); gone = old.streakAt[t] }
-                    else tv = Tv(on, fila, ch, 0, rows, log).also { it.open(t) }
+                    else tv = Tv(on, fila, ch, 0, rows, log, notes).also { it.open(t) }
                 }
                 "exit_to_list" -> { tv?.let { it.leave(t, "uscito"); gone = it.streakAt[t] }; tv = null }
                 "list_preview" -> preview = true
-                "ok_full_screen" -> { preview = false; tv = Tv(on, fila, e["ch"] as String, pvFrames, rows, log).also { it.open(t); it.pic = MOVES; it.shown = true; it.frames = 0 } }
+                "ok_full_screen" -> { preview = false; tv = Tv(on, fila, e["ch"] as String, pvFrames, rows, log, notes).also { it.open(t); it.pic = MOVES; it.shown = true; it.frames = 0 } }
+                "pause" -> tv?.paused = true
+                "resume" -> tv?.paused = false
             }
             // 3. quello che decide il lettore (nel controllo di questo istante, se c'è)
             for (e in at) if ("app" in e && e["app"] in INPUTS) tv?.input(t, e)
@@ -217,6 +243,8 @@ class VistiTest {
                     "attempt_cured_no_block" -> want(cur != null && !cur.v.trying && log.none { it.first == t }, "$n: tentativo finito senza blocco")
                     "left_unseen" -> want(log.none { it.first == t }, "$n: nessun numero si muove")
                     "streak_reset" -> want(fila.n == 0, "$n: fila azzerata")
+                    "attempt_still_running" -> want(cur != null && cur.v.trying, "$n: il tentativo dell'app è ancora in corso")
+                    "attempt_over" -> want(cur != null && !cur.v.trying, "$n: il tentativo dell'app è finito")
                 }
                 (e["streak"] as? Map<*, *>)?.let { s -> val k = (s["n"] as Double).toInt(); val g = gone ?: (fila.key to fila.n); want(g.second == k && (k == 0 || g.first == family(s["key"] as String)), "$n: fila $g, attesa $s") }
                 val hour = cur?.hour ?: lastHour
@@ -224,6 +252,7 @@ class VistiTest {
                 (e["waitsSetAside"] as? List<*>)?.forEach { w -> want(w.ms() !in hour, "$n: attesa $w da parte") }
                 (e["waitsDropped"] as? List<*>)?.forEach { w -> want(w.ms() !in hour, "$n: attesa $w non contata") }
                 (e["real"] as? Map<*, *>)?.let { r -> want(cur == null || r["seenTime"].ms() in cur.seenAt, "$n: visto a ${r["seenTime"]}") }
+                (e["noteIs"] as String?)?.let { w -> want(cur != null && cur.note == w, "$n: appunto «${cur?.note}», atteso «$w»") }
             }
             lastHour = tv?.hour ?: lastHour
         }
@@ -248,7 +277,8 @@ class VistiTest {
         return bad
     }
     private var lastHour: List<Long> = emptyList()
-    private val INPUTS = setOf("own_switch_early", "own_switch_ladder_first_rung", "leaves_own_hls", "reopen_same_channel", "ladder_first_rung_same", "ladder_first_rung_is_not_the_other_format", "hls_opens", "row_risolto")
+    private val INPUTS = setOf("own_switch_early", "own_switch_ladder_first_rung", "leaves_own_hls", "reopen_same_channel", "ladder_first_rung_same", "ladder_first_rung_is_not_the_other_format", "hls_opens", "row_risolto",
+        "notes_own_hls_slow", "note_removed")
     private val TAIL = Regex(file["constants"].obj()["tailRegex"] as String)
 
     @Test fun iVettoriDelProtocolloCiSonoTutti() {
@@ -401,6 +431,8 @@ class VistiTest {
     @Test fun laPausaEComeAndareVia() {
         heldBySwitch(); go(1, false, on = false)
         assertEquals("fermato dal cliente", eps[0].end); assertEquals(listOf(0, 0, 1), counts()); assertTrue(rows[0]!!.err.endsWith(Visti.TAIL_GONE))
+        // e come per chi va via, prima del cambio: tenuto perché il cambio era la prossima cosa, in pausa è lasciato a metà
+        heldByState(); go(1, false, on = false, state = true); assertEquals(listOf(0, 0, 2), counts()); assertTrue(rows[1]!!.err.endsWith(Visti.TAIL_GONE))
     }
     @Test fun laTerzaVoltaDiFilaEVero() {
         repeat(2) { heldBySwitch(); go(2, false); assertTrue(leave("cambiato canale") != null) }
@@ -599,7 +631,7 @@ class VistiTest {
 
     @Test fun ilNoAllaDomandaValeAncheAlleApertureDopo() {
         // la domanda «c'è l'HLS?»: il «no» lascia un appunto suo, «non si sa» quello di sempre
-        assertEquals("deny-hls", Fermo.asked(Fermo.NO)); assertEquals("busy-hls", Fermo.asked(Fermo.MAYBE)); assertEquals(Fermo.DENIED, Fermo.asked(Fermo.NO))
+        assertEquals("deny-hls", Fermo.asked(Fermo.NO, sure = true)); assertEquals("busy-hls", Fermo.asked(Fermo.MAYBE, sure = true)); assertEquals(Fermo.DENIED, Fermo.asked(Fermo.NO, true))
         // per il lettore è lo stesso appunto: un giorno, niente domanda e niente cambio dopo pochi secondi, e nella scala l'HLS resta primo
         assertEquals(FermoMemo.BUSY_MS, FermoMemo.life(Fermo.DENIED)); assertTrue(FermoMemo.calm(Fermo.DENIED, hls = true)); assertFalse(FermoMemo.useless(Fermo.DENIED, true))
         assertFalse("il pannello ha cambiato formato: l'altro adesso è il TS", FermoMemo.calm(Fermo.DENIED, false)); assertFalse(FermoMemo.denied(Fermo.DENIED, false))
@@ -618,6 +650,178 @@ class VistiTest {
         // con «non si sa» lo stesso blocco si tiene, e chi va via lo lascia a metà
         d.open(t); v.opened(); go(2, true); go(4, false, frozen = true, state = st("busy-hls")); assertTrue(v.held); t += 500
         assertTrue(leave("cambiato canale", state = st("busy-hls")) != null); assertEquals(listOf(1, 0, 1), counts())
+    }
+
+    /* ---------------- passo 4: i punti del quinto controllo ---------------- */
+    /** vettori del secondo file: stessi nomi, stessa forma, e ci sono tutti */
+    @Test fun iVettoriDelPasso4CiSonoTutti() {
+        assertEquals(listOf("definite_no_survives_an_own_hls_left_without_proof", "passing_no_then_the_ladder_hls_cures", "own_hls_slow_today_then_left_during_the_ladder_switch",
+            "own_hls_left_without_proof_then_left_during_the_ladder_switch", "pause_during_the_own_switch_then_cured", "pause_during_the_own_switch_then_the_app_leaves_its_hls",
+            "pause_during_the_own_switch_then_the_customer_leaves"), vectors2.map { it["name"] })
+        assertEquals("le costanti sono quelle del primo file", file["constants"], file2["constants"])
+        assertTrue("nessun nome usato due volte", vectors.map { it["name"] }.intersect(vectors2.map { it["name"] }.toSet()).isEmpty())
+    }
+    @Test fun iVettoriDelPasso4PassanoTutti() {
+        val bad = ArrayList<String>(); var ok = 0
+        for (x in vectors2) { val b = replay(x); if (b.isEmpty()) ok++ else bad.addAll(b) }
+        assertTrue("vettori del passo 4 che non passano:\n" + bad.joinToString("\n"), bad.isEmpty())
+        assertEquals("vettori del passo 4 rifatti con la TV finta", 7, ok)
+    }
+
+    /** punto 1: il «no» sicuro del server non si perde quando poi l'HLS provato dall'app non parte senza una prova */
+    @Test fun ilNoSicuroRestaAncheSeLHlsPoiNonParteSenzaProva() {
+        val gone = Fermo.gone(hls = true, proven = false)
+        assertEquals("deny-hls", Fermo.keep(Fermo.DENIED, gone)); assertEquals(Fermo.DENIED, Fermo.keep(Fermo.DENIED, "busy-hls")); assertEquals(Fermo.DENIED, Fermo.keep(Fermo.DENIED, Fermo.DENIED))
+        assertEquals("«oggi non ce l'ha fatta» resta dopo un «non si sa»", Fermo.SLOW, Fermo.keep(Fermo.SLOW, "busy-hls")); assertEquals(Fermo.SLOW, Fermo.keep("busy-hls", Fermo.SLOW))
+        assertEquals("un no sicuro arrivato dopo vale di più", Fermo.DENIED, Fermo.keep(Fermo.SLOW, Fermo.DENIED)); assertEquals(Fermo.DENIED, Fermo.keep("busy-hls", Fermo.DENIED))
+        // «qui non serve», con la prova, si scrive e si cambia come prima: per il lettore non deve cambiare niente
+        assertEquals("no-hls", Fermo.keep(Fermo.DENIED, "no-hls")); assertEquals("no-hls", Fermo.keep(Fermo.SLOW, "no-hls")); assertEquals("no-hls", Fermo.keep("", "no-hls"))
+        assertEquals(Fermo.SLOW, Fermo.keep("no-hls", Fermo.SLOW)); assertEquals("busy-hls", Fermo.keep("no-hls", "busy-hls"))
+        // senza appunto, o con quelli del TS, si scrive quello nuovo
+        for (n in listOf("busy-hls", Fermo.SLOW, Fermo.DENIED, "busy-ts", "no-ts")) assertEquals(n, Fermo.keep("", n))
+        assertEquals("busy-ts", Fermo.keep(Fermo.DENIED, "busy-ts")); assertEquals("no-ts", Fermo.keep(Fermo.DENIED, "no-ts")); assertEquals("busy-hls", Fermo.keep("busy-ts", "busy-hls"))
+        // per il lettore l'appunto tenuto vale come quello che avrebbe scritto: un giorno, niente domanda, l'HLS resta primo nella scala
+        for (n in listOf(Fermo.DENIED, Fermo.SLOW, "busy-hls")) { assertEquals(FermoMemo.BUSY_MS, FermoMemo.life(n)); assertTrue(FermoMemo.calm(n, true)); assertFalse(FermoMemo.useless(n, true)) }
+        // e i blocchi di chi ripassa restano veri a 3 secondi, per tutto il giorno: lo stato è falso con l'appunto tenuto, vero con quello di prima
+        fun st(note: String) = Visti.state(true, true, true, 0, 0L, 0, false, 30, Fermo.NONE, note)
+        assertFalse(st(Fermo.keep(Fermo.DENIED, gone))); assertTrue("prima l'appunto diventava «busy-hls», e il blocco si teneva", st("busy-hls"))
+        d.open(t); v.chosen("pl|a"); v.opened(); go(2, true); go(4, false, frozen = true, state = st(Fermo.keep(Fermo.DENIED, gone)))
+        assertFalse(v.held); assertEquals(listOf(1, 0, 0), counts()); t += 500; assertNull(leave("cambiato canale", state = false)); assertEquals(listOf(1, 0, 0), counts())
+    }
+
+    /** punto 2: solo un no sicuro lascia l'appunto del «no»; uno che può passare lascia quello di sempre, e l'HLS che poi cura conta curato */
+    @Test fun soloIlNoSicuroLasciaLAppuntoDelNo() {
+        assertTrue(Fermo.sure(404, page = false)); assertTrue(Fermo.sure(410, false)); assertTrue("una pagina al posto della lista", Fermo.sure(0, page = true)); assertTrue(Fermo.sure(200, true))
+        for (h in listOf(0, 200, 400, 401, 403, 405, 408, 429, 451, 500, 502, 503, 504, 509, 520)) assertFalse("codice $h: può passare, o non dice che l'HLS non esiste", Fermo.sure(h, page = false))
+        assertEquals(Fermo.DENIED, Fermo.asked(Fermo.NO, sure = true)); assertEquals("busy-hls", Fermo.asked(Fermo.NO, sure = false))
+        assertEquals("busy-hls", Fermo.asked(Fermo.MAYBE, true)); assertEquals("busy-hls", Fermo.asked(Fermo.MAYBE, false)); assertEquals("un sì non scrive niente: chi chiama non lo chiede", "busy-hls", Fermo.asked(Fermo.YES, true))
+        // le risposte che [Players.askHls] può dare: quale appunto lasciano
+        fun note(http: Int, page: Boolean = false) = Fermo.asked(if (page) Fermo.NO else Fermo.answer(http), Fermo.sure(http, page))
+        assertEquals(Fermo.DENIED, note(404)); assertEquals(Fermo.DENIED, note(410)); assertEquals(Fermo.DENIED, note(0, page = true))
+        for (h in listOf(0, 400, 401, 500, 502, 504)) assertEquals("codice $h", "busy-hls", note(h))
+        for (h in listOf(403, 429, 458, 503, 509)) { assertEquals(Fermo.MAYBE, Fermo.answer(h)); assertEquals("busy-hls", note(h)) }
+        // nell'apertura in cui arriva, un «no» è un «no» comunque: la scala non comincia dall'HLS, e il blocco si conta subito
+        assertFalse(Visti.state(true, true, true, 0, 0L, 0, false, 30, Fermo.NO, Fermo.asked(Fermo.NO, false))); assertFalse(Visti.state(true, true, true, 0, 0L, 0, false, 30, Fermo.NO, Fermo.asked(Fermo.NO, true)))
+        // all'apertura dopo (nessuna domanda): con il no che può passare il blocco si tiene, la scala mette l'HLS, e se cura è CURATO
+        fun st(note: String) = Visti.state(true, true, true, 0, 0L, 0, false, 30, Fermo.NONE, note)
+        d.open(t); v.chosen("pl|a"); v.opened(); go(2, true); go(4, false, frozen = true, state = st(Fermo.asked(Fermo.NO, false))); assertTrue(v.held)
+        go(6, false, frozen = true, state = true); v.trouble(t, true); v.ownStart(t, "immagine ferma da 10 s · fotogrammi 30", Visti.known(false, Fermo.asked(Fermo.NO, false)))
+        go(3, false); go(2, true)
+        assertEquals(listOf(0, 1, 0), counts()); assertTrue(rows[0]!!.err.endsWith(Visti.TAIL_OK)); assertTrue("l'attesa del cambio non conta", hour.isEmpty())
+        // con il no sicuro lo stesso blocco è vero a 3 secondi, anche se poi l'HLS della scala lo cura
+        d.open(t); v.opened(); go(2, true); go(4, false, frozen = true, state = st(Fermo.asked(Fermo.NO, true))); assertFalse(v.held); assertEquals(listOf(1, 1, 0), counts())
+    }
+
+    /** punto 3 (richiesta del pannello): dove oggi l'HLS dell'app non ce l'ha già fatta, chi va via mentre la scala lo riprova lascia un blocco vero */
+    @Test fun chiVaViaMentreLaScalaRiprovaUnHlsCheOggiNonCeLHaFattaLasciaUnBloccoVero() {
+        // l'appunto: un nome suo, diverso da «non si sa» e dal «no»; lo lasciano l'HLS partito piano e l'HLS lasciato senza prova
+        assertEquals("slow-hls", Fermo.SLOW); assertEquals(Fermo.SLOW, Fermo.late(hls = true)); assertEquals("busy-ts", Fermo.late(hls = false))
+        assertEquals(Fermo.SLOW, Fermo.gone(hls = true, proven = false)); assertEquals("no-hls", Fermo.gone(true, true)); assertEquals("busy-ts", Fermo.gone(false, false)); assertEquals("no-ts", Fermo.gone(false, true))
+        assertTrue(FermoMemo.slow(Fermo.SLOW, true)); assertFalse(FermoMemo.slow(Fermo.SLOW, false)); assertFalse(FermoMemo.slow("busy-hls", true)); assertFalse(FermoMemo.slow(Fermo.DENIED, true)); assertFalse(FermoMemo.slow("", true))
+        assertEquals(FermoMemo.BUSY_MS, FermoMemo.life(Fermo.SLOW)); assertTrue(FermoMemo.calm(Fermo.SLOW, true)); assertFalse(FermoMemo.calm(Fermo.SLOW, false)); assertFalse(FermoMemo.useless(Fermo.SLOW, true)); assertFalse(FermoMemo.denied(Fermo.SLOW, true))
+        val m = FermoMemo.write(emptyMap(), "k", Fermo.SLOW, 1_000L)
+        assertEquals(Fermo.SLOW, FermoMemo.noted(m, "k", 1_000L + FermoMemo.BUSY_MS - 1)); assertEquals("", FermoMemo.noted(m, "k", 1_000L + FermoMemo.BUSY_MS))
+        // vale solo per il tentativo messo dalla scala, e solo con quell'appunto
+        assertTrue(Visti.known(early = false, note = Fermo.SLOW)); assertFalse(Visti.known(true, Fermo.SLOW)); assertFalse(Visti.known(false, "busy-hls")); assertFalse(Visti.known(false, Fermo.DENIED)); assertFalse(Visti.known(false, "no-hls")); assertFalse(Visti.known(false, ""))
+        // il blocco si tiene come con «non si sa»: il cambio può ancora curare
+        fun st(note: String) = Visti.state(true, true, true, 0, 0L, 0, false, 30, Fermo.NONE, note)
+        assertTrue(st(Fermo.SLOW))
+        fun ladder(known: Boolean) { d.open(t); v.chosen("pl|a"); v.opened(); go(2, true); go(10, false, frozen = true, state = true); assertTrue(v.held); v.trouble(t, true); v.ownStart(t, "immagine ferma da 10 s · fotogrammi 30", known) }
+        // va via 2 secondi dopo il cambio fatto dalla scala: VERO, riga di sempre, attese contate, fila azzerata
+        ladder(known = true); val at = t; go(2, false); assertTrue(v.held)
+        assertNull("nessuna coda: l'app non lo stava curando", leave("cambiato canale")); assertEquals(listOf(1, 0, 0), counts()); assertEquals(listOf(at), hour); assertEquals(0, fila.n); assertFalse(v.trying)
+        // senza quell'appunto la stessa uscita è «lasciato a metà», come prima
+        ladder(known = false); go(2, false); assertTrue(leave("cambiato canale")!!.err.endsWith(Visti.TAIL_GONE)); assertEquals(listOf(1, 0, 1), counts()); assertEquals(1, fila.n)
+        // se questa volta l'HLS cura, è curato come sempre
+        ladder(known = true); go(3, false); go(2, true); assertEquals(listOf(1, 1, 1), counts()); assertTrue(rows.last()!!.err.endsWith(Visti.TAIL_OK))
+        // chi va via PRIMA del cambio della scala lascia a metà, come prima: la regola guarda solo il tentativo in corso
+        d.open(t); v.opened(); go(2, true); go(5, false, frozen = true, state = st(Fermo.SLOW)); assertTrue(v.held)
+        assertTrue(leave("uscito", state = st(Fermo.SLOW)) != null); assertEquals(listOf(1, 1, 2), counts())
+        // anche la pausa e la schermata fermata dal pannello, con quel tentativo in corso, lasciano un blocco vero
+        ladder(known = true); go(1, false); go(1, false, on = false); assertEquals(listOf(2, 1, 2), counts()); assertFalse("con un blocco vero il tentativo finisce", v.trying)
+        ladder(known = true); go(1, false); go(1, false, on = false, panel = true); assertEquals(listOf(3, 1, 2), counts())
+        // e un blocco lasciato prima di essere visto, lì, ha la riga di sempre (nel lettore non capita: la scala cambia a blocco già visto)
+        eps.clear(); d.open(t); v.opened(); go(2, true); go(2, false, frozen = true, state = false); v.ownStart(t, "immagine ferma da 10 s", true); t += 1_600
+        assertNull(leave("cambiato canale")); assertEquals("il blocco c'è, di 3 secondi", 3_100L, eps[0].ms); assertEquals(listOf(3, 1, 2), counts())
+        d.open(t); v.opened(); go(2, true); go(2, false, frozen = true, state = false); v.ownStart(t, "immagine ferma da 10 s", false); t += 1_600
+        assertTrue(leave("cambiato canale")!!.err.endsWith(Visti.TAIL_GONE)); assertEquals(listOf(3, 1, 2), counts())
+    }
+
+    /** punto 4: la pausa del cliente non chiude più il tentativo dell'app; un blocco visto non si nasconde */
+    @Test fun laPausaNonChiudeIlTentativoDellApp() {
+        // cambio a 4 secondi, blocco tenuto, pausa: quel blocco è lasciato a metà (come prima), ma il tentativo resta in corso con la sua attesa da parte
+        heldBySwitch(); val sw = t; go(1, false); go(1, false, on = false)
+        assertEquals("fermato dal cliente", eps[0].end); assertEquals(listOf(0, 0, 1), counts()); assertTrue(rows[0]!!.err.endsWith(Visti.TAIL_GONE))
+        assertTrue("il tentativo va avanti", v.trying); assertFalse(v.held); assertTrue("l'attesa del cambio resta da parte", hour.isEmpty())
+        // via la pausa, l'immagine è ancora ferma: blocco nuovo, tenuto perché l'HLS dell'app è ancora in gioco; l'HLS lo cura: CURATO
+        go(2, false, on = false); go(3, false); assertFalse(v.held); go(1, false); assertTrue("visto dopo la pausa: tenuto", v.held); assertEquals(listOf(0, 0, 1), counts())
+        go(2, true); assertEquals(listOf(0, 1, 1), counts()); assertEquals("ripartito", eps[1].end); assertEquals("immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita", rows[1]!!.err)
+        assertFalse(v.trying); assertTrue("curato: l'attesa non conta", hour.isEmpty())
+        // se invece l'app lascia il suo HLS, il blocco tenuto dopo la pausa è vero e le attese messe da parte dal cambio contano
+        heldBySwitch("pl|b"); val sw2 = t; go(1, false, on = false); assertTrue(v.trying); go(1, false, on = false); go(4, false); assertTrue(v.held); val seen2 = t
+        v.ownLeft(); assertEquals(listOf(1, 1, 2), counts()); assertEquals(listOf(sw2), hour); assertFalse(v.trying)
+        // il tempo dell'HLS si conta sempre dal cambio, pausa compresa: chi va via 7 secondi dopo il cambio lascia un blocco vero
+        hour.clear(); heldBySwitch("pl|c"); val sw3 = t; go(1, false, on = false); go(2, false, on = false); go(4, false); assertTrue(v.held); assertEquals(7_000L, t - sw3)
+        assertNull(leave("cambiato canale")); assertEquals(listOf(2, 1, 3), counts()); assertEquals(listOf(sw3), hour)
+        // e non si tiene più di 30 secondi da quando è stato visto
+        hour.clear(); heldBySwitch("pl|d"); go(1, false, on = false); go(1, false, on = false); go(4, false); assertTrue(v.held); val s4 = t
+        go(29, false); assertTrue(v.held); go(1, false); assertFalse(v.held); assertEquals(Visti.HOLD_MAX_MS, t - s4); assertEquals(listOf(3, 1, 4), counts())
+        // pausa quando l'HLS ha già avuto i suoi 7 secondi: il blocco è vero (come prima) e il tentativo finisce
+        hour.clear(); heldBySwitch("pl|e"); go(6, false); go(1, false, on = false); assertEquals(listOf(4, 1, 4), counts()); assertFalse(v.trying); assertNull(rows.last())
+        // schermata fermata dal pannello: non è una pausa del cliente, il tentativo finisce come prima
+        heldBySwitch("pl|f"); go(1, false, on = false, panel = true); assertEquals(listOf(4, 1, 5), counts()); assertFalse(v.trying)
+        // pausa con un blocco non ancora visto (3 secondi): nessun numero si muove, la riga ha la coda, il tentativo va avanti
+        d.open(t); v.chosen("pl|g"); v.opened(); go(2, true); go(2, false, frozen = true, state = true); v.trouble(t, true); v.ownStart(t, "immagine ferma da 4 s · fotogrammi 30"); go(1, false); go(1, false, on = false)
+        assertEquals(listOf(4, 1, 5), counts()); assertTrue(rows.last()!!.err.endsWith(Visti.TAIL_GONE)); assertTrue(v.trying)
+        // pausa con un blocco già contato fra i veri: il tentativo finisce e le attese contano, come prima
+        d.open(t); v.chosen("pl|h"); v.opened(); hour.clear(); go(2, true); go(4, false, frozen = true, state = false); assertEquals(listOf(5, 1, 5), counts())
+        v.trouble(t, true); v.ownStart(t, "immagine ferma da 10 s"); val sw5 = t; go(1, false); go(1, false, on = false)
+        assertFalse(v.trying); assertEquals(listOf(sw5), hour); assertNull(rows.last()); assertEquals(listOf(5, 1, 5), counts())
+        assertTrue(sw > 0 && seen2 > 0)
+    }
+
+    /** punto 7: il controllo subito dopo «il canale continua a fermarsi», a lettore non riaperto, è un secondo fermo anche se il conto è ripartito */
+    @Test fun ilSecondoFermoDopoIlRiposoSenzaRiapertura() {
+        // il conto del lettore decide, come sempre
+        assertTrue(Visti.frozen(counted = 1, held = -1, playing = true, advanced = true, frames = 48, plain = false)); assertTrue(Visti.frozen(7, -1, false, false, 0, true))
+        assertFalse(Visti.frozen(0, -1, true, true, 48, false))
+        // il conto è a zero perché è appena ripartito, ma a video ci sono ancora i 48 fotogrammi di quando il canale è rimasto com'era: fermo
+        assertTrue(Visti.frozen(0, held = 48, playing = true, advanced = true, frames = 48, plain = false)); assertTrue("anche con zero fotogrammi (video nero)", Visti.frozen(0, 0, true, true, 0, false))
+        // non se è arrivato un fotogramma, se il lettore non va, se il tempo non avanza, o se è una radio o un canale a immagini fisse
+        assertFalse(Visti.frozen(0, 48, true, true, frames = 49, plain = false)); assertFalse(Visti.frozen(0, 48, playing = false, advanced = true, frames = 48, plain = false))
+        assertFalse(Visti.frozen(0, 48, true, advanced = false, frames = 48, plain = false)); assertFalse(Visti.frozen(0, 48, true, true, 48, plain = true))
+        // e lì nessun conto cambia: il canale sta riposando, lo stato è falso; un blocco visto in quel controllo è vero subito, come prima
+        assertFalse(Visti.state(true, true, true, 0, restUntil = 60_000L, left = 0, played = false, frames = 48, answer = Fermo.NONE, note = ""))
+        d.open(t); v.chosen("pl|a"); v.opened(); go(2, true); go(3, false, frozen = false, state = false); go(1, false, frozen = true, state = false)
+        assertFalse(v.held); assertEquals(listOf(1, 0, 0), counts()); t += 500; assertNull(leave("cambiato canale", state = false))
+    }
+
+    /** punto 5 (a): tentativo dell'app in corso, blocco non ancora visto, e l'app si arrende o passa a VLC: le attese messe da parte contano */
+    @Test fun appCheSiArrendeConUnBloccoNonAncoraVistoLeAtteseContano() {
+        for (how in listOf("passato a VLC", "non disponibile")) {
+            hour.clear(); eps.clear()
+            d.open(t); v.chosen("pl|a"); v.opened(); go(2, true); go(2, false, frozen = true, state = true)
+            v.trouble(t, true); v.ownStart(t, "immagine ferma da 4 s · fotogrammi 30"); val at = t; go(1, false); t += 500
+            assertFalse("il blocco ha 3 secondi e non è stato visto: il controllo che lo vede non c'è ancora stato", d.seen)
+            assertNull(leave(how)); assertEquals(how, eps[0].end); assertEquals(3_000L, eps[0].ms)
+            assertEquals("$how: non è il cliente che va via, l'attesa conta come nella 4.1.24", listOf(at), hour); assertFalse(v.trying)
+        }
+        // se è il cliente che va via, con lo stesso blocco non visto, l'attesa non conta
+        hour.clear(); d.open(t); v.opened(); go(2, true); go(2, false, frozen = true, state = true)
+        v.trouble(t, true); v.ownStart(t, "immagine ferma da 4 s · fotogrammi 30"); go(1, false); t += 500
+        assertTrue(leave("cambiato canale") != null); assertTrue(hour.isEmpty())
+    }
+    /** punto 5 (b): un canale aperto da capo non si porta dietro «l'ultimo controllo era un secondo fermo» dell'apertura di prima */
+    @Test fun ilCanaleApertoDaCapoNonRicordaIlSecondoFermoDiPrima() {
+        // secondo fermo con lo stato giusto, blocco di 2 secondi e mezzo; poi l'app apre un'altra versione (il blocco del diario continua)
+        d.open(t); v.chosen("pl|a"); v.opened(); go(2, true); go(3, false, frozen = true, state = true); assertFalse(d.seen)
+        d.reopened(""); v.variant(); v.opened()
+        // il cliente va via prima del controllo dopo, con il blocco a 3 secondi e passa: sulla versione nuova nessun secondo fermo è stato contato
+        t += 800; val r = leave("cambiato canale", state = true)
+        assertEquals(1, eps.size); assertEquals("cambiato canale", eps[0].end); assertNull("riga di sempre, senza coda", r); assertEquals(listOf(0, 0, 0), counts())
+        // senza la riapertura lo stesso blocco, lasciato nello stesso momento, prende la coda
+        d.open(t); v.opened(); go(2, true); go(3, false, frozen = true, state = true); t += 800
+        assertTrue(leave("cambiato canale", state = true)!!.err.endsWith(Visti.TAIL_GONE))
     }
 
     /* ---- le sei regole che nessuna prova prendeva (mutazioni del quarto controllo) ---- */
@@ -677,17 +881,23 @@ class VistiTest {
         assertTrue(pa.contains("    private val visti = Visti(stallsHour)\n"))
         val check = body("checkMode")
         assertTrue("il secondo fermo si azzera a ogni controllo, prima di ogni uscita", check.indexOf("        frzTick = false\n") in 0 until check.indexOf("val p = player ?: return"))
-        assertTrue(check.contains("        frzTick = modeFrozen > 0 "))
+        // (passo 4) il secondo fermo è quello contato dal lettore, più il controllo subito dopo il riposo senza riapertura ([Visti.frozen])
+        assertTrue(check.contains("        frzTick = Visti.frozen(modeFrozen, hold, p.isPlaying, pos != modePos, n, still || radio)\n"))
+        assertTrue("il numero vale per un controllo solo, e si legge prima di ogni uscita", check.indexOf("        val hold = frzHold; frzHold = -1 ") in check.indexOf("        frzTick = false\n") until check.indexOf("val p = player ?: return"))
+        assertTrue("si guarda prima di segnare i fotogrammi di adesso", check.indexOf("frzTick = Visti.frozen(") in 0 until check.indexOf("        modeN = n; modePos = pos\n"))
+        assertEquals("il lettore non lo legge mai: si scrive in tre punti e si legge in uno", 4, Regex("frzHold").findAll(pa.replace(Regex("(?m)^\\s*(//|/?\\*).*$"), "")).count())
         val fail = body("modeFail")
         assertTrue(fail.contains("        visti.trouble(mono(), kind != \"error\"); if (kind != \"error\") lastStallAt = mono()\n"))
         assertTrue("prima l'attesa, poi il cambio che la mette da parte", fail.indexOf("visti.trouble(") in 0 until fail.indexOf("fermoGo(cause, early = true)"))
+        assertTrue(fail.contains("        val onScreen = modeN ")); assertTrue("i fotogrammi si prendono prima di azzerare il conto", fail.indexOf("val onScreen = modeN") in 0 until fail.indexOf("        modeFrozen = 0; modeGood = 0; modeN = -1\n"))
+        assertTrue(fail.contains("                if (Fermo.restAsIs(kind == \"freeze\", fermoOpenIdx == urlIdx, builtRight(), player?.isPlaying == true)) { frzHold = onScreen; return }\n"))
         assertTrue(fail.contains("        val goneRow = fermoGoneRow; fermoGoneRow = false\n        if (goneRow) event(kind, \"riaperto lo stesso canale (\${Modo.label(mode)})\", \"applicato\", Visti.leftRow(fermoWhy, why))\n"))
         assertTrue("la riga si scrive prima del gradino dopo", fail.indexOf("Visti.leftRow(") in 0 until fail.indexOf("fermoStep(cause)"))
         assertTrue("dopo il cambio a pochi secondi prende il posto della riga di prima", fail.contains("        else if (!(goneRow && !ladder) && !rested && (if (held) fermoSlotN == 0 else modeFails <= 3)) event("))
         val go = body("fermoGo")
         assertTrue(go.contains("        val own = Visti.own(fermo, early, fermoHits, fermoDone, fermoTs(), fermoOtherHls(), fermoFmt.left, fermoRestUntil, modePlayed)\n"))
         assertTrue("si guarda prima di spostare l'indirizzo", go.indexOf("val own = ") in 0 until go.indexOf("urlIdx = fermoOther()"))
-        assertTrue(go.trimEnd().endsWith("        if (own) visti.ownStart(mono(), why)"))
+        assertTrue(go.trimEnd().endsWith("        if (own) visti.ownStart(mono(), why, Visti.known(early, fermoNoted))"))
         assertTrue(body("fermoApply").contains("        if (fermoHits <= 1 || fermoWhy.isEmpty()) fermoWhy = why\n        visti.ownWhy(fermoWhy)\n"))
         val lv = body("fermoLeave")
         assertTrue(lv.contains("if (Visti.leftDue(urls.getOrNull(urlIdx)?.let { Players.isHls(it, forceHls) } == true, fermoWhy, fermoNoTold)) { fermoNoTold = true; fermoGoneRow = true }\n        visti.ownLeft()\n"))
@@ -713,7 +923,20 @@ class VistiTest {
         // (passo 3) e prima di azzerare i suoi conti: «è già andato bene per 10 secondi» (modePlayed) serve a giudicarlo
         assertTrue("il canale lasciato si giudica prima di azzerare modePlayed", tune.indexOf("diaLeave(\"cambiato canale\")") in 0 until tune.indexOf("modePlayed = false; modeShown = false; modeGood = 0; modeWait = false; modeDowns = 0"))
         assertEquals("in tune() i conti si azzerano in un punto solo", 1, Regex("modePlayed = false").findAll(tune).count())
-        assertTrue("il «no» alla domanda lascia il suo appunto", body("fermoAsk").contains("                if (a != Fermo.YES) fermoWrite(Fermo.asked(a))\n"))
+        // (passo 4) il «no» lascia il suo appunto solo se è sicuro; gli appunti passano tutti da [Fermo.keep]; l'HLS partito piano o lasciato senza prova ha il suo nome
+        val ask = body("fermoAsk")
+        assertTrue(ask.contains("        Players.askHls(this, urls[fermoOther()]) { a, sure -> App.main.post {\n")); assertTrue(ask.contains("                if (a != Fermo.YES) fermoWrite(Fermo.asked(a, sure))\n"))
+        assertTrue(body("fermoWrite").contains("        val n = Fermo.keep(fermoNoted, note)\n        fermoNoted = n; fermoPending = \"\"; FermoMemo.note(fermoKey(), n)"))
+        assertTrue(lv.contains("        val note = Fermo.keep(fermoNoted, Fermo.gone(fmt == \"hls\", proven))\n        if (Fermo.noteNow(fermoHomeSeen, otherSeen = !fermoFmt.trial)) fermoWrite(note) else { fermoNoted = note; fermoPending = note }\n"))
+        assertTrue(check.contains("            FermoFmt.WRITE -> fermoWrite(Fermo.late(fmt == \"hls\")) "))
+        assertTrue("la domanda che fa cadere il TS resta «non si sa»", fail.contains("        if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite(Fermo.note(hls = true, proven = false))\n"))
+        assertEquals("sul disco si scrive in un punto solo", 1, Regex("FermoMemo\\.note\\(").findAll(pa).count())
+        // e [Players.askHls] dice se il «no» è sicuro: la pagina al posto della lista (solo per la lista chiesta, non una risposta vuota), o il codice della risposta
+        val pl = java.io.File("src/main/java/com/kairos/xc/Players.kt").readText(); val q = pl.substring(pl.indexOf("    fun askHls("), pl.indexOf("\n    }\n", pl.indexOf("    fun askHls(")))
+        assertTrue(q.contains("    fun askHls(ctx: Context, url: String, done: (Int, Boolean) -> Unit) {\n"))
+        assertTrue("sicuro solo per la lista chiesta, e solo se il server ha mandato qualcosa", q.contains("                    if (!list) { a = if (hop > 1 && n > 0) Fermo.YES else Fermo.NO; sure = Fermo.sure(0, page = hop == 1 && n > 0); break }\n"))
+        assertTrue(q.contains("            } catch (e: Throwable) { val h = httpCode(e); a = Fermo.answer(h); sure = Fermo.sure(h, page = false) } finally {"))
+        assertTrue(q.contains("            done(a, sure)\n")); assertTrue(q.contains("            var a = Fermo.MAYBE; var sure = false; var u = url"))
         assertTrue(pa.contains("        diaLeave(if (vlcHandoff) \"passato a VLC\" else \"uscito\")\n"))
         assertEquals("il diario si chiude solo passando da Visti", 0, Regex("diario\\.leave\\(").findAll(pa).count())
     }

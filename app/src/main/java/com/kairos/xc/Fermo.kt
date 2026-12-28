@@ -198,13 +198,42 @@ object Fermo {
     /** l'altro formato (HLS se [hls]) è stato provato e non è servito: come si scrive ([FermoMemo]). Senza una prova ([proven]) vale un giorno */
     fun note(hls: Boolean, proven: Boolean): String = (if (proven) "no-" else "busy-") + (if (hls) "hls" else "ts")
     /**
-     * (passo 3) L'appunto che lascia la domanda «c'è l'HLS?» quando la risposta non è un sì. «Non si sa» (linea occupata dal TS) è l'appunto
-     * di sempre, senza prova. Il «no» ha un nome suo, [DENIED], e vale anche lui un giorno. Per il lettore è lo stesso appunto
-     * ([FermoMemo.calm]: niente domanda e niente cambio dopo pochi secondi, e nei rimedi l'HLS resta al suo posto). Lo legge solo
-     * [Visti.state]: dove il server ha già detto che l'HLS non c'è, il passaggio all'HLS non è una cura in arrivo e i blocchi si contano subito
+     * (passo 3 e 4) L'appunto che lascia la domanda «c'è l'HLS?» quando la risposta non è un sì. «Non si sa» (linea occupata dal TS) è
+     * l'appunto di sempre, senza prova. Il «no» ha un nome suo, [DENIED], ma solo quando è un no sicuro ([sure]): il server ha detto che
+     * l'HLS non esiste. Un «no» che può passare da solo (server in difficoltà, tempo scaduto, collegamento rifiutato o caduto) lascia
+     * l'appunto di sempre: lì l'HLS può ancora curare, e un blocco che poi cura si conta curato. Tutti valgono un giorno e per il lettore
+     * sono lo stesso appunto ([FermoMemo.calm]: niente domanda e niente cambio dopo pochi secondi, e nei rimedi l'HLS resta al suo posto).
+     * [DENIED] lo legge solo [Visti.state]: dove il server ha già detto che l'HLS non c'è, il passaggio all'HLS non è una cura in arrivo e
+     * i blocchi si contano subito
      */
     const val DENIED = "deny-hls"
-    fun asked(answer: Int): String = if (answer == NO) DENIED else note(hls = true, proven = false)
+    fun asked(answer: Int, sure: Boolean): String = if (answer == NO && sure) DENIED else note(hls = true, proven = false)
+    /**
+     * (passo 4) Il «no» alla domanda è sicuro? Sì se il server risponde che quell'indirizzo non c'è ([http] 404 o 410), o se risponde bene
+     * ma al posto della lista manda un'altra cosa ([page]: una pagina). No per tutto il resto: errori del server (5xx), altri rifiuti,
+     * tempo scaduto, collegamento rifiutato o caduto ([http] 0), una risposta vuota. Lì non si sa se l'HLS c'è
+     */
+    fun sure(http: Int, page: Boolean): Boolean = page || http == 404 || http == 410
+    /**
+     * (passo 4) «Oggi qui l'HLS dell'app non ce l'ha fatta»: è partito piano dopo il cambio fatto a pochi secondi ([late]), oppure l'app lo
+     * ha lasciato senza una prova contro di lui ([gone]: non è partito in tempo, linea occupata, errore che può passare). Un nome suo,
+     * diverso da «non si sa» ([note] senza prova: la domanda rimasta senza risposta, o che ha fatto cadere il TS). Vale un giorno e per il
+     * lettore è lo stesso appunto ([FermoMemo.calm]). Lo legge solo [Visti.known]: su quel canale chi va via mentre l'app sta riprovando
+     * il suo HLS lascia un blocco vero, perché l'app sa già che oggi lì il suo HLS non ha mostrato niente in tempo
+     */
+    const val SLOW = "slow-hls"
+    /** l'altro formato messo dopo pochi secondi (HLS se [hls]) è partito piano ([FermoFmt.note]): che cosa si scrive */
+    fun late(hls: Boolean): String = if (hls) SLOW else note(hls, proven = false)
+    /** l'altro formato (HLS se [hls]) si lascia: che cosa si scrive. Con una prova ([proven]) «qui non serve», come sempre; senza, per l'HLS, [SLOW] */
+    fun gone(hls: Boolean, proven: Boolean): String = if (hls && !proven) SLOW else note(hls, proven)
+    /**
+     * (passo 4) Fra gli appunti dell'HLS che valgono un giorno, uno che sa di più non si cambia con uno che sa di meno: il «no» sicuro
+     * del server ([DENIED]) resta anche se poi l'HLS provato dall'app non parte senza una prova, e «oggi non ce l'ha fatta» ([SLOW]) resta
+     * anche dopo un «non si sa». [old] = l'appunto che c'è, [new] = quello che si sta per scrivere: torna quello da scrivere (con l'ora di
+     * adesso, come prima: per il lettore non cambia niente). «Qui non serve» ([note] con la prova) si scrive e si toglie come sempre
+     */
+    fun keep(old: String, new: String): String = if (rank(new) > 0 && rank(old) > rank(new)) old else new
+    private fun rank(note: String): Int = when (note) { DENIED -> 3; SLOW -> 2; "busy-hls" -> 1; else -> 0 }
     /**
      * L'altro formato si lascia: l'appunto «qui non serve» si scrive subito? Sì se in questo canale scelto l'indirizzo di partenza ha mostrato
      * la sua prima immagine ([homeSeen]): c'è qualcosa a cui tornare. Sì anche se l'altro formato non ha mostrato niente ([otherSeen] falso):

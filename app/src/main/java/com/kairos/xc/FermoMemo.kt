@@ -7,11 +7,15 @@ import org.json.JSONObject
  * ricorda più quale rimedio è servito: ogni canale si apre sempre dall'indirizzo normale. Resta scritto solo che cosa NON serve:
  *  - «no-hls», «no-ts»: su quel canale l'altro formato è stato provato e non va ([NO_MS]); non si cambia più dopo pochi secondi, e nella scala
  *    dei rimedi è l'ultimo;
- *  - «busy-hls», «busy-ts»: provato, ma la linea era occupata o non è partito in tempo, che non è una prova ([BUSY_MS]). Lo stesso se il
- *    server alla domanda «c'è l'HLS?» ha detto «non si sa», o se l'HLS messo dopo pochi secondi è partito piano ([FermoFmt.unsure],
- *    [FermoFmt.late]);
- *  - «deny-hls» (passo 3): alla domanda il server ha detto di no. Vale un giorno e per il lettore è come «busy-hls»; in più dice a
- *    [Visti] che lì i blocchi si contano subito ([denied]).
+ *  - «busy-hls», «busy-ts»: non si sa ([BUSY_MS]): alla domanda «c'è l'HLS?» il server ha detto «non si sa» o un no che può passare
+ *    da solo, oppure la domanda ha fatto cadere il TS; e, per il TS come altro formato, provato ma la linea era occupata o non è
+ *    partito in tempo, che non è una prova;
+ *  - «deny-hls» (passo 3): alla domanda il server ha detto di no, e il no è sicuro ([Fermo.sure]: l'HLS non esiste). Vale un giorno e
+ *    per il lettore è come «busy-hls»; in più dice a [Visti] che lì i blocchi si contano subito ([denied]);
+ *  - «slow-hls» (passo 4): oggi l'HLS messo dall'app qui non ce l'ha fatta: è partito piano, o l'app lo ha lasciato senza una prova
+ *    contro di lui ([Fermo.late], [Fermo.gone]). Vale un giorno e per il lettore è come «busy-hls»; in più dice a [Visti] che chi va
+ *    via mentre l'app lo sta riprovando lascia un blocco vero ([slow]).
+ * Fra questi tre, uno che sa di più non si cambia con uno che sa di meno ([Fermo.keep]).
  * Si scrive subito, nel momento in cui lo si sa (prima solo dopo dieci secondi buoni con l'indirizzo di partenza: chi guardava un canale per
  * mezzo minuto rifaceva la stessa prova a ogni apertura). Un caso solo aspetta ancora che il canale vada: quando l'indirizzo di partenza non
  * ha mai mostrato niente e l'altro formato sì ([Fermo.noteNow]). Si toglie se l'altro formato un giorno va dopo che quello di partenza ha
@@ -23,7 +27,7 @@ object FermoMemo {
     const val NO_MS = 3 * 24 * 3_600_000L
     const val BUSY_MS = 24 * 3_600_000L
     /** quanto vale un appunto; 0 = nome che non c'è (più) */
-    fun life(note: String): Long = when (note) { "no-hls", "no-ts" -> NO_MS; "busy-hls", "busy-ts", Fermo.DENIED -> BUSY_MS; else -> 0L }
+    fun life(note: String): Long = when (note) { "no-hls", "no-ts" -> NO_MS; "busy-hls", "busy-ts", Fermo.DENIED, Fermo.SLOW -> BUSY_MS; else -> 0L }
 
     /** le voci ancora valide. [notes]: canale → (appunto, quando) */
     fun live(notes: Map<String, Pair<String, Long>>, now: Long): Map<String, Pair<String, Long>> = notes.filter { now - it.value.second in 0 until life(it.value.first) }
@@ -36,10 +40,13 @@ object FermoMemo {
     /** l'appunto [note] dice che qui l'altro formato (HLS se [hls]) non serve? */
     fun useless(note: String, hls: Boolean): Boolean = note == Fermo.note(hls, proven = true)
     /** e allora, o anche solo se l'ultima prova non è riuscita, niente cambio dopo pochi secondi */
-    fun calm(note: String, hls: Boolean): Boolean = useless(note, hls) || note == Fermo.note(hls, proven = false) || denied(note, hls)
+    fun calm(note: String, hls: Boolean): Boolean = useless(note, hls) || note == Fermo.note(hls, proven = false) || denied(note, hls) || slow(note, hls)
     /** (passo 3) alla domanda «c'è l'HLS?» il server ha detto di no ([Fermo.asked]): per il lettore è come «l'ultima prova non è riuscita»
      *  ([calm]); per i blocchi visti vuol dire che lì l'HLS non è una cura in arrivo ([Visti.state]) */
     fun denied(note: String, hls: Boolean): Boolean = hls && note == Fermo.DENIED
+    /** (passo 4) oggi l'HLS messo dall'app qui non ce l'ha fatta ([Fermo.SLOW]): per il lettore è come «l'ultima prova non è riuscita»
+     *  ([calm]); per i blocchi visti vuol dire che chi va via mentre l'app lo riprova lascia un blocco vero ([Visti.known]) */
+    fun slow(note: String, hls: Boolean): Boolean = hls && note == Fermo.SLOW
 
     /* ---- sul disco ([Store.fermoNotes]: JSON { chiave: "appunto|quando" }) ---- */
     private fun load(): Map<String, Pair<String, Long>> = try {
