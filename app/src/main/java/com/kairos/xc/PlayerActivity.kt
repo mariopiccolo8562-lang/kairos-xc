@@ -1478,7 +1478,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // rifaceva lo stesso cambio a ogni apertura. Dopo 4 secondi dal cambio, se l'HLS non si muove ancora, l'appunto si scrive già
         // ([FermoFmt.unsure]); se poi si muove in tempo si toglie ([FermoFmt.prompt]); se non si muove resta ([FermoFmt.late]). Tutto in [FermoFmt.note]
         if (fermoAway) when (fermoFmt.note(now, fermoMoveSec, modeStartMs(), fermoNoted.isNotEmpty())) {
-            FermoFmt.WRITE -> fermoWrite(Fermo.late(fmt == "hls")) // (passo 4) «oggi qui l'HLS dell'app non ce l'ha fatta»: un nome suo
+            FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == "hls", proven = false)) // a 4 secondi dal cambio: non si sa ancora
+            FermoFmt.STAYS -> fermoWrite(Fermo.late(fmt == "hls")) // (passo 5) a 7 secondi si sa: «oggi qui l'HLS dell'app non ce l'ha fatta»
             FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = "" }
         }
         // e se, già partito, si ferma per qualche secondo (rotellina o immagine ferma) si segna: alla terza volta si torna al TS ([FermoFmt.spin])
@@ -1735,8 +1736,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 // (passo 3) il «no» ha il suo appunto ([Fermo.asked]): per il lettore vale come l'altro, ma alle aperture dopo i blocchi si
                 // contano subito, come nella 4.1.24. Prima chi ripassava per pochi secondi li lasciava tutti «a metà mentre l'app passava
                 // all'HLS», un HLS che il server aveva già detto di non avere
-                // (passo 4) solo il «no» sicuro ([sure]: 404, 410, o un'altra cosa al posto della lista). Un «no» che può passare da solo
-                // (5xx, tempo scaduto, collegamento caduto) lascia l'appunto di sempre: alle aperture dopo l'HLS può ancora curare
+                // (passo 4) solo il «no» sicuro ([sure]: un rifiuto 4xx che non è «occupato», o un'altra cosa al posto della lista). Un «no»
+                // che può passare da solo (5xx, tempo scaduto, collegamento caduto) lascia l'appunto di sempre: alle aperture dopo l'HLS può
+                // ancora curare
                 if (a != Fermo.YES) fermoWrite(Fermo.asked(a, sure))
             }
         } }
@@ -1815,9 +1817,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         urlIdx = fermoOther().coerceAtLeast(0)
         fermoFmt.arrive(mono(), early); fermoSlotN = 0
         fermoTry = Fermo.fmtName(Players.isHls(urls[urlIdx], forceHls)); fermoWhy = why
-        // (passo 4) se lo mette la scala su un canale dove oggi l'HLS dell'app non ce l'ha già fatta ([Visti.known]), chi va via intanto
-        // lascia un blocco vero
-        if (own) visti.ownStart(mono(), why, Visti.known(early, fermoNoted))
+        if (own) visti.ownStart(mono(), why)
     }
 
     /** (passo 2) il canale scelto non si apre ed è uscita la scritta ([fermoGone]): se intanto quello di prima aveva dato un guaio di una volta

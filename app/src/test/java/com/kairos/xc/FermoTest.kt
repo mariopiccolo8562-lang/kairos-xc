@@ -433,7 +433,7 @@ class FermoTest {
         assertEquals("i secondi da aspettare si decidono con quel conto, in un posto solo", 2, check.split("dropping, slow)").size); assertFalse(check.contains("dr > frzD0"))
         assertTrue(check.contains("Fermo.again(fermoHits > 0 || fermoRestUntil != 0L, modeShown, start, fermoTry == Fermo.SAME || fermoAway)"))
         assertTrue(check.contains("if (fermoAway) when (fermoFmt.note(now, fermoMoveSec, modeStartMs(), fermoNoted.isNotEmpty())) {"))
-        assertTrue(check.contains("FermoFmt.WRITE -> fermoWrite(Fermo.late(fmt == \"hls\"))")); assertTrue(check.contains("FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = \"\" }"))
+        assertTrue(check.contains("FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == \"hls\", proven = false))")); assertTrue(check.contains("FermoFmt.STAYS -> fermoWrite(Fermo.late(fmt == \"hls\"))")); assertTrue(check.contains("FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = \"\" }"))
         assertTrue(check.contains("val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = changing) else { fermoFmt.rest(); FermoFmt.STAY }"))
         // (ritocchi) mentre il canale nuovo si prepara: niente domanda, niente cambio, niente riapertura per il canale di prima
         assertTrue(check.contains("val changing = Fermo.changing(diaWait, fermoGone)")); assertTrue(check.contains("if (Fermo.askNow(fresh, modeFrozen, changing)) fermoAsk()"))

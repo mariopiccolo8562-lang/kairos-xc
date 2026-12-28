@@ -209,20 +209,30 @@ object Fermo {
     const val DENIED = "deny-hls"
     fun asked(answer: Int, sure: Boolean): String = if (answer == NO && sure) DENIED else note(hls = true, proven = false)
     /**
-     * (passo 4) Il «no» alla domanda è sicuro? Sì se il server risponde che quell'indirizzo non c'è ([http] 404 o 410), o se risponde bene
-     * ma al posto della lista manda un'altra cosa ([page]: una pagina). No per tutto il resto: errori del server (5xx), altri rifiuti,
-     * tempo scaduto, collegamento rifiutato o caduto ([http] 0), una risposta vuota. Lì non si sa se l'HLS c'è
+     * (passo 4) Il «no» alla domanda è sicuro? Sì se il server risponde bene ma al posto della lista manda un'altra cosa ([page]: una pagina),
+     * o se rifiuta con un codice 4xx che non vuol dire «occupato». (passo 5) Prima solo 404 e 410: ma un 401 o un 400 dato dall'HLS alla
+     * scala era già una prova contro di lui ([proven]), e alla domanda no. Adesso la regola è una sola, la stessa. No per tutto il resto:
+     * errori del server (5xx), tempo scaduto, collegamento rifiutato o caduto ([http] 0), una risposta vuota. Lì non si sa se l'HLS c'è
      */
-    fun sure(http: Int, page: Boolean): Boolean = page || http == 404 || http == 410
+    fun sure(http: Int, page: Boolean): Boolean = page || proven(freeze = false, net = true, busy = http in SLOT_BUSY, http = http)
     /**
-     * (passo 4) «Oggi qui l'HLS dell'app non ce l'ha fatta»: è partito piano dopo il cambio fatto a pochi secondi ([late]), oppure l'app lo
-     * ha lasciato senza una prova contro di lui ([gone]: non è partito in tempo, linea occupata, errore che può passare). Un nome suo,
-     * diverso da «non si sa» ([note] senza prova: la domanda rimasta senza risposta, o che ha fatto cadere il TS). Vale un giorno e per il
-     * lettore è lo stesso appunto ([FermoMemo.calm]). Lo legge solo [Visti.known]: su quel canale chi va via mentre l'app sta riprovando
-     * il suo HLS lascia un blocco vero, perché l'app sa già che oggi lì il suo HLS non ha mostrato niente in tempo
+     * (passo 5) La stessa cosa, dai fatti che [Players.askHls] ha in mano a ogni passo della domanda: [hop] = quale indirizzo si sta leggendo
+     * (1 = la lista chiesta, 2 e 3 = quello che c'è scritto dentro); [bytes] = quanti dati ha mandato; [listed] = era una lista; [http] = il
+     * codice della risposta (200 = buona, 0 = nessuna risposta). Una pagina vale solo al posto della lista chiesta, e solo se il server ha
+     * mandato qualcosa: l'ultimo pezzo ancora vuoto, o una risposta vuota, possono passare. Se la risposta alla domanda è un sì o «non si
+     * sa», questo non lo guarda nessuno ([asked])
+     */
+    fun sureAt(hop: Int, bytes: Int, listed: Boolean, http: Int): Boolean = sure(http, page = hop == 1 && bytes > 0 && !listed && http in 200..299)
+    /**
+     * (passo 4) «Oggi qui l'HLS dell'app non ce l'ha fatta»: a 7 secondi dal cambio fatto a pochi secondi non si muoveva ancora ([late]),
+     * oppure l'app lo ha lasciato senza una prova contro di lui ([gone]: non è partito in tempo, linea occupata, errore che può passare). Un
+     * nome suo, diverso da «non si sa» ([note] senza prova). Vale un giorno e per il lettore è lo stesso appunto ([FermoMemo.calm]).
+     * (passo 5) Si scrive solo quando lo si sa davvero: a 4 secondi dal cambio non si sa ancora, e lì l'appunto è quello di «non si sa»
+     * ([FermoFmt.WRITE]). E lo legge [Visti.state], come il «no» sicuro ([DENIED]): su quel canale il passaggio all'HLS non è una cura in
+     * arrivo, e i blocchi si contano subito, finché l'HLS messo dalla scala non va per 10 secondi o l'appunto scade
      */
     const val SLOW = "slow-hls"
-    /** l'altro formato messo dopo pochi secondi (HLS se [hls]) è partito piano ([FermoFmt.note]): che cosa si scrive */
+    /** l'altro formato messo dopo pochi secondi (HLS se [hls]) è partito piano ([FermoFmt.STAYS]): che cosa si scrive */
     fun late(hls: Boolean): String = if (hls) SLOW else note(hls, proven = false)
     /** l'altro formato (HLS se [hls]) si lascia: che cosa si scrive. Con una prova ([proven]) «qui non serve», come sempre; senza, per l'HLS, [SLOW] */
     fun gone(hls: Boolean, proven: Boolean): String = if (hls && !proven) SLOW else note(hls, proven)

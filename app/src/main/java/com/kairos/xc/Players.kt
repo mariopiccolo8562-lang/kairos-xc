@@ -229,9 +229,10 @@ object Players {
      * 4.1.27 ([Fermo.answer]): il canale c'è anche in HLS? Si chiedono la lista [url] e l'inizio dell'ultimo pezzo di video che contiene (se la
      * lista ne indica un'altra si passa da lì), per conto proprio e per la stessa strada dei flussi. [done] arriva da un altro filo. Un server
      * che tace è un «no» dopo 8 secondi.
-     * (passo 4) Con la risposta [done] riceve anche se il «no» è sicuro ([Fermo.sure]): il server dice che quell'indirizzo non c'è (404,
-     * 410), oppure al posto della lista manda un'altra cosa. Un «no» che può passare da solo (5xx, tempo scaduto, collegamento rifiutato
-     * o caduto, una risposta vuota, un pezzo di video ancora vuoto) non lo è
+     * (passo 4) Con la risposta [done] riceve anche se il «no» è sicuro: il server rifiuta quell'indirizzo (4xx che non è «occupato»),
+     * oppure al posto della lista manda un'altra cosa. Un «no» che può passare da solo (5xx, tempo scaduto, collegamento rifiutato o
+     * caduto, una risposta vuota, un pezzo di video ancora vuoto) non lo è. (passo 5) Lo decide [Fermo.sureAt], che ha la sua prova riga
+     * per riga: qui gli si passano solo i fatti
      */
     fun askHls(ctx: Context, url: String, done: (Int, Boolean) -> Unit) {
         val src = lineNet(ctx.applicationContext, NetPolicy.httpsOnly, 8_000).createDataSource()
@@ -242,16 +243,15 @@ object Players {
                     src.open(DataSpec(Uri.parse(u)))
                     var n = src.read(b, 0, b.size).coerceAtLeast(0)
                     val list = Fermo.listed(String(b, 0, n))
-                    // il video c'è; oppure una pagina al posto della lista: un no sicuro solo se è la lista chiesta a non esserci ([hop] 1)
-                    // e il server ha mandato qualcosa. Una risposta vuota non dice niente: può passare
-                    if (!list) { a = if (hop > 1 && n > 0) Fermo.YES else Fermo.NO; sure = Fermo.sure(0, page = hop == 1 && n > 0); break }
+                    sure = Fermo.sureAt(hop, n, list, 200) // il server ha risposto bene: un rifiuto non arriva fin qui
+                    if (!list) { a = if (hop > 1 && n > 0) Fermo.YES else Fermo.NO; break } // il video c'è; oppure un'altra cosa, o niente
                     while (n < b.size) { val k = src.read(b, n, b.size - n); if (k < 0) break; n += k }
                     val next = Fermo.lastIn(String(b, 0, n))
                     if (next.isEmpty() || n == b.size) break // il server la sta ancora preparando: non si sa
                     u = UriUtil.resolve(src.uri?.toString() ?: u, next)
                     src.close()
                 }
-            } catch (e: Throwable) { val h = httpCode(e); a = Fermo.answer(h); sure = Fermo.sure(h, page = false) } finally { try { src.close() } catch (_: Throwable) {} }
+            } catch (e: Throwable) { val h = httpCode(e); a = Fermo.answer(h); sure = Fermo.sureAt(0, 0, false, h) } finally { try { src.close() } catch (_: Throwable) {} }
             done(a, sure)
         }, "kx-ask").apply { isDaemon = true }.start()
     }
