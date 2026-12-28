@@ -1,0 +1,5702 @@
+{
+ "schema": 2,
+ "about": "Conformance vectors for giro10/protocollo.md (version after the adversarial pass). The app side turns them into unit tests of the pure logic (fields at each heartbeat, rows written); the panel side replays them through the fake TV (test/rimedio-app.mjs) and checks the 'panel' object. Fake data only.",
+ "conventions": {
+  "time": "seconds from the start of the vector; the app's one-second tick is taken in phase with each channel choice (ticks at choice + 1, + 2, ...). Only order and lengths matter: a test may shift phases by less than a second and row times by one second.",
+  "hb": "the numbers stats() must give at that instant. 'held' is the app's inner state (1 = a block is held), not on the wire. 'was_8dbd58b' = what the committed app gives in the same instant, for comparison only. \"notSent\": true = it is a check of stats() only: the heartbeat does not leave, because it would come less than 15 s after the one before (the app does not send it, Pulse, and the panel refuses it, HB_MIN_MS). The panel replay skips those.",
+  "rows": "diary rows in the order they are written. 'err' = exact text; 'errStartsWith' = exact prefix; 'errAs8dbd58b' = Diario.why as today (not part of the protocol); 'unchanged' = row written as at 8dbd58b; 'new' = row defined by the protocol; 'tag' = which tail the block row carries ('ok', 'via' or '').",
+  "identity": "at every hb of one screen: blocks seen in the last hour = stallsVis + stallsOwn + stallsLeft + held. A block that ended before being SEEN is in no number.",
+  "panel.stall_log": "rows the panel writes from the heartbeats that are really sent: seen 1 for the rise of stalls_vis, seen 0 for the rise of stalls_h minus it. 'atHb' = the first heartbeat sent at or after that instant. An empty list means the panel must write none.",
+  "panel.proof": "class of each row of 'rows', in order, for rimediRighe after the first commit (null = a block row, not in app_errors). 'proofP2' = the same after 7.7-P2, where it differs.",
+  "hb.periodic": "a vector lists only the heartbeats that matter. While the TV is in the player the replay also sends the periodic ones (every 20 s) with the numbers stats() gives then: the panel writes nothing when the heartbeat before is more than 10 minutes old.",
+  "streak": "'key' in the streak objects is the channel FAMILY (same list, same qkey): «Canale A FHD», «Canale A HD» and «Canale A» are one key."
+ },
+ "constants": {
+  "MIN_MS": 3000,
+  "HOLD_MAX_MS": 30000,
+  "STREAK_N": 3,
+  "STREAK_GAP_MS": 600000,
+  "WINDOW_MS": 3600000,
+  "START_FRAMES": 50,
+  "GOOD_SEC": 10,
+  "tailCured": "HLS dell'app: ripartita",
+  "tailLeft": "HLS dell'app: cliente andato via",
+  "ownHlsLeft": " · poi: HLS dell'app lasciato: ",
+  "tailRegex": "^(immagine ferma|video nero) da \\d{1,2} s · fotogrammi \\d{1,3} · HLS dell'app: (ripartita|cliente andato via)$",
+  "OWN_LEFT_MS": 7000,
+  "OWN_LEFT_MS.note": "time since the own switch, with no picture, after which a customer who goes away leaves a REAL block (FermoFmt.lateMs with the standard start buffer; a bigger start buffer adds its extra milliseconds)",
+  "HB_MIN_MS": 15000,
+  "GAP_MS": 5000
+ },
+ "vectors": [
+  {
+   "name": "cured_freeze",
+   "covers": "freeze at the first frames, own early switch, picture back: CURED",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "note": "forced heartbeat at the start of the viewing"
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 10,
+     "world": "hls_moves"
+    },
+    {
+     "t": 11,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 19,
+     "app": "row_risolto",
+     "why": "tenth moving second (Modo.GOOD_SEC)"
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 1,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 11,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 19,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS)",
+     "outcome": "risolto",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "ok"
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null,
+     "ok"
+    ],
+    "riparaDaSolo": "0 problems counted"
+   }
+  },
+  {
+   "name": "cure_after_a_heartbeat_already_went_out",
+   "covers": "a heartbeat leaves while the block is held: it says nothing; the next one says cured",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 8,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 1,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     },
+     "note": "the heartbeat of the start was put off (another one had left less than 15 s before, from the menus or the preview): it leaves now, while the block is held, and the held block is in no field"
+    },
+    {
+     "t": 10,
+     "world": "hls_moves"
+    },
+    {
+     "t": 11,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 19,
+     "app": "row_risolto"
+    },
+    {
+     "t": 28,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 1,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 11,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 19,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS)",
+     "outcome": "risolto",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "ok"
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null,
+     "ok"
+    ],
+    "riparaDaSolo": "0 problems counted at 8 and at 28",
+    "note": "the panel must have a heartbeat with stats of this TV from before (any earlier viewing), or the one at 8 is its first: either way nothing is written"
+   }
+  },
+  {
+   "name": "switch_does_not_cure",
+   "covers": "the own HLS shows nothing in its 10 s: the app leaves it, the block is REAL, explicit row",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 6.8,
+     "world": "hls_shows_nothing"
+    },
+    {
+     "t": 8,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 1,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     },
+     "notSent": true
+    },
+    {
+     "t": 17,
+     "app": "leaves_own_hls",
+     "rule": "R1",
+     "real": {
+      "seenTime": 6
+     },
+     "waitsAdded": [
+      6,
+      17
+     ]
+    },
+    {
+     "t": 18.5,
+     "world": "ts_reopened_frozen_at_first_frames"
+    },
+    {
+     "t": 20,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 2
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 2
+     }
+    },
+    {
+     "t": 24.5,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 25.5,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 40,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 2
+     },
+     "held": 0
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 17,
+     "title": "Canale A",
+     "problem": "stall",
+     "action": "riaperto lo stesso canale (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · poi: HLS dell'app lasciato: ",
+     "new": true,
+     "note": "after the prefix comes the reason of the trouble as 8dbd58b words it (here «non parte in 10 s»), cut to 120 characters in all. Written once: a second leave on this chosen channel writes no second «lasciato» row unless an HLS «risolto» row came in between (4.2)"
+    },
+    {
+     "t": 24.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 22,
+     "tries": 2,
+     "fmt": "ts",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail: a real block is written as at 8dbd58b"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 20,
+      "seen": 1,
+      "n": 1
+     },
+     {
+      "atHb": 20,
+      "seen": 0,
+      "n": 1
+     }
+    ],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "proof": [
+     "daccapo",
+     "no",
+     null
+    ],
+    "riparaDaSolo": "1 problem counted from the heartbeat at 20"
+   }
+  },
+  {
+   "name": "left_half_way_once",
+   "covers": "the customer changes channel while the own HLS is opening, block under 10 s: LEFT",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 9.5,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 9.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 1
+     }
+    },
+    {
+     "t": 9.5,
+     "app": "streak_reset",
+     "why": "another channel chosen full screen"
+    },
+    {
+     "t": 10.5,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 16.5,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 1,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 9.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null
+    ],
+    "riparaDaSolo": "0 problems counted"
+   }
+  },
+  {
+   "name": "left_three_times_in_a_row_same_channel",
+   "covers": "third short leave in a row on the same channel, same screen: REAL",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 9.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 1
+     },
+     "why": "the customer chooses the same channel again"
+    },
+    {
+     "t": 9.5,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "same"
+    },
+    {
+     "t": 10.5,
+     "world": "ts_moves",
+     "until": 11.5,
+     "framesShown": 30
+    },
+    {
+     "t": 12.5,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 12.0
+    },
+    {
+     "t": 14.5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 14.9,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 15.5,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 15.5,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 16.3,
+     "app": "hls_opens"
+    },
+    {
+     "t": 19.0,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 2
+     },
+     "why": "the customer chooses the same channel again"
+    },
+    {
+     "t": 19,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "same"
+    },
+    {
+     "t": 20,
+     "world": "ts_moves",
+     "until": 21,
+     "framesShown": 30
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 2,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 2,
+      "stallsH": 2
+     }
+    },
+    {
+     "t": 22,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 21.5
+    },
+    {
+     "t": 24,
+     "app": "ask_hls"
+    },
+    {
+     "t": 24.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 25,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 25,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 25.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 28.5,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 28.5,
+     "app": "real",
+     "rule": "3.4-2 third short leave in a row",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 3
+     },
+     "real": {
+      "seenTime": 25
+     },
+     "waitsAdded": [
+      25
+     ],
+     "note": "the leave is judged first; the streak is reset by the new channel only afterwards"
+    },
+    {
+     "t": 29.5,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 36.5,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 2,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 3,
+      "stallsH": 3
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 9.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 15.5,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 19,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 25,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 28.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail: counted as real by the app; action is the last kind, as at 8dbd58b"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 36.5,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null,
+     "daccapo",
+     null,
+     "daccapo",
+     null
+    ],
+    "proofSays": "neutral: Canale A is neither cured nor against HLS",
+    "riparaDaSolo": "1 problem counted from the heartbeat at 36.5"
+   }
+  },
+  {
+   "name": "third_in_a_row_when_leaving_the_player",
+   "covers": "the same three tries, each time leaving the player and coming back: the third is REAL for the closing screen and for its diary row, but no heartbeat carries it (nothing travels to the next screen)",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new S1"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "screen": "S1"
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 9.5,
+     "customer": "exit_to_list",
+     "screen": "S1 closes"
+    },
+    {
+     "t": 9.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 1
+     }
+    },
+    {
+     "t": 10,
+     "world": "list_preview_runs",
+     "note": "no stats, no rows, the streak is not touched"
+    },
+    {
+     "t": 12,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new S2"
+    },
+    {
+     "t": 13,
+     "world": "ts_moves",
+     "until": 14,
+     "framesShown": 30
+    },
+    {
+     "t": 15,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 14.5
+    },
+    {
+     "t": 16.5,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "note": "a new screen starts from zero: the LEFT of S1 went away with S1",
+     "screen": "S2"
+    },
+    {
+     "t": 17,
+     "app": "ask_hls"
+    },
+    {
+     "t": 17.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 18,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 18,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 18.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 21.5,
+     "customer": "exit_to_list",
+     "screen": "S2 closes"
+    },
+    {
+     "t": 21.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 2
+     }
+    },
+    {
+     "t": 24,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new S3"
+    },
+    {
+     "t": 25,
+     "world": "ts_moves",
+     "until": 26,
+     "framesShown": 30
+    },
+    {
+     "t": 27,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 26.5
+    },
+    {
+     "t": 29,
+     "app": "ask_hls"
+    },
+    {
+     "t": 29.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 30,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 30,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 30.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 33.5,
+     "customer": "exit_to_list",
+     "screen": "S3 closes"
+    },
+    {
+     "t": 33.5,
+     "app": "real",
+     "rule": "3.4-2 third short leave in a row",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 3
+     },
+     "real": {
+      "seenTime": 30
+     },
+     "waitsAdded": [
+      30
+     ],
+     "note": "added to the list of S3, which is closing: reported only if S3 itself came back (3.7). Nothing is carried to another screen"
+    },
+    {
+     "t": 40,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "new S4"
+    },
+    {
+     "t": 41,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 41,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "note": "a new screen starts from zero, as every XC since 4.1.10",
+     "screen": "S4",
+     "was_8dbd58b": {
+      "stallsVis": 0,
+      "stallsH": 0
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 9.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "uscito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 18,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 21.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "uscito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 30,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 33.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "uscito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail"
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "riparaDaSolo": "0 problems counted: like any block of the last seconds of a screen at 8dbd58b. The owner's pages see it from the diary row, which has no tail",
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null,
+     "daccapo",
+     null,
+     "daccapo",
+     null
+    ]
+   }
+  },
+  {
+   "name": "quick_zapping_over_frozen_channels",
+   "covers": "one round at 9.5 s per channel (LEFT) and one at 16.5 s (CURED) over the same five channels: nothing is real, no streak",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 9.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 1
+     },
+     "why": "next channel chosen: the streak restarts at every other channel"
+    },
+    {
+     "t": 9.5,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 10.5,
+     "world": "ts_moves",
+     "until": 11.5,
+     "framesShown": 30
+    },
+    {
+     "t": 12.5,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 12.0
+    },
+    {
+     "t": 14.5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 14.9,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 15.5,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 15.5,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 16.3,
+     "app": "hls_opens"
+    },
+    {
+     "t": 19.0,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale B",
+      "n": 1
+     },
+     "why": "next channel chosen: the streak restarts at every other channel"
+    },
+    {
+     "t": 19,
+     "customer": "choose",
+     "ch": "Canale C",
+     "screen": "same"
+    },
+    {
+     "t": 20,
+     "world": "ts_moves",
+     "until": 21,
+     "framesShown": 30
+    },
+    {
+     "t": 20,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 2,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 2,
+      "stallsH": 2
+     }
+    },
+    {
+     "t": 22,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 21.5
+    },
+    {
+     "t": 24,
+     "app": "ask_hls"
+    },
+    {
+     "t": 24.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 25,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 25,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 25.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 28.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale C",
+      "n": 1
+     },
+     "why": "next channel chosen: the streak restarts at every other channel"
+    },
+    {
+     "t": 28.5,
+     "customer": "choose",
+     "ch": "Canale D",
+     "screen": "same"
+    },
+    {
+     "t": 29.5,
+     "world": "ts_moves",
+     "until": 30.5,
+     "framesShown": 30
+    },
+    {
+     "t": 31.5,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 31.0
+    },
+    {
+     "t": 33.5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 33.9,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 34.5,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 34.5,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 35.3,
+     "app": "hls_opens"
+    },
+    {
+     "t": 38.0,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale D",
+      "n": 1
+     },
+     "why": "next channel chosen: the streak restarts at every other channel"
+    },
+    {
+     "t": 38,
+     "customer": "choose",
+     "ch": "Canale E",
+     "screen": "same"
+    },
+    {
+     "t": 39,
+     "world": "ts_moves",
+     "until": 40,
+     "framesShown": 30
+    },
+    {
+     "t": 41,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 40.5
+    },
+    {
+     "t": 43,
+     "app": "ask_hls"
+    },
+    {
+     "t": 43.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 44,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 44,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 44.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 46,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 4,
+      "stallsH": 0
+     },
+     "held": 1,
+     "was_8dbd58b": {
+      "stallsVis": 5,
+      "stallsH": 5
+     }
+    },
+    {
+     "t": 47.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale E",
+      "n": 1
+     },
+     "why": "next channel chosen: the streak restarts at every other channel"
+    },
+    {
+     "t": 47.5,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "same"
+    },
+    {
+     "t": 48.5,
+     "world": "ts_moves",
+     "until": 49.5,
+     "framesShown": 30
+    },
+    {
+     "t": 50.5,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 50.0
+    },
+    {
+     "t": 52.5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 52.9,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 53.5,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 53.5,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 54.3,
+     "app": "hls_opens"
+    },
+    {
+     "t": 57.5,
+     "world": "hls_moves"
+    },
+    {
+     "t": 58.5,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 62,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 1,
+      "stallsLeft": 5,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 6,
+      "stallsH": 6
+     }
+    },
+    {
+     "t": 64.0,
+     "customer_leaves": true,
+     "note": "no block open; no «risolto» row: ten moving seconds were not reached"
+    },
+    {
+     "t": 64,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 65,
+     "world": "ts_moves",
+     "until": 66,
+     "framesShown": 30
+    },
+    {
+     "t": 67,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 66.5
+    },
+    {
+     "t": 69,
+     "app": "ask_hls"
+    },
+    {
+     "t": 69.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 70,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 70,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 70.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 74,
+     "world": "hls_moves"
+    },
+    {
+     "t": 75,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 80.5,
+     "customer_leaves": true,
+     "note": "no block open; no «risolto» row: ten moving seconds were not reached"
+    },
+    {
+     "t": 80.5,
+     "customer": "choose",
+     "ch": "Canale C",
+     "screen": "same"
+    },
+    {
+     "t": 81.5,
+     "world": "ts_moves",
+     "until": 82.5,
+     "framesShown": 30
+    },
+    {
+     "t": 83.5,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 83.0
+    },
+    {
+     "t": 85.5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 85.9,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 86.5,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 86.5,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 87.3,
+     "app": "hls_opens"
+    },
+    {
+     "t": 90.5,
+     "world": "hls_moves"
+    },
+    {
+     "t": 91.5,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 97.0,
+     "customer_leaves": true,
+     "note": "no block open; no «risolto» row: ten moving seconds were not reached"
+    },
+    {
+     "t": 97,
+     "customer": "choose",
+     "ch": "Canale D",
+     "screen": "same"
+    },
+    {
+     "t": 98,
+     "world": "ts_moves",
+     "until": 99,
+     "framesShown": 30
+    },
+    {
+     "t": 100,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 99.5
+    },
+    {
+     "t": 102,
+     "app": "ask_hls"
+    },
+    {
+     "t": 102.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 103,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 103,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 103.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 107,
+     "world": "hls_moves"
+    },
+    {
+     "t": 108,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 113.5,
+     "customer_leaves": true,
+     "note": "no block open; no «risolto» row: ten moving seconds were not reached"
+    },
+    {
+     "t": 113.5,
+     "customer": "choose",
+     "ch": "Canale E",
+     "screen": "same"
+    },
+    {
+     "t": 114.5,
+     "world": "ts_moves",
+     "until": 115.5,
+     "framesShown": 30
+    },
+    {
+     "t": 116.5,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 116.0
+    },
+    {
+     "t": 118.5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 118.9,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 119.5,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 119.5,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 120.3,
+     "app": "hls_opens"
+    },
+    {
+     "t": 123.5,
+     "world": "hls_moves"
+    },
+    {
+     "t": 124.5,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 130.0,
+     "customer_leaves": true,
+     "note": "no block open; no «risolto» row: ten moving seconds were not reached"
+    },
+    {
+     "t": 130,
+     "customer": "choose",
+     "ch": "Canale F",
+     "screen": "same"
+    },
+    {
+     "t": 131,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 135,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 5,
+      "stallsLeft": 5,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 10,
+      "stallsH": 10
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 9.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 15.5,
+     "title": "Canale B",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 19.0,
+     "title": "Canale B",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 25,
+     "title": "Canale C",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 28.5,
+     "title": "Canale C",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 34.5,
+     "title": "Canale D",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 38.0,
+     "title": "Canale D",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 44,
+     "title": "Canale E",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 47.5,
+     "title": "Canale E",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 53.5,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 58.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 70,
+     "title": "Canale B",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 75,
+     "title": "Canale B",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 86.5,
+     "title": "Canale C",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 91.5,
+     "title": "Canale C",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 103,
+     "title": "Canale D",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 108,
+     "title": "Canale D",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 119.5,
+     "title": "Canale E",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 124.5,
+     "title": "Canale E",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale B",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale C",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale D",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale E",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale A",
+      "solaApp": "ok"
+     },
+     {
+      "title": "Canale B",
+      "solaApp": "ok"
+     },
+     {
+      "title": "Canale C",
+      "solaApp": "ok"
+     },
+     {
+      "title": "Canale D",
+      "solaApp": "ok"
+     },
+     {
+      "title": "Canale E",
+      "solaApp": "ok"
+     }
+    ],
+    "proofSays": "ten step rows, no «risolto»: HLS cured 0 channels with confirmation, nothing against it",
+    "riparaDaSolo": "0 problems counted, no trial, no message; identical with the TV clock 20 s to 20 minutes wrong (nothing is paired)"
+   }
+  },
+  {
+   "name": "real_spinner_next_to_a_cured_freeze",
+   "covers": "a cured freeze and, soon after, a real rotellina in the middle of the viewing: the real one is counted at 3 s as today and nothing is subtracted",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 10,
+     "world": "hls_moves"
+    },
+    {
+     "t": 11,
+     "app": "cured",
+     "blockMs": 7000
+    },
+    {
+     "t": 19,
+     "app": "row_risolto"
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 1,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 30.6,
+     "world": "buffering",
+     "blockStart": 30.5
+    },
+    {
+     "t": 34,
+     "app": "seen_not_held",
+     "why": "not at the first frames, picture already went well for 10 s",
+     "real": {
+      "seenTime": 34
+     }
+    },
+    {
+     "t": 36.6,
+     "world": "hls_moves",
+     "waitsAdded": [
+      36.6
+     ],
+     "why": "stalled(): a buffering in the middle of a viewing, as today"
+    },
+    {
+     "t": 38,
+     "app": "block_closed",
+     "blockMs": 6000
+    },
+    {
+     "t": 41,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 1,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 2,
+      "stallsH": 2
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 11,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 19,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS)",
+     "outcome": "risolto",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 38,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "ripartito",
+     "dur": 6,
+     "tries": 0,
+     "fmt": "hls",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 41,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "ok"
+     },
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "riparaDaSolo": "1 problem counted (the rotellina)",
+    "conti": "the tagged row takes no heartbeat signal: the signal at 41 belongs to the rotellina"
+   }
+  },
+  {
+   "name": "app_killed_during_the_remedy",
+   "covers": "process killed while a block is held: nothing is counted for it, no block row",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 7,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 1,
+     "note": "the heartbeat of the start was put off (another one had left less than 15 s before, from the menus or the preview): it leaves now, while the block is held, and the held block is in no field; rows queued so far (the step row) are sent after it"
+    },
+    {
+     "t": 8.5,
+     "world": "process_killed"
+    },
+    {
+     "t": 120,
+     "world": "app_started_again",
+     "note": "the usual row of the restart (killed / crash) is written as at 8dbd58b and counts as today"
+    },
+    {
+     "t": 130,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "new"
+    },
+    {
+     "t": 131,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 131,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [],
+    "proof": [
+     "daccapo"
+    ],
+    "riparaDaSolo": "0 blocks; the kill row counts as today"
+   }
+  },
+  {
+   "name": "window_sliding_after_one_hour",
+   "covers": "numbers go down only when entries pass the hour, each with its SEEN time",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 10,
+     "world": "hls_moves"
+    },
+    {
+     "t": 11,
+     "app": "cured",
+     "blockMs": 7000,
+     "ownEntryTime": 6
+    },
+    {
+     "t": 19,
+     "app": "row_risolto"
+    },
+    {
+     "t": 1230.6,
+     "world": "buffering",
+     "blockStart": 1230.5
+    },
+    {
+     "t": 1234,
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 1234
+     }
+    },
+    {
+     "t": 1236.6,
+     "world": "hls_moves",
+     "waitsAdded": [
+      1236.6
+     ]
+    },
+    {
+     "t": 1238,
+     "app": "block_closed",
+     "blockMs": 6000
+    },
+    {
+     "t": 1241,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 1,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0
+    },
+    {
+     "t": 3601,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 1,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "note": "the cured entry is 3595 s old"
+    },
+    {
+     "t": 3621,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "note": "3615 s old: out"
+    },
+    {
+     "t": 4841,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "note": "the real entry (1234) and the wait (1236.6) are out"
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 11,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 19,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS)",
+     "outcome": "risolto",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 1238,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "ripartito",
+     "dur": 6,
+     "tries": 0,
+     "fmt": "hls",
+     "tag": "",
+     "errAs8dbd58b": true
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 1241,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "whenDown": "at 3621 and at 4841 nothing is written; the lower value is the new baseline"
+   }
+  },
+  {
+   "name": "x_fermo_off",
+   "covers": "with the option off the app is 4.1.24: no hold, no question, no switch, no tail; the two fields are 0",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "off",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 6,
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 6
+     }
+    },
+    {
+     "t": 8,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 0
+     },
+     "notSent": true
+    },
+    {
+     "t": 12,
+     "app": "reopen_same_channel",
+     "why": "frozen for 10 s, the profile reopens the same address",
+     "waitsAdded": [
+      12
+     ]
+    },
+    {
+     "t": 16,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 17,
+     "app": "block_closed",
+     "blockMs": 13000
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 12,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "riaperto lo stesso canale (come MirkoTeam)",
+     "outcome": "applicato",
+     "err": "immagine ferma da 10 s",
+     "unchanged": true
+    },
+    {
+     "t": 17,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "ripartito",
+     "dur": 13,
+     "tries": 1,
+     "fmt": "ts",
+     "tag": "",
+     "errAs8dbd58b": true
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 21,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "note": "identical to what 8dbd58b sends with the option off, plus two ignored fields. The wait of the reopen rises in the same heartbeat as the block, so no 'short wait' row is written"
+   }
+  },
+  {
+   "name": "vlc_engine",
+   "covers": "VlcActivity is not touched: stallsVis as today, the two new fields are absent",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "vlc",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "opened in VlcActivity (lettore TV in diretta: VLC)",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new (VLC)"
+    },
+    {
+     "t": 2,
+     "world": "vlc_plays"
+    },
+    {
+     "t": 2,
+     "hbExact": {
+      "engine": "vlc",
+      "buffers": 0,
+      "errors": 0,
+      "stallsVis": 0,
+      "fmt": "ts"
+     },
+     "absentKeys": [
+      "stallsOwn",
+      "stallsLeft",
+      "stallsH"
+     ]
+    },
+    {
+     "t": 30,
+     "world": "buffering",
+     "blockStart": 30
+    },
+    {
+     "t": 33,
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 33
+     }
+    },
+    {
+     "t": 35,
+     "world": "vlc_plays"
+    },
+    {
+     "t": 41,
+     "hbExact": {
+      "engine": "vlc",
+      "buffers": 1,
+      "errors": 0,
+      "stallsVis": 1,
+      "fmt": "ts"
+     },
+     "absentKeys": [
+      "stallsOwn",
+      "stallsLeft",
+      "stallsH"
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "t": 37,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "ripartito",
+     "dur": 5,
+     "tries": 0,
+     "fmt": "ts",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "engine vlc; row as at 8dbd58b"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 41,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "note": "a heartbeat without the new fields is accepted exactly like one with them"
+   }
+  },
+  {
+   "name": "preview",
+   "covers": "the preview sends no stats and never switches; a preview that already played is not 'at its first frames' when it goes full screen",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "list_preview",
+     "ch": "Canale A"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 39,
+     "framesShown": 600
+    },
+    {
+     "t": 1,
+     "hbNoStats": true
+    },
+    {
+     "t": 25,
+     "customer": "ok_full_screen",
+     "ch": "Canale A",
+     "screen": "new, takes the preview player"
+    },
+    {
+     "t": 26,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 40,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 39.5
+    },
+    {
+     "t": 43,
+     "app": "seen_not_held",
+     "why": "more than 50 frames shown, preview included: not held. (The ladder counts only the frames of the full screen: here they are more than 50 too, so its first rung is the control reopen)",
+     "real": {
+      "seenTime": 43
+     }
+    },
+    {
+     "t": 46,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 0
+     }
+    },
+    {
+     "t": 49,
+     "app": "ladder_first_rung_same",
+     "waitsAdded": [
+      49
+     ],
+     "why": "not an own attempt: the wait is counted at once, as today"
+    },
+    {
+     "t": 52,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 53,
+     "app": "block_closed",
+     "blockMs": 12000
+    },
+    {
+     "t": 66,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 49,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "riaperto lo stesso canale (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 10 s · fotogrammi ",
+     "unchanged": true
+    },
+    {
+     "t": 53,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "ripartito",
+     "dur": 12,
+     "tries": 1,
+     "fmt": "ts",
+     "tag": "",
+     "errAs8dbd58b": true
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 46,
+      "seen": 1,
+      "n": 1
+     },
+     {
+      "atHb": 66,
+      "seen": 0,
+      "n": 1,
+      "note": "as with 8dbd58b: the wait of the reopen arrives one heartbeat after the block"
+     }
+    ]
+   }
+  },
+  {
+   "name": "one_connection_line_cured_by_the_ladder",
+   "covers": "the question is answered 'busy': no early switch; the block stays held until the first rung of the ladder (own attempt) and its cure",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080",
+    "line": "one connection only: asking for the HLS while the TS is open is answered 'busy'"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "maybe (busy)"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held",
+     "why": "3.2 (b): the first rung of the ladder would be the other format"
+    },
+    {
+     "t": 8,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 1,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 0
+     },
+     "notSent": true
+    },
+    {
+     "t": 12,
+     "app": "own_switch_ladder_first_rung",
+     "waitsSetAside": [
+      12
+     ]
+    },
+    {
+     "t": 13.5,
+     "app": "hls_opens"
+    },
+    {
+     "t": 17,
+     "world": "hls_moves"
+    },
+    {
+     "t": 18,
+     "app": "cured",
+     "blockMs": 14000
+    },
+    {
+     "t": 26,
+     "app": "row_risolto"
+    },
+    {
+     "t": 28,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 1,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 12,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 10 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 18,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 14,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "ok",
+     "err": "immagine ferma da 10 s · fotogrammi 30 · HLS dell'app: ripartita"
+    },
+    {
+     "t": 26,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS)",
+     "outcome": "risolto",
+     "errStartsWith": "immagine ferma da 10 s · fotogrammi 30, ",
+     "unchanged": true
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "ok"
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null,
+     "ok"
+    ],
+    "riparaDaSolo": "0 problems counted",
+    "conti": "in the owner's count it is still a block of 14 s (10 s and more counts by itself): 7.4"
+   }
+  },
+  {
+   "name": "left_when_the_own_hls_showed_nothing_for_7_s",
+   "covers": "the customer goes away 7 s or more after the own switch and the picture is not back: REAL (3.4-1)",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 6.8,
+     "world": "hls_shows_nothing"
+    },
+    {
+     "t": 13.5,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 13.5,
+     "app": "real",
+     "rule": "3.4-1 own HLS in play for 7 s and more, no picture",
+     "blockMs": 11000,
+     "real": {
+      "seenTime": 6
+     },
+     "waitsAdded": [
+      6
+     ],
+     "streak": {
+      "key": "Canale A",
+      "n": 0
+     },
+     "sinceOwnSwitchMs": 7500
+    },
+    {
+     "t": 14.5,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 20,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 13.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "cambiato canale",
+     "dur": 11,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail; no «lasciato» row: it was the customer who left, not the app"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 20,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null
+    ],
+    "proofSays": "neutral",
+    "riparaDaSolo": "1 problem counted"
+   }
+  },
+  {
+   "name": "picture_back_by_itself_before_the_switch",
+   "covers": "held because the own switch was the next step, but the TS restarts alone: REAL on the first tick that is not a frozen second (R2), as 4.1.24",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held",
+     "why": "3.2 (b), answer not here yet"
+    },
+    {
+     "t": 7,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 1,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 0
+     },
+     "notSent": true
+    },
+    {
+     "t": 8,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 8,
+     "app": "real",
+     "rule": "R2 the tick is not a frozen second",
+     "real": {
+      "seenTime": 6
+     },
+     "waitsAdded": []
+    },
+    {
+     "t": 9,
+     "world": "answer",
+     "is": "yes (too late: the picture moves)"
+    },
+    {
+     "t": 9,
+     "app": "block_closed",
+     "blockMs": 5000,
+     "note": "the diary closes it «ripartito»: the block was already real"
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 0
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 9,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "ripartito",
+     "dur": 5,
+     "tries": 0,
+     "fmt": "ts",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail, no step row"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 21,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "riparaDaSolo": "1 problem counted"
+   }
+  },
+  {
+   "name": "server_says_no_hls",
+   "covers": "answer NO before the block is seen: the first rung is not the other format, so no hold: counted at 3 s as 4.1.24",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "no"
+    },
+    {
+     "t": 6,
+     "app": "seen_not_held",
+     "real": {
+      "seenTime": 6
+     }
+    },
+    {
+     "t": 8,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 0
+     },
+     "notSent": true
+    },
+    {
+     "t": 12,
+     "app": "ladder_first_rung_is_not_the_other_format",
+     "waitsAdded": [
+      12
+     ]
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 12,
+     "title": "Canale A",
+     "problem": "freeze",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 10 s · fotogrammi ",
+     "unchanged": true,
+     "note": "the rung 8dbd58b picks (a TS reading or the software decoder)"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 21,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "note": "block and wait rise in the same heartbeat: one row, as with 8dbd58b"
+   }
+  },
+  {
+   "name": "hold_timeout",
+   "covers": "30 s after SEEN with no verdict (line busy on the HLS too): REAL, and it stays real whatever comes later",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080",
+    "line": "one connection only; the HLS is answered 'busy' for a long time"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "maybe (busy)"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 12,
+     "app": "own_switch_ladder_first_rung",
+     "waitsSetAside": [
+      12
+     ]
+    },
+    {
+     "t": 13.5,
+     "world": "hls_answers_busy",
+     "note": "slot waits are errors: they add no wait"
+    },
+    {
+     "t": 28,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 1,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    },
+    {
+     "t": 36,
+     "app": "real",
+     "rule": "R4 timeout",
+     "real": {
+      "seenTime": 6
+     },
+     "waitsAdded": [
+      12
+     ]
+    },
+    {
+     "t": 43,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 12,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 10 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 13.5,
+     "title": "Canale A",
+     "problem": "error",
+     "action": "riaperto lo stesso canale (come MirkoTeam)",
+     "outcome": "applicato",
+     "err": "io_bad_http_status · HTTP 509",
+     "unchanged": true,
+     "note": "8dbd58b writes this row at the first «busy» answer on the HLS it has put (and no more while it waits for the line). Not part of the protocol"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 43,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "riparaDaSolo": "1 problem counted",
+    "proof": [
+     "daccapo",
+     "end"
+    ],
+    "proofP2": [
+     "daccapo",
+     "fuori"
+    ],
+    "proofSays": "before 7.7-P2 the «busy» row keeps «Formato HLS» away, as today; after it the row is neutral"
+   }
+  },
+  {
+   "name": "first_frame_only_no_block",
+   "covers": "one frame and then frozen: the diary never 'started', so there is no block; the own switch cures and leaves no wait (3.6)",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 1.5,
+     "world": "ts_first_frame_then_frozen_audio_on",
+     "framesShown": 1
+    },
+    {
+     "t": 4,
+     "app": "ask_hls"
+    },
+    {
+     "t": 4.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 5,
+     "app": "own_switch_early",
+     "waitsSetAside": [
+      5
+     ]
+    },
+    {
+     "t": 5.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 9,
+     "world": "hls_moves"
+    },
+    {
+     "t": 10,
+     "app": "attempt_cured_no_block",
+     "waitsDropped": [
+      5
+     ]
+    },
+    {
+     "t": 18,
+     "app": "row_risolto"
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 0,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 5,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 1, ",
+     "unchanged": true
+    },
+    {
+     "t": 18,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS)",
+     "outcome": "risolto",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 1, ",
+     "unchanged": true
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "note": "with 8dbd58b the heartbeat at 21 made a 'short wait' row (seen = 0, n = 1)",
+    "proof": [
+     "daccapo",
+     "ok"
+    ]
+   }
+  },
+  {
+   "name": "start_spinner_is_not_held",
+   "covers": "rotellina at the first frames (the player is loading, the picture was never frozen with the player going): REAL at 3 s as 4.1.24, although every other condition of 3.2 (b) is true",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "buffering",
+     "blockStart": 2.5,
+     "note": "the player is not going: checkMode counts no frozen second"
+    },
+    {
+     "t": 6,
+     "app": "seen_not_held",
+     "why": "3.2 (b): this tick is not a frozen second (the player is loading)",
+     "real": {
+      "seenTime": 6
+     }
+    },
+    {
+     "t": 9.5,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 9.5,
+     "app": "block_closed",
+     "blockMs": 7000,
+     "note": "nothing to decide: the block was already real. The streak is not touched"
+    },
+    {
+     "t": 10.5,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 0
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 9.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 0,
+     "fmt": "ts",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 21,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "proof": [
+     null
+    ],
+    "riparaDaSolo": "1 problem counted, as with 8dbd58b"
+   }
+  },
+  {
+   "name": "ladder_road_left_soon_after_the_switch",
+   "covers": "the ladder's first rung puts the HLS after the TS had its 10 s; the customer goes away 4 s later: LEFT, although the block is 13.5 s old (3.4 counts from the own switch, not from the start of the block)",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080",
+    "line": "one connection only: asking for the HLS while the TS is open is answered 'busy'"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "maybe (busy)"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held",
+     "why": "3.2 (b)"
+    },
+    {
+     "t": 12,
+     "app": "own_switch_ladder_first_rung",
+     "waitsSetAside": [
+      12
+     ]
+    },
+    {
+     "t": 13.5,
+     "app": "hls_opens"
+    },
+    {
+     "t": 16,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 16,
+     "app": "left",
+     "blockMs": 13500,
+     "sinceOwnSwitchMs": 4000,
+     "streak": {
+      "key": "Canale A",
+      "n": 1
+     },
+     "waitsDropped": [
+      12
+     ]
+    },
+    {
+     "t": 16,
+     "app": "streak_reset",
+     "why": "another channel chosen full screen"
+    },
+    {
+     "t": 17,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 1,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 12,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 10 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 16,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 14,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 10 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null
+    ],
+    "riparaDaSolo": "0 problems counted",
+    "conti": "in the owner's count it is a block of 14 s (10 s and more counts by itself): 7.4"
+   }
+  },
+  {
+   "name": "answer_no_arrives_while_held",
+   "covers": "held because the own switch could still come; then the server says there is no HLS: on the next tick the block is REAL (R2), with its SEEN time",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held",
+     "why": "3.2 (b), answer not here yet"
+    },
+    {
+     "t": 6.6,
+     "world": "answer",
+     "is": "no"
+    },
+    {
+     "t": 7,
+     "app": "real",
+     "rule": "R2",
+     "real": {
+      "seenTime": 6
+     },
+     "waitsAdded": []
+    },
+    {
+     "t": 12,
+     "app": "ladder_first_rung_is_not_the_other_format",
+     "waitsAdded": [
+      12
+     ]
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 12,
+     "title": "Canale A",
+     "problem": "freeze",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 10 s · fotogrammi ",
+     "unchanged": true,
+     "note": "the rung 8dbd58b picks (a TS reading or the software decoder)"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 21,
+      "seen": 1,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "left_before_the_block_is_seen",
+   "covers": "the customer goes away when the block is 3.3 s old, before the tick that would have SEEN it: the diary still writes its row (as 8dbd58b); the row gets the tail, no number moves, the streak is not touched",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 5.8,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 5.8,
+     "app": "left_unseen",
+     "blockMs": 3300,
+     "why": "the last tick (5) was a frozen second and the state of 3.2 (b) is true: the own switch was the next thing",
+     "streak": "untouched"
+    },
+    {
+     "t": 6.8,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 0,
+      "stallsH": 0
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 5.8,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 3,
+     "tries": 0,
+     "fmt": "ts",
+     "tag": "via",
+     "err": "immagine ferma da 3 s · fotogrammi 30 · HLS dell'app: cliente andato via",
+     "note": "3 = whole frozen seconds counted at the last tick (modeFrozen)"
+    }
+   ],
+   "panel": {
+    "stall_log": [],
+    "blocks": [
+     {
+      "title": "Canale A",
+      "solaApp": "via"
+     }
+    ],
+    "proof": [
+     null
+    ],
+    "riparaDaSolo": "0 problems counted"
+   }
+  },
+  {
+   "name": "same_channel_in_three_qualities_is_one_streak",
+   "covers": "«Canale A FHD», «Canale A HD», «Canale A»: three list entries, one channel family. Third short leave in a row: REAL",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A FHD",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 9.5,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 1
+     },
+     "why": "the next entry is the same channel family: the streak goes on"
+    },
+    {
+     "t": 9.5,
+     "customer": "choose",
+     "ch": "Canale A HD",
+     "screen": "same"
+    },
+    {
+     "t": 10.5,
+     "world": "ts_moves",
+     "until": 11.5,
+     "framesShown": 30
+    },
+    {
+     "t": 12.5,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 12.0
+    },
+    {
+     "t": 14.5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 14.9,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 15.5,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 15.5,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 16.3,
+     "app": "hls_opens"
+    },
+    {
+     "t": 19.0,
+     "app": "left",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 2
+     },
+     "why": "the next entry is the same channel family: the streak goes on"
+    },
+    {
+     "t": 19.0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "same"
+    },
+    {
+     "t": 20.0,
+     "world": "ts_moves",
+     "until": 21.0,
+     "framesShown": 30
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 2,
+      "stallsH": 0
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 2,
+      "stallsH": 2
+     }
+    },
+    {
+     "t": 22.0,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 21.5
+    },
+    {
+     "t": 24.0,
+     "app": "ask_hls"
+    },
+    {
+     "t": 24.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 25.0,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 25.0,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 25.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 28.5,
+     "customer": "choose",
+     "ch": "Canale B",
+     "screen": "same"
+    },
+    {
+     "t": 28.5,
+     "app": "real",
+     "rule": "3.4-2 third short leave in a row",
+     "blockMs": 7000,
+     "streak": {
+      "key": "Canale A",
+      "n": 3
+     },
+     "real": {
+      "seenTime": 25.0
+     },
+     "waitsAdded": [
+      25.0
+     ]
+    },
+    {
+     "t": 29.5,
+     "world": "ts_moves",
+     "until": 999
+    },
+    {
+     "t": 41,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 2,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 3,
+      "stallsH": 3
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A FHD",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 9.5,
+     "title": "Canale A FHD",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 15.5,
+     "title": "Canale A HD",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 19.0,
+     "title": "Canale A HD",
+     "problem": "block",
+     "action": "ferma",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "via",
+     "err": "immagine ferma da 4 s · fotogrammi 30 · HLS dell'app: cliente andato via"
+    },
+    {
+     "t": 25.0,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    },
+    {
+     "t": 28.5,
+     "title": "Canale A",
+     "problem": "block",
+     "action": "rotellina",
+     "outcome": "cambiato canale",
+     "dur": 7,
+     "tries": 1,
+     "fmt": "hls",
+     "tag": "",
+     "errAs8dbd58b": true,
+     "note": "no tail"
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 41,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "blocks": [
+     {
+      "title": "Canale A FHD",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale A HD",
+      "solaApp": "via"
+     },
+     {
+      "title": "Canale A",
+      "solaApp": ""
+     }
+    ],
+    "proof": [
+     "daccapo",
+     null,
+     "daccapo",
+     null,
+     "daccapo",
+     null
+    ],
+    "riparaDaSolo": "1 problem counted from the heartbeat at 41"
+   }
+  },
+  {
+   "name": "ticks_stop_while_a_block_is_held",
+   "covers": "the one-second ticks stop for more than 5 s (GAP_MS: the TV was asleep) while a block is held: the diary starts again without an episode, and the held block is REAL (R5), as 4.1.24 had counted it at 3 s",
+   "given": {
+    "ver": "xc 4.1.27",
+    "engine": "exo",
+    "profile": "come MirkoTeam",
+    "x.fermo": "on",
+    "startBufferMs": 2500,
+    "channel": "TS start address, an HLS address exists, no note on the device",
+    "list": "one Xtream list on http://server.esempio:8080"
+   },
+   "timeline": [
+    {
+     "t": 0,
+     "customer": "choose",
+     "ch": "Canale A",
+     "screen": "new"
+    },
+    {
+     "t": 1,
+     "world": "ts_moves",
+     "until": 2,
+     "framesShown": 30
+    },
+    {
+     "t": 1,
+     "hb": {
+      "stallsVis": 0,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 0
+     },
+     "held": 0
+    },
+    {
+     "t": 3,
+     "world": "ts_frozen_audio_on",
+     "blockStart": 2.5
+    },
+    {
+     "t": 5,
+     "app": "ask_hls"
+    },
+    {
+     "t": 5.4,
+     "world": "answer",
+     "is": "yes"
+    },
+    {
+     "t": 6,
+     "app": "own_switch_early"
+    },
+    {
+     "t": 6,
+     "app": "seen_and_held"
+    },
+    {
+     "t": 6.8,
+     "app": "hls_opens"
+    },
+    {
+     "t": 7.5,
+     "world": "ticks_stop",
+     "until": 15.5
+    },
+    {
+     "t": 16,
+     "app": "real",
+     "rule": "R5 the diary dropped the block",
+     "real": {
+      "seenTime": 6
+     },
+     "waitsAdded": [
+      6
+     ]
+    },
+    {
+     "t": 17,
+     "world": "hls_moves"
+    },
+    {
+     "t": 21,
+     "hb": {
+      "stallsVis": 1,
+      "stallsOwn": 0,
+      "stallsLeft": 0,
+      "stallsH": 1
+     },
+     "held": 0,
+     "was_8dbd58b": {
+      "stallsVis": 1,
+      "stallsH": 1
+     }
+    }
+   ],
+   "rows": [
+    {
+     "t": 6,
+     "title": "Canale A",
+     "problem": "freeze",
+     "action": "altro formato (HLS) (come MirkoTeam)",
+     "outcome": "applicato",
+     "errStartsWith": "immagine ferma da 4 s · fotogrammi 30, ",
+     "unchanged": true
+    }
+   ],
+   "panel": {
+    "stall_log": [
+     {
+      "atHb": 21,
+      "seen": 1,
+      "n": 1
+     }
+    ],
+    "blocks": [],
+    "proof": [
+     "daccapo"
+    ],
+    "riparaDaSolo": "1 problem counted; no block row, as with 8dbd58b"
+   }
+  }
+ ],
+ "proof": {
+  "about": "Rows of ONE fake TV, all written by «xc 4.1.27», in order of arrival, inside 7 days; one Xtream list (id pl1), x.fermo on, p.solid off, same server. [k] = the class the SQL of rimediRighe must give. Expected: puoTenereHls(...).ok and how many channels the register counts for HLS. A case with \"after\": \"7.7-P2\" gives the classes of the second commit; 'kBeforeP2' and 'okBeforeP2' say what the first commit alone gives.",
+  "cases": [
+   {
+    "name": "three_channels_cured",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     }
+    ],
+    "ok": true,
+    "n": 3
+   },
+   {
+    "name": "plus_a_channel_left_half_way",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     }
+    ],
+    "ok": true,
+    "n": 3,
+    "why": "a step alone is neither yes nor no (never-cured channel)"
+   },
+   {
+    "name": "plus_three_half_left_on_a_cured_channel",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     }
+    ],
+    "ok": true,
+    "n": 3,
+    "why": "finding 10: half-left is neutral on a cured channel too"
+   },
+   {
+    "name": "plus_own_hls_left_on_a_fourth_channel",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "stall",
+      "action": "riaperto lo stesso canale (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · poi: HLS dell'app lasciato: non parte in 10 s",
+      "k": "no"
+     }
+    ],
+    "ok": false,
+    "n": 3,
+    "why": "the app said its HLS did not work there"
+   },
+   {
+    "name": "then_that_channel_is_cured",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "stall",
+      "action": "riaperto lo stesso canale (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · poi: HLS dell'app lasciato: non parte in 10 s",
+      "k": "no"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     }
+    ],
+    "ok": true,
+    "n": 4,
+    "why": "last word wins"
+   },
+   {
+    "name": "own_hls_left_on_a_cured_channel",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "stall",
+      "action": "riaperto lo stesso canale (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · poi: HLS dell'app lasciato: non parte in 10 s",
+      "k": "no"
+     }
+    ],
+    "ok": false,
+    "n": 2,
+    "why": "the channel leaves the count and blocks the proof until it is cured again"
+   },
+   {
+    "name": "P2_not_available_with_a_server_error",
+    "after": "7.7-P2",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Cinque",
+      "item_id": "pl1:Cinque",
+      "problem": "error",
+      "action": "canale non disponibile",
+      "outcome": "non risolto",
+      "err": "non parte dopo 4 tentativi · io_bad_http_status · HTTP 502",
+      "k": "fuori",
+      "kBeforeP2": "end"
+     }
+    ],
+    "ok": true,
+    "n": 3,
+    "why": "a server in trouble says nothing about the format; before 7.7-P2 this is class 'end' and ok is false (the pre-existing problem)",
+    "okBeforeP2": false
+   },
+   {
+    "name": "P2_not_available_with_a_dropped_connection",
+    "after": "7.7-P2",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Cinque",
+      "item_id": "pl1:Cinque",
+      "problem": "error",
+      "action": "canale non disponibile",
+      "outcome": "non risolto",
+      "err": "non parte dopo 4 tentativi · io_network_connection_failed",
+      "k": "fuori",
+      "kBeforeP2": "end"
+     }
+    ],
+    "ok": true,
+    "n": 3,
+    "okBeforeP2": false
+   },
+   {
+    "name": "P2_not_available_with_404_still_counts",
+    "after": "7.7-P2",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Cinque",
+      "item_id": "pl1:Cinque",
+      "problem": "error",
+      "action": "canale non disponibile",
+      "outcome": "non risolto",
+      "err": "non parte dopo 4 tentativi · io_bad_http_status · HTTP 404",
+      "k": "end"
+     }
+    ],
+    "ok": false,
+    "n": 3,
+    "why": "a 404 can be the format: as today"
+   },
+   {
+    "name": "P2_own_hls_left_because_the_line_was_busy",
+    "after": "7.7-P2",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 10 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "error",
+      "action": "riaperto lo stesso canale (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 10 s · poi: HLS dell'app lasciato: io_bad_http_status · HTTP 509",
+      "k": "fuori",
+      "kBeforeP2": "no"
+     }
+    ],
+    "ok": true,
+    "n": 3,
+    "why": "the app left its HLS because the line was still counted busy: the app itself does not hold that against the format. Before 7.7-P2 this row is class 'no' and ok is false",
+    "okBeforeP2": false
+   },
+   {
+    "name": "P2_busy_answer_while_the_own_hls_opens",
+    "after": "7.7-P2",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 10 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "error",
+      "action": "riaperto lo stesso canale (come MirkoTeam)",
+      "outcome": "",
+      "err": "io_bad_http_status · HTTP 509",
+      "k": "fuori",
+      "kBeforeP2": "end",
+      "errAfterFermoSwitch": "immagine ferma da 10 s · poi: io_bad_http_status · HTTP 509",
+      "note": "when the «risolto» row arrives the panel rewrites the reason of this row (fermoSwitch): the class must be the same for the two texts, before and after P2"
+     },
+     {
+      "title": "Canale Quattro",
+      "item_id": "pl1:Quattro",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 10 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     }
+    ],
+    "ok": true,
+    "n": 4,
+    "why": "one-connection line: the first answer on the HLS is «busy», then the HLS cures. Before 7.7-P2 the busy row is class 'end' and ok is false (the pre-existing problem)",
+    "okBeforeP2": false
+   },
+   {
+    "name": "P2_401_still_counts",
+    "after": "7.7-P2",
+    "rows": [
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Uno",
+      "item_id": "pl1:Uno",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Due",
+      "item_id": "pl1:Due",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS) (come MirkoTeam)",
+      "outcome": "",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "daccapo"
+     },
+     {
+      "title": "Canale Tre",
+      "item_id": "pl1:Tre",
+      "problem": "freeze",
+      "action": "altro formato (HLS)",
+      "outcome": "risolto",
+      "err": "immagine ferma da 4 s · fotogrammi 30, coda 0, saltati 0, riattacchi 0 · speciale · hw",
+      "k": "ok"
+     },
+     {
+      "title": "Canale Cinque",
+      "item_id": "pl1:Cinque",
+      "problem": "error",
+      "action": "canale non disponibile",
+      "outcome": "non risolto",
+      "err": "non parte dopo 4 tentativi · io_bad_http_status · HTTP 401",
+      "k": "end"
+     }
+    ],
+    "ok": false,
+    "n": 3,
+    "why": "401 is not in the list: the app holds a 4xx that is not «busy» against the format (Fermo.proven). As today"
+   }
+  ],
+  "finalRows": "the action text of a «non risolto» row is whatever the app writes (not part of the protocol): the class depends on outcome and reason only",
+  "memoryVersions": "the same rows written by «xc 4.1.26» or «portal 1.4.5» are classified exactly as at 4a1ee7b1 (no 'no', no 'fuori', no 'daccapo')"
+ }
+}

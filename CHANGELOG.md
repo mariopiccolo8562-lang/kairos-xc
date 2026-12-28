@@ -48,8 +48,11 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
        se era l'immagine ferma. Dove il TS parte da solo va bene (è il «poi 594 come la 4.1.24»). Dove il TS è fermo davvero, alle
        aperture dopo non si cambia più a 4 secondi. Con l'appunto di un giorno l'immagine arriva a 13,7-14,9 secondi (senza appunto 7,7).
        Con quello di tre giorni l'HLS non è più il primo rimedio: 21,7 secondi con «Come MirkoTeam» senza `x.vero` (lì è il secondo),
-       29,7-32,9 negli altri casi (lì è l'ultimo), e chi guarda per 12-20 secondi non vede niente. L'appunto si toglie solo quando, dopo i 10 secondi del TS, l'HLS va per 10
-       secondi di fila: con un HLS che si ferma ogni 8 secondi non succede. La 4.1.24 questi canali non li mostra mai; solo con «Come
+       29,7-32,9 negli altri casi (lì è l'ultimo), e chi guarda per 12-20 secondi non vede niente. L'appunto si toglie solo quando, dopo i 10 secondi del TS, l'HLS passa dieci
+       controlli di fila con l'immagine in movimento (l'app guarda una volta al secondo, e un secondo in cui l'immagine si è mossa
+       solo in parte conta): con un HLS che va meno di 8 secondi fra una fermata e l'altra non succede. Con uno che ne va 8,3 sì:
+       l'appunto si toglie dentro la stessa visione, l'apertura dopo torna a 7,7 secondi e rifà lo stesso giro (203-215 secondi di
+       immagine su 300 a ogni apertura). La 4.1.24 questi canali non li mostra mai; solo con «Come
        MirkoTeam» senza `x.vero` li mostra, dopo 25,7 secondi.
      - **Due correzioni provate il 28 dicembre e tolte, con i numeri della simulazione.** (1) Contare la durata vera della fermata, mai
        sotto i 2 secondi (numeri in media sui quattro profili e su tre ritmi di fermate, una ogni 8, 13 e 20 secondi). Con il TS fermo
@@ -109,6 +112,15 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
       qui sopra restava fermo sotto la scritta). Con la VPN obbligatoria spenta no, apposta: lì il canale di prima non si riapre fuori
       dal tunnel, e fra 5 secondi l'app riprova il canale scelto. E mentre il canale nuovo si prepara l'app non chiede più al server
       l'HLS del canale di prima: una risposta lenta poteva passare per quella del canale nuovo, e portarlo su un HLS che non ha.
+    - Un terzo angolo, chiuso il 28 dicembre (lo aveva trovato l'ultimo controllo). Se in quell'attimo il canale di prima dava un
+      guaio di quelli che arrivano una volta sola (un errore del lettore, il flusso che si chiude) e poi il canale scelto non si poteva
+      aprire, quello di prima restava fermo dietro la scritta: il guaio era stato buttato via e nessun controllo lo rivedeva. Ora l'app
+      lo tiene da parte e, uscita la scritta, lo rifà: il canale di prima si riapre, come nella 4.1.24. Nei 1.120 casi del revisore
+      cambiano 48 righe, tutte di quei due guasti: il canale di prima mostra 57-59 secondi dei 60 dopo la scritta (prima 0; la 4.1.24
+      57-60). Nessuna riga peggiora, nessun messaggio in più, e con `x.fermo` spenta le 7.120 righe sono quelle della 4.1.24.
+      Nell'app vera quell'attimo è una lettura dell'archivio, qualche decina di millisecondi: è un caso raro.
+    - Tolto anche un numero che non serviva: quando gira l'indirizzo di partenza la risposta a una domanda vecchia è già fuori gioco
+      perché l'app non sta più aspettando, e una domanda nuova prende comunque un numero nuovo.
 14. **Un fotogramma perso mentre l'immagine si ferma non toglie più il cambio a 4 secondi** (28 dicembre, trovato sulla TV simulata).
     Se il decoder butta fotogrammi l'app lo prende per «vivo e in ritardo» e gli lascia i 10 secondi di sempre, senza domanda e senza
     cambio. Ma bastava un fotogramma solo, e uno o due si perdono anche nel momento in cui l'immagine si ferma. In quell'apertura niente
@@ -131,9 +143,54 @@ canale chiusi nel codice, il resto sono frasi di queste novità dette giuste. Il
       con uno ogni tre secondi a volte c'è anche il cambio a 4 secondi (dipende da dove cadono i controlli). E non so quanto spesso una
       TV vera perde un fotogramma in quel momento, né se ne perde in più secondi: sulla TV simulata erano uno o due, in 6 aperture su
       265.
+    - **Due correzioni per questi limiti provate il 28 dicembre e tolte**, perché spostavano il danno su altri canali. (1) «Vivo e in
+      ritardo» solo finché continua: non più se da due controlli non butta altri fotogrammi. Nei 4.316 casi del revisore sistema i due
+      fotogrammi a cavallo di un controllo (456 righe su 1.056: la prima immagine in media a 8,7 secondi al posto di 10,9; nessuna
+      apertura peggiore). Ma con due fotogrammi buttati a ogni immagine che si ferma, a un secondo l'uno dall'altro (il caso peggiore),
+      su 275.880 canali la prima immagine arriva più di 3 secondi prima in 23.757 aperture e più di 3 secondi dopo in 9.255: sono i TS
+      che sarebbero partiti da soli e che lì, per caso, avevano i loro 10 secondi. Con un fotogramma solo non cambia niente. (2) Una
+      raffica di 10 o più fotogrammi in un secondo vale «vivo e in ritardo» per tutta la fermata. Rimette a 6,0 secondi il TS che parte
+      da solo dopo una raffica (adesso 8,0-10,2), ma con un TS fermo davvero che butta una raffica ogni 4 secondi l'immagine arriva a
+      14,6 secondi al posto di 8,0, in 36 aperture su 36. Come butta i fotogrammi un decoder vero (uno, una raffica, a ogni secondo)
+      non si sa: si guarda nella prova, nel numero «saltati» delle righe «immagine ferma da 4 s».
+15. **«L'app lo dice»: un blocco che l'app cura da sola non conta più come un blocco** (28 dicembre; `Visti.kt`, prove `VistiTest`).
+    Fino a qui ogni blocco visto dal cliente (3 secondi senza video) finiva subito nel numero «blocchi visti» dei battiti
+    (`stallsVis`), anche quando l'app lo stava già curando passando da sola all'HLS. Il pannello doveva indovinare quali erano già
+    risolti, e «Ripara da solo» partiva per blocchi che non erano più un guaio.
+    - Ora il blocco si **tiene da parte** finché il passaggio all'HLS fatto dall'app è il primo rimedio in gioco: è già partito,
+      oppure è la prossima cosa che l'app farà (canale appena aperto sul TS, immagine ferma ai primi fotogrammi, l'HLS c'è, nessun
+      rimedio ancora provato). Quando si sa com'è finita va in uno di tre numeri: **vero** (`stallsVis`, come sempre: l'app non l'ha
+      curato), **curato dall'HLS dell'app** (`stallsOwn`, nuovo), **lasciato a metà** (`stallsLeft`, nuovo: il cliente ha cambiato
+      canale mentre l'app passava all'HLS; non si sa se bastava, non è né un guaio né una cura).
+    - **Nel dubbio il blocco è vero.** Lo è se l'app lascia il suo HLS; se l'immagine riparte da sola o si mette a caricare prima del
+      cambio; se il server dice che l'HLS non c'è; se il cliente va via quando l'HLS dell'app ha già avuto 7 secondi senza mostrare
+      niente; alla terza volta di fila che il cliente lascia a metà lo stesso canale (in FHD, HD o SD è lo stesso canale); se l'app
+      cambia versione, scrive «Canale non disponibile» o passa a VLC; se la TV dormiva; e in ogni caso dopo 30 secondi. Un blocco vero
+      arriva quindi al pannello al massimo 30 secondi più tardi di prima, con il momento in cui è stato visto. Una rotellina ai primi
+      fotogrammi non si tiene mai: lì l'app non cambia formato, e si conta dopo 3 secondi come sempre.
+    - Anche le **attese** (`stallsH`) contate mentre l'app prova il suo HLS si tengono da parte: contano solo se il blocco risulta
+      vero. Un'immagine ferma al primo fotogramma che l'HLS dell'app rimette in moto non lascia più un'attesa.
+    - **Le righe.** Il blocco curato o lasciato a metà lo dice in coda al motivo: «immagine ferma da 4 s · fotogrammi 30 · HLS dell'app:
+      ripartita», oppure «… · HLS dell'app: cliente andato via». Quando l'app lascia l'HLS che aveva messo lei per un'immagine ferma
+      scrive «… · poi: HLS dell'app lasciato: …», una volta per canale scelto (di nuovo solo se intanto l'HLS era risultato
+      «risolto»): è l'unico «no» che l'app dà sul suo HLS. Dopo il cambio a 4 secondi prende il posto della riga «riaperto lo stesso
+      canale» di prima; dopo un gradino dei rimedi è una riga in più. Le altre righe sono quelle di prima.
+    - **Con `x.fermo` spenta, senza profilo, nei film e con VLC non si tiene mai niente**: i conti sono quelli della 4.1.24. Nel
+      battito del lettore a schermo intero ci sono in più i due numeri nuovi, a zero (lo chiede il protocollo; il pannello di oggi
+      non li legge). VLC e l'anteprima non cambiano.
+    - **Prove.** I 25 casi scritti insieme a chi fa il pannello stanno nel progetto (`vettori-blocchi.json`): 24 si rifanno uno per
+      uno con una TV finta (il diario vero, le regole vere, il mondo e le scelte del lettore presi dal caso) e passano tutti; il
+      venticinquesimo riguarda VLC e controlla che non sia stato toccato. Il battito più lungo che l'app può mandare, con tutti i
+      campi e ogni valore alla lunghezza massima, misura 2.112 byte (2.077 senza i due numeri nuovi); il pannello ne accetta 4.096.
+      Dove il codice non mette un limite ho preso lunghezze larghe: 120 caratteri per il titolo del programma, 80 per il canale.
+    - **Limiti.** Mai provato su una TV vera. Qui girano le regole (`Visti.kt`) e una prova che guarda che nel lettore ci siano le righe
+      che le chiamano; il lettore intero lo compila solo la compilazione automatica. Un blocco vero deciso mentre il lettore si chiude
+      (il cliente torna all'elenco dopo 13-30 secondi su un canale fermo) non arriva a nessun battito: la sua riga parte lo stesso, e
+      i conti del titolare lo vedono da lì. Se l'app viene chiusa di forza durante il rimedio quel blocco non si conta. I 7 secondi e
+      la «terza volta di fila» sono scelte del protocollo, non misure.
 
-Al pannello arrivano le stesse righe di prima, compresa «risolto» con il rimedio che ha funzionato. In più, quando l'HLS messo dopo 4
-secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» oppure «(3 fermate in un minuto)».
+Al pannello arrivano le righe di prima, compresa «risolto» con il rimedio che ha funzionato, più le code e la riga del punto 15. In più,
+quando l'HLS messo dopo 4 secondi si lascia perché si ferma troppo, il motivo dice «(la terza volta)» oppure «(3 fermate in un minuto)».
 
 **Quanto ci mette** (simulazione delle riaperture, prima immagine; «TS fermo» vuol dire fermo sulla prima immagine, con l'audio che va):
 
@@ -203,7 +260,26 @@ La cura è «Formato HLS» dal pannello, che parte subito in HLS: le righe «ris
     29-31 secondi ogni volta (4.1.24: 12-14). Scrivere «non va» per un HLS muto lo corregge, ma segna allo stesso modo un HLS buono che
     ci mette 11 secondi a partire: con il TS fermo davvero, su 19 aperture da un minuto l'immagine non arrivava più;
   - con un TS fermo davvero e un HLS lento a partire (più di 5 secondi) le aperture vanno a turno, una svelta e una lenta (tabella).
-- La prova `leRigheDelLettoreCheChiamanoLeRegoleCiSonoAncora` guarda solo che nel sorgente del lettore ci siano le righe che chiamano le
+- **Altre quattro correzioni provate il 28 dicembre per i limiti qui sopra, e tolte** (regola: resta solo quello che cura senza far
+  arrivare l'immagine più di 3 secondi dopo, o far vedere più di 3 secondi in meno, in nessun altro canale). Contro la versione di
+  prima, su 275.880 canali a caso e nelle tabelle:
+  - **«Una prova sola»** per il prezzo del cambio a 4 secondi: dopo un cambio in cui l'HLS è partito piano, all'apertura dopo il TS
+    fermo sulla prima immagine ha 2 secondi in più, una volta; se riparte da solo, per un giorno ha i suoi 10 secondi. Cura dove deve
+    (prima immagine più di 3 secondi prima in 775 aperture), ma in 59 aperture arriva più di 3 secondi dopo, in 227 si vedono più di 3
+    secondi in meno e 98 visioni corte non fanno in tempo a vedere niente: sono i server che chiudono il TS quando arriva la domanda
+    (il TS riparte, e la domanda lo fa cadere) e i canali che cambiano comportamento proprio in quei 2 secondi. Con la domanda fatta
+    come sempre erano 60, 147 e 84. Tolta.
+  - **L'appunto «è partito piano» deciso quando il cliente va via**, guardando se l'HLS si stava già muovendo (almeno 5 fotogrammi):
+    chiude in parte la «finestra stretta» scritta sopra (nelle visioni corte, prima immagine più di 3 secondi prima in 144 aperture),
+    ma in 25 arriva più di 3 secondi dopo e 8 non fanno più in tempo a vedere niente: TS che sarebbe partito da solo con un HLS che
+    si ferma o cade, dove quell'appunto, rimasto per caso, aiutava. Cambiano 152 canali su 48.000, solo nelle visioni corte. Tolta.
+  - **Fermate corte dell'HLS**: contare un'immagine ferma già da un controllo solo (sempre tre in un minuto). Nei 2.368 casi del
+    revisore cambiano 500 righe: dove il TS sarebbe partito da solo va meglio (più di 3 secondi di immagine in più in 480 aperture),
+    dove il TS è fermo davvero va peggio (in meno in 536), e un HLS buono con tre fermate da un secondo si lascia senza motivo. Tolta.
+  - **Linea con un posto solo e appunto «l'HLS non va» non più vero** (punto 11: 38,2 secondi una volta, contro 21,0): non provata.
+    L'altro ordine dei rimedi riporta il difetto di prima (25,8 secondi a ogni apertura al posto di 12,8), e l'app non sa quanti
+    posti ha la linea. Resta da decidere con il titolare, come già scritto.
+- Le prove `leRigheDelLettoreCheChiamanoLeRegoleCiSonoAncora` e `leRigheDelLettoreCheChiamanoVistiCiSonoAncora` guardano solo che nel sorgente del lettore ci siano le righe che chiamano le
   regole. Il lettore intero gira solo sulla TV: che si comporti bene lo dice la simulazione, che non sta nel progetto.
 - Non so quanto spesso, su una TV vera, un canale suona senza nessuna immagine: il lettore di solito aspetta la prima immagine per partire.
   Se è raro, la regola dello schermo nero cambia poco e il caso comune resta la prima immagine ferma, che tiene il cambio a 4 secondi.
