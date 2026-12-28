@@ -1317,6 +1317,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var fermoAnswer = Fermo.NONE
     private var fermoAskAt = 0L
     private var fermoEarly = false
+    /** numero dell'ultima domanda fatta: la risposta a una domanda più vecchia non vale più ([Fermo.answerMine]) */
+    private var fermoAskN = 0
+    /** il canale scelto non si può aprire (tolto dall'elenco, o per adulti fuori dall'Area riservata) ed è uscita la scritta ([tune]): dietro
+     *  c'è ancora il canale di prima, che se si ferma va di nuovo riaperto ([Fermo.changing]) */
+    private var fermoGone = false
     /** appunto di [FermoMemo] che vale per questo canale ("" = nessuno): si scrive subito ([fermoWrite]); in un caso solo aspetta ([fermoPending]) */
     private var fermoNoted = ""
     /** in questo canale scelto l'indirizzo di partenza ha mostrato la sua prima immagine ([fermoFirstImage]); appunto tenuto da parte perché lui
@@ -1354,6 +1359,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var modeD = 0
     private var frzQ0 = 0
     private var frzD0 = 0
+    /** in quanti dei secondi fermi in corso il decoder ha buttato fotogrammi ([Fermo.dropSec]) */
+    private var frzDrops = 0
     private var fermoFrames = 0
     /** secondi con il video riconosciuto e i dati che arrivano ma senza immagine, con la lettura semplice in prova ([Fermo.blindSec]); byte
      *  arrivati al lettore all'ultimo controllo ([FilmMeter]) */
@@ -1399,6 +1406,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val q = c?.queuedInputBufferCount ?: 0
         val dr = c?.droppedBufferCount ?: 0
         if (fermoN0 < 0) fermoN0 = if (loan != null) n else 0 // il lettore dell'anteprima ha già mostrato i suoi fotogrammi
+        // (28 dicembre) in quanti secondi fermi il decoder ha buttato fotogrammi ([Fermo.dropSec]); si conta prima di segnare [modeD]
+        frzDrops = Fermo.dropSec(frzDrops, modeFrozen, dr > modeD)
         if (modeFrozen == 1) { frzQ0 = modeQ; frzD0 = modeD }
         modeQ = q; modeD = dr
         if (radio && p.isPlaying) modeShown = true
@@ -1423,7 +1432,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // La riapertura di controllo si giudica ancora con i 10 finché è ai primi fotogrammi: un canale che parte lontano dal suo primo
         // fotogramma intero resta fermo anche 7-9 secondi a ogni apertura, e non è fermo
         val start = Fermo.atStart((n - fermoN0).coerceAtLeast(0))
-        val dropping = dr > frzD0
+        // (28 dicembre) il decoder è vivo e in ritardo solo se butta fotogrammi di continuo ([Fermo.dropping]): uno perso mentre l'immagine si
+        // ferma non conta più. Prima bastava quello ([dr] sopra [frzD0]) per dare al canale i 10 secondi, senza domanda e senza cambio
+        val dropping = Fermo.dropping(frzDrops)
         // 4.1.27: fotogrammi al secondo non noti e un'immagine ogni tanto = radio con la copertina, non un'immagine ferma: sempre 10 secondi
         val slow = fermo && fps <= 0f && (Fermo.slow(fermoTicks) || fermoLean(p, now, arrived, Fermo.few(q - frzQ0)))
         // 4.1.27 (il titolare, 22 dicembre: «10 secondi sono tanti, il cliente cambia prima»): canale appena aperto, con la prima immagine che si
@@ -1432,8 +1443,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // lettore dell'anteprima contano anche i fotogrammi mostrati lì: un'anteprima che andava già non è un canale appena aperto
         val first = fermo && Fermo.first(chanShown, if (loan != null) n else (n - fermoN0).coerceAtLeast(0))
         val fresh = first && !fermoAway && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && !dropping && !slow
-        if (fresh && modeFrozen >= Fermo.ASK_SEC) fermoAsk()
-        fermoEarly = fresh && fermoAnswer == Fermo.YES && modeFrozen >= Fermo.FIRST_SEC
+        // (ritocchi) mentre il canale nuovo si prepara ([Fermo.changing]) il lettore mostra ancora quello di prima: niente domanda sul suo HLS e
+        // niente cambio di formato. La domanda partiva già con il numero del canale nuovo, e una risposta lenta poteva passare per la sua
+        val changing = Fermo.changing(diaWait, fermoGone)
+        if (Fermo.askNow(fresh, modeFrozen, changing)) fermoAsk()
+        fermoEarly = Fermo.earlyNow(fresh, modeFrozen, fermoAnswer, changing)
         // l'HLS messo dopo pochi secondi non ha ancora mostrato niente e i secondi che al TS restavano sono passati ([FermoFmt.late]): a un canale che
         // sarebbe partito da solo il cambio non ha fatto guadagnare niente. Si scrive subito: per un giorno su questo canale il TS ha i suoi 10 secondi
         // (seconda revisione) non si aspettano più tutti quei secondi per scriverlo: chi guarda il canale per 9-11 secondi se ne andava prima, e
@@ -1446,8 +1460,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // e se, già partito, si ferma per qualche secondo (rotellina o immagine ferma) si segna: alla terza volta si torna al TS ([FermoFmt.spin])
         // (seconda revisione) e contano anche le fermate più corte, quelle che passano da sole: tre da 2 secondi o più in un minuto e si torna
         // al TS ([FermoFmt.hop]). Prima sotto i 4 secondi non contavano mai, e con un HLS che ne fa tante ci si restava a ogni apertura.
-        // I secondi li conta [FermoFmt.watch]; mentre il canale nuovo si prepara ([diaWait]) non si segna niente: il guaio è di quello di prima
-        val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = diaWait) else { fermoFmt.rest(); FermoFmt.STAY }
+        // I secondi li conta [FermoFmt.watch]; mentre il canale nuovo si prepara ([changing]) non si segna niente: il guaio è di quello di prima
+        val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = changing) else { fermoFmt.rest(); FermoFmt.STAY }
         val sec = if (!fermo) Modo.FREEZE_SEC else if (fermoEarly) modeFrozen
             else Fermo.sec(Fermo.again(fermoHits > 0 || fermoRestUntil != 0L, modeShown, start, fermoTry == Fermo.SAME || fermoAway), dropping, slow)
         // 4.1.26: lettura semplice messa dall'app: il video è stato riconosciuto ma non arriva nessuna immagine. Certi canali hanno bisogno della lettura speciale per partire: tocca alla scala, che la rimette.
@@ -1467,7 +1481,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // con [fermo]: non mentre la scala riposa ([Fermo.REST_MS]) e non se l'immagine ferma è del canale di prima (quello nuovo si sta aprendo)
             modeFrozen >= sec -> {
                 if (!fermo) modeFail("freeze", if (chanShown) "immagine ferma da $sec s" else "video nero da $sec s")
-                else if (!Fermo.resting(now, fermoRestUntil) && !diaWait) {
+                else if (!Fermo.resting(now, fermoRestUntil) && !changing) {
                     fermoFrames = (n - fermoN0).coerceAtLeast(0)
                     modeFail("freeze", (if (chanShown) "immagine ferma da $sec s" else "video nero da $sec s") + fermoProof(q, dr))
                 }
@@ -1513,8 +1527,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (blocked || kicked || gaveUp || modeWait || isFinishing) return
         // 4.1.27 (seconda revisione): il cliente ha già scelto un altro canale e quello nuovo si sta preparando ([tune]): il guaio è del canale di
         // prima. Non si conta e non fa riaprire niente: la riapertura messa in programma qui arrivava dopo l'apertura del canale nuovo, e lo
-        // apriva una seconda volta. Con «x.fermo» spenta resta com'era nella 4.1.24
-        if (fermo && diaWait) return
+        // apriva una seconda volta. Con «x.fermo» spenta resta com'era nella 4.1.24.
+        // (ritocchi) non se il canale nuovo non si può aprire ed è uscita la scritta ([fermoGone]): lì non si prepara più niente, e il canale di
+        // prima, rimasto dietro la scritta, si riapre come nella 4.1.24. Prima restava fermo
+        if (fermo && Fermo.changing(diaWait, fermoGone)) return
         if (drainBack(why, quiet = kind != "error")) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
         val now = mono()
         // 4.1.27: questo guaio l'ha dato l'altro formato, messo dall'app: non conta per il messaggio finale
@@ -1597,7 +1613,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // rimedio è in prova o la linea si sta liberando, e non dall'altro formato, da cui si esce solo con [FermoFmt]. Da lì si riparte
         if (!vero && rung == null && !rested && !away && !turn && !slot && !fermoTrying()) {
             urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
-            if (urlIdx != was) { fermoStartIdx = urlIdx; fermoFmt.open(); fermoAnswer = Fermo.NONE; fermoVidH = 0; fermoVidMime = null; fermoHomeSeen = false; fermoPending = "" }
+            if (urlIdx != was) { fermoStartIdx = urlIdx; fermoFmt.open(); fermoAnswer = Fermo.NONE; fermoAskN++; fermoVidH = 0; fermoVidMime = null; fermoHomeSeen = false; fermoPending = "" }
         }
         // 4.1.26 (il titolare: «se cerca ts e non va passa a hls, e se poi hls non va passa al ts»): anche con «x.vero» e con «Come MaxPlayer»
         // un canale che non parte prova l'altro formato ([Fermo.flip]). Non per un server che rifiuta o è occupato: lì cambiare non serve.
@@ -1673,9 +1689,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (fermoAnswer != Fermo.NONE || fermoFmt.left > 0 || !fermoOtherHls() || fermoCalm()) return
         fermoAnswer = Fermo.ASKING
         fermoAskAt = mono(); FermoFmt.hlsAt = fermoAskAt
-        val my = tuneSeq
+        // (ritocchi) ogni domanda ha il suo numero: vale solo la risposta all'ultima, fatta per questo canale scelto ([Fermo.answerMine])
+        val my = tuneSeq; val asked = ++fermoAskN
         Players.askHls(this, urls[fermoOther()]) { a -> App.main.post {
-            if (my == tuneSeq && fermoAnswer == Fermo.ASKING) {
+            if (Fermo.answerMine(asked, fermoAskN, my, tuneSeq, fermoAnswer)) {
                 fermoAnswer = a
                 // «no», o «non si sa» (linea occupata dal TS): scritto subito, per un giorno non si richiede. Certi server per rispondere
                 // chiudono il TS, e chi guarda mezzo minuto e cambia rifaceva la domanda, e perdeva il TS, a ogni apertura
@@ -1839,7 +1856,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         fermoUndo()
         if (!variant) { tsPlain = null; fermoCure = ""; fermoRowsDone = false; fermoTold = false; fermoTicks = 0 }
         fermoStartIdx = urlIdx
-        fermoFmt.open(); fermoPlayed.clear(); fermoAnswer = Fermo.NONE; fermoEarly = false; fermoSlotN = 0
+        fermoFmt.open(); fermoPlayed.clear(); fermoAnswer = Fermo.NONE; fermoAskN++; fermoEarly = false; fermoSlotN = 0
         fermoLadder(); fermoRestUntil = 0L; fermoWhy = ""; fermoVidH = 0; fermoVidMime = null; fermoHomeSeen = false; fermoPending = ""
         fermoNoted = if (fermo) FermoMemo.of(fermoKey()) else ""
         if (fermoCure == Fermo.SOFT) fermoTry = Fermo.SOFT
@@ -2860,7 +2877,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (lent == null) showSpin()
         // 4.1.24: canale scelto dal cliente che si sta aprendo: fino alla prima immagine la guida TV non chiede niente al fornitore
         if (!variant && !retry && lent == null) Players.openStart()
-        if (!variant && !retry) diaWait = lent == null // l'anteprima allargata è già il canale scelto
+        if (!variant && !retry) { diaWait = lent == null; fermoGone = false } // l'anteprima allargata è già il canale scelto
         val adapt = Remote.player("o.adaptQ", "true") != "false"
         val qSet = Remote.player("p.quality", "auto")
         val lighter = QualityPolicy.lineDowngrades(adapt, qSet) && !variant && mono() < lighterUntil
@@ -2882,11 +2899,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         chan {
             val r0 = Db.one("live", id).let { x -> if (base0 == null || mem == null || (x != null && VariantPick.still(x.s("k"), x.s("qkey"), x.s("pl"), seenRow?.s("k"), base0.s("qkey"), base0.s("pl")))) x else mem } ?: run {
                 // le liste sono state aggiornate e questo numero non esiste più: si rilegge l'elenco dei canali
-                ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: elenco aggiornato, scegline un altro."); loadIds() } }
+                // 4.1.27 (ritocchi), qui e nell'uscita qui sotto: il canale scelto non si apre. Dietro la scritta resta quello di prima ([fermoGone])
+                ui { if (my == tuneSeq && !isFinishing) { fermoGone = true; hideSpin(); showMsg("Canale non più disponibile: elenco aggiornato, scegline un altro."); loadIds() } }
                 return@chan
             }
             // un canale per adulti si apre solo dall'Area riservata, da qualunque strada arrivi il numero
-            if ((r0.l("adult") > 0) != inArea) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg("Canale non più disponibile: scegline un altro.") } }; return@chan }
+            if ((r0.l("adult") > 0) != inArea) { ui { if (my == tuneSeq && !isFinishing) { fermoGone = true; hideSpin(); showMsg("Canale non più disponibile: scegline un altro.") } }; return@chan }
             val vars = if (variant) keepVariants else try { Db.variants(r0) } catch (_: Exception) { emptyList() }
             var r = r0
             var full = r0
@@ -2911,6 +2929,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello): misurata e mandata al pannello («wait»)
             val w0 = mono()
             // 3.5.0: VPN «sempre attiva» non su → niente flusso, messaggio e nuovo tentativo tra 5 s (la VPN si riaccende da sola)
+            // 4.1.27 (ritocchi): qui [fermoGone] NON si mette. Con la VPN obbligatoria spenta il canale di prima non va riaperto fuori dal tunnel:
+            // lo ferma [checkVpn], e fra 5 secondi si riprova il canale scelto
             if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@chan }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail), non si carica
             // (4.1.24: solo se è successo due volte sullo stesso canale, vedi Unavail.twice)

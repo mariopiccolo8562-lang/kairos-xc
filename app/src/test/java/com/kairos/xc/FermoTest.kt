@@ -21,6 +21,33 @@ class FermoTest {
         assertEquals(Modo.FREEZE_SEC, Fermo.sec(again = false, dropping = true))
     }
 
+    /** (28 dicembre, trovato sulla TV simulata) il decoder «butta fotogrammi» solo se continua a farlo. [grew] = secondo fermo per secondo
+     *  fermo, il contatore dei fotogrammi buttati è cresciuto? Torna i secondi contati dopo ogni controllo */
+    private fun dropSecs(vararg grew: Boolean): List<Int> { var n = 7; return grew.mapIndexed { i, g -> n = Fermo.dropSec(n, i + 1, g); n } }
+    @Test fun ilDecoderButtaFotogrammiSoloSeContinua() {
+        assertEquals(2, Fermo.DROP_SEC)
+        // uno o due fotogrammi persi mentre l'immagine si ferma stanno in un secondo solo: non è un decoder vivo e in ritardo
+        val one = dropSecs(true, false, false, false, false, false, false, false, false, false)
+        assertEquals("conta un secondo solo, per tutta la fermata", List(10) { 1 }, one); assertFalse(one.any { Fermo.dropping(it) })
+        assertEquals("anche se il fotogramma si perde più tardi", listOf(0, 0, 1, 1), dropSecs(false, false, true, false)); assertFalse(Fermo.dropping(1)); assertFalse(Fermo.dropping(0))
+        // quindi a 3 secondi si chiede e a 4 si cambia, come senza quel fotogramma (prima: niente domanda, e l'HLS arrivava dopo i 10 secondi)
+        assertTrue(Fermo.askNow(fresh = !Fermo.dropping(one[2]), frozen = 3, changing = false)); assertTrue(Fermo.earlyNow(fresh = !Fermo.dropping(one[3]), frozen = 4, answer = Fermo.YES, changing = false))
+        assertEquals("e se si era già fermata ci si accorge dopo 6 secondi, non 10", Fermo.SEC, Fermo.sec(again = true, dropping = Fermo.dropping(one[5])))
+        // un decoder vivo e in ritardo ne butta a ogni secondo: lo si sa dal secondo secondo fermo, prima della domanda, e resta detto
+        val late = dropSecs(true, true, true, true)
+        assertEquals(listOf(1, 2, 3, 4), late); assertFalse(Fermo.dropping(late[0])); assertTrue(Fermo.dropping(late[1])); assertTrue(Fermo.dropping(late[2]))
+        assertFalse("niente domanda", Fermo.askNow(fresh = !Fermo.dropping(late[2]), frozen = 3, changing = false))
+        assertEquals("ha i suoi 10 secondi", Modo.FREEZE_SEC, Fermo.sec(again = true, dropping = Fermo.dropping(late[2])))
+        assertEquals("un secondo senza buttarne non lo fa dimenticare", listOf(1, 2, 2, 2), dropSecs(true, true, false, false))
+        assertTrue("anche a secondi alterni", Fermo.dropping(dropSecs(true, false, true)[2])); assertTrue(Fermo.dropping(dropSecs(false, true, false, true)[3]))
+        // il limite che resta: due fotogrammi persi a cavallo di due controlli contano come due secondi
+        assertTrue(Fermo.dropping(dropSecs(true, true, false)[2]))
+        // un'immagine che si ferma di nuovo riparte da zero; se si muove non si conta niente
+        assertEquals("fermata nuova", 0, Fermo.dropSec(5, frozen = 1, grew = false)); assertEquals(1, Fermo.dropSec(5, frozen = 1, grew = true))
+        assertEquals("l'immagine si muove", 0, Fermo.dropSec(5, frozen = 0, grew = true)); assertEquals(0, Fermo.dropSec(5, 0, false)); assertEquals(0, Fermo.dropSec(5, -1, true))
+        assertEquals(6, Fermo.dropSec(5, frozen = 9, grew = true)); assertEquals(5, Fermo.dropSec(5, 9, false))
+    }
+
     /* ---- la scala ---- */
     @Test fun fermaAiPrimiFotogrammiPrimaLAltroFormato() {
         assertEquals(listOf("fmt", "ts", "soft", "vlc"), Fermo.steps(atStart = true, ts = true, soft = true, altFmt = true, vlc = true))
@@ -334,6 +361,29 @@ class FermoTest {
     }
 
     /** lasciando l'altro formato l'appunto si scrive subito, tranne quando quello di partenza non ha mai mostrato niente e l'altro sì */
+    /** (ritocchi) mentre il canale nuovo si prepara i guai di quello di prima non contano, e su di lui non si chiede e non si cambia niente. Ma se
+     *  il canale nuovo non si può aprire (tolto dall'elenco, per adulti) ed esce la scritta, dietro resta quello di prima: da lì torna a essere
+     *  curato, come nella 4.1.24 */
+    @Test fun mentreIlCanaleNuovoSiPreparaQuelloDiPrimaNonSiTocca() {
+        assertFalse("nessun cambio canale in corso", Fermo.changing(wait = false, lost = false)); assertTrue(Fermo.changing(wait = true, lost = false))
+        assertFalse("il canale scelto non si apre: non si prepara più niente", Fermo.changing(wait = true, lost = true)); assertFalse(Fermo.changing(wait = false, lost = true))
+        assertEquals(3, Fermo.ASK_SEC); assertEquals(4, Fermo.FIRST_SEC)
+        assertFalse(Fermo.askNow(fresh = true, frozen = 2, changing = false)); assertTrue(Fermo.askNow(fresh = true, frozen = 3, changing = false))
+        assertFalse("la domanda sarebbe sul canale di prima", Fermo.askNow(fresh = true, frozen = 9, changing = true)); assertFalse(Fermo.askNow(fresh = false, frozen = 9, changing = false))
+        assertTrue(Fermo.earlyNow(fresh = true, frozen = 4, answer = Fermo.YES, changing = false)); assertFalse(Fermo.earlyNow(fresh = true, frozen = 3, answer = Fermo.YES, changing = false))
+        for (a in listOf(Fermo.NONE, Fermo.ASKING, Fermo.NO, Fermo.MAYBE)) assertFalse("senza il sì del server: $a", Fermo.earlyNow(fresh = true, frozen = 9, answer = a, changing = false))
+        assertFalse("il cambio sarebbe sul canale di prima", Fermo.earlyNow(fresh = true, frozen = 9, answer = Fermo.YES, changing = true))
+        assertFalse(Fermo.earlyNow(fresh = false, frozen = 9, answer = Fermo.YES, changing = false))
+    }
+
+    /** (ritocchi) una risposta lenta, partita per il canale di prima o per un'altra domanda, non passa per quella che si aspetta adesso */
+    @Test fun laRispostaValeSoloPerLaSuaDomanda() {
+        assertTrue(Fermo.answerMine(asked = 5, last = 5, chosen = 2, now = 2, state = Fermo.ASKING))
+        assertFalse("dopo è partita un'altra domanda (canale nuovo, o indirizzo di partenza cambiato)", Fermo.answerMine(asked = 5, last = 6, chosen = 2, now = 2, state = Fermo.ASKING))
+        assertFalse("il cliente ha scelto un altro canale", Fermo.answerMine(asked = 5, last = 5, chosen = 2, now = 3, state = Fermo.ASKING))
+        for (st in listOf(Fermo.NONE, Fermo.YES, Fermo.NO, Fermo.MAYBE)) assertFalse("non si aspetta più niente: $st", Fermo.answerMine(5, 5, 2, 2, st))
+    }
+
     @Test fun lasciandoLAltroFormatoLAppuntoSiScriveSeSiSaQualcosa() {
         assertTrue("il TS aveva mostrato la sua immagine: subito", Fermo.noteNow(homeSeen = true, otherSeen = true)); assertTrue(Fermo.noteNow(true, false))
         assertTrue("nessuno dei due ha mostrato niente: che l'altro non è servito è vero comunque", Fermo.noteNow(false, false))
@@ -366,15 +416,29 @@ class FermoTest {
         val check = body("checkMode")
         assertTrue(check.contains("val first = fermo && Fermo.first(chanShown, if (loan != null) n else (n - fermoN0).coerceAtLeast(0))"))
         assertTrue(check.contains("val fresh = first && !fermoAway && fermoHits == 0 && fermoRestUntil == 0L && !modePlayed && !dropping && !slow"))
+        // (28 dicembre) «butta fotogrammi» = lo fa in più secondi fermi: si conta a ogni controllo, prima di segnare il contatore di adesso
+        assertTrue(check.contains("        frzDrops = Fermo.dropSec(frzDrops, modeFrozen, dr > modeD)\n")); assertTrue(check.contains("        val dropping = Fermo.dropping(frzDrops)\n"))
+        assertTrue("prima si conta, poi si segna", check.indexOf("frzDrops = Fermo.dropSec(") in 0 until check.indexOf("        modeQ = q; modeD = dr\n"))
+        assertTrue("e dopo aver contato i secondi fermi", check.indexOf("        modeFrozen = if (p.isPlaying && pos != modePos && n == modeN && !still && !radio) modeFrozen + 1 else 0\n") in 0 until check.indexOf("frzDrops = Fermo.dropSec("))
+        assertEquals("i secondi da aspettare si decidono con quel conto, in un posto solo", 2, check.split("dropping, slow)").size); assertFalse(check.contains("dr > frzD0"))
         assertTrue(check.contains("Fermo.again(fermoHits > 0 || fermoRestUntil != 0L, modeShown, start, fermoTry == Fermo.SAME || fermoAway)"))
         assertTrue(check.contains("if (fermoAway) when (fermoFmt.note(now, fermoMoveSec, modeStartMs(), fermoNoted.isNotEmpty())) {"))
         assertTrue(check.contains("FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == \"hls\", proven = false))")); assertTrue(check.contains("FermoFmt.DROP -> { FermoMemo.forget(fermoKey()); fermoNoted = \"\" }"))
-        assertTrue(check.contains("val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = diaWait) else { fermoFmt.rest(); FermoFmt.STAY }"))
+        assertTrue(check.contains("val stop = if (fermoAway) fermoFmt.watch(now, moving, fermoMoveSec, p.isPlaying, slow, off = changing) else { fermoFmt.rest(); FermoFmt.STAY }"))
+        // (ritocchi) mentre il canale nuovo si prepara: niente domanda, niente cambio, niente riapertura per il canale di prima
+        assertTrue(check.contains("val changing = Fermo.changing(diaWait, fermoGone)")); assertTrue(check.contains("if (Fermo.askNow(fresh, modeFrozen, changing)) fermoAsk()"))
+        assertTrue(check.contains("fermoEarly = Fermo.earlyNow(fresh, modeFrozen, fermoAnswer, changing)")); assertTrue(check.contains("else if (!Fermo.resting(now, fermoRestUntil) && !changing) {"))
+        assertTrue("ogni domanda con il suo numero", body("fermoAsk").contains("val my = tuneSeq; val asked = ++fermoAskN")); assertTrue(body("fermoAsk").contains("if (Fermo.answerMine(asked, fermoAskN, my, tuneSeq, fermoAnswer)) {"))
+        assertTrue("canale scelto: le risposte ancora in viaggio non valgono più", body("fermoOpen").contains("fermoAnswer = Fermo.NONE; fermoAskN++;"))
+        val tune = body("tune")
+        assertTrue(tune.contains("if (!variant && !retry) { diaWait = lent == null; fermoGone = false }"))
+        assertEquals("le due uscite con la scritta: tolto dall'elenco, per adulti", 2, tune.split("if (my == tuneSeq && !isFinishing) { fermoGone = true; hideSpin(); showMsg(\"Canale non più disponibile").size - 1)
+        assertTrue("con la VPN obbligatoria spenta il canale di prima non si riapre", tune.contains("if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG);")); assertEquals(2, tune.split("fermoGone = true").size - 1)
         assertTrue(check.contains("stop != FermoFmt.STAY -> {")); assertTrue(check.contains("Fermo.stopWhy(fermoFmt.stopFrozen, fermoFmt.stopSec, hops = stop == FermoFmt.HOP)"))
         assertTrue("il video dell'indirizzo di partenza si tiene a mente", check.contains("if (fermoOpenIdx == fermoStartIdx) p.videoFormat?.let { fermoVidH = it.height; fermoVidMime = it.sampleMimeType }"))
         assertTrue(body("fermoSoftOk").contains("Fermo.softOk(f?.height ?: fermoVidH, f?.sampleMimeType ?: fermoVidMime, Line.device())"))
         val fail = body("modeFail")
-        assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano", fail.contains("        if (fermo && diaWait) return\n"))
+        assertTrue("mentre il canale nuovo si prepara i guai di quello di prima non contano", fail.contains("        if (fermo && Fermo.changing(diaWait, fermoGone)) return\n"))
         assertTrue(fail.contains("if (Fermo.stopNow(early, ladder, fermoMore()))")); assertTrue(fail.contains("fermoGo(cause, early = true)"))
         assertTrue("la domanda ha fatto chiudere un TS che intanto era partito: non lo si lascia", fail.contains("(cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES)"))
         assertTrue(fail.contains("val moved = fermoMoveSec >= FermoFmt.MOVE_SEC")); assertTrue("e non si chiede più per un giorno", fail.contains("if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite("))

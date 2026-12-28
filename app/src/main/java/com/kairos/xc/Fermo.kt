@@ -30,10 +30,23 @@ object Fermo {
     /**
      * Secondi di immagine ferma con l'audio che va prima di fare qualcosa. La prima volta i 10 di sempre: un canale che parte lontano dal suo
      * primo fotogramma intero, o che manda un'immagine ogni 6-10 secondi, non è fermo. [again] = in questo episodio si è già fermata:
-     * si fa prima. Restano 10 se il decoder butta fotogrammi ([dropping]: è vivo, in ritardo) o se il canale manda un'immagine ogni tanto
-     * ([slow]: radio con la copertina, [lean])
+     * si fa prima. Restano 10 se il decoder butta fotogrammi di continuo ([dropping]: è vivo, in ritardo) o se il canale manda un'immagine
+     * ogni tanto ([slow]: radio con la copertina, [lean])
      */
     fun sec(again: Boolean, dropping: Boolean, slow: Boolean = false): Int = if (again && !dropping && !slow) SEC else Modo.FREEZE_SEC
+    /**
+     * Il decoder «butta fotogrammi» solo se continua a farlo (28 dicembre, trovato sulla TV simulata). Prima bastava un fotogramma buttato dal
+     * primo secondo fermo in poi: l'app lo prendeva per un decoder vivo e in ritardo, e per tutta l'apertura niente domanda sull'HLS e niente
+     * cambio dopo [FIRST_SEC] secondi. Ma uno o due fotogrammi si perdono anche nel momento in cui l'immagine si ferma, e non dicono niente.
+     * Un decoder vivo e in ritardo ne butta a ogni secondo: qui si contano i secondi fermi in cui il contatore è cresciuto, e ne servono
+     * [DROP_SEC] diversi.
+     * [n] = i secondi contati fin qui; [frozen] = da quanti secondi l'immagine è ferma (0 = non lo è; 1 = si è appena fermata: si riparte da
+     * zero); [grew] = dall'ultimo controllo il contatore dei fotogrammi buttati è cresciuto
+     */
+    const val DROP_SEC = 2
+    fun dropSec(n: Int, frozen: Int, grew: Boolean): Int = if (frozen <= 0) 0 else (if (frozen == 1) 0 else n) + (if (grew) 1 else 0)
+    /** [sec] = secondi fermi in cui il decoder ha buttato fotogrammi ([dropSec]): è vivo e in ritardo? */
+    fun dropping(sec: Int): Boolean = sec >= DROP_SEC
     /**
      * Si fa prima ([SEC] secondi al posto di 10)? [hit] = in questo episodio l'immagine si è già fermata; [seen] = da quando il cliente ha scelto
      * il canale si è vista un'immagine: un canale mai visto può finire nel messaggio, e non deve arrivarci prima che nella 4.1.24, quindi ha
@@ -278,6 +291,29 @@ object Fermo {
     fun cutNote(cut: Boolean, answer: Int, noted: String): Boolean = cut && answer != NONE && noted.isEmpty()
     /** pausa prima di richiedere il canale per la [n]ª volta (da 1) mentre si aspetta che la linea si liberi */
     fun slotWait(n: Int): Long = (1_000L + 1_000L * n.coerceAtLeast(1)).coerceAtMost(5_000L)
+
+    /* ---- 4.1.27: il cliente ha scelto un altro canale, e quello nuovo si sta preparando ---- */
+    /**
+     * Il lettore sta ancora mostrando il canale di prima perché quello nuovo si sta preparando? [wait] = canale scelto e non ancora aperto;
+     * [lost] = il canale scelto non si può aprire (tolto dall'elenco, o per adulti fuori dall'Area riservata) ed è già uscita la scritta: non
+     * si sta più preparando niente. Dietro la scritta c'è ancora il canale di prima, e se si ferma va riaperto, come nella 4.1.24: prima
+     * restava fermo lì sotto. Con la VPN obbligatoria spenta no: lì il canale di prima non si deve riaprire, e [lost] resta falso.
+     * Finché è true i guai del canale di prima non contano e non fanno riaprire niente
+     */
+    fun changing(wait: Boolean, lost: Boolean): Boolean = wait && !lost
+    /**
+     * La domanda «c'è l'altro formato?» si fa adesso? [fresh] = canale appena aperto, fermo sulla prima immagine; [frozen] = da quanti
+     * secondi. Mai mentre il canale nuovo si prepara ([changing]): sarebbe una domanda sul canale di prima, che il cliente ha già lasciato
+     */
+    fun askNow(fresh: Boolean, frozen: Int, changing: Boolean): Boolean = fresh && !changing && frozen >= ASK_SEC
+    /** e si passa adesso all'HLS, senza aspettare i 10 secondi? Solo con il sì del server ([answer]), e mai mentre il canale nuovo si prepara */
+    fun earlyNow(fresh: Boolean, frozen: Int, answer: Int, changing: Boolean): Boolean = fresh && !changing && answer == YES && frozen >= FIRST_SEC
+    /**
+     * La risposta arrivata adesso è quella che si aspetta? Ogni domanda ha il suo numero ([asked]) e quello del canale scelto in quel momento
+     * ([chosen]); [last] e [now] sono gli stessi due numeri adesso, [state] dice se si sta ancora aspettando. Una risposta lenta, partita per
+     * il canale di prima, non deve passare per quella del canale nuovo: lì l'HLS può non esserci
+     */
+    fun answerMine(asked: Int, last: Int, chosen: Int, now: Int, state: Int): Boolean = asked == last && chosen == now && state == ASKING
 
     /* ---- 4: il pannello lo deve sapere ---- */
     const val UNSOLVED = "il canale continua a fermarsi: l'app riprova da sola"
