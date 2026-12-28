@@ -1,6 +1,6 @@
 # 4.1.26 «Immagine ferma: rimedi veri» (Fermo.kt): con «Come MirkoTeam» la prima immagine ferma con l'audio che va si riapre come prima
-# (il controllo); se si ferma di nuovo ogni riapertura cambia una cosa, il rimedio che funziona si ricorda, e un canale già visto non
-# finisce in «Canale non disponibile» né in VLC.
+# (il controllo); se si ferma di nuovo ogni riapertura cambia una cosa, e un canale già visto non finisce in «Canale non disponibile» né in
+# VLC. Dalla 4.1.27 il rimedio che funziona non si ricorda più: ogni apertura riparte dall'indirizzo normale (punto 2).
 # Il server finto resta com'è (elenco di serie: «Canale Due» = v.ts, «Canale Fermo» = fermo.ts, mandati interi): i file li cambia questa prova.
 # «rotto.ts» = video per i primi 3 secondi, poi un'immagine ogni 20 secondi con l'audio che continua. Per il lettore è proprio «immagine
 # ferma con l'audio»: i fotogrammi dopo ci sono ma arrivano molto più tardi (lo stesso trucco di fermo.ts, che di video ne ha 8 secondi).
@@ -104,13 +104,21 @@ ok(all(q.get('err','').startswith(('immagine ferma','video nero')) and ' · foto
 ok(not [q for q in e if q.get('outcome')=='non risolto' or 'non disponibile' in q.get('action','')],'rotto: nessun «non risolto»',e)
 ok(not crash(),'rotto: nessuna chiusura',sh('logcat -d -b crash')[:1500])
 
-# 2. lo stesso canale (il TS si ferma ancora): l'app se lo ricorda e a schermo intero parte già in HLS, senza dire niente
-r1=len(righe()); a=len(apre()); entra('Canale Due'); time.sleep(8); k=[]
-for i in range(4):
-    d,_=moving('ricordato'); k.append(int(d>1))
-o=[q[0] for q in apre()[a:]]
-print('   ricordato',k,cur(),o); ok(sum(k)>=3,'ricordato: il canale va',k); ok(any('m3u8' in q for q in o),'ricordato: parte già in HLS',o); ok(not nd(),'ricordato: nessun messaggio',txt()[:8]); back(); time.sleep(25)
-ok(len(righe())==r1,'ricordato: nessuna riga in più (parte in silenzio)',righe()[r1:])
+# 2. lo stesso canale un'altra volta (il TS si ferma ancora). Dalla 4.1.27 senza memoria (il titolare: «Togli la memoria») l'app non si
+#    ricorda più l'HLS: riparte dal TS e ci arriva di nuovo da sola, come la prima volta, e lo ridice al pannello (le righe «risolto» dicono
+#    al titolare per quali canali serve «Formato HLS»). Prima qui si pretendeva il contrario: subito in HLS e nessuna riga
+r1=len(righe(None)); a=len(apre()); entra('Canale Due'); t0=time.time(); visto=False; buoni=0; torna=999; o=[]
+while time.time()-t0<90:
+    if nd(): visto=True
+    o=[q[0] for q in volte([q for q in apre()[a:] if q[0].startswith('2.')])]
+    d,_=moving('di-nuovo'); buoni=buoni+1 if (d>1 and any('m3u8' in q for q in o)) else 0
+    if buoni>=3: torna=time.time()-t0; break
+print('   di nuovo: in movimento dopo',round(torna,1),'s; richieste',o,'messaggio',visto,cur())
+ok(o[:1]==['2.ts'],'di nuovo: si riparte dal TS, niente memoria',o); ok(any('m3u8' in q for q in o),'di nuovo: ci arriva ancora da sola all\'HLS',o); ok(torna<90,'di nuovo: il canale va',(torna,o))
+ok(len(o)<=3,'di nuovo: senza giri inutili',o); ok(not visto and not nd(),'di nuovo: nessun messaggio',txt()[:8]); time.sleep(14); back(); time.sleep(25)
+e=righe(None)[r1:]; f=[q for q in e if q.get('problem')=='freeze']; print('   ',f); ris=[q for q in f if q.get('outcome')=='risolto' and q.get('action','').startswith(RIMEDI)]
+ok(len(ris)==1 and ris[0].get('action','').startswith('altro formato (HLS)'),'di nuovo: UNA riga «risolto: altro formato (HLS)», come la prima volta',f)
+ok(not [q for q in e if q.get('outcome')=='non risolto' or 'non disponibile' in q.get('action','')],'di nuovo: nessun «non risolto»',e)
 shutil.copy('buono.ts','v.ts')
 
 # 3. «Canale Fermo»: il TS resta sempre senza immagine dopo i primi fotogrammi e il suo HLS non c'è. In 100 secondi mai il messaggio

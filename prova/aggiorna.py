@@ -119,7 +119,12 @@ if '26' not in ver(): fine('aggiorna')
 regole({2:{'ts':'rotto27','hls':'ok'}}); start({**RC,'preview':'off'}); p=trova('Canale Due'); t0=tocca(p); t=partenza(t0,60); time.sleep(15); m=memoria(); print('   4.1.26: impara un rimedio',t,m); vale=profilo()=='mt'; (ok if vale else nota)('|' in m,'la 4.1.26 ha un rimedio ricordato (senza il profilo del pannello i rimedi sono spenti)',m); lista(); time.sleep(3); aveva,t=continua(); nota(aveva,'la 4.1.26 mostra «Continua a guardare»',t); p0=prefs()
 installa('nuova.apk')
 if ver()!=NUOVA: ok(False,'la versione nuova non è arrivata: i controlli dopo non valgono',ver()); fine('aggiorna')
-a=nap(); start({**RC,'preview':'off'}); m2=memoria(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); print('   dopo: memoria',m2,'; parte dopo',t,'s;',[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]); (ok if vale else nota)(t<=20,'dalla 4.1.26: il canale con il rimedio ricordato parte',t); lista()
+# dalla 4.1.27 la memoria dei rimedi non c'è più (il titolare: «Togli la memoria»): quella della 4.1.26 si cancella da sola al primo avvio, e il
+# canale con il TS fermo riparte dal TS e arriva da solo all'HLS. Prima qui si pretendeva che partisse dal rimedio ricordato entro 20 secondi;
+# adesso deve rifare la strada (10 secondi del TS, poi l'altro formato): il limite è quello di ritorno2.py per la stessa strada, 45 secondi
+a=nap(); start({**RC,'preview':'off'}); m2=memoria(); r2=ricordi(); p=trova('Canale Due'); a=nap(); t0=tocca(p); t=partenza(t0,60); o=[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'2.')]; print('   dopo: memoria',m2,'; parte dopo',t,'s;',o)
+ok(not r2,'dalla 4.1.26: i rimedi ricordati sono spariti dal disco al primo avvio',(m,m2,r2)); ok(o[:1]!=[] and o[0][0]=='2.ts','dalla 4.1.26: il canale riparte dal TS, non dall\'HLS ricordato',o)
+(ok if vale else nota)(t<=45,'dalla 4.1.26: con il TS fermo il canale arriva da solo all\'HLS e si vede',(t,o)); ok(not brutto(),'dalla 4.1.26: nessun messaggio di errore',brutto()); lista()
 regole(BUONO); json.dump(RC,open('rc.json','w')); sh('am force-stop '+P); home(); time.sleep(20); controlli(p0,c0,'dalla 4.1.26',aveva or API>=23)
 ok(not fuori(),'in tutta la prova il pannello non ha mai chiuso fuori la TV',segreto())
 fine('aggiorna')

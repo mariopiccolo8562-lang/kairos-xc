@@ -1,8 +1,12 @@
 name: Banco 4.1.27 (TV simulata)
 
 # SOLO BANCO: gira sul ramo banco-xc-4127, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
-# Compila tre app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova e quella di questo ramo numerata 4.1.27, tutte
-# puntate al pannello finto. Poi i gruppi nuovi: lenti, ritorno2, ante2, zapping, aggiorna. I gruppi di prima restano in build.yml.
+# Compila le app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova, quella di questo ramo numerata 4.1.27 e, per una
+# controprova, la 4.1.27 di prima della seconda revisione (231229b); tutte puntate al pannello finto.
+# I gruppi di questo giro li dice prova/giro27.txt («tutti», oppure i nomi): l'elenco intero è in prova/gruppi27.py.
+#  - i gruppi nuovi (lenti, lentitv, ritorno2, ante2, zapping, aggiorna, corte, lentidue, zapfermi) nel lavoro «tv»;
+#  - i dieci gruppi di sempre (quelli di build.yml) nel lavoro «sempre», con gli stessi comandi di build.yml e la stessa app «nuova»: così
+#    tutto il banco parte da qui, con una sola spinta sul ramo.
 on:
   push:
     branches: [banco-xc-4127]
@@ -10,7 +14,22 @@ on:
 permissions: { contents: read, actions: read }
 
 jobs:
+  scelta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      nuovi: ${{ steps.s.outputs.nuovi }}
+      ha_nuovi: ${{ steps.s.outputs.ha_nuovi }}
+      vecchi: ${{ steps.s.outputs.vecchi }}
+      ha_vecchi: ${{ steps.s.outputs.ha_vecchi }}
+      app: ${{ steps.s.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: set -o pipefail; python3 prova/gruppi27.py | tee -a "$GITHUB_OUTPUT"
+
   apk:
+    needs: scelta
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -20,13 +39,15 @@ jobs:
           - { n: nuova, ver: 4.1.27, code: 40127, ref: '' }
           - { n: v26, ver: 4.1.26, code: 40126, ref: 34362f3 }
           - { n: v24, ver: 4.1.24, code: 40124, ref: v4.1.24 }
+          - { n: prima, ver: 4.1.27, code: 40127, ref: 231229b }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      # già compilata in un giro prima (prova/run27.txt: «nome numero-del-giro»)? allora non si rifà
+      # già compilata in un giro prima (prova/run27.txt: «nome numero-del-giro»)? allora non si rifà. «prima» solo se a questo giro serve
       - name: Serve compilare?
         run: |
           if grep -q '^${{ matrix.n }} ' prova/run27.txt 2>/dev/null; then echo SALTA=1 >> "$GITHUB_ENV"; else echo SALTA= >> "$GITHUB_ENV"; fi
+          if [ "${{ matrix.n }}" = prima ] && ! echo " ${{ needs.scelta.outputs.app }} " | grep -q " prima "; then echo SALTA=1 >> "$GITHUB_ENV"; fi
           [ -z "${{ matrix.ref }}" ] || git checkout -q ${{ matrix.ref }}
           # come nel banco di sempre: il solo server finto (10.0.2.2) può parlare in chiaro. E, quando serve, anche il processore delle TV simulate più vecchie
           K=app/src/main/java/com/kairos/xc/Http.kt; grep -q '10.0.2.2:' $K || sed -i 's|if (NetPolicy.isClear(url) && !clearOk)|if (NetPolicy.isClear(url) \&\& !clearOk \&\& !url.startsWith("http://10.0.2.2:"))|' $K; grep -c 'startsWith("http://10.0.2.2:")' $K
@@ -66,41 +87,25 @@ jobs:
         with: { name: "app-${{ matrix.n }}", path: "${{ runner.temp }}/fuori/*.apk" }
 
   tv:
-    needs: apk
+    needs: [scelta, apk]
+    # anche se una delle app in più non si compila: gli altri gruppi girano lo stesso (chi non trova la sua app si ferma subito e lo dice)
+    if: ${{ !cancelled() && needs.scelta.outputs.ha_nuovi == '1' }}
+    name: "tv ${{ matrix.nome }}"
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # giro del 26 dicembre dopo la correzione della cassaforte su Android 5.1: solo «aggiorna» e «zapping». Gli altri gruppi (il codice dei
-          # rimedi per l'immagine ferma non è cambiato) sono nel giro 51966941543: per rifarli togliere il cancelletto
-          # - { p: lenti, api: 30, profilo: mt }
-          # - { p: lenti, api: 30, profilo: mxp }
-          # - { p: lentitv, api: 30, profilo: mt }
-          # - { p: lentitv, api: 30, profilo: mxp }
-          # - { p: ritorno2, api: 30, profilo: mt }
-          # - { p: ritorno2, api: 30, profilo: mxp }
-          # - { p: ante2, api: 30 }
-          # la controprova: gli stessi gruppi con la 4.1.26 in prova (34362f3), dove devono trovare i difetti noti
-          # - { p: lentitv, api: 30, profilo: mt, app: v26 }
-          # - { p: ritorno2, api: 30, profilo: mt, app: v26 }
-          # - { p: ritorno2, api: 30, profilo: mxp, app: v26 }
-          # - { p: ante2, api: 30, app: v26 }
-          - { p: zapping, api: 30 }
-          - { p: aggiorna, api: 30 }
-          - { p: aggiorna, api: 28 }
-          - { p: aggiorna, api: 25 }
-          - { p: aggiorna, api: 22 }
+      matrix: ${{ fromJSON(needs.scelta.outputs.nuovi) }}
     env: { PROFILO: "${{ matrix.profilo }}", IMG: "system-images;android-${{ matrix.api }};google_apis;x86_64" }
     steps:
       - uses: actions/checkout@v4
       - name: App, file finti e TV simulata
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          for n in nuova v26 v24; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
+          APP="nuova v26 v24"; if [ "${{ matrix.app }}" = prima ]; then APP="$APP prima"; fi
+          for n in $APP; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
-          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in nuova v26 v24; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.27 > nuova.txt; ls -la *.apk
+          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.27 > nuova.txt; ls -la *.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
           bash prova/file27.sh
@@ -119,7 +124,50 @@ jobs:
           echo '{}' > rc.json; echo '{}' > regole.json; CASI=${{ matrix.p }} nohup node prova/finto.mjs > srv.log 2>&1 &
           sleep 2
       - name: Prova
-        run: python3 -u prova/${{ matrix.p }}.py 2>&1 | tee esito.log; exit ${PIPESTATUS[0]}
+        env: { CONTRO: "${{ matrix.contro }}" }
+        run: |
+          set +e; python3 -u prova/${{ matrix.p }}.py 2>&1 | tee esito.log; s=${PIPESTATUS[0]}; set -e
+          if [ -z "$CONTRO" ]; then exit $s; fi
+          # controprova: con questa app l'errore ci deve essere, se no la prova non vede il difetto
+          if grep -q "^ERRORE .*$CONTRO" esito.log; then echo "CONTROPROVA RIUSCITA: la prova trova il difetto («$CONTRO»)"; else echo "CONTROPROVA NON RIUSCITA: nessun errore «$CONTRO» (uscita $s)"; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "esito-${{ matrix.p }}-${{ matrix.api }}${{ matrix.profilo }}${{ matrix.app }}", path: "*.log\n*.png\n*.xml\n!dl.*\n!ca.*" }
+        with: { name: "esito-${{ matrix.nome }}-${{ github.run_attempt }}", path: "*.log\n*.png\n*.xml\n!dl.*\n!ca.*" }
+
+  # i dieci gruppi di sempre: gli stessi comandi del lavoro «tv» di build.yml, parola per parola. Cambia solo da dove arriva l'app: è la
+  # «nuova» compilata qui sopra (numerata 4.1.27), non una compilazione a parte
+  sempre:
+    needs: [scelta, apk]
+    if: ${{ !cancelled() && needs.scelta.outputs.ha_vecchi == '1' }}
+    name: "sempre ${{ matrix.nome }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.scelta.outputs.vecchi) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prova
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          R="$(sed -n "s/^nuova //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-nuova -D apk; cp apk/nuova.apk kairos-xc.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -g 25 -b:v 800k -pix_fmt yuv420p -c:a aac -movflags faststart v.mp4; ffmpeg -hide_banner -loglevel error -y -i v.mp4 -c copy v.ts
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -vf "select='lt(t,8)+not(mod(n,250))'" -fps_mode vfr -c:v libx264 -preset ultrafast -bf 0 -g 1 -pix_fmt yuv420p -c:a aac fermo.ts
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -g 25 -b:v 800k -pix_fmt yuv420p -c:a mp2 -streamid 0:300 -streamid 1:301 altro.ts
+          ffmpeg -hide_banner -loglevel error -y -i v.mp4 -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename 'hs%03d.ts' h.m3u8
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=magenta:size=300x450 -frames:v 1 loc.png
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 600 -c:v libx264 -preset ultrafast -g 25 -b:v 800k -maxrate 800k -bufsize 800k -pix_fmt yuv420p -c:a aac -movflags faststart lungo.mp4
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "emulator" "platform-tools" "system-images;android-30;google_apis;x86_64" | tail -1
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n tv -k "system-images;android-30;google_apis;x86_64" -d pixel -p "$ANDROID_AVD_HOME/tv.avd"
+          (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &)
+          for i in $(seq 1 200); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 15
+          echo '{}' > rc.json; C=${{ matrix.p }}; case $C in cadute|filmi) C=opzioni;; rapido) C=livelli;; ritorno|fine) C=blocchi;; nuove) C=modi;; esac; (CASI=$C node prova/finto.mjs > srv.log 2>&1 &); mv kairos-xc.apk nuova.apk; gh run download "$(cat prova/vecchia.txt)" -p "kairos-xc-apk-*" -D old; adb install -r old/*/kairos-xc.apk
+          if [ "${{ matrix.p }}" = sopra24 ]; then echo "{}" > rc.json; rm -f cmd.json; else adb uninstall com.kairos.xc.locale; echo "{}" > rc.json; rm -f cmd.json; : > srv.log; adb install nuova.apk; fi; python3 -u prova/${{ matrix.p }}.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "esito-sempre-${{ matrix.nome }}-${{ github.run_attempt }}", path: "*.log\n*.png\n*.xml" }

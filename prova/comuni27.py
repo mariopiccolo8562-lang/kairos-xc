@@ -36,6 +36,26 @@ def aperti(): # collegamenti TS aperti adesso verso il server finto
     v=re.findall(r'^COLLEGATI (\d+)',log(),re.M); return int(v[-1]) if v else 0
 def memoria(): # i rimedi ricordati per canale, com'è scritto sul disco dell'app
     t=sh(f'cat /data/data/{P}/shared_prefs/*.xml').replace('&quot;','"'); return ' '.join(x for x in re.findall(r'name="fermo\w*">([^<]*)<',t))
+# dalla 4.1.27 sul disco restano solo gli appunti di che cosa NON serve («no-hls» per tre giorni, «busy-hls» per uno): niente ricordi di che
+# cosa è servito l'altra volta (il titolare: «Togli la memoria»)
+def _fermo(): return re.findall(r'name="(fermo\w*)">([^<]*)<',sh(f'cat /data/data/{P}/shared_prefs/*.xml').replace('&quot;','"'))
+def appunti(): # {numero del canale: appunto}
+    r={}
+    for nome,v in _fermo():
+        if nome!='fermoNotes': continue
+        try: r.update({k.split(':')[-1]:str(x).split('|')[0] for k,x in json.loads(v).items()})
+        except Exception: print('   appunti non letti',v[:120])
+    return r
+def ricordi(): # i ricordi di che cosa è servito («fmt-hls», «ts-plain», «soft»…, o la vecchia voce «fermoMemo»): non ce ne devono essere
+    r=[]
+    for nome,v in _fermo():
+        try: r+=[f'{nome} {k} {x}' for k,x in json.loads(v).items() if nome!='fermoNotes' or str(x).startswith(('fmt-','ts-','soft'))]
+        except Exception: r.append(f'{nome} {v[:80]}')
+    return r
+# le richieste arrivate al server finto per il canale [n], dal punto [l0] del registro (len(log())), con l'ora
+def chiesti(l0,n): return [float(t) for t in re.findall(rf'^APRE {n}\.ts (\S+)',log()[l0:],re.M)] # aperture del TS
+def liste(l0,n): return [float(t) for t in re.findall(rf'^(?:APRE|LISTA) {n}\.m3u8 (\S+)',log()[l0:],re.M)] # la lista HLS: la prima può essere solo la domanda «c'è l'HLS?»
+def pezzi(l0,n): return [float(t) for t in re.findall(rf'^PEZZO {n} \d+ (\S+)',log()[l0:],re.M)] # pezzi di video HLS: la domanda ne chiede uno solo, il lettore tanti
 # --- l'immagine: si guarda lo schermo grezzo in 48x27 punti; una differenza fra due momenti a più di un secondo = il video si muove
 # (la striscia a destra: la rotellina dell'app gira al centro e non deve sembrare un video che va)
 ZONA=(0.62,0.12,0.95,0.62)

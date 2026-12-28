@@ -1,5 +1,7 @@
-# C. DALL'ANTEPRIMA ALLO SCHERMO INTERO su un canale con un rimedio ricordato: se nel riquadro l'immagine si muove, lo schermo intero deve
-# continuare con quella, senza aprire un secondo collegamento. Se invece nel riquadro è ferma, il rimedio ci vuole ancora.
+# C. DALL'ANTEPRIMA ALLO SCHERMO INTERO: se nel riquadro l'immagine si muove, lo schermo intero deve continuare con quella, senza aprire un
+# secondo collegamento. Se invece nel riquadro è ferma, a schermo intero l'app deve arrivare da sola al formato che va.
+# Dalla 4.1.27 senza memoria (il titolare: «Togli la memoria») non c'è più «il rimedio ricordato»: i canali si guardano una prima volta a
+# schermo intero (lì i rimedi servono), poi si controlla che sul disco non sia rimasto nessun ricordo e si passa dall'anteprima.
 exec(open('prova/comuni27.py').read())
 C=[('Ante formato',71),('Ante lettura',72),('Ante fermo',73)]
 def zona(): # il riquadro dell'anteprima, in frazioni dello schermo
@@ -9,18 +11,16 @@ def zona(): # il riquadro dell'anteprima, in frazioni dello schermo
 def giro(nome,rc):
     installa('nuova.apk',False); radice(); sh('logcat -c')
     buono={50:{'ts':'vivo','hls':'ok'}}
-    # impara: 71 e 73 l'HLS (TS fermo), 72 la lettura semplice (il TS si ferma alla prima e va dopo; l'HLS non c'è)
-    regole({**buono,71:{'ts':'rotto27','hls':'ok'},72:{'ts':['rotto27','rotto27','vivo'],'hls':'404'},73:{'ts':'rotto27','hls':'ok'}},nome)
+    # prima visione a schermo intero: 71 con il TS fermo e l'HLS buono, 72 con il TS che si ferma alle prime due aperture e l'HLS che manca,
+    # 73 con il TS fermo che pesa come una TV vera (lì l'app fa la domanda e cambia dopo 4 secondi) e l'HLS buono
+    regole({**buono,71:{'ts':'rotto27','hls':'ok'},72:{'ts':['rotto27','rotto27','vivo'],'hls':'404'},73:{'ts':'rottotv','hls':'ok'}},nome)
     start({**rc,'preview':'off'}); 
-    # con una prova sola del TS l'app scrive «once-hls» e ricorda l'HLS se succede di nuovo almeno 10 minuti dopo: in quel caso si torna più tardi
-    def impara(c,n):
-        p=trova(c); a=nap(); t0=tocca(p); t=partenza(t0,70); time.sleep(16); print(f'   {nome} {c}: impara, si muove dopo {t} s; {[(q[0],q[2]) for q in dalog(a,f"{n}.")]}'); ok(t<999,f'{nome} {c}: il rimedio fa partire il canale',t); lista()
-    for c,n in C: impara(c,n)
-    dopo=[(c,n) for c,n in C if f'"p1:{n}":"once-hls' in memoria()]
-    if dopo: print('   una prova sola, si torna fra più di 10 minuti:',dopo,memoria()); time.sleep(630)
-    for c,n in dopo: impara(c,n)
-    m=memoria(); print('   memoria',m); ok(m.count('fmt-hls')>=2,f'{nome}: due canali ricordano l\'HLS',m); ok('ts-plain' in m or 'soft' in m or 'ts-special' in m,f'{nome}: un canale ricorda una lettura diversa del TS',m)
-    regole({**buono,71:{'ts':'vivo','hls':'ok'},72:{'ts':'vivo','hls':'404'},73:{'ts':'rotto27','hls':'ok'}},nome); start(rc)
+    def prima(c,n):
+        p=trova(c); a=nap(); t0=tocca(p); t=partenza(t0,70); time.sleep(16); print(f'   {nome} {c}: prima visione, si muove dopo {t} s; {[(q[0],q[2]) for q in dalog(a,f"{n}.")]}'); ok(t<999,f'{nome} {c}: il rimedio fa partire il canale',t); lista()
+    for c,n in C: prima(c,n)
+    # niente da ricordare: sul disco solo gli appunti di che cosa non serve (per 72, che l'HLS non c'è)
+    m=memoria(); print('   memoria',m,'; appunti',appunti()); ok(not ricordi(),f'{nome}: sul disco nessun rimedio ricordato (la memoria è stata tolta)',ricordi())
+    regole({**buono,71:{'ts':'vivo','hls':'ok'},72:{'ts':'vivo','hls':'404'},73:{'ts':'rottotv','hls':'ok'}},nome); start(rc)
     # prima il canale normale: è il metro del passaggio
     for c,n in [('Canale Vivo',50)]+C[:2]:
         for v in (1,2):
@@ -32,7 +32,8 @@ def giro(nome,rc):
             o=[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,f'{n}.')]; print(f'   {nome} {c} {v}: schermo intero {w}, in movimento {k}, aperture nuove {o}, collegamenti {log().count(chr(10)+"COLLEGATI")-f}, aperti {aperti()}')
             ok('Player' in w,f'{nome} {c} {v}: schermo intero',w); ok(not o,f'{nome} {c} {v}: nessuna seconda apertura (l\'immagine nel riquadro si muoveva)',o); ok(sum(k)>=8,f'{nome} {c} {v}: l\'immagine non si ferma nel passaggio',k); ok(aperti()<=1,f'{nome} {c} {v}: un solo collegamento',aperti()); lista(); time.sleep(4)
             tap('Canale Vivo',4) if n!=50 else tap('Ante fermo',4) # si cambia riga: la volta dopo l'anteprima riparte da capo
-    # riquadro FERMO (TS che non va mai) e rimedio ricordato: a schermo intero si deve vedere
-    p=trova('Ante fermo'); a=nap(); tocca(p); time.sleep(7); t0=tocca(p); t=partenza(t0,40); o=[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'73.')]; print(f'   {nome} Ante fermo: riquadro fermo, a schermo intero si muove dopo {t} s; {o}'); ok(t<=20,f'{nome}: riquadro fermo, lo schermo intero usa il rimedio ricordato',(t,o)); lista()
+    # riquadro FERMO (TS che non va mai): a schermo intero l'app deve arrivare da sola all'HLS. Stesso limite di prima, 20 secondi (allora
+    # partiva dal rimedio ricordato; adesso fa la domanda e cambia dopo 4 secondi)
+    p=trova('Ante fermo'); a=nap(); tocca(p); time.sleep(7); l0=len(log()); t0=tocca(p); t=partenza(t0,40); o=[(q[0],round(float(q[1])-t0,1)) for q in dalog(a,'73.')]; print(f'   {nome} Ante fermo: riquadro fermo, a schermo intero si muove dopo {t} s; {o}; pezzi HLS {len(pezzi(l0,73))}'); ok(t<=20,f'{nome}: riquadro fermo, a schermo intero l\'app arriva da sola al formato che va (entro 20 s)',(t,o)); ok(not brutto(),f'{nome}: riquadro fermo, nessun messaggio di errore',brutto()); lista()
     ok(not crash(),f'{nome}: nessuna chiusura improvvisa',sh('logcat -d -b crash')[:2500])
 giro('MirkoTeam',MT); giro('MaxPlayer',MXP); fine('ante2')

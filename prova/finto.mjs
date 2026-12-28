@@ -44,6 +44,10 @@ const G27 = {
   ritorno2: [[50, 'Canale Vivo', '1'], [61, 'Torna quattro', '1'], [62, 'Torna tre', '1'], [63, 'Torna corto', '1'], [64, 'Torna lungo', '1'], [65, 'Stallo inizio', '3'], [66, 'Stallo dopo', '3'], [67, 'Resta a caricare', '3']],
   ante2: [[50, 'Canale Vivo', '1'], [71, 'Ante formato', '1'], [72, 'Ante lettura', '1'], [73, 'Ante fermo', '1']],
   zapping: [[50, 'Canale Vivo', '1'], [81, 'Zap Uno', '1'], [82, 'Zap Due', '1'], [83, 'Zap Fermo', '1'], [84, 'Zap Tre', '1'], [85, 'Zap Manca', '1'], [86, 'Zap Quattro', '1'], [87, 'Zap Lento', '1']],
+  // giro del 28 dicembre: visioni corte, server lento con tutti e due i formati, cambi veloci sui canali fermi (l'ordine di «zapfermi» conta: è quello dei tasti su e giù)
+  corte: [[50, 'Canale Vivo', '1'], [111, 'Corte fermo', '1'], [112, 'Corte lento', '1'], [113, 'Corte guasto', '1']],
+  lentidue: [[50, 'Canale Vivo', '1'], [121, 'Due fermo', '1'], [122, 'Due nero', '1']],
+  zapfermi: [[50, 'Canale Vivo', '1'], [91, 'Zf Fermo uno', '1'], [92, 'Zf Taglia', '1'], [93, 'Zf Fermo due', '1'], [94, 'Zf Buono uno', '1'], [95, 'Zf Fermo manca', '1'], [96, 'Zf Buono due', '1'], [97, 'Zf Lento', '1'], [98, 'Zf Manca', '1'], [99, 'Zf Buono tre', '1']],
 };
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];

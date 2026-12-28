@@ -25,12 +25,12 @@ print('   metro (la più lenta delle aperture della 4.1.24):',metro)
 # 2. la versione nuova
 installa('nuova.apk'); sh('logcat -c'); start(RC); print('   prova: versione',ver())
 t,o,w=apri('Canale Vivo',50,30); print('   canale normale',t,o,w); ok(t<15,'canale normale: parte',(t,o)); lista()
-for c,n,g,h in C:
+for c,num,g,h in C: # («n» è il contatore delle foto di shot(): qui il numero del canale ha un altro nome, se no dopo una foto saliva di uno)
     lim=metro[g]+MARGINE; r=[]
     for v in (1,2):
-        t,o,w=apri(c,n,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
+        t,o,w=apri(c,num,75); pa=PASSO; s,k=guarda(18) if t<999 else (0,1); m=brutto()
         print(f'   {c} (HLS {h}) apertura {v}: si muove dopo {t} s (4.1.24: {metro[g]}); poi si muove {s} volte su {k}; richieste {o}; messaggi {m}; una foto ogni {pa} s')
-        if t==999: shot(f'{n}-fermo-{v}')
+        if t==999: shot(f'{num}-fermo-{v}')
         ok(t<999,f'{c} apertura {v}: il canale si vede',o); ok(t<=lim+max(0,pa-1),f'{c} apertura {v}: non più lento della 4.1.24 (al massimo {lim:.1f} s)',(t,o))
         ok(t==999 or s>=min(k-1,k*0.75),f'{c} apertura {v}: poi continua a muoversi',(s,k)); ok(not m,f'{c} apertura {v}: nessun messaggio di errore',m); ok('Player' in cur(),f'{c} apertura {v}: resta nel lettore',cur())
         r.append(t); lista()

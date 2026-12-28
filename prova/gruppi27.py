@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+# Banco 4.1.27: quali gruppi girano in questo giro. Legge prova/giro27.txt: una riga «tutti», oppure i nomi dei lavori da fare, uno per
+# riga (il nome è gruppo-Android-profilo-app, come lo stampa questo file con «python3 prova/gruppi27.py nomi»; i gruppi di sempre hanno
+# solo il nome del gruppo). Scrive le due tabelle che banco27.yml legge.
+import json,os,sys
+def nome(g): return '-'.join(str(g[k]) for k in ('p','api','profilo','app') if g.get(k))
+NUOVI=[
+ dict(p='lenti',api=30,profilo='mt'),dict(p='lenti',api=30,profilo='mxp'),dict(p='lentitv',api=30,profilo='mt'),dict(p='lentitv',api=30,profilo='mxp'),
+ dict(p='ritorno2',api=30,profilo='mt'),dict(p='ritorno2',api=30,profilo='mxp'),dict(p='ante2',api=30),dict(p='zapping',api=30),
+ dict(p='aggiorna',api=30),dict(p='aggiorna',api=28),dict(p='aggiorna',api=25),dict(p='aggiorna',api=22),
+ # giro del 28 dicembre: visioni corte, server lento con tutti e due i formati, cambi veloci sui canali fermi
+ dict(p='corte',api=30,profilo='mt'),dict(p='corte',api=30,profilo='mxp'),dict(p='lentidue',api=30,profilo='mt'),dict(p='lentidue',api=30,profilo='mxp'),
+ dict(p='zapfermi',api=30,profilo='mt'),dict(p='zapfermi',api=30,profilo='mxp'),
+ # controprove: la stessa prova con un'app dove il difetto c'è. Il lavoro riesce solo se la prova trova l'errore scritto in «contro»:
+ #  - «corte» con la 4.1.24, che un TS fermo non lo lascia mai;
+ #  - «zapfermi» con la 4.1.27 di prima della seconda revisione (231229b), che scriveva l'appunto sul canale dove si arrivava dopo
+ dict(p='corte',api=30,profilo='mt',app='v24',contro='Corte fermo apertura 1: il canale si vede'),
+ dict(p='zapfermi',api=30,profilo='mt',app='prima',contro='appunti solo sui canali'),
+]
+# i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
+VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
+if __name__=='__main__':
+    tutti=[nome(g) for g in NUOVI]+[g['p'] for g in VECCHI]
+    if sys.argv[1:]==['nomi']: print('\n'.join(tutti)); sys.exit(0)
+    sel=[l.strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'giro27.txt')) if l.strip() and not l.lstrip().startswith('#')]
+    ignoti=[x for x in sel if x!='tutti' and x not in tutti]
+    if ignoti or not sel: sys.exit('giro27.txt: nomi che non conosco (o file vuoto): '+', '.join(ignoti))
+    nu=[{**g,'nome':nome(g)} for g in NUOVI if 'tutti' in sel or nome(g) in sel]; ve=[{**g,'nome':g['p']} for g in VECCHI if 'tutti' in sel or g['p'] in sel]
+    vuoto=[{'p':'niente','nome':'niente'}]
+    print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
+    print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
+    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, v26, prima)
