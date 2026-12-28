@@ -22,6 +22,12 @@ NUOVI=[
  # dietro, si ferma. Deve riaprirsi da solo, come nella 4.1.24. Controprova con la 4.1.27 di 8dbd58b («p8d»), che non lo riapriva più
  dict(p='dietro',api=30,profilo='mt'),dict(p='dietro',api=30,profilo='mxp'),
  dict(p='dietro',api=30,profilo='mt',app='p8d',contro='fermo dietro la scritta, si riapre'),
+ # giro del 28 dicembre con il codice di a5f214f, «l'app lo dice»: un blocco che l'app cura da sola passando all'HLS nel battito è «curato
+ # dall'app» e non un blocco visto; il cliente che va via a metà è «lasciato a metà»; fermo in tutti e due i formati è un blocco visto, come
+ # oggi (segnale.py). «segnaleoff» è lo stesso canale con «x.fermo» spenta, confrontato con la 4.1.24. Controprova con la 4.1.27 di e090155
+ # («p09»): il canale lo cura allo stesso modo, ma al pannello dice «blocco visto»
+ dict(p='segnale',api=30,profilo='mt'),dict(p='segnale',api=30,profilo='mxp'),dict(p='segnaleoff',api=30,profilo='mt'),
+ dict(p='segnale',api=30,profilo='mt',app='p09',contro='il blocco curato non conta come blocco visto'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
@@ -35,4 +41,4 @@ if __name__=='__main__':
     vuoto=[{'p':'niente','nome':'niente'}]
     print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
     print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
-    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, prima, p8d)
+    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, prima, p8d, p09)

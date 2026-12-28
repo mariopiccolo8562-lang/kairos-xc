@@ -23,4 +23,9 @@ $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "s
 # video buono per 112 secondi e poi fermo, con l'audio che continua (due immagini ogni 14 secondi, come sopra): l'immagine si ferma dopo un po'
 # di visione. Serve a «dietro»: il canale di prima che si ferma sotto la scritta «Canale non più disponibile»
 $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 270 -vf "select='lt(t,112)+lt(mod(n,350),2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 25 -b:v 600k -maxrate 600k -bufsize 600k -pix_fmt yuv420p -c:a aac -b:a 96k poifermo.ts
-ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts poifermo.ts
+# tre secondi di video che si muove (a metà dei fotogrammi: 38 in tutto, sotto i 50 dei «primi fotogrammi» dell'app) e poi fermo, con l'audio che
+# continua (due immagini ogni 14 secondi, come sopra). Serve a «segnale»: perché l'app conti un blocco visto dal cliente il canale deve essere
+# partito davvero (due secondi di fila di video che va), e con «rottotv», che di video ne ha 0,4 secondi, succede solo per caso. Il peso di
+# una TV ce lo mette il server finto, come per «rottotv» (guidati.mjs, «mossofermo»)
+$FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "select='lt(t,3)*not(mod(n,2))+gte(t,3)*lt(mod(n,350),2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 1 -pix_fmt yuv420p -c:a aac -b:a 96k mossofermo.ts
+ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts poifermo.ts mossofermo.ts

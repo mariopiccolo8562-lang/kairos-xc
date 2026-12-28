@@ -20,8 +20,22 @@ const guardia = (p, b) => { if (process.env.CASI !== 'aggiorna' || !/\/(register
   if (p.endsWith('/register')) { if (!buono(B.secret)) return esito('non-valido', 400, { error: 'Segreto non valido' }); if (!d) { segreti.set(B.code, { s: B.secret, r: 0 }); return esito('legata', 200); } return d.s === B.secret ? esito('ok', 200) : esito('BLOCCATA', 403, { status: 'locked' }); }
   if (!buono(B.secret) || !buono(B.newSecret) || B.secret === B.newSecret) return esito('cambio-non-valido', 400, { error: 'Segreto non valido' });
   if (d && d.s === B.newSecret) return esito('cambio-gia-fatto', 200, { ok: true, already: true }); if (!d || d.s !== B.secret || d.r) return esito('CAMBIO-RIFIUTATO', 403, { error: 'no' }); d.s = B.newSecret; d.r = 1; return esito('cambiato', 200, { ok: true }); };
+// banco 4.1.27 «l'app lo dice» (solo i gruppi «segnale»): per ogni battito una riga con i numeri dei blocchi che l'app dice («-» = quel campo nel
+// battito non c'è), i nomi dei campi di «stats» e quelli di fuori. E la regola con cui il pannello vero scrive un blocco nel suo registro
+// (stallDelta e stallLogRow di worker.js, copiate pari pari): se «stallsVis» sale rispetto al battito di prima, a non più di dieci minuti, è
+// un blocco visto dal cliente, sul canale del battito di prima. Un battito senza «stats» lascia i numeri di prima, come nel pannello vero.
+// Nelle righe solo nomi di canali finti e numeri: mai il codice della TV
+const stallDelta = (old, f, t) => { if (!old || !f || f.state === 'idle' || f.stalls_h === undefined) return null; const gap = t - (+old.t || 0); if (!(gap >= 0 && gap <= 10 * 60e3)) return null;
+  const vis = +(f.stalls_vis ?? -1); if (vis >= 0) { const was = +(old.stalls_vis ?? -1); if (was < 0) return null; const n = vis - was; return n > 0 ? { n: Math.min(n, 20), seen: 1 } : null; }
+  const n = (+f.stalls_h || 0) - (+old.stalls_h || 0); return n > 0 ? { n: Math.min(n, 20), seen: 0 } : null; };
+let presenza = null;
+const segnale = (B) => { if (!/^segnale/.test(process.env.CASI || '')) return; const st = B.stats && typeof B.stats === 'object' ? B.stats : null, t = Date.now(), v = (k) => (st && st[k] !== undefined ? String(st[k]).replace(/\s/g, '_') : '-');
+  console.log('BATTITO', (t / 1000).toFixed(1), String(B.state || '-'), String(B.screen || '-'), JSON.stringify(String(B.ch || B.title || '')), 'vis=' + v('stallsVis'), 'own=' + v('stallsOwn'), 'left=' + v('stallsLeft'), 'h=' + v('stallsH'), 'campi=' + (st ? Object.keys(st).join(',') : ''), 'fuori=' + Object.keys(B).join(','));
+  const f = { t, state: String(B.state || 'idle'), ch: String(B.ch || B.title || ''), ...(st ? { stalls_h: Math.round(+(st.stallsH !== undefined ? st.stallsH : st.stalls10) || 0), stalls_vis: st.stallsVis !== undefined ? Math.round(+st.stallsVis || 0) : -1 } : {}) };
+  const sd = stallDelta(presenza, f, t); if (sd) console.log('REGISTRO', (t / 1000).toFixed(1), 'visto=' + sd.seen, 'n=' + sd.n, JSON.stringify((presenza.state !== 'idle' && presenza.ch ? presenza : f).ch));
+  presenza = { ...(presenza || {}), ...f }; };
 http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"(secret|newSecret)":"[^"]*",?/g, '').slice(0, 9000)); const g = guardia(p, b); if (g) { s.writeHead(g.c, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify(g.o)); } s.writeHead(200, { 'Content-Type': 'application/json' });
-  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
+  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) segnale(B); if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
   if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
   if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
@@ -51,7 +65,13 @@ const G27 = {
   // giro finale del 28 dicembre (e090155): il canale scelto non si può più aprire e quello di prima si ferma dietro la scritta. «Dietro tolto» sta
   // nella categoria «Notte Rosa», che la prova sposta nell'Area riservata a visione aperta (voce «x.areaCat» del pannello finto)
   dietro: [[50, 'Canale Vivo', '1'], [131, 'Dietro uno', '1'], [132, 'Dietro tolto', '3'], [133, 'Dietro dopo', '1']],
+  // giro del 28 dicembre, «l'app lo dice» (codice di a5f214f): i canali «curato», «andato» e «fermo» hanno il TS che parte e poi si ferma
+  // («mossofermo»); cambia l'HLS (segnale.py). L'ordine conta: i due «andato» hanno due canali buoni per parte, perché lì il cliente va via
+  // con il tasto del telecomando mentre l'app sta passando all'HLS (e se il tasto va a vuoto si ripreme). I «bis» servono solo a rifare una
+  // volta una scena non riuscita
+  segnale: [[50, 'Canale Vivo', '1'], [161, 'Segnale buono uno', '1'], [162, 'Segnale andato', '1'], [163, 'Segnale buono due', '1'], [164, 'Segnale buono tre', '1'], [165, 'Segnale andato bis', '1'], [166, 'Segnale buono quattro', '1'], [167, 'Segnale buono cinque', '1'], [168, 'Segnale curato', '1'], [169, 'Segnale fermo', '1'], [170, 'Segnale curato bis', '1']],
 };
+G27.segnaleoff = G27.segnale; // la stessa scena con «x.fermo» spenta (segnaleoff.py)
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];

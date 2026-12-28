@@ -2,9 +2,10 @@ name: Banco 4.1.27 (TV simulata)
 
 # SOLO BANCO: gira sul ramo banco-xc-4127, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
 # Compila le app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova, quella di questo ramo numerata 4.1.27 e, per una
-# controprova, la 4.1.27 di prima della seconda revisione (231229b) e quella della seconda revisione (8dbd58b); tutte puntate al pannello finto.
+# controprova, la 4.1.27 di prima della seconda revisione (231229b), quella della seconda revisione (8dbd58b) e quella di prima de «l'app lo
+# dice» (e090155); tutte puntate al pannello finto.
 # I gruppi di questo giro li dice prova/giro27.txt («tutti», oppure i nomi): l'elenco intero è in prova/gruppi27.py.
-#  - i gruppi nuovi (lenti, lentitv, ritorno2, ante2, zapping, aggiorna, corte, lentidue, zapfermi) nel lavoro «tv»;
+#  - i gruppi nuovi (lenti, lentitv, ritorno2, ante2, zapping, aggiorna, corte, lentidue, zapfermi, dietro, segnale, segnaleoff) nel lavoro «tv»;
 #  - i dieci gruppi di sempre (quelli di build.yml) nel lavoro «sempre», con gli stessi comandi di build.yml e la stessa app «nuova»: così
 #    tutto il banco parte da qui, con una sola spinta sul ramo.
 on:
@@ -41,14 +42,15 @@ jobs:
           - { n: v24, ver: 4.1.24, code: 40124, ref: v4.1.24 }
           - { n: prima, ver: 4.1.27, code: 40127, ref: 231229b }
           - { n: p8d, ver: 4.1.27, code: 40127, ref: 8dbd58b }
+          - { n: p09, ver: 4.1.27, code: 40127, ref: e090155 }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      # già compilata in un giro prima (prova/run27.txt: «nome numero-del-giro»)? allora non si rifà. «prima» e «p8d» solo se a questo giro servono
+      # già compilata in un giro prima (prova/run27.txt: «nome numero-del-giro»)? allora non si rifà. «prima», «p8d» e «p09» solo se a questo giro servono
       - name: Serve compilare?
         run: |
           if grep -q '^${{ matrix.n }} ' prova/run27.txt 2>/dev/null; then echo SALTA=1 >> "$GITHUB_ENV"; else echo SALTA= >> "$GITHUB_ENV"; fi
-          case "${{ matrix.n }}" in prima|p8d) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
+          case "${{ matrix.n }}" in prima|p8d|p09) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
           [ -z "${{ matrix.ref }}" ] || git checkout -q ${{ matrix.ref }}
           # come nel banco di sempre: il solo server finto (10.0.2.2) può parlare in chiaro. E, quando serve, anche il processore delle TV simulate più vecchie
           K=app/src/main/java/com/kairos/xc/Http.kt; grep -q '10.0.2.2:' $K || sed -i 's|if (NetPolicy.isClear(url) && !clearOk)|if (NetPolicy.isClear(url) \&\& !clearOk \&\& !url.startsWith("http://10.0.2.2:"))|' $K; grep -c 'startsWith("http://10.0.2.2:")' $K
@@ -103,7 +105,7 @@ jobs:
       - name: App, file finti e TV simulata
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d) APP="$APP ${{ matrix.app }}";; esac
+          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09) APP="$APP ${{ matrix.app }}";; esac
           for n in $APP; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
           X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.27 > nuova.txt; ls -la *.apk
