@@ -13,6 +13,11 @@ scritto «28 dicembre sera» è una correzione fatta dopo il quarto controllo e 
 scritto «quinto controllo» o «sesto controllo» è una correzione del 28 dicembre, fatta dopo altri due controlli: riguarda solo i conti
 del punto 15 e il nome degli appunti.
 
+**Area riservata: il PIN una volta sola** (il titolare, 29 dicembre 2026: «il pin sia inserito una sola volta per accedere all'area
+dedicata»). Si mette per entrare; dentro canali, film ed episodi si aprono subito. Uscendo dall'area, o quando l'app va in sfondo, l'area si
+richiude e la volta dopo il PIN si rimette. «Cambia PIN» chiede sempre quello attuale. Nel resto dell'app i contenuti per adulti continuano a
+non comparire (`Area.kt`, `AreaActivity.kt`, `DetailActivity.kt`).
+
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
 2. **Il cambio da solo resta, dentro la visione, ma prima si chiede, e solo se un'immagine si vede.** Se il canale appena aperto mostra la
