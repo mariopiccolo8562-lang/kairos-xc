@@ -11,7 +11,8 @@
 #  scena 5 ter  dati che arrivano ma immagine a 14 s: si aspettano due secondi in più e poi si cambia, entro 11,5 s (9,5)
 #  scena 6  TS che tace e parte da solo a 8 s, HLS buono: si cambia lo stesso e non si torna indietro quando il TS si sveglia (7,5)
 #  scena 6 bis  lo stesso con l'HLS che non c'è: il TS non si tocca (8-9)
-#  scena 6 ter  lo stesso con l'HLS che non risponde: è il prezzo della regola (circa 22 s, prima 8-9), entro 30 s e poi si resta lì
+#  scena 6 ter  lo stesso con l'HLS che non risponde: finché il server non dice che l'HLS c'è il TS non si tocca (8-9; con la prima stesura della
+#           regola erano 22, e la scena ne accettava 30)
 #  scena 8  ritorno sul canale dopo averne visto un altro: subito dal formato buono, entro 5 s (1,7). Se quello poi non va si dimentica. Chiusa
 #           e riaperta l'app si riparte da quello normale, e sul disco non c'è niente
 #  scena 10 è questa stessa prova con PROFILO=mxp («Come MaxPlayer») e PROFILO=no (lettore normale senza profilo)
@@ -33,7 +34,7 @@ fai('scena 5 bis, TS lento con la prima immagine ferma','Nero goccia',lambda D,k
 fai('scena 5 ter, dati che arrivano e immagine a 14 s','Nero lungo',lambda D,k:cambia(D,k,'ts','hls',11.5,lascia=(6.5 if PR else 5.4,8.8),apre=10.2))
 fai('scena 6, TS che parte da solo a 8 s, HLS buono','Nero tardi',lambda D,k:cambia(D,k,'ts','hls',9))
 fai('scena 6 bis, TS che parte da solo a 8 s, HLS che manca','Nero solo',lambda D,k:resta(D,k,11,7.5,domanda=True))
-if PR: fai('scena 6 ter, TS che parte da solo a 8 s, HLS muto','Nero doppio',lambda D,k:torna(D,k,30),limite=60) # senza profilo a 12 secondi esce la scritta, come sempre: non c'è niente da misurare
+fai('scena 6 ter, TS che parte da solo a 8 s, HLS muto','Nero doppio',lambda D,k:resta(D,k,11,7.5,domanda=True))
 # scena 8: si guarda più di dieci secondi (da lì l'app sa che quel formato va), poi un altro canale, poi si torna
 fai('scena 8, prima volta','Nero ritorna',lambda D,k:cambia(D,k,'ts','hls',9),tieni=15)
 fai('scena 8, un altro canale in mezzo','Canale Vivo',lambda D,k:subito(D,k,'ts',8))

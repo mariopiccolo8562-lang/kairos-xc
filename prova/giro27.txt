@@ -10,10 +10,14 @@ nero5ante-30-no
 nero5due-30-mt
 nero5due-30-mxp
 nero5due-30-no
+nero5casi-30-mt
+nero5casi-30-mxp
+nero5casi-30-no
 nero5scorta-30-mtm
 nero5scorta-30-mtp
 nero5-30-mt-p10
 nero5ante-30-mt-p10
+nero5casi-30-mt-p10
 nero5-30-mt-cieca
 nero5scorta-30-mtp-cieca
 lentidue-30-mt

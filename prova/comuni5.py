@@ -1,4 +1,4 @@
-# attrezzi delle scene «cinque secondi di nero» (nero5, nero5ante, nero5due, nero5scorta), sopra quelli di comuni29.py. I giudizi stanno in
+# attrezzi delle scene «cinque secondi di nero» (nero5, nero5ante, nero5due, nero5scorta, nero5casi), sopra quelli di comuni29.py. I giudizi stanno in
 # giudizi5.py. I secondi partono dal tasto OK: sulla TV simulata è un tocco sulla riga del canale, che per l'app è la stessa cosa. Se la prima
 # richiesta arriva al server prima che il comando del tocco sia tornato indietro (0,1-0,4 secondi, misurato), si parte da quella: mai a
 # favore dell'app. L'immagine è «vista» quando si muove e continua (partenza2 di comuni27.py): la prima immagine ferma non basta.
@@ -9,7 +9,8 @@ exec(open('prova/giudizi5.py').read())
 def prof5(q=None,**k):
     q=q or Q; return {**O[{'mtm':'mtm','mtp':'mt+l'}[q]],'x.vero':'on',**k} if q in ('mtm','mtp') else prof(q,**k)
 N5={'Canale Vivo':50,'Nero uno':601,'Nero due':602,'Nero tre':603,'Nero quattro':604,'Nero coda':605,'Nero grosso':606,'Nero goccia':607,'Nero lungo':608,'Nero tardi':609,'Nero solo':610,'Nero doppio':611,
-    'Nero ritorna':612,'Nero cambia':613,'Nero esce':614,'Nero allarga':615,'Nero spento':616,'Nero assente':617,'Nero scorta':618,'Nero riserva':619}
+    'Nero ritorna':612,'Nero cambia':613,'Nero esce':614,'Nero allarga':615,'Nero spento':616,'Nero assente':617,'Nero scorta':618,'Nero riserva':619,
+    'Nero pieno':620,'Nero piano':621,'Nero lento':622,'Nero linea':623,'Nero vieta':624,'Nero manca':625,'Nero rifiuta':626,'Nero conta':627}
 R5={50:{'ts':'vivo','hls':'ok'},
     601:{'ts':'muto','hls':'ok'},            # 1. il TS accetta e non manda niente, l'HLS va
     602:{'ts':'vivo','hls':'muto'},          # 2. l'HLS scelto dal pannello non risponde, il TS va
@@ -26,7 +27,16 @@ R5={50:{'ts':'vivo','hls':'ok'},
     614:{'ts':'muto','hls':'ok'},            # 12. Home a 4 secondi di nero
     615:{'ts':'muto','hls':'ok'},            # 9. aperto in anteprima e allargato a 2 secondi
     616:{'ts':'muto','hls':'muto'},617:{'ts':'404','hls':'404'}, # 7. morti tutti e due
-    618:{'ts':'filo','hls':'ok'},619:{'ts':'grosso8','hls':'ok'}} # 11. TS buono con la scorta lunga; e con la prima immagine che tarda
+    618:{'ts':'filo','hls':'ok'},619:{'ts':'grosso8','hls':'ok'}, # 11. TS buono con la scorta lunga; e con la prima immagine che tarda
+    # i casi difficili trovati dalle due revisioni della regola (nero5casi)
+    620:{'ts':'tardi8','hls':'458'},         # il TS tace e parte da solo a 8 secondi; l'HLS su questa linea dice sempre «occupato»
+    621:{'ts':'muto','hls':'pigro6'},        # TS nero; l'HLS va, ma ci mette 6 secondi a mandare il primo pezzo
+    622:{'ts':'muto','hls':'pigro7'},        # HLS scelto dal pannello, buono ma lento (7 secondi); il TS è nero
+    623:{'ts':'muto','hls':'ok'},            # si impara l'HLS, e quando ci si torna la linea è ancora occupata per 6 secondi
+    624:{'ts':'tardi8','hls':'403'},         # il TS tace e parte da solo a 8 secondi; l'HLS è vietato
+    625:{'ts':'404','hls':'ok'},             # il TS non c'è, l'HLS va
+    626:{'ts':'vivo','hls':'458'},           # HLS scelto dal pannello che dice sempre «occupato»; il TS va
+    627:{'ts':'muto','hls':'ok','uno':8}}    # linea da un collegamento, e il server conta il TS chiuso per altri 8 secondi
 RC5=[None]; ZP=[None]
 def avvia5(rc): # l'app riparte con queste impostazioni e si sta nella lista dei canali: in memoria non resta niente
     RC5[0]=rc; start(rc); regole(R5,'nero5')

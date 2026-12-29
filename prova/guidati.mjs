@@ -26,6 +26,8 @@
 //       lista: a chi chiede «c'è l'HLS?» il server dice di sì, e poi l'HLS è lento a partire), «vuoto» (lo stesso, ma il resto non arriva mai)
 //       «tieni» (come «vuoto», finché la prova non scrive il file «via-<canale>»: da lì i pezzi arrivano interi, anche quelli già chiesti),
 //       «pagina» (risponde bene, ma al posto della lista manda una pagina), «vuota» (risponde bene e non manda niente: zero byte)
+//       «pigro6» (come «piano6», ma i secondi si contano da quando si è chiuso l'ultimo TS del canale: se no la domanda «c'è l'HLS?», che chiede un pezzo
+//       mentre il TS è ancora aperto, li farebbe cominciare prima e l'HLS sembrerebbe più svelto di com'è)
 //       «occupato6» (linea occupata: 458 per 6 secondi dalla prima richiesta di questo «giro», poi è «ok»)
 //  uno: linea con una sola connessione. Finché un TS di quel canale è aperto, e per altri [uno] secondi dopo che si è chiuso (0 = subito libera),
 //       ogni altra richiesta del canale, TS, lista o pezzi, trova 458
@@ -78,13 +80,13 @@ export function guidata(q, s, u) {
   const pz = /\/vs-(\d+)-(\d+)\.ts$/.exec(u.pathname);
   if (pz) {
     if (occupata(pz[1], R[pz[1]])) { console.log('PEZZO', pz[1], pz[2], sec(), '458'); s.writeHead(458); s.end(); return true; }
-    const come = comeHls[pz[1]] || 'ok', d = readFileSync('vs' + String(+pz[2] % PEZZI).padStart(3, '0') + '.ts'), piano = /^piano(\d+)$/.exec(come);
+    const come = comeHls[pz[1]] || 'ok', d = readFileSync('vs' + String(+pz[2] % PEZZI).padStart(3, '0') + '.ts'), piano = /^(?:piano|pigro)(\d+)$/.exec(come);
     console.log('PEZZO', pz[1], pz[2], sec(), come === 'ok' ? '' : come); s.writeHead(200, { 'Content-Type': 'video/mp2t' });
     const via = () => existsSync('via-' + pz[1]); // «tieni»: la prova ha scritto il file, i pezzi possono arrivare
     if (come !== 'vuoto' && !piano && !(come === 'tieni' && !via())) { s.end(d); return true; }
     s.write(d.subarray(0, 188 * 5)); // l'inizio arriva subito
     if (come === 'tieni') { const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (via()) { clearInterval(it); s.end(d.subarray(188 * 5)); } }, 100); s.on('close', () => clearInterval(it)); }
-    if (piano) { const t = setTimeout(() => s.end(d.subarray(188 * 5)), Math.max(0, (inizioHls[pz[1]] || 0) + 1000 * +piano[1] - Date.now())); s.on('close', () => clearTimeout(t)); }
+    if (piano) { const t = setTimeout(() => s.end(d.subarray(188 * 5)), Math.max(0, Math.max(inizioHls[pz[1]] || 0, come.startsWith('pigro') ? tsChiuso[pz[1]] || 0 : 0) + 1000 * +piano[1] - Date.now())); s.on('close', () => clearTimeout(t)); }
     return true;
   }
   const m = /\/(\d+)(?:\.(ts|m3u8))?$/.exec(u.pathname); if (!m || !R[m[1]]) return false;
@@ -100,7 +102,7 @@ export function guidata(q, s, u) {
     if (come === 'pagina') { s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<!DOCTYPE html><html><body><p>Pagina finta al posto della lista</p></body></html>\n'); return true; }
     if (come === 'vuota') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': 0 }); s.end(); return true; }
     ultima[ch] = ora; comeHls[ch] = come; if (!segue) inizioHls[ch] = ora;
-    const diretta = come === 'ok' || come === 'vuoto' || come === 'tieni' || /^piano\d+$/.test(come);
+    const diretta = come === 'ok' || come === 'vuoto' || come === 'tieni' || /^(piano|pigro)\d+$/.test(come);
     const quanti = come === 'corto' ? 2 : 6, n0 = diretta ? Math.floor((ora - T0) / 4000) : 0, l = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:4', '#EXT-X-MEDIA-SEQUENCE:' + n0, '#EXT-X-DISCONTINUITY-SEQUENCE:' + (n0 ? Math.floor((n0 - 1) / PEZZI) : 0)];
     for (let n = n0; n < n0 + quanti; n++) { if (n && n % PEZZI === 0) l.push('#EXT-X-DISCONTINUITY'); l.push('#EXTINF:4.000,', `vs-${ch}-${n}.ts`); }
     s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' }); s.end(l.join('\n') + '\n'); return true;

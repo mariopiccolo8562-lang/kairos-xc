@@ -101,8 +101,8 @@ G27.segnale5 = [[50, 'Canale Vivo', '1'], [301, 'Cinque rifiuta', '1'], [302, 'C
 G27.hlsno = [[50, 'Canale Vivo', '1'], [401, 'Hls manca', '1'], [402, 'Hls vieta', '1'], [403, 'Hls muto', '1'], [404, 'Hls buono', '1'], [405, 'Hls occupato', '1'], [406, 'Hls svelto', '1'], [407, 'Hls spento', '1'], [408, 'Hls rifiuta', '1'], [409, 'Hls pieno', '1'], [410, 'Hls assente', '1']];
 // giro del 29 dicembre, XC 4.1.29: uscita, posto occupato, linea piena, VLC, impostazioni durante la visione, TV spenta (stessi canali per tutti)
 if (G29) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], [501, 'Canale Secondo', '1'], [502, 'Canale Tardi', '1'], [503, 'Canale Pieno', '1']];
-// giro del 29 dicembre sera, «cinque secondi di nero» (nero5, nero5ante, nero5due, nero5scorta): che cosa fa ogni canale è scritto in comuni5.py
-if (N5) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], ...['uno', 'due', 'tre', 'quattro', 'coda', 'grosso', 'goccia', 'lungo', 'tardi', 'solo', 'doppio', 'ritorna', 'cambia', 'esce', 'allarga', 'spento', 'assente', 'scorta', 'riserva'].map((n, i) => [601 + i, 'Nero ' + n, '1'])];
+// giro del 29 dicembre sera, «cinque secondi di nero» (nero5, nero5ante, nero5due, nero5scorta, nero5casi): che cosa fa ogni canale è scritto in comuni5.py
+if (N5) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], ...['uno', 'due', 'tre', 'quattro', 'coda', 'grosso', 'goccia', 'lungo', 'tardi', 'solo', 'doppio', 'ritorna', 'cambia', 'esce', 'allarga', 'spento', 'assente', 'scorta', 'riserva', 'pieno', 'piano', 'lento', 'linea', 'vieta', 'manca', 'rifiuta', 'conta'].map((n, i) => [601 + i, 'Nero ' + n, '1'])];
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
