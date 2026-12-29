@@ -1,6 +1,9 @@
 import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs'; import { createHash as impronta } from 'node:crypto'; import { guidata, filmata } from './guidati.mjs';
 const reg = JSON.parse(readFileSync(new URL('./reg.json', import.meta.url)));
 reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
+// banco 4.1.31: con «finto31» la lista sta su un nome vero (l'operatore finto ne cambia l'indirizzo); regs.json = le regole che il pannello manda
+if (process.env.CASI === 'finto31') reg.playlists = reg.playlists.map((x) => ({ ...x, host: 'http://203-0-113-10.sslip.io:8808' }));
+const regs = () => { try { return { reg: JSON.parse(readFileSync('regs.json', 'utf8')) }; } catch { return {}; } };
 const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
 const rc = () => ({ ...base, ...(existsSync('rc.json') ? JSON.parse(readFileSync('rc.json')) : {}) });
 // lock.json = {} : blocco subito, come prima. { "v": "4.1.27", "attesa": 1 } = come il pannello vero (updLockFor, watchingNow): mai mentre si
@@ -15,7 +18,7 @@ const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'u
 // dell'app. Mai il codice della TV né il segreto. Con pannello.json la prova decide che cosa risponde: { "no": "scritta" } = il posto è occupato
 // (stessa risposta del pannello vero: 200, ok:false, error), { "errore": 503 } = il pannello non ce la fa. Senza il file dice sempre sì
 const N5 = /^nero5/.test(process.env.CASI || ''); // giro del 29 dicembre sera, «cinque secondi di nero»: stessi registri della 4.1.29, canali suoi
-const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta)$/.test(process.env.CASI || '');
+const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta|finto31|regole31|peso31)$/.test(process.env.CASI || '');
 const pann = () => { try { return JSON.parse(readFileSync('pannello.json', 'utf8')); } catch { return {}; } };
 const conta29 = (p, B, o) => { const che = p.endsWith('/heartbeat') ? 'BATT' : p.endsWith('/stream') ? 'CHIEDE' : p.endsWith('/register') ? 'LEGGE' : ''; if (!G29 || !che) return;
   console.log(che, (Date.now() / 1000).toFixed(3), JSON.stringify({ sid: B.sid ?? '', sq: B.sq ?? 0, vis: B.vis ?? null, state: B.state ?? '', screen: B.screen ?? '', ch: B.ch || B.title || '', stuck: B.stats?.stuck ?? 0, rcv: B.rcv ?? '', ...o })); };
@@ -58,8 +61,8 @@ http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('e
   s.writeHead(200, { 'Content-Type': 'application/json' }); if (G29 && p.endsWith('/stream')) return s.end(JSON.stringify(pn.no ? { ok: false, error: pn.no, max: 1, busy: 1 } : { ok: true, max: 1 }));
   if (p.endsWith('/heartbeat')) segnale(B); if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
-  if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
-  if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
+  if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...regs(), ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
+  if (p.endsWith('/heartbeat')) { const o = { ok: true, ...regs(), mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
   s.end('{"ok":true}'); }); }).listen(8807);
 // indirizzo dei download finto (solo https, come vuole l'app): certificato fatto al momento, valido solo sulla TV simulata
 if (existsSync('dl.key')) { const { createServer } = await import('node:https'); const { createHash } = await import('node:crypto');

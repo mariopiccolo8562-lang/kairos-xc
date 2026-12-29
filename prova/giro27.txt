@@ -1,9 +1,8 @@
-# DECIMO GIRO dei «cinque secondi di nero»: solo il ritorno al TS con l'HLS vietato, senza profilo, e i gruppi che ci passano vicino
-nero5casi-30-nop
-nero5casi-30-no
-nero5casi-30-mt
-nero5-30-nop
-nero5due-30-nop
-vero
-modi
-cadute
+# primo giro della 4.1.31: le tre scene nuove e le prove del codice
+prove
+finto31-30-mt
+finto31-30-mxp
+finto31-30-nop
+regole31-30-mt
+regole31-30-mxp
+peso31-30-mt

@@ -77,6 +77,9 @@ NUOVI=[
  # intero (hlsno.py). Controprova con la 4.1.24, dove con l'HLS 404 il canale resta nero
  dict(p='hlsno',api=30,profilo='mt'),dict(p='hlsno',api=30,profilo='mxp'),
  dict(p='hlsno',api=30,profilo='mt',app='v24',contro='controprova completa 4.1.24'),
+ # giro del 30 dicembre, XC 4.1.31: l'operatore che dà un indirizzo finto (finto31.py), le regole dal pannello (regole31.py), quanto pesa (peso31.py)
+ dict(p='finto31',api=30,profilo='mt'),dict(p='finto31',api=30,profilo='mxp'),dict(p='finto31',api=30,profilo='nop'),dict(p='finto31',api=30,profilo='mt',app='p29',contro='pagina: la lista si carica'),
+ dict(p='regole31',api=30,profilo='mt'),dict(p='regole31',api=30,profilo='mxp'),dict(p='peso31',api=30,profilo='mt',con='p29'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
