@@ -55,6 +55,11 @@ Corretti insieme:
   più «Canale non disponibile» dopo 12 secondi; e quando l'app riapre da sola («Riprovo da solo», o la rete che torna) un canale mai partito
   ha di nuovo i suoi secondi: prima la riprova si chiudeva dopo un secondo (`PlayerActivity.kt`; prova: `StartCapTest`).
 
+Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
+- **chi si chiude non cancella più quello che ha detto chi si è aperto.** Android chiude la schermata di prima dopo aver aperto quella nuova: un
+  film passato dal lettore normale a VLC per il pannello non risultava in visione fino alla fine, e mancavano le sue statistiche. Adesso ogni
+  schermata cancella solo il suo (`Voce` in `Annuncio.kt`, `Pulse.kt`, lettori e riquadro; prove: `AnnuncioTest`);
+
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
 **Immagine ferma: via la memoria dei 14 giorni** (il titolare, 26 dicembre 2026: «Togli la memoria»). La 4.1.26 si ricordava, canale per

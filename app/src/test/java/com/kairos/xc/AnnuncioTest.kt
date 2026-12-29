@@ -58,4 +58,30 @@ class AnnuncioTest {
             for (l in File("src/main/java/com/kairos/xc/$f.kt").readLines()) if (l.contains("showMsg(") || l.contains("showInfo("))
                 assertFalse(l.trim(), l.contains("(\$err)") || l.contains("\$why\"") && !l.contains("capStop"))
     }
+
+    /** la schermata che si chiude dopo che la nuova è partita non cancella quello che la nuova ha detto */
+    @Test fun chiSiChiudeNonZittisceChiHaAperto() {
+        val v = Voce(); val lettore = Any(); val vlc = Any()
+        v.prende(lettore); v.prende(vlc)
+        assertFalse("il lettore normale si chiude: in VLC si guarda ancora", v.lascia(lettore))
+        assertTrue("VLC si chiude: non si guarda più niente", v.lascia(vlc))
+        assertTrue("due uscite di fila", v.lascia(vlc)); assertTrue("nessuno parlava", v.lascia(lettore))
+        v.prende(vlc); v.prende(lettore)
+        assertFalse("e tornando indietro lo stesso", v.lascia(vlc)); assertTrue(v.lascia(lettore))
+    }
+
+    private fun src(n: String) = File("src/main/java/com/kairos/xc/$n.kt").readText()
+
+    /** uscendo si passa sempre di lì, e VLC prende la parola prima di dire che cosa si guarda */
+    @Test fun leSchermateChiedonoLaParola() {
+        for (n in listOf("PlayerActivity", "VlcActivity")) {
+            assertTrue(n, src(n).substringAfter("private fun chiudi() {").substringBefore("\n    }").contains("Pulse.zitta(this)"))
+            assertFalse("$n: le statistiche passano da [Pulse.parla]", src(n).contains("Pulse.stats = "))
+        }
+        val vlc = src("VlcActivity").substringAfter("override fun onCreate(")
+        assertTrue(vlc.indexOf("Pulse.parla(this)") in 1 until vlc.indexOf("announceNow()"))
+        val torna = src("PlayerActivity").substringAfter("if (vlcFailed) {").substringBefore("else if (live)")
+        assertTrue("VLC non ce l'ha fatta: davanti alla scritta nessuno guarda", torna.contains("Pulse.watch(null)"))
+        assertFalse("il riquadro cancella solo il suo", src("LiveActivity").contains("Pulse.watch(null)"))
+    }
 }

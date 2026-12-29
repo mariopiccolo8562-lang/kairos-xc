@@ -556,7 +556,7 @@ class LiveActivity : BaseActivity() {
     private fun pvEnd(p: Player) {
         pvQuiet()
         try { p.stop() } catch (_: Exception) {}
-        if (previewId != 0L) Pulse.watch(null)
+        if (previewId != 0L) Pulse.zitta(this)
         previewId = 0
         failedK = previewK
         Players.previewing = false
@@ -727,6 +727,7 @@ class LiveActivity : BaseActivity() {
                 // altre, ma non aspetta più la risposta. Se è un no il riquadro si ferma con la scritta del pannello.
                 // Il pannello viene a sapere che cosa si guarda solo dopo il suo sì (subito, se l'abbonamento non ha un limite): vedi [Limite]
                 val w = Pulse.Watch("live", "", r.s("name"), k, "", r.s("pl"))
+                Pulse.parla(this, null)
                 val yes: () -> Unit = { if (!isFinishing && !grown && previewId != 0L && previewK == k) Pulse.watch(w) }
                 // [first]: il sì è già arrivato qui sopra, prima dell'avvio
                 if (first) yes() else Limite.ask(k, "live", r.s("name"), allowed = yes) { no ->
@@ -740,7 +741,7 @@ class LiveActivity : BaseActivity() {
         videoSeq++
         seatOff()
         pvQuiet()
-        if (previewId != 0L) Pulse.watch(null)
+        if (previewId != 0L) Pulse.zitta(this)
         previewId = 0
         previewUrl = ""
         Players.previewing = false
@@ -868,6 +869,7 @@ class LiveActivity : BaseActivity() {
         PvLend.end(null)
         grown = false
         shrink?.invoke(); shrink = null
+        Pulse.zitta(this) // se lo schermo intero non è mai partito parla ancora il riquadro
         stopVideo()
         if (curPos >= 0) channels.focusWhenReady(curPos)
     }
@@ -881,7 +883,8 @@ class LiveActivity : BaseActivity() {
         handoff = false
         Players.onFullReady = null
         App.main.removeCallbacks(handoffR)
-        previewId = 0 // lo schermo intero ha già detto al pannello cosa si guarda: niente «watch(null)» da qui
+        previewId = 0
+        Pulse.zitta(this) // la parola l'ha già presa lo schermo intero: qui si cancella solo se non è mai partito
         stopVideo()
         if (!hasWindowFocus() || isFinishing) releaseVideo()
     }

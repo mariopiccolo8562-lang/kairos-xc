@@ -606,7 +606,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     override fun onStart() {
         super.onStart()
         if (inArea && !Area.open) return // BaseActivity la sta chiudendo
-        if (vlcHandoff) return
+        if (vlcHandoff || isFinishing) return
         tvTornata()
         startPlayback()
     }
@@ -624,14 +624,14 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (player == null) {
             tsPlain = null // 4.1.26: lettore nuovo di questa schermata: la lettura del TS è quella di serie
             newPlayer()
-            Pulse.stats = { stats() }
+            Pulse.parla(this) { stats() }
             if (vlcFailed) {
                 // tornati da VLC che non ce l'ha fatta: come dopo «provato tutto», messaggio e nuovi tentativi ogni 30 s (GiveUp)
                 vlcFailed = false
                 vlcRetry = true
                 gaveUp = true
                 giveUps = 0
-                annuncio.basta() // 4.1.29: passando a VLC il pannello sa già che qui non si guarda
+                Limite.forget(); annuncio.basta(); Pulse.watch(null) // 4.1.29: davanti alla scritta nessuno sta guardando (lo diceva ancora VLC, che si chiude dopo)
                 hideSpin()
                 if (lineaVlc) lineBusy("linea occupata, anche con VLC") // 4.1.29
                 else {
@@ -729,8 +729,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         sendEvents()
         releasePlayer()
         Line.save(true)
-        Pulse.stats = null
-        Pulse.watch(null)
+        Pulse.zitta(this) // non se intanto si è aperto VLC: lì la visione continua
         Img.playerOff() // cache delle immagini di nuovo alla misura normale
     }
 

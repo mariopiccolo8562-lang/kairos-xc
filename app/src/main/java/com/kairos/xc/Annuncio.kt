@@ -27,3 +27,16 @@ class Annuncio<T : Any> {
     /** il cliente sceglie altro: quello di prima non si ridice */
     fun nuovo() { last = null; zitto = false }
 }
+
+/**
+ * 4.1.29: chi parla al pannello. Android chiude la schermata di prima DOPO aver aperto quella nuova. Passando dal lettore normale a VLC (o al
+ * contrario, o tornando subito a un'anteprima) quella che si chiudeva diceva «non guarda niente» e toglieva le statistiche quando l'altra aveva
+ * già detto che cosa si guardava: un film passato a VLC per il pannello non risultava in visione fino alla fine, e il posto sembrava libero.
+ * Adesso chi apre prende la parola, e chi si chiude cancella solo se la parola è ancora sua. Logica pura (AnnuncioTest).
+ */
+class Voce {
+    private var chi: Any? = null
+    fun prende(c: Any) { chi = c }
+    /** vero = parlava [c], o nessuno: si può dire «non guarda niente» */
+    fun lascia(c: Any): Boolean { if (chi != null && chi !== c) return false; chi = null; return true }
+}

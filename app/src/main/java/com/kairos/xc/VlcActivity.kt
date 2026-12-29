@@ -214,6 +214,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         setContentView(root)
         root.isFocusableInTouchMode = true
         root.requestFocus()
+        Pulse.parla(this) { stats() } // prima di dire che cosa si guarda: da qui parla questa schermata
         EngineReg.add(this) // app in sfondo: si ferma con tutti gli altri motori (vedi EngineReg)
 
         val opts = arrayListOf("--http-reconnect", "--no-stats", "--no-video-title-show")
@@ -269,7 +270,6 @@ class VlcActivity : BaseActivity(), Stoppable {
             // dal lettore normale ([fromExo]) il permesso c'è già: è la stessa visione
             if (fromExo) { announceNow(); play(url, startPos) } else askThen { play(url, startPos) }
         }
-        Pulse.stats = { stats() }
     }
 
     private fun stats(): JSONObject {
@@ -301,7 +301,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onResume() {
         super.onResume()
-        Pulse.stats = { stats() } // 4.1.29: che cosa si guarda lo dice [announceNow] quando si apre, non più ogni volta che la schermata torna davanti
+        Pulse.parla(this) { stats() } // 4.1.29: che cosa si guarda lo dice [announceNow] quando si apre, non più ogni volta che la schermata torna davanti
     }
 
     override fun onStart() {
@@ -321,7 +321,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             return
         }
         if (inArea && !Area.open) { finish(); return }
-        Pulse.stats = { stats() }
+        Pulse.parla(this) { stats() }
         avvia()
     }
     override fun soloAudio(): Boolean = live && try { mp.isPlaying && playedOnce && mp.videoTracksCount == 0 } catch (_: Throwable) { false }
@@ -383,8 +383,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             if (ended) Store.setPosition(vodId, 0L) // finito: come prima, niente punto da cui riprendere
             else if (lastTime > 0L) Store.setPosition(vodId, lastTime, mp.length.coerceAtLeast(vodLen).coerceAtLeast(0L))
         }
-        Pulse.stats = null
-        Pulse.watch(null)
+        Pulse.zitta(this)
         Img.playerOff()
         io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
         if (Telemetry.pending() > 0) net { Telemetry.flush() }

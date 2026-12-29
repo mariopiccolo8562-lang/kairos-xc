@@ -112,6 +112,19 @@ object Pulse {
         hbPool.execute { App.main.post(go) }
     }
 
+    /** la schermata che in questo momento parla al pannello di che cosa si guarda ([parla]) */
+    private val voce = Voce()
+
+    /** 4.1.29 ([Voce]): da qui parla [chi], con le sue statistiche; quello che si sta guardando resta finché non dice altro. Thread principale */
+    fun parla(chi: Any, statistiche: (() -> JSONObject?)?) { voce.prende(chi); stats = statistiche }
+
+    /** [chi] non guarda più niente. Se intanto parla un'altra schermata non cambia nulla */
+    fun zitta(chi: Any) {
+        if (!voce.lascia(chi)) return
+        stats = null
+        watch(null)
+    }
+
     /** visione dall'Area riservata: al pannello né titolo né canale né chiave */
     fun watch(area: Boolean, w: Watch) = watch(if (area) Watch(w.state, Area.NAME, "", "", "", w.pl) else w)
 
