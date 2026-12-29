@@ -2017,7 +2017,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val dark = live && neroOn && !modeShown
         Subito.open(hls = dark && fmt == "hls" && (nero.quick || neroMine()),
             ts = dark && fmt == "ts" && !nero.used && fermoAnswer != Fermo.NO && fermoOther() >= 0 && !(fermoDead && fermoOtherHls()),
-            line = dark && fmt == "ts" && nero.line)
+            line = dark && fmt == "ts" && nero.line,
+            home = dark && fmt == "hls" && !fermo && !nero.used && fermoOther() >= 0)
     }
     /** 4.1.29: dall'HLS di partenza si può passare al TS adesso? Come sempre ([FermoFmt.backOk]), ma non se un attimo fa era occupata la linea ([Nero.lineWait]) */
     private fun neroBack(now: Long): Boolean = fermoFmt.backOk(now) && !nero.lineWait(now)
