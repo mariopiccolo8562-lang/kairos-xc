@@ -1,5 +1,6 @@
 # PRIMO GIRO dei «cinque secondi di nero» (29 dicembre 2026): le scene nuove con le loro controprove, le tre scene vecchie che la regola nuova ha
-# cambiato (lentidue, hlsno, ritorno2) e le prove del codice
+# cambiato (lentidue, hlsno, ritorno2) e le prove del codice. Rifatto con le due correzioni dell'app (il TS muto chiuso subito, il formato che non
+# c'è più dimenticato del tutto) e con i canali trovati nella lista lunga; le quattro controprove con il «#» sono già riuscite nel giro 52522544491
 prove
 nero5-30-mt
 nero5-30-mxp
@@ -16,10 +17,10 @@ nero5casi-30-no
 nero5scorta-30-mtm
 nero5scorta-30-mtp
 nero5-30-mt-p10
-nero5ante-30-mt-p10
-nero5casi-30-mt-p10
-nero5-30-mt-cieca
-nero5scorta-30-mtp-cieca
+#nero5ante-30-mt-p10
+#nero5casi-30-mt-p10
+#nero5-30-mt-cieca
+#nero5scorta-30-mtp-cieca
 lentidue-30-mt
 lentidue-30-mxp
 hlsno-30-mt
