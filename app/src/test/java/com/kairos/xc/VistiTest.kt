@@ -1034,7 +1034,7 @@ class VistiTest {
         fun s(n: Int) = q + "W".repeat(n) + q
         val stats = linkedMapOf("engine" to s(3), "res" to s(9), "fps" to "59.94005994005994", "bitrate" to "2147483647", "codec" to s(16), "dec" to s(2), "stallsVis" to "9999", "stallsH" to "9999",
             "stalls10" to "9999", "buffers" to "9999", "dropped" to "2147483647", "reduced" to s(4), "bw" to "9999.9", "line" to s(7), "dev" to s(1), "cls" to s(7), "fill" to "99.99", "ttff" to "9999999",
-            "stallMs" to "999999999", "fmt" to s(3), "var" to s(4), "wait" to "9999999", "stallsOwn" to "9999", "stallsLeft" to "9999")
+            "stallMs" to "999999999", "fmt" to s(3), "var" to s(4), "wait" to "9999999", "stuck" to "99999", "stallsOwn" to "9999", "stallsLeft" to "9999")
         val net = linkedMapOf("type" to s(8), "rssi" to "-100", "line" to s(7), "bw" to "9999.9", "dev" to s(1))
         val upd = linkedMapOf("st" to s(7), "v" to s(20), "n" to "9999", "why" to s(7), "t" to "1799999999999", "free" to "99999999")
         val speed = linkedMapOf("dl" to "9999.9", "ul" to "9999.9", "ping" to "99999", "jitter" to "99999", "t" to "1799999999999")
@@ -1046,12 +1046,12 @@ class VistiTest {
         val body = linkedMapOf("code" to s(FREE.getValue("code")), "secret" to s(FREE.getValue("secret")), "state" to s(6), "title" to s(FREE.getValue("title")), "ch" to s(FREE.getValue("ch")),
             "chId" to s(FREE.getValue("chId")), "group" to s(0), "pl" to s(FREE.getValue("pl")), "prof" to s(FREE.getValue("prof")), "ver" to s(20), "ui" to s(0), "model" to s(80), "screen" to s(20),
             "net" to obj(net), "vpn" to s(3), "sdns" to s(6), "vis" to "false", "stats" to obj(stats), "upd" to obj(upd), "speed" to obj(speed), "kickAck" to "1799999999999", "cfg" to obj(cfg),
-            "rcv" to s(FREE.getValue("rcv")))
+            "rcv" to s(FREE.getValue("rcv")), "sid" to s(16), "sq" to "9999999") // 4.1.29: quale apertura dell'app ([Sessione])
         // i nomi dei campi sono quelli dei sorgenti
         val pa = src("PlayerActivity.kt")
         assertEquals(stats.keys.sorted(), keys(cut(pa, "    private fun stats(): JSONObject? {", "\n    }\n")).sorted())
         val pn = src("Panel.kt"); val hb = cut(pn, "    fun heartbeat(", "\n    }\n")
-        assertEquals((body.keys + net.keys).sorted(), (keys(hb) + listOf("code", "secret")).sorted())
+        assertEquals((body.keys + net.keys).sorted(), (keys(hb) + keys(cut(pn, "    private fun JSONObject.segno(", "\n")) + listOf("code", "secret")).sorted())
         assertTrue(pn.contains("private fun auth(): JSONObject = JSONObject().put(\"code\", Store.code).put(\"secret\", Store.secret)"))
         val rm = src("Remote.kt")
         assertEquals(cfg.keys.sorted(), keys(cut(rm, "    fun snapshot(): JSONObject", "    /* ---------------- comandi")).sorted())

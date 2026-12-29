@@ -218,6 +218,22 @@ class LiveActivity : BaseActivity() {
     // il pannello ha cambiato qualcosa: si ricarica solo se cambiano playlist o profilo, senza spostare la selezione
     override fun onStateChanged() {
         if (sig() != loadedSig) { curRow?.let { restoreK = it.s("k") }; loadCats(refresh = true) }
+        pvInt.arriva(Play.firma(), pvMono())
+        pvIntervento()
+    }
+
+    /** 4.1.29 ([Intervento]): impostazioni nuove del pannello mentre il riquadro è fermo: si riapre una volta con quelle. Se va, niente */
+    private val pvInt = Intervento()
+    private fun pvIntervento() {
+        val now = pvMono()
+        val guaio = previewId != 0L && !grown && !handoff && !stopped && !isFinishing && !pvLinea.scritta && (pvWait || (pvBufAt > 0L && now - pvBufAt >= Diario.MIN_MS)) && Net.type() != "none"
+        if (!pvInt.tocca(guaio, now)) return
+        val r = pvRow ?: return
+        try {
+            Telemetry.add(org.json.JSONObject().put("t", System.currentTimeMillis()).put("problem", "info").put("action", Intervento.RIGA).put("outcome", "applicato")
+                .put("err", pvInt.cambiate() + " (anteprima)").put("title", r.s("name")).put("id", r.s("k")).put("k", "live").put("engine", "exo").put("fmt", if (Players.isHls(previewUrl)) "hls" else "ts"))
+        } catch (_: Throwable) {}
+        startVideo(r)
     }
 
     /* ---------------- categorie ---------------- */
@@ -464,7 +480,7 @@ class LiveActivity : BaseActivity() {
     }
     private fun pvMono(): Long = android.os.SystemClock.elapsedRealtime()
     private val pvRetryR = Runnable { pvOpen() }
-    private val pvTick = object : Runnable { override fun run() { pvCheck(); App.main.postDelayed(this, 1_000) } }
+    private val pvTick = object : Runnable { override fun run() { pvCheck(); val my = videoSeq; pvIntervento(); if (my == videoSeq) App.main.postDelayed(this, 1_000) } }
 
     /** niente più tentativi né controlli in programma per il riquadro */
     private fun pvQuiet() {
@@ -599,6 +615,7 @@ class LiveActivity : BaseActivity() {
         if (previewId != 0L) stopVideo()
         val id = r.l("_id")
         previewId = id
+        pvInt.aperto(Play.firma()) // 4.1.29
         failedK = ""
         Players.previewing = true // niente lavori di fondo (liste, APK) finché il riquadro va
         Players.openStart() // 4.1.24: finché il canale si apre la guida TV non chiede niente al fornitore

@@ -32,6 +32,8 @@ class VlcActivity : BaseActivity(), Stoppable {
     companion object {
         /** VLC ha fallito 3 volte: PlayerActivity (motore «auto») riprende da sé */
         const val RESULT_FAILED = android.app.Activity.RESULT_FIRST_USER + 7
+        /** 4.1.29: il pannello ha scelto il lettore normale mentre qui il canale era fermo: si riapre là ([Intervento]) */
+        const val RESULT_RIAPRI = android.app.Activity.RESULT_FIRST_USER + 8
         const val BUFFERING_MAX_MS = 12_000L
         const val OPENING_MAX_MS = 20_000L
         const val RETRY_MS = 30_000L
@@ -106,6 +108,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
             checkTimers()
             checkDiario()
+            checkIntervento()
             App.main.postDelayed(this, 1_000)
         }
     }
@@ -266,6 +269,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         val now = mono(); stallsSeen.removeAll { now - it > 3_600_000L }
         return JSONObject().put("engine", "vlc").put("buffers", buffers).put("errors", errors).put("stallsVis", stallsSeen.size)
             .put("fmt", if (live) (if (Players.isHls(url)) "hls" else "ts") else "vod")
+            .also { o -> guaioSec(now).let { if (it > 0) o.put("stuck", it) } } // 4.1.29: fermo proprio adesso ([Intervento])
     }
 
     private fun checkDiario() {
@@ -366,6 +370,53 @@ class VlcActivity : BaseActivity(), Stoppable {
             try { lib.release() } catch (_: Exception) {}
             io.shutdown()
         }
+    }
+
+    /* 4.1.29: il pannello interviene durante la visione ([Intervento]), come nel lettore normale */
+    private val intervento = Intervento()
+    private var arresoDa = 0L
+    private fun guaioSec(now: Long): Int {
+        val arreso = vCapDone || (annuncio.zitto && giveUps > 0)
+        if (arreso) { if (arresoDa == 0L) arresoDa = now } else arresoDa = 0L
+        if (!live || isFinishing || released || apertura.fermo || url.isEmpty() || posto.aspetta || vpnHalted || Vpns.gateClosed()) return 0
+        if (arreso) return if (now - arresoDa < Intervento.ARRESO_MS) ((now - arresoDa) / 1000L).toInt() + 1 else 0
+        if (annuncio.zitto) return 0
+        val ms = maxOf(diario.nowMs(now), diario.avvioMs(now).takeIf { it >= Intervento.AVVIO_MS } ?: 0L)
+        return if (ms > 0L && Net.type() != "none") (ms / 1000L).toInt() else 0
+    }
+
+    private fun checkIntervento() {
+        if (!live || isFinishing || released) return
+        val now = mono()
+        val guaio = guaioSec(now) > 0
+        if (intervento.avvisa(guaio)) Pulse.beat(true)
+        if (intervento.tocca(guaio, now)) riapriNuove()
+    }
+
+    private fun riapriNuove() {
+        try {
+            Telemetry.add(JSONObject().put("t", System.currentTimeMillis()).put("problem", "info").put("action", Intervento.RIGA).put("outcome", "applicato")
+                .put("err", intervento.cambiate()).put("title", if (inArea) Area.NAME else title).put("id", if (inArea) "" else row?.s("k") ?: "").put("k", "live").put("engine", "vlc")
+                .put("fmt", if (Players.isHls(url)) "hls" else "ts"))
+        } catch (_: Throwable) {}
+        App.main.removeCallbacks(retryR)
+        // arrivati qui dal lettore normale come ultimo rimedio: ci si resta, a meno che il pannello non abbia cambiato motore o profilo
+        val cambia = intervento.cambiate().let { it.contains("motore") || it.contains("profilo") }
+        if (Play.liveVlc() || (fromExo && !cambia)) { tune(curId, ancora = true); return }
+        apertura.ferma()
+        halt()
+        val dove = Intent().putExtra("ch", curId).putExtra("chK", row?.s("k") ?: "")
+        if (fromExo) setResult(RESULT_RIAPRI, dove)
+        else {
+            setResult(RESULT_OK, dove)
+            startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra(Area.EXTRA, inArea))
+        }
+        finish()
+    }
+
+    override fun onStateChanged() {
+        super.onStateChanged()
+        if (live) { intervento.arriva(Play.firma(), mono()); checkIntervento() }
     }
 
     /** 4.1.3: il canale non mostra un'immagine entro 8 secondi: ci si ferma con il messaggio, niente altri tentativi da soli */
@@ -484,8 +535,11 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     private fun resumePos(): Long = if (live) 0L else lastTime.coerceAtLeast(0L)
 
-    private fun tune(id: Long) {
-        diario.leave(mono(), "cambiato canale")?.let { seen(it) }; diario.open(mono())
+    /** [ancora] = lo riapre l'app da sola, sullo stesso canale ([riapriNuove]): per il cliente il blocco è sempre quello */
+    private fun tune(id: Long, ancora: Boolean = false) {
+        if (ancora) diario.reopened("impostazioni nuove del pannello") else { diario.leave(mono(), "cambiato canale")?.let { seen(it) }; diario.open(mono()) }
+        if (live) intervento.aperto(Play.firma())
+        val prima = ancora && annuncio.zitto && Panel.streamLimited() // ci si era arresi, il posto è stato lasciato: si richiede prima di aprire
         curId = id
         posto.basta()
         App.main.removeCallbacks(retryR)
@@ -510,7 +564,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                 annuncio.nuovo()
                 showInfo()
                 url = u
-                askThen { play(u, 0) }
+                askThen(first = prima) { play(u, 0) }
             }
         }
     }

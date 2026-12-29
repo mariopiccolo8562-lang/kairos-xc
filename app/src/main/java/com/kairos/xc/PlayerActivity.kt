@@ -43,6 +43,16 @@ object Play {
     fun liveByTsRule(engine: String, fmt: String, device: String?): Boolean = engine == "auto" && fmt != "hls" && device != "D"
     fun liveVlc(): Boolean = Remote.engine("live") == "vlc" || (liveByTs() && Modo.now() == Modo.OFF) // 4.1.14: «Come MaxPlayer» = ExoPlayer
 
+    /** 4.1.29: com'è adesso ogni voce del pannello che conta per il lettore della diretta ([Intervento]) */
+    fun firma(): String = Intervento.firma { k ->
+        when (k) {
+            "x.mode" -> Modo.now().toString()
+            "x.vero" -> Vero.now().toString()
+            "x.fermo" -> (Fermo.now() && Modo.now() != Modo.OFF).toString()
+            else -> Remote.player(k, "")
+        }
+    }
+
     fun liveUrls(r: Db.Row): List<String> {
         val p = K.pl(r.s("pl")) ?: return emptyList()
         val sid = r.s("sid")
@@ -509,6 +519,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             }
             blkTick(); checkFluid()
             checkDiario()
+            checkIntervento()
             checkFmtGood()
             checkWifi()
             if (live) measureFps()
@@ -716,6 +727,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 vlcFailed = true
                 // 3.5.2: schermata già visibile (Android 12+: onStart è già passato) → messaggio e nuovi tentativi adesso
                 if (!stopped) startPlayback()
+                return
+            }
+            // 4.1.29 ([Intervento]): in VLC il canale era fermo e il pannello ha scelto questo lettore: si riapre qui, senza scritte
+            if (resultCode == VlcActivity.RESULT_RIAPRI) {
+                data?.getLongExtra("ch", 0L)?.takeIf { live && it > 0L }?.let { curId = it }
+                if (player == null && !stopped) startPlayback()
                 return
             }
             VlcBack.ok(vlcKey)
@@ -2760,6 +2777,53 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         } catch (_: Throwable) {}
     }
 
+    /* ---------------- 4.1.29 il pannello interviene durante la visione ([Intervento]) ---------------- */
+    private val intervento = Intervento()
+    /** da quando il lettore si è arreso e resta la scritta (0 = no) */
+    private var arresoDa = 0L
+
+    /** quello che il cliente vede adesso, in secondi di rotellina, immagine ferma o nero (0 = va tutto bene, o non è colpa del canale: pausa,
+     *  limite di visioni, linea in uso altrove, VPN, internet di casa assente) */
+    private fun guaioSec(now: Long): Int {
+        if (gaveUp) { if (arresoDa == 0L) arresoDa = now } else arresoDa = 0L
+        if (!live || player == null || blocked || kicked || stopped || isFinishing || diaWait || vlcHandoff || posto.aspetta || occupata.scritta) return 0
+        if (Vpns.gateClosed()) return 0
+        if (gaveUp) return if (now - arresoDa < Intervento.ARRESO_MS) ((now - arresoDa) / 1000L).toInt() + 1 else 0
+        if (annuncio.zitto) return 0 // un'altra scritta (canale tolto, solo https): riaprire non cambia niente
+        val ms = maxOf(diario.nowMs(now), diario.avvioMs(now).takeIf { it >= Intervento.AVVIO_MS } ?: 0L)
+        return if (ms > 0L && Net.type() != "none") (ms / 1000L).toInt() else 0
+    }
+
+    private fun checkIntervento() {
+        if (!live) return
+        val now = mono()
+        val guaio = guaioSec(now) > 0
+        if (intervento.avvisa(guaio)) Pulse.beat(true) // il pannello lo sa subito, nei limiti di sempre (un battito ogni 15 secondi)
+        if (intervento.tocca(guaio, now)) riapriNuove()
+    }
+
+    /** le impostazioni sono appena cambiate e il canale è fermo: si riapre una volta con quelle nuove */
+    private fun riapriNuove() {
+        wifiInfo(Intervento.RIGA, intervento.cambiate())
+        for (r in arrayOf(retryR, slotR, giveUpR, netWaitR)) App.main.removeCallbacks(r)
+        if (Play.liveVlc()) {
+            // il pannello ha scelto VLC: si continua là, sullo stesso canale. Prima si lascia il collegamento con il fornitore
+            try { player?.stop() } catch (_: Exception) {}
+            if (live) setResult(RESULT_OK, Intent().putExtra("ch", curId).putExtra("chK", baseRow?.s("k") ?: ""))
+            startActivity(Intent(this, VlcActivity::class.java).putExtra("kind", "live").putExtra("cat", cat).putExtra("rowId", curId).putExtra("byTs", Play.liveByTs()).putExtra(Area.EXTRA, inArea))
+            finish()
+            return
+        }
+        giveUps = 0; vlcRetry = false
+        pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // di nuovo i secondi di sempre per partire
+        tune(curId, retry = true)
+    }
+
+    override fun onStateChanged() {
+        super.onStateChanged()
+        if (live) { intervento.arriva(Play.firma(), mono()); checkIntervento() }
+    }
+
     private fun checkCap() {
         if (!live || player == null || blocked || kicked || gaveUp || pickAt == 0L) return
         val now = mono()
@@ -3040,6 +3104,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (fmt.isNotEmpty()) o.put("fmt", fmt)
         if (live) o.put("var", variantLabel())
         if (waitMs >= 0) o.put("wait", waitMs) // attesa prima dell'avvio (VPN, limite visioni), prima invisibile al pannello
+        if (live) guaioSec(now).let { if (it > 0) o.put("stuck", it) } // 4.1.29: fermo proprio adesso, da quanti secondi ([Intervento])
         // (passo 3) i due numeri nuovi partono solo dove «l'app lo dice» è acceso ([Visti.wire]): con «x.fermo» spenta, senza profilo e nei
         // film il battito è quello della 4.1.24 campo per campo
         if (Visti.wire(fermo, vis[1], vis[2])) o.put("stallsOwn", vis[1]).put("stallsLeft", vis[2])
@@ -3126,6 +3191,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant && id != pvId) pvId = 0L // 4.1.27: quello che si sa dall'anteprima vale solo per il suo canale
         if (!variant) clearUpgraded = false
         startCushionArmed = !variant
+        if (live && !variant) intervento.aperto(Play.firma()) // 4.1.29: le voci con cui si apre
         mode = if (live) Modo.now() else Modo.OFF
         vero = live && Vero.now()
         fermo = live && mode != Modo.OFF && Fermo.now() // 4.1.26: i rimedi per l'immagine ferma, solo con un profilo ([Fermo])
