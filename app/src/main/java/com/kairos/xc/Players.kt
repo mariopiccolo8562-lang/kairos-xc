@@ -260,12 +260,12 @@ object Players {
 
     /**
      * 4.1.27 ([HlsNo]): di suo il lettore, prima di dire che una lista HLS non si apre, la richiede altre tre volte in tre secondi. Mentre si apre
-     * un HLS che al primo «no» lascerebbe il posto al TS, quel «no» arriva subito. In tutti gli altri casi (canale già partito, linea occupata, TS,
-     * «x.fermo» spenta) resta la regola di serie, com'è sempre stata
+     * un HLS che al primo «no» lascerebbe il posto al TS, quel «no» arriva subito. In tutti gli altri casi (canale già partito, linea occupata da
+     * meno di 15 secondi, TS, «x.fermo» spenta) resta la regola di serie, com'è sempre stata
      */
     private class ListPolicy : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(i: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-            if (i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST && HlsNo.opening?.now(0, httpCode(i.exception)) == true) C.TIME_UNSET
+            if (i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST && HlsNo.opening?.now(0, httpCode(i.exception), android.os.SystemClock.elapsedRealtime()) == true) C.TIME_UNSET
             else super.getRetryDelayMsFor(i)
     }
 

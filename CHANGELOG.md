@@ -21,10 +21,13 @@ non comparire (`Area.kt`, `AreaActivity.kt`, `DetailActivity.kt`).
 **«Formato HLS» acceso e canale nero** (il titolare, 29 dicembre 2026, con il video di un'anteprima nera: «già attivato hls e non va»). Dove il
 server l'HLS non lo dà, l'anteprima e lo schermo intero con un profilo richiedevano sempre lo stesso HLS, e il canale restava nero anche se in
 TS andava. Adesso, se quel canale in HLS non è mai andato, l'app passa da sola al TS: subito se il server dice che non c'è (404, 410, lista
-rotta), al secondo rifiuto di fila (401, 403) o se il server non risponde, dopo 15 secondi se si apre e resta muto. Se la linea è occupata
-(429, 458, 503, 509) non cambia niente: si aspetta. Un collegamento alla volta; allargando l'anteprima si continua dal TS. Se nemmeno il TS va
-si torna all'HLS e il TS si riprova dopo 1, 4, 9, 15 minuti. Il canale scelto dopo riparte dall'HLS, com'è scritto nel pannello. Dal TS all'HLS
-non cambia niente. Con `x.fermo` su `off` è come nella 4.1.24 (`Riapri.kt`, `Players.kt`, `LiveActivity.kt`, `PlayerActivity.kt`; prove: `HlsNoTest`).
+rotta), al secondo rifiuto di fila (401, 403) o se il server non risponde, dopo 15 secondi se si apre e resta muto. Se la linea risulta
+occupata (429, 458, 503, 509) si aspetta, perché di solito è il canale di prima; ma se dopo 15 secondi dalla prima risposta non è ancora
+passata si prova il TS anche lì: c'è chi risponde «occupato» solo all'HLS, e il canale restava nero per sempre. Quelle attese non contano come
+errori e l'anteprima non si ferma prima; vale anche se gli «occupato» sono mischiati ad altri errori. Un collegamento alla volta; allargando
+l'anteprima si continua dal TS, o dal conto dei secondi già cominciato. Se nemmeno il TS va si torna all'HLS e il TS si riprova dopo 1, 4, 9,
+15 minuti. Il canale scelto dopo riparte dall'HLS, com'è scritto nel pannello. Dal TS all'HLS non cambia niente. Con `x.fermo` su `off` è come
+nella 4.1.24 (`Riapri.kt`, `Players.kt`, `LiveActivity.kt`, `PlayerActivity.kt`; prove: `HlsNoTest`).
 
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
