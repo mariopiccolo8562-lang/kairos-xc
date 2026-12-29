@@ -397,7 +397,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             showSpin()
             // 3.5.2: dopo il ritorno da VLC l'indirizzo può mancare (schermata ricreata): si riparte dal canale o dal film
             // 3.5.2: tune con retry = true non azzera il conteggio (GiveUp.resetsCount): dopo 3 tentativi resta il messaggio chiaro
-            if (live && urls.isEmpty()) tune(curId, retry = true) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
+            // 4.1.29: arrendendosi si è lasciato il posto: con un limite di visioni si richiede prima di riaprire ([mustAsk])
+            if (live && (urls.isEmpty() || mustAsk())) tune(curId, retry = true) else if (!live && (vodUrl.isEmpty() || mustAsk())) { vodHere(); startVod() } else startUrl()
         }
     }
     /** rotellina ritardata: i caricamenti brevi (zapping, piccoli vuoti di rete) non la fanno comparire */
@@ -578,6 +579,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 vlcRetry = true
                 gaveUp = true
                 giveUps = 0
+                annuncio.basta() // 4.1.29: passando a VLC il pannello sa già che qui non si guarda
                 hideSpin()
                 showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco, oppure premi OK.")
                 App.main.removeCallbacks(giveUpR)
@@ -810,6 +812,24 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** il pannello ha detto sì al limite di visioni per il canale scelto (o non c'è un limite): da qui si può dire che cosa si guarda */
     private var limitOk = false
 
+    /** 4.1.29: che cosa si è detto al pannello di questa visione ([Annuncio]) */
+    private val annuncio = Annuncio<Pulse.Watch>()
+    /** da qui si guarda [w]. Se intanto il lettore si è arreso si tiene da parte: lo si dice quando l'immagine torna ([standUp]) */
+    private fun announce(w: Pulse.Watch, arreso: Boolean = gaveUp) { annuncio.dice(w, arreso)?.let { Pulse.watch(inArea, it) } }
+    /** il lettore si è arreso e resta una scritta: per il pannello nessuno sta guardando, e il posto è libero per un'altra TV */
+    private fun standDown() {
+        Limite.forget()
+        if (annuncio.basta()) Pulse.watch(null)
+    }
+    /** l'immagine è tornata (da sola o con OK) */
+    private fun standUp() { if (live && !limitOk) return; annuncio.riparte()?.let { announce(it, arreso = false) } }
+    /** ci si era arresi e il posto è stato lasciato: con un limite sull'abbonamento si richiede il permesso, un'altra TV può averlo preso */
+    private fun mustAsk(): Boolean = annuncio.zitto && Panel.streamLimited()
+    /** [startVod] riparte da [startPos]: va portato al punto in cui si era. Solo se nel lettore c'è già questo film o episodio: fra un episodio
+     *  e l'altro lì c'è ancora la fine di quello di prima */
+    private var vodOpen = ""
+    private fun vodHere() { if (vodOpen == vodId) maxOf(player?.currentPosition ?: 0L, lastGoodPos).takeIf { it > 0 }?.let { startPos = it } }
+
     /** 4.1.24: il pannello ha risposto «limite di visioni raggiunto» a canale già partito: ci si ferma con la sua scritta, come
      *  quando la risposta arrivava prima dell'avvio. Scegliendo un altro canale si richiede */
     private fun panelBlock(text: String) {
@@ -824,7 +844,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // seconda verifica: il pannello ha detto no, questa TV non sta guardando niente. Se era in visione il canale di prima i battiti
         // continuavano a dirlo finché restava la scritta: per il pannello le visioni erano due, e l'altra TV (quella che guardava
         // davvero) veniva rifiutata al primo cambio di canale
-        Pulse.watch(null)
+        standDown()
         showMsg(text)
     }
 
@@ -851,6 +871,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (fmt == "hls") hlsNo.ready() else hlsNo.close() // 4.1.27: da qui la lista HLS ha di nuovo i suoi tentativi di sempre
                     if (!firstReady) Players.onFullReady?.let { cb -> Players.onFullReady = null; try { cb() } catch (_: Throwable) {} } // l'anteprima tenuta accesa si spegne
                     firstReady = true
+                    standUp() // 4.1.29: ci si era arresi e adesso va: il pannello lo sa
                     reconnects = 0
                     giveUps = 0
                     vlcRetry = false
@@ -935,6 +956,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 event("error", "flusso in chiaro rifiutato", "non risolto", name)
                 try { p.stop() } catch (_: Exception) {}
                 hideSpin()
+                standDown()
                 showMsg(NetPolicy.CLEAR_MSG)
                 return
             }
@@ -2312,9 +2334,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         hideSpin()
         App.main.removeCallbacks(retryR)
         try { p.stop() } catch (_: Exception) {}
+        standDown() // 4.1.29: davanti alla scritta nessuno sta guardando
         App.main.removeCallbacks(giveUpR)
         if (GiveUp.more(giveUps)) {
-            showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre ($err).\nRiprovo da solo tra poco, oppure premi OK.")
+            showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco, oppure premi OK.")
             App.main.postDelayed(giveUpR, GiveUp.DELAY_MS)
         } else showMsg(if (live) GiveUp.FINAL_LIVE else GiveUp.FINAL_VOD)
     }
@@ -2695,6 +2718,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(giveUpR)
         try { p.stop() } catch (_: Exception) {}
+        standDown() // 4.1.29: davanti alla scritta nessuno sta guardando
         Players.openEnd()
         showMsg(text)
     }
@@ -3017,6 +3041,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // un fallimento). Subito e non nel blocco ui: un ritorno da VLC fallito dopo onStart (onActivityResult) lo rimette a true
         if (GiveUp.resetsCount(variant, retry)) vlcRetry = false
         val my = ++tuneSeq
+        val ask = retry && mustAsk() // 4.1.29: tentativo da solo dopo essersi arresi: prima il permesso, poi il fornitore
         if (!variant) curId = id
         if (!variant && id != pvId) pvId = 0L // 4.1.27: quello che si sa dall'anteprima vale solo per il suo canale
         if (!variant) clearUpgraded = false
@@ -3099,7 +3124,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // 3.5.0: VPN «sempre attiva» non su → niente flusso, messaggio e nuovo tentativo tra 5 s (la VPN si riaccende da sola)
             // 4.1.27 (ritocchi): qui [fermoGone] NON si mette. Con la VPN obbligatoria spenta il canale di prima non va riaperto fuori dal tunnel:
             // lo ferma [checkVpn], e fra 5 secondi si riprova il canale scelto
-            if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@chan }
+            if (!Vpns.awaitForced()) { ui { if (my == tuneSeq && !isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); standDown(); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@chan }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail), non si carica
             // (4.1.24: solo se è successo due volte sullo stesso canale, vedi Unavail.twice)
             if (!variant) { if (inArea) Unavail.playing("", "") else Unavail.playing(r0.s("k"), r0.s("name")) }
@@ -3107,7 +3132,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // Seconda verifica: se il pannello ha appena detto «limite raggiunto» a questa TV, finché non dice sì il canale aspetta la
             // risposta come prima della 4.1.24 ([Limite.wary]): una TV oltre il limite non riapre il collegamento con il fornitore a ogni scelta
             val bad = !variant && Unavail.isBad(r0.s("k"))
-            val first = !variant && !bad && Limite.wary()
+            val first = !variant && !bad && (Limite.wary() || ask)
             val block = if (variant) null else if (bad) Unavail.MSG else if (first) Limite.first(if (inArea) "" else r0.s("k"), "live", if (inArea) Area.NAME else r0.s("name")) else null
             val waited = mono() - w0
             ui {
@@ -3149,8 +3174,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (!inArea) Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
-                if (block != null) { player?.stop(); hideSpin(); Players.openEnd(); if (first) { limitOk = false; Pulse.watch(null) }; showMsg(block); return@ui }
-                if (urls.isEmpty()) { hideSpin(); Players.openEnd(); showMsg("Indirizzo del canale non valido."); return@ui }
+                if (block != null) { player?.stop(); hideSpin(); Players.openEnd(); limitOk = false; standDown(); showMsg(block); return@ui }
+                if (urls.isEmpty()) { player?.stop(); hideSpin(); Players.openEnd(); limitOk = false; standDown(); showMsg("Indirizzo del canale non valido."); return@ui }
                 // 4.1.26: canale scelto dal cliente: l'immagine vista fin qui era del canale di prima
                 if (!variant) modeShown = false
                 // 4.1.27 ([HlsNo]): nell'anteprima, o in questa stessa visione, l'HLS del canale non si è aperto: non si ricomincia da lì
@@ -3168,6 +3193,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 // cambio di versione: resta l'ultima immagine finché arriva la nuova (niente schermo nero); fra i canali no
                 pv.setKeepContentOnPlayerReset(variant)
                 val held = variant && mode != Modo.OFF && player?.playWhenReady == false // 4.1.23: pausa premuta mentre l'app cambiava versione: resta in pausa
+                if (!variant) annuncio.nuovo() // 4.1.29: quello di prima non si ridice più
                 startUrl()
                 if (held) player?.playWhenReady = false
                 if (!variant) {
@@ -3182,7 +3208,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                         if (curId == asked && !isFinishing && !stopped && !blocked && !kicked && player != null) {
                             limitOk = true
                             // la guida può essere arrivata prima del sì: il titolo in onda va con lo stesso annuncio
-                            Pulse.watch(inArea, Pulse.Watch("live", if (inArea) "" else EpgRows.onAir(System.currentTimeMillis(), progs)?.title ?: "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
+                            announce(Pulse.Watch("live", if (inArea) "" else EpgRows.onAir(System.currentTimeMillis(), progs)?.title ?: "", r0.s("name"), r0.s("k"), "", r0.s("pl")))
                         }
                     }
                     // [first]: il sì è già arrivato qui sopra, prima dell'avvio
@@ -3235,7 +3261,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         HlsNo.opening = if (hlsHome() && fermoFmt.backOk(startAt)) hlsNo else null
         loan?.let { adopt(it); return }
         if (live) p.setMediaItem(Players.item(u, forceHls))
-        else p.setMediaItem(Players.item(u, forceHls), maxOf(pos ?: (if (p.currentPosition > 0) p.currentPosition else lastGoodPos), 0L))
+        else { vodOpen = vodId; p.setMediaItem(Players.item(u, forceHls), maxOf(pos ?: (if (p.currentPosition > 0) p.currentPosition else lastGoodPos), 0L)) }
         p.prepare()
         p.playWhenReady = true
     }
@@ -3262,7 +3288,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             subV.text = now?.title ?: ""
             info.text = (if (now == null) list.firstOrNull() else list.getOrNull(1))?.let { "Dopo · " + Ui.hm(it.start) + "  " + it.title } ?: ""
             updateTime()
-            if (now != null && limitOk) Pulse.watch(Pulse.Watch("live", now.title, r.s("name"), r.s("k"), "", r.s("pl"))) // prima del sì del pannello non si annuncia niente ([Limite])
+            if (now != null && limitOk) announce(Pulse.Watch("live", now.title, r.s("name"), r.s("k"), "", r.s("pl")), arreso = annuncio.zitto) // prima del sì del pannello non si annuncia niente ([Limite])
         }
     }
 
@@ -3324,15 +3350,15 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         showSpin()
         bg {
             val w0 = mono()
-            if (!Vpns.awaitForced()) { ui { if (!isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
+            if (!Vpns.awaitForced()) { ui { if (!isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); standDown(); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
             val block = Panel.stream(st, if (inArea) Area.NAME else title)
             val waited = mono() - w0
             ui {
                 if (player == null || isFinishing) return@ui
                 waitMs = waited
                 blocked = block != null
-                if (block != null) { hideSpin(); showMsg(block); return@ui }
-                if (vodUrl.isEmpty()) { hideSpin(); showMsg("Indirizzo non valido."); return@ui }
+                if (block != null) { player?.stop(); hideSpin(); standDown(); showMsg(block); return@ui }
+                if (vodUrl.isEmpty()) { player?.stop(); hideSpin(); standDown(); showMsg("Indirizzo non valido."); return@ui }
                 audioOn()
                 reconnects = 0
                 cushionExtra = 0
@@ -3343,8 +3369,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 applyFluid() // film e serie: lo schermo resta com'è (se c'era la richiesta dei 50 Hz si toglie)
                 ensureClass()
                 diario.open(mono())
+                annuncio.nuovo()
                 startUrl(startPos.coerceAtLeast(0))
-                Pulse.watch(inArea, Pulse.Watch(st, title, "", vodId, "", recent?.optString("pl") ?: ""))
+                announce(Pulse.Watch(st, title, "", vodId, "", recent?.optString("pl") ?: ""))
                 showOverlay()
             }
         }
@@ -3441,7 +3468,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         diario.open(mono())
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // 4.0.7: OK = nuova scelta, di nuovo al massimo 15 s
         showSpin()
-        if (live && urls.isEmpty()) tune(curId) else if (!live && vodUrl.isEmpty()) startVod() else startUrl()
+        if (live && (urls.isEmpty() || mustAsk())) tune(curId) else if (!live && (vodUrl.isEmpty() || mustAsk())) { vodHere(); startVod() } else startUrl()
     }
 
     /* ---------------- comandi a schermo ---------------- */
@@ -3522,9 +3549,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (p.playbackState == Player.STATE_IDLE) return // già fermo (anche da un giro precedente): si aspetta vpnRetryR
         // film: vpnRetryR riparte da startVod(), che legge startPos: va aggiornato al punto in cui si era (come fa onStop),
         // altrimenti dopo la VPN caduta il film ricomincerebbe dal punto di partenza della visione
-        if (!live) maxOf(p.currentPosition, lastGoodPos).takeIf { it > 0 }?.let { startPos = it }
+        if (!live) vodHere()
         try { p.stop() } catch (_: Exception) {}
         hideSpin()
+        standDown()
         showMsg(VpnGate.BLOCKED_MSG)
         App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000)
     }

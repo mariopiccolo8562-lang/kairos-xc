@@ -51,6 +51,9 @@ object Limite {
         try { pool.execute { run() } } catch (_: Throwable) { allowed() }
     }
 
+    /** 4.1.29: questa TV ha lasciato il posto: il «sì» avuto prima non vale più ([StreamOnce.forget]) */
+    fun forget() = synchronized(this) { once.forget() }
+
     /** il pannello ha appena detto no a questa TV: il prossimo canale aspetta la risposta prima di partire ([first]) */
     fun wary(): Boolean = Panel.streamLimited() && synchronized(this) { once.wary(mono()) }
 

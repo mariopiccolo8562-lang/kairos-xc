@@ -104,6 +104,24 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     private fun mono(): Long = android.os.SystemClock.elapsedRealtime()
 
+    /** 4.1.29: che cosa si è detto al pannello di questa visione ([Annuncio]), come in PlayerActivity */
+    private val annuncio = Annuncio<Pulse.Watch>()
+    private fun announce(w: Pulse.Watch, arreso: Boolean = annuncio.zitto) { annuncio.dice(w, arreso)?.let { Pulse.watch(inArea, it) } }
+    /** ci si è arresi e resta una scritta: per il pannello nessuno sta guardando, e il posto è libero per un'altra TV */
+    private fun standDown() {
+        Limite.forget()
+        if (annuncio.basta()) Pulse.watch(null)
+    }
+    /** fermo davvero (collegamento col fornitore chiuso), poi [standDown] */
+    private fun halt() {
+        apertura.apre() // un'apertura ancora in viaggio non vale più
+        App.main.removeCallbacks(retryR)
+        openingAt = 0L; bufferingSince = 0L
+        io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
+        spin.visibility = View.GONE
+        standDown()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (inArea && !Area.open) { finish(); return }
@@ -163,7 +181,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                         else if (bufferingSince == 0L && playedOnce) { bufferingSince = mono(); buffers++ }
                     }
                 }
-                MediaPlayer.Event.Playing -> ui { if (!playedOnce) try { Http.clearWorked(url) } catch (_: Throwable) {}; spin.visibility = View.GONE; errTries = 0; giveUps = 0; playedOnce = true; openingAt = 0L; bufferingSince = 0L }
+                MediaPlayer.Event.Playing -> ui { if (!playedOnce) try { Http.clearWorked(url) } catch (_: Throwable) {}; spin.visibility = View.GONE; errTries = 0; giveUps = 0; playedOnce = true; openingAt = 0L; bufferingSince = 0L; annuncio.riparte()?.let { announce(it, arreso = false) } }
                 MediaPlayer.Event.TimeChanged -> {
                     val t = e.timeChanged
                     ui { if (t > 0) lastTime = t; if (mp.isPlaying) { spin.visibility = View.GONE; openingAt = 0L; bufferingSince = 0L } }
@@ -230,8 +248,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onResume() {
         super.onResume()
-        Pulse.stats = { stats() }
-        if (live) row?.let { Pulse.watch(inArea, Pulse.Watch("live", "", title, it.s("k"), "", it.s("pl"))) } else watchVod()
+        Pulse.stats = { stats() } // 4.1.29: che cosa si guarda lo dicono [tune] e [watchVod] quando si apre, non più ogni volta che la schermata torna davanti
     }
 
     override fun onStart() {
@@ -308,10 +325,8 @@ class VlcActivity : BaseActivity(), Stoppable {
     /** 4.1.3: il canale non mostra un'immagine entro 8 secondi: ci si ferma con il messaggio, niente altri tentativi da soli */
     private fun vCapStop() {
         vev("stall", "canale non disponibile (non parte in ${StartCap.CAP_MS / 1000} s)", "non risolto", "VLC")
-        App.main.removeCallbacks(retryR)
-        openingAt = 0L; bufferingSince = 0L; errTries = 3
-        io.execute { try { mp.stop() } catch (_: Exception) {} }
-        spin.visibility = View.GONE
+        errTries = 3
+        halt() // 4.1.29: davanti alla scritta nessuno sta guardando
         showInfo(Unavail.MSG, 60 * 60_000L)
     }
 
@@ -398,7 +413,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             finish()
             return
         }
-        spin.visibility = View.GONE
+        halt() // 4.1.29: davanti alla scritta nessuno sta guardando
         vev("error", if (GiveUp.more(giveUps)) "riprovo tra 30 s" else "nessuna", "non risolto", why)
         // 3.5.2: il messaggio chiaro resta (in VLC «OK» non riprova: si cambia canale o si torna indietro)
         if (!GiveUp.more(giveUps)) { showInfo(if (live) "Il canale non risponde in questo momento.\nCambia canale oppure torna indietro." else "Il contenuto non si apre in questo momento.\nTorna indietro e riprova più tardi.", 60 * 60_000L); return }
@@ -431,9 +446,9 @@ class VlcActivity : BaseActivity(), Stoppable {
         bg {
             val r = Db.one("live", id) ?: return@bg
             // un canale per adulti si apre solo dall'Area riservata
-            if ((r.l("adult") > 0) != inArea) { ui { if (!isFinishing && !apertura.fermo && id == curId) { spin.visibility = View.GONE; showInfo("Canale non più disponibile", 60 * 60_000L) } }; return@bg }
+            if ((r.l("adult") > 0) != inArea) { ui { if (!isFinishing && !apertura.fermo && id == curId) { halt(); vPickAt = 0L; showInfo("Canale non più disponibile", 60 * 60_000L) } }; return@bg }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail)
-            if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || apertura.fermo || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; spin.visibility = View.GONE; showInfo(Unavail.MSG, 60 * 60_000L) }; return@bg }
+            if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || apertura.fermo || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; halt(); vPickAt = 0L; showInfo(Unavail.MSG, 60 * 60_000L) }; return@bg }
             if (inArea) Unavail.playing("", "") else Unavail.playing(r.s("k"), r.s("name"))
             val all = Play.liveUrls(r)
             val u = (if (tsFirstId != 0L && id == tsFirstId) all.firstOrNull { !Players.isHls(it) } else null) ?: all.firstOrNull().orEmpty()
@@ -443,8 +458,9 @@ class VlcActivity : BaseActivity(), Stoppable {
                 title = r.s("name")
                 info.text = title
                 idx = ids.indexOf(id).coerceAtLeast(0)
-                Pulse.watch(inArea, Pulse.Watch("live", "", title, r.s("k"), "", r.s("pl")))
-                if (u.isEmpty()) { spin.visibility = View.GONE; showInfo(); return@ui }
+                if (u.isEmpty()) { halt(); vPickAt = 0L; showInfo(); return@ui }
+                annuncio.nuovo()
+                announce(Pulse.Watch("live", "", title, r.s("k"), "", r.s("pl")))
                 play(u, 0)
                 showInfo()
             }
@@ -454,17 +470,18 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun watchVod() {
         info.text = title
         val pl = intent.getStringExtra("recent")?.let { try { JSONObject(it).optString("pl") } catch (_: Exception) { "" } }.orEmpty()
-        Pulse.watch(inArea, Pulse.Watch(kind, title, "", vodId, "", pl))
+        annuncio.nuovo()
+        announce(Pulse.Watch(kind, title, "", vodId, "", pl))
     }
 
     private fun play(value: String, position: Long) {
         if (isFinishing || apertura.fermo) return
         val t = apertura.apre()
-        if (value.isEmpty()) { spin.visibility = View.GONE; showInfo("Indirizzo non valido"); return }
+        if (value.isEmpty()) { halt(); showInfo("Indirizzo non valido"); return }
         // 3.5.0: VLC fa la rete da sé (il sistema non lo ferma): la politica la applica il codice, deciso qui per questo indirizzo.
         // «Solo https» (dal pannello): niente http, con la stessa frase chiara del lettore normale (l'indirizzo di solito è già
         // passato a https da NetPolicy.fix). «auto»: si apre il gemello https se il server lo ha valido (Http.lineUrl, in [open])
-        if (NetPolicy.isClear(value) && NetPolicy.httpsOnly) { spin.visibility = View.GONE; showInfo(NetPolicy.CLEAR_MSG); return }
+        if (NetPolicy.isClear(value) && NetPolicy.httpsOnly) { halt(); showInfo(NetPolicy.CLEAR_MSG); return }
         if (value != url) { errTries = 0; giveUps = 0 }
         url = value
         spin.visibility = View.VISIBLE
@@ -473,7 +490,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         // (che fa la rete da sé), messaggio e nuovo tentativo tra 5 s; la VPN intanto si riaccende da sola (Vpns.restart). L'attesa
         // (fino a 8 s) sta su un thread di lavoro, poi si torna qui sul principale
         bg {
-            if (!Vpns.awaitForced()) { ui { if (!isFinishing && !released && apertura.vale(t) && url == value) { spin.visibility = View.GONE; showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, 5_000) } }; return@bg }
+            if (!Vpns.awaitForced()) { ui { if (!isFinishing && !released && apertura.vale(t) && url == value) { halt(); showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.postDelayed(retryR, 5_000) } }; return@bg }
             ui { if (!isFinishing && !released && apertura.vale(t) && url == value) open(Http.lineUrl(value), position, t) }
         }
     }
@@ -483,11 +500,9 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun checkVpn() {
         if (vpnHalted || url.isEmpty() || KxVpn.state == "on" || !Vpns.strict()) return
         vpnHalted = true
-        if (::mp.isInitialized) io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
-        openingAt = 0L; bufferingSince = 0L
-        spin.visibility = View.GONE
+        halt()
         showInfo(VpnGate.BLOCKED_MSG, 6_000)
-        App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, 5_000)
+        App.main.postDelayed(retryR, 5_000)
     }
 
     /** apre davvero [value] in libVLC, dopo i controlli di [play] (chiaro, VPN) */

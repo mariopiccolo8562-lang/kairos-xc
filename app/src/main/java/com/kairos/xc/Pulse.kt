@@ -74,6 +74,7 @@ object Pulse {
             watching = null
             fgDue = false
             if (!left) gone()
+            Limite.forget() // 4.1.29: il posto è libero, al ritorno si richiede
             Updater.onBackground()
             // 6 dicembre 2026 (EngineReg, dal Player): nessuna schermata visibile ⇒ tutti i motori video fermi, niente audio in sfondo
             try { EngineReg.silence() } catch (_: Throwable) {}
