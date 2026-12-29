@@ -31,7 +31,7 @@
 //       ogni altra richiesta del canale, TS, lista o pezzi, trova 458
 //  un elenco ["rotto27","vivo"] = una voce per ogni apertura, l'ultima resta; si riparte dalla prima cambiando «giro»
 import { readFileSync, existsSync } from 'node:fs';
-const T0 = Date.now(), sec = () => (Date.now() / 1000).toFixed(1);
+const T0 = Date.now(), sec = () => (Date.now() / 1000).toFixed(1), millesimi = () => (Date.now() / 1000).toFixed(3); // i collegamenti si scrivono al millesimo: chi si chiude e chi si apre arrivano a pochi millesimi l'uno dall'altro
 const regole = () => { try { return JSON.parse(readFileSync('regole.json', 'utf8')); } catch { return null; } };
 const tenuti = {};
 /** file TS con l'indice «mezzo secondo → byte», letto dai tempi dell'audio (il video ha dei buchi apposta) */
@@ -107,9 +107,9 @@ export function guidata(q, s, u) {
   }
   const come = occupata(ch, R[ch]) ? '458' : scelta(nome, R[ch].ts ?? 'vivo', R.giro); console.log('APRE', nome, sec(), come);
   if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
-  const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, sec(), num);
+  const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, millesimi(), num);
   tsAperti[ch] = (tsAperti[ch] || 0) + 1;
-  s.on('close', () => { aperti--; tsAperti[ch]--; tsChiuso[ch] = Date.now(); console.log('COLLEGATI', aperti, '-' + nome, sec(), num); });
+  s.on('close', () => { aperti--; tsAperti[ch]--; tsChiuso[ch] = Date.now(); console.log('COLLEGATI', aperti, '-' + nome, millesimi(), num); });
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
   const lento = /^(filo|goccia|grosso)(\d*)$/.exec(come);
@@ -148,7 +148,7 @@ export function guidata(q, s, u) {
 export function filmata(q, s, u) {
   const m = /\/movie\/.*\/(\d+)\.(mp4|wmv)$/.exec(u.pathname); if (!m) return false;
   const nome = m[1] + '.' + m[2], d = readFileSync(m[2] === 'wmv' ? 'strano.wmv' : 'v.mp4'), r = /bytes=(\d+)-/.exec(q.headers.range || ''); let o = r ? Math.min(+r[1], d.length) : 0;
-  console.log('APRE', nome, sec(), 'film'); const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, sec(), num); s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec(), num); });
+  console.log('APRE', nome, sec(), 'film'); const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, millesimi(), num); s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, millesimi(), num); });
   s.writeHead(r ? 206 : 200, { 'Content-Type': m[2] === 'wmv' ? 'video/x-ms-wmv' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - o, ...(r ? { 'Content-Range': `bytes ${o}-${d.length - 1}/${d.length}` } : {}) });
   const manda = (n) => { s.write(d.subarray(o, Math.min(o + n, d.length))); o += n; }; manda(3e6);
   const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (o >= d.length) { clearInterval(it); return s.end(); } manda(75e3); }, 250); s.on('close', () => clearInterval(it)); return true;
