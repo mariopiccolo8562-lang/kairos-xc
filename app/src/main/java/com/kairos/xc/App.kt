@@ -39,8 +39,10 @@ class App : Application() {
            si chiude nei primi secondi, il conto resta */
         try {
             val n = Store.bootFails + 1
-            Regole.start(Store.regole, n, System.currentTimeMillis()) // 4.1.31: numeri dal pannello; al secondo avvio non riuscito tornano quelli di prima
-            if (n >= SAFE_BOOT_AFTER) { Store.resetSettings(); Regole.reset(Store.regole); Store.safeBootAt = System.currentTimeMillis(); Store.bootFails = 0 } else Store.bootFails = n
+            // 4.1.31: numeri dal pannello. Se sono nuovi e gli ultimi due avvii non sono riusciti, si provano prima quelli di prima: il conto riparte da
+            // questo avvio, e le impostazioni del cliente si toccano solo se nemmeno così si apre
+            if (Regole.start(Store.regole, n, System.currentTimeMillis())) Store.bootFails = 1
+            else if (n >= SAFE_BOOT_AFTER) { Store.resetSettings(); Regole.reset(Store.regole); Store.safeBootAt = System.currentTimeMillis(); Store.bootFails = 0 } else Store.bootFails = n
             main.postDelayed({ try { Store.bootFails = 0 } catch (_: Throwable) {} }, SAFE_BOOT_OK_MS)
         } catch (_: Throwable) {}
         lite = detectLite()
