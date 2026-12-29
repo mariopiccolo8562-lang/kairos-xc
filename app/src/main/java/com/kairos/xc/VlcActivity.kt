@@ -53,6 +53,8 @@ class VlcActivity : BaseActivity(), Stoppable {
     private var byTs = false
     /** 4.0.4: canale arrivato dal lettore normale per la lista HLS rotta: qui si apre il suo TS (solo per questo canale) */
     private var tsFirstId = 0L
+    /** 4.1.29: arrivato qui mentre il server diceva «linea già in uso»: se non parte nemmeno con VLC la scritta giusta la mette il lettore normale */
+    private var lineaId = 0L
     private var exoTried = false
     /** riprove da 30 s dopo i 3 fallimenti (solo con motore «vlc» scelto dal pannello) */
     private var giveUps = 0
@@ -175,6 +177,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         fromExo = intent.getBooleanExtra("fromExo", false)
         byTs = live && intent.getBooleanExtra("byTs", false)
         tsFirstId = if (live && intent.getBooleanExtra("tsFirst", false)) curId else 0L
+        lineaId = if (live && fromExo && intent.getBooleanExtra("occupata", false)) curId else 0L
         simple = live && Remote.simple()
         lastTime = startPos
 
@@ -367,6 +370,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     /** 4.1.3: il canale non mostra un'immagine entro 8 secondi: ci si ferma con il messaggio, niente altri tentativi da soli */
     private fun vCapStop() {
+        if (lineaId != 0L && lineaId == curId) { setResult(RESULT_FAILED, Intent().putExtra("err", "linea già in uso")); finish(); return } // 4.1.29 ([Occupata])
         vev("stall", "canale non disponibile (non parte in ${StartCap.CAP_MS / 1000} s)", "non risolto", "VLC")
         errTries = 3
         halt() // 4.1.29: davanti alla scritta nessuno sta guardando

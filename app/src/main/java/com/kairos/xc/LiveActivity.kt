@@ -373,11 +373,14 @@ class LiveActivity : BaseActivity() {
     private lateinit var pmsg: TextView
     private var seatK = ""
     private fun waitSeat(r: Db.Row, text: String) {
+        seatOff()
         seatK = r.s("k")
         posto.aspetta(seatK, "live", r.s("name"), text) { seatOff(); startVideo(r) }
         idleHint()
     }
     private fun seatOff() {
+        App.main.removeCallbacks(pvLineaR)
+        pvLinea.basta()
         posto.basta()
         seatK = ""
         if (::pmsg.isInitialized) pmsg.visibility = View.GONE
@@ -505,6 +508,34 @@ class LiveActivity : BaseActivity() {
         if (now - pvBufAt >= max) pvFail(net = true, refused = false, mute = true, why = HlsNo.mute(previewShown, max / 1000))
     }
 
+    /* 4.1.29 ([Occupata]): il server dei canali dice «linea già in uso», e insiste: la stessa scritta dello schermo intero, nel riquadro. Si
+       riprova piano da soli, con la scritta a video finché il canale non va; OK apre lo schermo intero, come dopo «Anteprima non disponibile» */
+    private val pvLinea = Occupata()
+    private var pvRow: Db.Row? = null
+    private val pvLineaR = Runnable { if (!isFinishing && !stopped && !grown && !handoff && previewId == 0L && pvLinea.scritta) pvRow?.let { startVideo(it, linea = true) } }
+    private fun pvOccupata(p: Player) {
+        val now = pvMono()
+        pvLinea.mostra(now)
+        pvEnd(p)
+        pmsg.text = Occupata.TESTO; pmsg.visibility = View.VISIBLE
+        hint(key() + ": schermo intero")
+        App.main.removeCallbacks(pvLineaR)
+        val ms = pvLinea.pausa(now)
+        if (ms != Occupata.MAI) App.main.postDelayed(pvLineaR, ms)
+    }
+    /** il riquadro si ferma: niente più in onda, e il pannello lo sa */
+    private fun pvEnd(p: Player) {
+        pvQuiet()
+        try { p.stop() } catch (_: Exception) {}
+        if (previewId != 0L) Pulse.watch(null)
+        previewId = 0
+        failedK = previewK
+        Players.previewing = false
+        Players.openEnd()
+        pview?.visibility = View.INVISIBLE
+        pspin.visibility = View.GONE
+    }
+
     /** il flusso del riquadro si è chiuso, ha dato errore o è fermo: si riapre lo stesso indirizzo, oppure «Anteprima non disponibile».
      *  [net] = guaio di rete; [refused] = rifiuto chiaro del server (401, 403); [busy] = occupato o vietato ([SLOT_BUSY]). 4.1.27: [code] e [http] =
      *  errore del lettore e risposta del server (0 = non c'è); [mute] = aperto e rimasto senza dati; [why] = il motivo, per il pannello */
@@ -513,6 +544,8 @@ class LiveActivity : BaseActivity() {
         if (previewId == 0L || grown || handoff || pvWait || isFinishing) return
         pvGood = 0; pvBufAt = 0L
         val now = pvMono()
+        if (code in 2000..2999 && pvLinea.risposta(http, now)) { pvOccupata(p); return }
+        if (pvLinea.scritta) seatOff() // adesso il guaio è un altro
         // 4.1.27 ([HlsNo]): il TS messo al posto dell'HLS ha fatto vedere il canale: da qui è lui l'indirizzo del riquadro, con le regole di sempre
         if (pvAway() && (previewShown || pvSec >= FermoFmt.SEEN_SEC)) pvTs = ""
         val away = pvAway()
@@ -540,16 +573,8 @@ class LiveActivity : BaseActivity() {
         val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn) Fermo.MIN_WAIT_MS else if (held) Fermo.slotWait(++pvSlotN)
             else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails + (if (waits) pvSlotN else 0), net || again, now - pvOpenAt, pvRefN, now - pvRefAt, mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }
         if (wait == Riapri.STOP) {
-            pvQuiet()
-            try { p.stop() } catch (_: Exception) {}
-            // niente più in onda: il pannello e la scritta sul riquadro lo sanno
-            if (previewId != 0L) Pulse.watch(null)
-            previewId = 0
-            failedK = previewK
-            Players.previewing = false
-            Players.openEnd()
-            pview?.visibility = View.INVISIBLE
-            pspin.visibility = View.GONE
+            if (pvLinea.colpa(now)) { pvOccupata(p); return } // 4.1.29
+            pvEnd(p)
             hint("Anteprima non disponibile · " + key() + ": schermo intero")
             return
         }
@@ -561,13 +586,15 @@ class LiveActivity : BaseActivity() {
         App.main.postDelayed(pvRetryR, wait)
     }
 
-    /** [row] = il canale che aspettava il posto ([waitSeat]); null = quello su cui sta il cursore */
-    private fun startVideo(row: Db.Row? = null) {
+    /** [row] = il canale che aspettava il posto ([waitSeat]); null = quello su cui sta il cursore. [linea] = tentativo da solo dietro la scritta
+     *  della linea occupata ([pvOccupata]): la scritta resta finché il canale non va */
+    private fun startVideo(row: Db.Row? = null, linea: Boolean = false) {
         if (!previewOn() || isFinishing) return
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
         val r = row ?: curRow ?: return
-        seatOff()
-        val full = Play.liveUrls(r).firstOrNull() ?: run { playRow(r.l("_id"), r.s("k")); return }
+        if (!linea) seatOff()
+        val full = Play.liveUrls(r).firstOrNull() ?: run { if (linea) seatOff() else playRow(r.l("_id"), r.s("k")); return }
+        pvRow = r
         // canale diverso già in anteprima: si chiude prima (un decoder e una visione alla volta per il pannello)
         if (previewId != 0L) stopVideo()
         val id = r.l("_id")
@@ -613,7 +640,7 @@ class LiveActivity : BaseActivity() {
             val url = all.firstOrNull() ?: full
             val ts = if (Fermo.now() && Players.isHls(url)) all.firstOrNull { !Players.isHls(it) } ?: "" else "" // 4.1.27 ([HlsNo])
             // VPN «sempre attiva»: anche l'anteprima passa dalla VPN. 3.5.0: senza VPN niente anteprima (si riaccende da sola)
-            if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@chan }
+            if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; seatOff(); idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@chan }
             if (my != videoSeq) return@chan // nel frattempo si è passati a un altro canale
             // Seconda verifica: se il pannello ha appena detto «limite raggiunto» a questa TV, finché non dice sì l'anteprima aspetta la
             // risposta come prima della 4.1.24 ([Limite.wary]): una TV oltre il limite non riapre il collegamento con il fornitore a ogni OK
@@ -637,6 +664,7 @@ class LiveActivity : BaseActivity() {
                     pl.addListener(object : Player.Listener {
                         override fun onPlaybackStateChanged(state: Int) {
                             if (previewId == 0L || grown) return
+                            if (state == Player.STATE_READY && pvLinea.scritta) seatOff() // 4.1.29: la linea si è liberata
                             pspin.visibility = if (state == Player.STATE_BUFFERING || pvWait) View.VISIBLE else View.GONE
                             // 4.1.24: il server ha chiuso il flusso: si riapre (prima il riquadro restava sull'ultima immagine)
                             if (state == Player.STATE_ENDED) pvFail(net = true, refused = false, why = "il flusso si è chiuso")
