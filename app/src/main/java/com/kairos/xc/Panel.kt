@@ -317,6 +317,7 @@ object Panel {
         NetPolicy.httpsOnly = s.httpsOnly // «Solo https» per questo dispositivo; assente = «auto» (https quando il server lo ha valido)
         Updater.setMode(UpdGate.fromRegister(s.updMode)) // «Aggiornamenti app» del pannello: campo assente = auto, come oggi
         if (j.has("rc")) Remote.apply(j.optJSONObject("rc"), j.optString("rcv")) // impostazioni imposte dal pannello
+        if (j.has("reg")) try { Regole.arrive(j.optJSONObject("reg"), App.viewing(), System.currentTimeMillis()) } catch (_: Throwable) {} // 4.1.31
         if (j.has("debt")) Debt.update(j.optString("debt"), j.optJSONObject("debtMode")) // avviso del debito e come mostrarlo
         // il pannello può indicare un nuovo indirizzo per sé stesso (Impostazioni → server): dalla 3.5.0 solo verso i domini
         // compilati nell'app (BuildConfig.PANEL_HOSTS, vedi PanelHosts): nessuno può portare le TV su un pannello qualunque
@@ -330,6 +331,7 @@ object Panel {
         // nella copia salvata resta solo la modalità VPN, mai la configurazione (solo in memoria)
         val cache = JSONObject(j.toString())
         cache.remove("vpn")
+        cache.remove("reg")
         // 3.5.2: anche «strict» (prima mancava: la copia salvata si rileggeva sempre come rigida)
         cache.put("vpn", JSONObject().put("mode", s.vpnMode).put("shield", s.vpnShield).put("strict", s.vpnStrict))
         // manutenzione: resta l'ultimo stato buono, l'abbonamento non è cambiato

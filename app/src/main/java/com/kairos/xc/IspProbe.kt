@@ -21,6 +21,13 @@ import java.util.concurrent.TimeUnit
  * si manda una GET breve e si aspetta il primo byte. Il motivo ([IspWhy]: nome non risolto, rifiutato, timeout, dati tagliati) va
  * nella segnalazione (campo «why», e dentro «err»); se il server è http:8080 si prova anche la 443 dello stesso host («p443»):
  * così si distingue la porta chiusa dall'IP bloccato. Campi nuovi, facoltativi: i pannelli vecchi li ignorano.
+ *
+ * 4.1.31 (30 dicembre 2026), due cose:
+ * - si bussa alla stessa porta da cui passa il canale: se per quel server l'app usa già il DNS cifrato ([SmartDns]) si prova quell'indirizzo, non
+ *   quello dell'operatore (prima il blocco già aggirato poteva sembrare ancora lì). E se all'indirizzo dell'operatore non risponde nessuno si prova
+ *   quello del DNS cifrato: se va, non è un blocco totale, e il canale si riapre da lì;
+ * - [bypassed]: l'app ha aggirato un indirizzo finto. Il cliente guarda e non è un errore, ma il titolare vuole saperlo subito («segnalarmeli»): va al
+ *   pannello come notizia, due volte a due minuti l'una dall'altra perché una sola può essere un caso.
  */
 object IspProbe {
     const val EVERY_MS = 5 * 60_000L
@@ -67,8 +74,7 @@ object IspProbe {
         lastAt = now
         Thread({
             try {
-                val why = probe(origin)
-                if (IspWhy.reach(why)) return@Thread
+                val why = road(origin) ?: return@Thread
                 if (!blocked(false, Panel.reach(origin))) return@Thread
                 val p443 = twinToProbe(origin)?.let { probe(it) }
                 report(err, title, id, kind, why, p443)
@@ -81,8 +87,7 @@ object IspProbe {
         if (!rechecks.add(origin)) return
         recheckExecutor.schedule({
             try {
-                val why = probe(origin)
-                if (IspWhy.reach(why)) return@schedule
+                val why = road(origin) ?: return@schedule
                 if (!recheckBlocked(false, Panel.reach(origin))) return@schedule
                 report(err, title, id, kind, why, twinToProbe(origin)?.let { probe(it) })
             } catch (_: Throwable) {
@@ -91,6 +96,54 @@ object IspProbe {
             }
         }, RECHECK_DELAY_MS, TimeUnit.MILLISECONDS)
     }
+
+    /** il motivo per cui da qui non si arriva al server per nessuna strada dell'app; null = si arriva (o ci si arriverà dal DNS cifrato) */
+    internal fun road(origin: String, ask: (String, java.net.InetAddress?) -> String = { o, a -> probe(o, a) }): String? {
+        val host = hostOf(origin)
+        if (SmartDns.needsDoh(host)) {
+            val a = SmartDns.sure(host)?.firstOrNull() ?: return ask(origin, null).takeIf { !IspWhy.reach(it) }
+            val why = ask(origin, a)
+            if (IspWhy.reach(why)) return null
+            if (SmartDns.faked(host) && IspWhy.reach(ask(origin, null))) return null // l'altro invece risponde: non è un blocco
+            return why
+        }
+        val why = ask(origin, null)
+        // risponde, ma è la pagina dell'operatore: e all'indirizzo vero da qui non si arriva
+        if (IspWhy.reach(why)) return if (!SmartDns.walled(host)) null else SmartDns.other(host)?.firstOrNull()?.let { ask(origin, it) }?.takeIf { !IspWhy.reach(it) }
+        if (Regole.l(Reg.DNS_FAKE) == 0L) return why
+        val other = SmartDns.other(host)?.firstOrNull() ?: return why
+        if (!IspWhy.reach(ask(origin, other))) return why
+        SmartDns.mark(host) // dal DNS cifrato si arriva: la prossima apertura passa di lì, da sola
+        return null
+    }
+    private fun hostOf(origin: String): String = try { java.net.URI(origin).host.orEmpty() } catch (_: Exception) { "" }
+
+    /** l'azione scritta al pannello quando l'app ha aggirato un indirizzo finto */
+    const val BYPASS = "indirizzo finto aggirato"
+    private val told = ConcurrentHashMap<String, Long>()
+    /** [host] si è aperto all'indirizzo vero dopo che a quello dell'operatore non andava ([how]). Il nome del server non parte: solo che è successo */
+    fun bypassed(host: String, how: String) {
+        val now = System.currentTimeMillis()
+        if (host.isEmpty() || now - (told[host] ?: 0L) < SmartDns.FAKE_MS) return
+        told[host] = now
+        net { tellBypass(how) }
+        recheckExecutor.schedule({
+            try { if (!Vpns.gateClosed() && stillFake(host, how)) tellBypass(how) } catch (_: Throwable) {}
+        }, RECHECK_DELAY_MS, TimeUnit.MILLISECONDS)
+    }
+    /** due minuti dopo l'operatore risponde ancora con l'indirizzo finto? Allora non era un caso. Se non c'era una pagina ma solo silenzio può essere
+     *  anche un server con più indirizzi e uno spento per un momento: è una prova solo se a quell'indirizzo non risponde ancora nessuno */
+    internal fun stillFake(host: String, how: String, origins: () -> List<String> = { lineOrigins(host) }, ask: (String) -> String = { probe(it) }): Boolean = when {
+        how == IspWhy.DNS -> true
+        !SmartDns.faked(host) || SmartDns.other(host) == null -> false
+        how == SmartDns.PAGE -> true
+        else -> origins().firstOrNull()?.let { !IspWhy.reach(ask(it)) } ?: false
+    }
+    private fun lineOrigins(host: String): List<String> = try { K.active().flatMap { Portals.cands(it) }.filter { hostOf(it).equals(host, true) }.map { originOf(it) }.filter { it.isNotEmpty() } } catch (_: Throwable) { emptyList() }
+    /** [host] è il server di una delle liste di questa TV? */
+    fun lineHost(host: String): Boolean = try { K.active().any { p -> Portals.cands(p).any { hostOf(it).equals(host, true) } } } catch (_: Throwable) { false }
+    private fun tellBypass(how: String) = Panel.errors(JSONArray().put(JSONObject().put("t", System.currentTimeMillis()).put("problem", "info")
+        .put("action", BYPASS).put("outcome", "risolto").put("err", how).put("title", "").put("id", "").put("k", "").put("engine", "exo")))
 
     private fun report(err: String, title: String, id: String, kind: String, why: String, p443: String?) {
         val o = JSONObject().put("t", System.currentTimeMillis()).put("problem", "unreach").put("action", "diagnosi")
@@ -106,7 +159,7 @@ object IspProbe {
      * all'apertura (più tempo di quello che si dà il pannello, così una linea lenta non passa per un blocco), oppure connessione
      * aperta ma dati tagliati (TLS interrotto, chiusura o silenzio di 5 s dopo la richiesta).
      */
-    internal fun probe(origin: String): String {
+    internal fun probe(origin: String, at: java.net.InetAddress? = null): String {
         var connected = false
         var s: java.net.Socket? = null
         try {
@@ -116,7 +169,7 @@ object IspProbe {
             val port = if (u.port > 0) u.port else if (https) 443 else 80
             val raw = java.net.Socket()
             s = raw
-            raw.connect(java.net.InetSocketAddress(host, port), CONNECT_MS)
+            raw.connect(if (at != null) java.net.InetSocketAddress(at, port) else java.net.InetSocketAddress(host, port), CONNECT_MS)
             connected = true
             raw.soTimeout = READ_MS
             val io: java.net.Socket = if (https) {

@@ -8,7 +8,7 @@ package com.kairos.xc
  * Logica pura, provata in FreezeCapTest.
  */
 object FreezeCap {
-    const val FREEZE_SEC = 4
+    val FREEZE_SEC: Int get() = Regole.i(Reg.CAP_FREEZE) // 4
     /** 4.1.2: dopo tanto di visione buona dal cambio di versione, un'immagine ferma conta di nuovo come la prima (non subito il messaggio) */
     const val FRESH_MS = 120_000L
 

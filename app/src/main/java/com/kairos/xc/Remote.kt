@@ -196,6 +196,7 @@ object Remote {
         try { o.put("_tu", if (Tune.applied) "on" else if (Tune.undone) "undo" else "wait") } catch (_: Throwable) {}
         // 3.6.21: «avvio sicuro» scattato (quando): il pannello lo mostra
         try { Store.safeBootAt.takeIf { it > 0 }?.let { o.put("_sb", it) } } catch (_: Throwable) {}
+        try { o.put("_rg", Regole.tell()) } catch (_: Throwable) {} // 4.1.31: versione delle regole dal pannello, e quelle che qui sono andate male
     }
 
     private fun snapshot0(): JSONObject = JSONObject()
@@ -250,6 +251,8 @@ object Remote {
     /** risposta del battito (thread di rete): configurazione e comandi */
     fun onBeat(j: JSONObject) {
         if (j.has("rc")) applyRaw(j.optString("rc"), j.optString("rcv"))
+        // 4.1.31: regole nuove dal pannello, solo quando questa TV non le ha già
+        try { if (j.has("reg")) Regole.arrive(j.optJSONObject("reg"), App.viewing(), System.currentTimeMillis()); Regole.beat(App.viewing(), System.currentTimeMillis()) } catch (t: Throwable) { Log.w("KairosXC", "reg", t) }
         // «Pulizia automatica» del pannello (voce «clean», ogni tot giorni): mai mentre si guarda (vedi AutoClean)
         try { AutoClean.tick(App.I, str("clean"), Pulse.watching != null || App.isPlayer(App.top)) } catch (_: Throwable) {}
         // «Invia aggiornamento» dal pannello (o aggiornamento automatico scelto dal fornitore)
@@ -406,6 +409,7 @@ object Remote {
 
     /** chiude e riapre l'app (stessa schermata iniziale di un avvio normale) */
     fun restart() {
+        Store.bootFails = 0 // 4.1.31: chiusura voluta, non un avvio andato male
         val i = App.I.packageManager.getLaunchIntentForPackage(App.I.packageName) ?: Intent(App.I, ActivationActivity::class.java)
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         try { App.I.startActivity(i) } catch (t: Throwable) { Log.w("KairosXC", "restart", t); closing = false; return }
@@ -417,6 +421,7 @@ object Remote {
 
     /** chiusura: tutte le schermate, poi il processo (con una schermata rimasta aperta Android riaprirebbe l'app) */
     private fun quit() {
+        Store.bootFails = 0 // 4.1.31: chiusura voluta, non un avvio andato male
         val all = App.alive.toList()
         try { (App.top ?: all.lastOrNull())?.finishAffinity() } catch (_: Exception) {}
         for (a in all) try { if (!a.isFinishing) a.finish() } catch (_: Exception) {}

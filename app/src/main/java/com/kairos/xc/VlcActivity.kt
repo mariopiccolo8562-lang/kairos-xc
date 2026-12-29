@@ -303,7 +303,9 @@ class VlcActivity : BaseActivity(), Stoppable {
         diaT = lastTime
         if (!live) try { mp.length.takeIf { it > 0L }?.let { vodLen = it } } catch (_: Throwable) {}
         diario.tick(now, !vpnHalted && !posto.aspetta && !askWaiting() && !(playedOnce && Diario.tail(vodLen, lastTime)), moving, Diario.SPIN)?.let { seen(it) }
-        if (diario.justSeen(now)) stallsSeen.add(now)
+        val stall = diario.justSeen(now)
+        if (stall) stallsSeen.add(now)
+        if (live) Regole.second(plays, stall && Net.type() != "none")
     }
 
     private fun seen(e: Diario.Ep) {

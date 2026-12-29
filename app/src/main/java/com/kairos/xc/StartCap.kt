@@ -14,8 +14,8 @@ package com.kairos.xc
 object StartCap {
     // 4.0.8 (il titolare: «15 secondi sono tanti»; scelti 4 e 8: i canali sani partono in 1,5-4 secondi)
     // 4.1.11 (18 dicembre 2026, il titolare: «anche come la Pro per i secondi»): le attese della Kairos Pro (StartGuard 6 e 12 s)
-    const val OTHER_MS = 6_000L
-    const val CAP_MS = 12_000L
+    val OTHER_MS: Long get() = Regole.l(Reg.CAP_OTHER) // 6 s
+    val CAP_MS: Long get() = Regole.l(Reg.CAP_STOP) // 12 s
 
     /**
      * 4.1.3 (17 dicembre 2026; il titolare, sui canali Sky Primafila: «rimane schermo bianco», «ci mette una vita ad aprirlo», «sistemalo

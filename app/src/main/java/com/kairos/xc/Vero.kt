@@ -36,7 +36,7 @@ object Vero {
     fun stop(played: Boolean, fails: Int, net: Boolean): Boolean = !net && Modo.stop(played, fails)
 
     /** fra due aperture dello stesso indirizzo passa almeno un secondo: «subito» non deve diventare un martello sul server */
-    const val OPEN_GAP_MS = 1_000L
+    val OPEN_GAP_MS: Long get() = Regole.l(Reg.VERO_GAP) // 1 s
 
     /** pausa prima di riaprire dopo [fails] tentativi falliti di fila; [sinceOpenMs] = da quanto è stato aperto l'indirizzo.
      *  MirkoTeam: subito. MaxPlayer: 2, 4, 8, 16, 30 secondi */
@@ -45,8 +45,8 @@ object Vero {
 
     /** risposte che sono un rifiuto chiaro del server */
     val REFUSED = setOf(401, 403)
-    const val REFUSED_N = 4
-    const val REFUSED_MS = 20_000L
+    val REFUSED_N: Int get() = Regole.i(Reg.VERO_REFUSED_N) // 4
+    val REFUSED_MS: Long get() = Regole.l(Reg.VERO_REFUSED_MS) // 20 s
     /** [n] rifiuti di fila da [forMs]: non è più la linea ancora occupata dal canale di prima (certi fornitori la contano fino a 15 secondi) */
     fun refusedForGood(n: Int, forMs: Long): Boolean = n >= REFUSED_N && forMs >= REFUSED_MS
 

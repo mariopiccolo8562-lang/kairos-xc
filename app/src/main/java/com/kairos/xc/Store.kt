@@ -259,6 +259,16 @@ object Store {
     var safeBootAt: Long
         get() = p.getLong("safeBootAt", 0L)
         set(v) = p.edit().putLong("safeBootAt", v).apply()
+    /** 4.1.31: regole arrivate dal pannello ([Regole]). Come [bootFails] si scrivono subito: se l'app si chiude devono esserci al prossimo avvio */
+    val regole = object : Regole.Casa {
+        override var now: String get() = s("rgNow", ""); set(v) = hard("rgNow", v)
+        override var before: String get() = s("rgBefore", ""); set(v) = hard("rgBefore", v)
+        override var next: String get() = s("rgNext", ""); set(v) = put("rgNext", v)
+        override var at: Long get() = p.getLong("rgAt", 0L); set(v) = p.edit().putLong("rgAt", v).commit().let { }
+        override var bad: String get() = s("rgBad", ""); set(v) = hard("rgBad", v)
+        override var count: String get() = s("rgCount", ""); set(v) = put("rgCount", v)
+    }
+    private fun hard(k: String, v: String) = p.edit().putString(k, v).commit().let { }
     var tuneStalls: String
         get() = s("tuneStalls", "")
         set(v) = put("tuneStalls", v)

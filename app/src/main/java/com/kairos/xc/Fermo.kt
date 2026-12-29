@@ -28,7 +28,7 @@ object Fermo {
     fun now(): Boolean = on(Remote.value("x.fermo"))
 
     /* ---- 1: quando ci si accorge ---- */
-    const val SEC = 6
+    val SEC: Int get() = Regole.i(Reg.FERMO_SEC) // 6
     /**
      * Secondi di immagine ferma con l'audio che va prima di fare qualcosa. La prima volta i 10 di sempre: un canale che parte lontano dal suo
      * primo fotogramma intero, o che manda un'immagine ogni 6-10 secondi, non è fermo. [again] = in questo episodio si è già fermata:
@@ -59,8 +59,8 @@ object Fermo {
     fun again(hit: Boolean, seen: Boolean, start: Boolean, unsure: Boolean): Boolean = hit && seen && !(start && unsure)
     /** canale appena aperto che resta fermo ai primi fotogrammi: dopo [ASK_SEC] secondi si chiede se l'altro formato c'è, e se c'è da
      *  [FIRST_SEC] in poi si cambia (il titolare: «10 secondi sono tanti, il cliente cambia prima») */
-    const val ASK_SEC = 3
-    const val FIRST_SEC = 4
+    val ASK_SEC: Int get() = Regole.i(Reg.FERMO_ASK) // 3
+    val FIRST_SEC: Int get() = Regole.i(Reg.FERMO_FIRST) // 4
     /**
      * Il cambio dopo pochi secondi vale solo per un'immagine che si vede ed è ferma: [shown] = il lettore ha mostrato la prima immagine di
      * questa apertura; [frames] = fotogrammi mostrati da quando il lettore ha aperto questo indirizzo (anche nell'anteprima: un'anteprima
@@ -182,7 +182,7 @@ object Fermo {
     fun busyMs(http: Int): Long = if (http == 429 || http == 458 || http == 509) SLOT_MS else 15_000L
 
     /** finita la scala: per così tanto non si riapre più niente (il canale va avanti con l'audio e l'ultima immagine), poi si ricomincia */
-    const val REST_MS = 60_000L
+    val REST_MS: Long get() = Regole.l(Reg.FERMO_REST) // 60 s
     fun resting(now: Long, until: Long): Boolean = now < until
     /** 4.1.27: rimedi finiti, prima del riposo: il canale in onda può restare com'è? Solo se è già l'indirizzo giusto ([same]: non l'ultimo provato),
      *  con il lettore di serie ([built]) e sta andando ([playing]); altrimenti si riapre una volta */
@@ -332,7 +332,7 @@ object Fermo {
 
     /* ---- 4.1.27: linee con un solo collegamento ---- */
     /** quanto certi fornitori contano ancora «in uso» un collegamento già chiuso (un HLS non ne ha nemmeno uno da chiudere) */
-    const val SLOT_MS = 40_000L
+    val SLOT_MS: Long get() = Regole.l(Reg.FERMO_SLOT) // 40 s
     /** una risposta «occupato» (403, 458, 509…) adesso può essere ancora l'HLS chiesto o lasciato dall'app? [hlsAt] = quando, 0 = mai */
     fun slotHold(now: Long, hlsAt: Long): Boolean = hlsAt > 0L && now - hlsAt in 0 until SLOT_MS
     /** il collegamento caduto adesso può averlo chiuso il server per far posto alla domanda sull'HLS, fatta a [askAt] (0 = mai)? Quello che c'era

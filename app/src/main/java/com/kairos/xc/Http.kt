@@ -179,16 +179,17 @@ object Http {
     }
 
     private fun connect(url: String, method: String, body: String?, connectMs: Int, readMs: Int, ua: String?, clearOk: Boolean, seen: ((HttpURLConnection) -> Unit)? = null): HttpURLConnection {
-        var target = URL(url)
-        var hops = 0
         var direct = false // 9 dicembre 2026: secondo tentativo senza il ponte del DNS cifrato (DnsInApp)
         val agent = ua ?: Remote.streamUa()
+        // 4.1.31: indirizzo finto dell'operatore (vedi [SmartDns.suspect]). Solo liste, guida e film: mai il pannello e gli aggiornamenti
+        val line = body == null && clearOk && agent != UA_PANEL
+        val way = TrueWay(URL(url)) { h -> IspProbe.lineHost(h) }
         while (true) {
             // 4.0.3 «DNS cifrato solo se serve» (SmartDns): senza il DNS cifrato del pannello, solo il server che l'operatore blocca passa
             // dal ponte locale acceso per l'occasione; tutto il resto come sempre. Solo richieste senza corpo (liste, guida, film)
-            val viaDoh = !direct && body == null && !DnsInApp.on && SmartDns.needsDoh(target.host)
+            val viaDoh = !direct && body == null && !DnsInApp.on && SmartDns.needsDoh(way.target.host)
             val px = if (viaDoh) SmartDns.proxy() else null
-            val c = (if (direct) target.openConnection(java.net.Proxy.NO_PROXY) else if (px != null) target.openConnection(px) else target.openConnection()) as HttpURLConnection
+            val c = (if (direct) way.target.openConnection(java.net.Proxy.NO_PROXY) else if (px != null) way.target.openConnection(px) else way.target.openConnection()) as HttpURLConnection
             seen?.invoke(c)
             c.instanceFollowRedirects = false
             c.connectTimeout = connectMs
@@ -207,23 +208,34 @@ object Http {
             // non può mai essere la causa di una lista che non arriva. Solo senza corpo (liste, guida, film): mai una richiesta doppia
             val code = try { c.responseCode } catch (e: java.io.IOException) {
                 if (!direct && body == null && DnsInApp.on && e !is java.net.UnknownServiceException) { try { c.disconnect() } catch (_: Exception) {}; direct = true; continue }
+                if (line && !direct && !DnsInApp.on && !Filo.interrotto(e) && !Thread.currentThread().isInterrupted && way.failed(e, px != null)) { try { c.disconnect() } catch (_: Exception) {}; continue }
                 throw e
             }
-            if (body == null && code in 300..399 && hops < 6) {
+            if (line && !direct && !DnsInApp.on && method == "GET" && way.answered(code, c.contentType, px != null) { webPage(c) }) { try { c.disconnect() } catch (_: Exception) {}; continue }
+            if (body == null && code in 300..399 && way.hops < 6) {
                 val loc = c.getHeaderField("Location")
                 if (loc != null) {
-                    val next = URL(target, loc)
+                    val next = URL(way.target, loc)
                     // da https a http si scende solo verso i server delle linee in «auto»; pannello, aggiornamenti e «solo https» mai
-                    if (!NetPolicy.redirectOk(target.toString(), next.toString(), clearOk)) { c.disconnect(); throw java.net.UnknownServiceException("Il server rimanda a un indirizzo in chiaro (http): rifiutato. " + NetPolicy.CLEAR_MSG) }
+                    if (!NetPolicy.redirectOk(way.target.toString(), next.toString(), clearOk)) { c.disconnect(); throw java.net.UnknownServiceException("Il server rimanda a un indirizzo in chiaro (http): rifiutato. " + NetPolicy.CLEAR_MSG) }
                     c.disconnect()
-                    target = next
-                    hops++
+                    way.target = next
+                    way.hops++
                     continue
                 }
             }
             return c
         }
     }
+
+    /** la risposta comincia come una pagina web? Ne legge l'inizio: dopo, quella risposta non si usa più */
+    private fun webPage(c: HttpURLConnection): Boolean = try {
+        val b = ByteArray(512); var n = 0
+        stream(c).use { i -> while (n < b.size) { val r = i.read(b, n, b.size - n); if (r <= 0) break; n += r } }
+        looksWeb(String(b, 0, n, Charsets.ISO_8859_1))
+    } catch (_: Exception) { false }
+    /** inizio di una pagina web (e non di una lista M3U, di un JSON o di una guida XML) */
+    fun looksWeb(t: String): Boolean = t.trimStart('\uFEFF', '\u00EF', '\u00BB', '\u00BF', ' ', '\n', '\r', '\t').take(200).lowercase().let { it.startsWith("<!doctype html") || it.startsWith("<html") || it.startsWith("<head") || (it.startsWith("<") && !it.startsWith("<?xml") && !it.startsWith("<tv") && it.contains("<html")) }
 
     fun stream(c: HttpURLConnection): InputStream {
         // il nome del server non si trova: può essere il DNS dell'operatore (vedi DnsAsk). Lo si annota e l'errore resta quello di prima

@@ -29,21 +29,21 @@ class Nero {
         const val ASK = 1
         const val GO = 2
 
-        const val ASK_MS = 3_000L
-        const val GO_MS = 5_000L
+        val ASK_MS: Long get() = Regole.l(Reg.NERO_ASK) // 3 s
+        val GO_MS: Long get() = Regole.l(Reg.NERO_GO) // 5 s
         /** il «paio di secondi» in più quando i dati arrivano */
-        const val MORE_MS = 2_000L
+        val MORE_MS: Long get() = Regole.l(Reg.NERO_MORE) // 2 s
         /** un «no» che può passare da solo si richiede dopo così tanto, una volta */
         const val AGAIN_MS = 3_000L
         /** l'audio va e l'immagine non c'è: secondi così prima di dire che è nero. Un canale appena partito può avere l'audio un attimo prima */
         const val DARK_SEC = 3
         /** un appunto dice che qui l'HLS è stato provato e non andava ([FermoMemo]): si cambia più tardi, e solo se il server dice «c'è». Non 10
          *  secondi: se il server l'HLS adesso lo dà, l'alternativa è vera */
-        const val DOUBT_MS = 7_000L
+        val DOUBT_MS: Long get() = Regole.l(Reg.NERO_DOUBT) // 7 s
         /** in questa stessa apertura dell'app, su questo canale, l'altro formato non era andato e quello di partenza sì, da solo e piano
          *  ([Ricordo.slow]): lì il cambio l'aveva fatto aspettare di più, e non si rifà prima di così. Se l'altro è stato provato e non andava ma del primo
          *  non si sa niente ([Ricordo.tried]) si aspettano solo [DOUBT_MS]: un guasto passa, e 10 secondi di nero non si fanno per un «forse» */
-        const val SLOW_MS = 10_000L
+        val SLOW_MS: Long get() = Regole.l(Reg.NERO_SLOW) // 10 s
         /** l'altro formato, quando si è imparato, ci aveva messo almeno così tanto a partire: è buono ma lento, e la prossima volta che si parte da lui ha
          *  [SLOW_MS]. Con i 5 secondi lo si lasciava un attimo prima che partisse, per tornare su quello che resta nero: la seconda apertura era più
          *  lenta della prima ([late]) */
@@ -77,12 +77,12 @@ class Nero {
          *  pagina d'errore o un server che manda due byte per tenere aperto non ci arrivano */
         const val FLOW_BYTES = 24_000L
         /** senza profilo il canale ha 12 secondi in tutto ([StartCap.CAP_MS]): con meno di così davanti un cambio non serve */
-        const val LAST_MS = StartCap.CAP_MS - 4_000L
+        val LAST_MS: Long get() = StartCap.CAP_MS - 4_000L
         /** senza profilo: secondi dell'altro formato, da quando si apre, prima di provare un'altra versione del canale */
         const val HOLD_MS = 4_000L
 
         /** i momenti in cui c'è qualcosa da decidere ([next]), in ordine */
-        private val STEPS = longArrayOf(ASK_MS, GO_MS, DOUBT_MS, SLOW_MS)
+        private val STEPS: LongArray get() = longArrayOf(ASK_MS, GO_MS, DOUBT_MS, SLOW_MS)
 
         /** la scorta in più chiesta da «Medio» e «Piano» prima di partire */
         fun extra(startMs: Int): Long = (startMs - 2_500).coerceAtLeast(0).toLong()
