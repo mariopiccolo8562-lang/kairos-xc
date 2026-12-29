@@ -107,7 +107,10 @@ def rifiuta(dove,c='Hls rifiuta',secondi=60): # il server rifiuta la linea con t
     while v is None and time.time()-t0<secondi: v=round(time.time()-t0,1) if any(frase in x.lower() for x in txt()) else None; time.sleep(1)
     q=chieste(l0,n,t0); print(f'   {dove} «{c}»: «{frase}» dopo {v} s; richieste: {corta(q)}'); ok(v is not None,f'{dove} {c}: esce il messaggio di sempre',v); ok(giri(q)==1,f'{dove} {c}: il TS si prova una volta',giri(q)); shot(dove.replace(' ','-')+'-Hls-rifiuta')
     if dove!='anteprima':
-        time.sleep(25); r=righe(l0,c); print('   righe',[(i.get('problem'),i.get('fmt'),i.get('action'),i.get('outcome'),i.get('err')) for i in r]); ok(len([i for i in r if i.get('outcome')=='non risolto'])==1,f'{dove} {c}: una riga «non risolto»',r)
+        # l'app manda le righe col battito, o entro un minuto: si aspetta quello (nel giro 52431265858 la riga è arrivata appena dopo i 25 secondi fissi di prima)
+        fino_a=time.time()+80; r=[]
+        while time.time()<fino_a and not [i for i in r if i.get('outcome')=='non risolto']: time.sleep(5); r=righe(l0,c)
+        time.sleep(10); r=righe(l0,c); print('   righe',[(i.get('problem'),i.get('fmt'),i.get('action'),i.get('outcome'),i.get('err')) for i in r]); ok(len([i for i in r if i.get('outcome')=='non risolto'])==1,f'{dove} {c}: una riga «non risolto»',r)
     lista()
 radice(); installa('nuova.apk',False); radice(); sh('logcat -c'); LIM=40
 # --- primo giro: anteprima, poi OK
