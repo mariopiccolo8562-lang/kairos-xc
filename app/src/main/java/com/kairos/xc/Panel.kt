@@ -244,6 +244,8 @@ object Panel {
     val ver: String get() = ("xc " + BuildConfig.VERSION_NAME).take(20)
 
     private fun auth(): JSONObject = JSONObject().put("code", Store.code).put("secret", Store.secret)
+    /** 4.1.29: di quale apertura dell'app è la richiesta, e quale numero ha ([Sessione]) */
+    private fun JSONObject.segno(s: Sessione.Segno = Sessione.ora.segna()): JSONObject = put("sid", s.sid).put("sq", s.sq)
 
     /** indirizzi di riserva del pannello, in ordine: quello compilato e quelli precedenti (KAIROS_SERVER_URL_OLD), mai quello in uso */
     internal fun fallbacks(current: String): List<String> =
@@ -286,7 +288,7 @@ object Panel {
 
     private fun registerOnce(secret: String): Pair<Int, JSONObject?> =
         // «ver» anche all'apertura (3.5.0): il pannello riconosce l'app anche dal campo, non solo dal nome (User-Agent)
-        post("/api/player/register", JSONObject().put("code", Store.code).put("secret", secret).put("model", model).put("ver", ver).put("ram", Line.ramMb())) // 3.5.5: memoria vera (profilo Piano solo fino a 1,3 GB)
+        post("/api/player/register", JSONObject().put("code", Store.code).put("secret", secret).put("model", model).put("ver", ver).put("ram", Line.ramMb()).segno()) // 3.5.5: memoria vera (profilo Piano solo fino a 1,3 GB)
 
     fun register(): State {
         var (code, j) = registerOnce(Store.secret)
@@ -355,10 +357,11 @@ object Panel {
     }
 
     /**
-     * Battito. [vis] = app in primo piano (menu o visione); false = «vado in sfondo», mandato una volta sola con state idle.
+     * Battito. [vis] = app in primo piano (menu o visione); false = «vado in sfondo», con state idle. 4.1.29: [seg] = di quale apertura
+     * dell'app è ([Sessione]); [ms] = quanto aspettare il pannello (0 = come sempre).
      * Risposta: codice HTTP (0 = pannello non raggiungibile) e corpo; 429 = troppo presto, nel corpo «wait» in secondi.
      */
-    fun heartbeat(w: Pulse.Watch?, kickAck: Long, vpnOn: Boolean, screen: String, stats: JSONObject?, vis: Boolean = true): Pair<Int, JSONObject?> {
+    fun heartbeat(w: Pulse.Watch?, kickAck: Long, vpnOn: Boolean, screen: String, stats: JSONObject?, vis: Boolean = true, seg: Sessione.Segno = Sessione.ora.segna(), ms: Int = 0): Pair<Int, JSONObject?> {
         val nt = Net.type() // una volta sola per battito (prima due chiamate al sistema)
         val b = auth()
             .put("state", w?.state ?: "idle").put("title", w?.title ?: "").put("ch", w?.ch ?: "").put("chId", w?.chId ?: "")
@@ -368,6 +371,7 @@ object Panel {
             .put("vpn", if (vpnOn) "on" else "off")
             .put("sdns", if (Remote.sdns) (if (vpnOn) "vpn" else DnsShield.state) else "") // DNS cifrato: on, asking, denied, error, other, off; vpn = già nel tunnel
             .put("vis", vis) // presenza: in primo piano o appena andata in sfondo (subito non in linea)
+            .segno(seg)
         // diagnostica in «Online ora»: codec, decodifica, blocchi, fotogrammi persi, qualità ridotta
         if (stats != null) b.put("stats", stats)
         // 4.1.12: a che punto è l'aggiornamento (UpdState: stato da un elenco chiuso, niente indirizzi)
@@ -377,7 +381,7 @@ object Panel {
         if (kickAck > 0) b.put("kickAck", kickAck)
         b.put("cfg", Remote.snapshot()).put("rcv", Store.rcv) // controllo remoto: impostazioni attuali e configurazione applicata
         return try {
-            val r = post("/api/player/heartbeat", b)
+            val r = if (ms > 0) post("/api/player/heartbeat", b, ms, ms) else post("/api/player/heartbeat", b)
             // dispositivo eliminato o non più riconosciuto dal pannello: si rilegge subito lo stato
             if (r.first == 401 || r.first == 403) hbDenied = true
             r
@@ -427,7 +431,7 @@ object Panel {
         if (acc.maxStreams <= 0) return null
         return try {
             // come KAIROS TV: risposta entro 2,5 s, altrimenti si guarda comunque
-            val (c, j) = post("/api/player/stream", auth().put("state", state).put("title", title), 2_500, 2_500)
+            val (c, j) = post("/api/player/stream", auth().put("state", state).put("title", title).segno(), 2_500, 2_500)
             when {
                 j == null -> null
                 j.has("ok") && !j.optBoolean("ok", true) -> j.optString("error").ifEmpty { "Limite di visioni contemporanee raggiunto" }

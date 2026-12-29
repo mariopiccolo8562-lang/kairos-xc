@@ -10,7 +10,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Collegamento continuo col pannello mentre l'app è aperta:
  * - battito ogni 60 s nei menu, ogni 20 s durante la visione (Utenti online, «Disconnetti»), sempre con «vis: true»
  * - app in sfondo (nessuna sua schermata visibile): il battito si ferma e parte un solo battito «vis: false» (state idle),
- *   così il pannello la mostra subito non in linea; al ritorno in primo piano un battito subito, senza aspettare il minuto
+ *   così il pannello la mostra subito non in linea; al ritorno in primo piano un battito subito, senza aspettare il minuto.
+ *   4.1.29: quel battito si ripete se il pannello non risponde ([Saluto]), e ogni richiesta dice di quale apertura è ([Sessione])
  * - se il pannello cambia qualcosa (DNS, permessi, VPN, limiti, messaggi) l'app si riallinea subito
  * - ogni 20 minuti si rilegge lo stato (scadenza, playlist)
  */
@@ -64,6 +65,7 @@ object Pulse {
         App.main.removeCallbacks(lateBeat)
         if (fg) {
             left = false
+            Sessione.ora.nuova() // 4.1.29: apertura nuova, nome nuovo: quello che arriva in ritardo da quella di prima non conta più
             fgSeq++
             fgDue = true
             App.main.postDelayed(tick, 1_000) // battito subito (entro 1-2 s), poi il giro solito ogni 20 s
@@ -80,7 +82,8 @@ object Pulse {
 
     /**
      * Chiusura chiesta dal pannello (comando «exit»): prima il battito «vado in sfondo», così il pannello la mostra subito
-     * non in linea, poi [then] appena è partito (al massimo dopo [maxMs]). Il battito resta uno solo.
+     * non in linea, poi [then] appena è partito (al massimo dopo [maxMs]). 4.1.29: se la risposta non arriva si riprova subito, senza
+     * pause e sempre dentro [maxMs]: la chiusura non aspetta più di prima.
      */
     fun leave(maxMs: Long, then: () -> Unit) {
         val once = AtomicBoolean(false)
@@ -93,7 +96,7 @@ object Pulse {
             App.main.removeCallbacks(lateBeat)
             watching = null
             fgDue = false
-            gone()
+            gone(quit = true)
         }
         // i battiti partono in fila: quando tocca a questo, il «vado in sfondo» (anche uno già in coda) è partito
         hbPool.execute { App.main.post(go) }
@@ -128,10 +131,13 @@ object Pulse {
         val ack = kickAck
         val vpnOn = KxVpn.state == "on"
         val gen = fgSeq
+        val sid = Sessione.ora.sid()
         // thread proprio: il battito non resta in coda dietro alle letture dell'archivio né alla guida TV
         hbPool.execute {
+            // 4.1.29: il cliente è uscito mentre questo battito aspettava in fila: non parte più, così il «vado via» parte subito
+            if (!on || gen != fgSeq) { busy.set(false); return@execute }
             var r: Pair<Int, JSONObject?> = 0 to null
-            try { r = Panel.heartbeat(w, ack, vpnOn, screen, st2, vis = true) } catch (t: Throwable) { Log.w("KairosXC", "hb", t) } finally { busy.set(false) }
+            try { r = Panel.heartbeat(w, ack, vpnOn, screen, st2, vis = true, seg = Sessione.ora.segna(sid)) } catch (t: Throwable) { Log.w("KairosXC", "hb", t) } finally { busy.set(false) }
             // 6 dicembre 2026: gli eventi del lettore partono a ogni battito (prima solo alla chiusura del lettore, massimo 20)
             try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
             // le prove di nascosto girano su un thread loro (kx-net), una alla volta: il battito non aspetta mai un DNS lento
@@ -177,18 +183,33 @@ object Pulse {
     }
 
     /**
-     * L'app è andata in sfondo: un solo battito «vis: false» con state idle (stessi campi di sempre), sul thread dei battiti
-     * e senza aspettare la risposta. Non conta per il limite di frequenza, quindi non tocca l'istante dell'ultimo battito.
+     * L'app è andata in sfondo: battito «vis: false» con state idle (stessi campi di sempre), sul thread dei battiti e senza che nessuno
+     * aspetti la risposta. Non conta per il limite di frequenza, quindi non tocca l'istante dell'ultimo battito.
+     * 4.1.29: se la risposta non arriva si ripete ([Saluto]). [quit] = l'app si sta chiudendo: i tentativi vanno uno dietro l'altro.
      */
-    private fun gone() {
+    private fun gone(quit: Boolean = false) {
         val st = Panel.state ?: return
         if (!st.active) return
-        val ack = kickAck
-        val vpnOn = KxVpn.state == "on"
+        bye(Sessione.ora.sid(), fgSeq, kickAck, KxVpn.state == "on", 0, quit)
+    }
+
+    /** un tentativo del «vado via» (con [quit] tutti); [sid] e [gen] = l'apertura che si sta chiudendo, [tried] = volte già provate */
+    private fun bye(sid: String, gen: Int, ack: Long, vpnOn: Boolean, tried: Int, quit: Boolean) {
         hbPool.execute {
-            try { Panel.heartbeat(null, ack, vpnOn, "", null, vis = false) } catch (t: Throwable) { Log.w("KairosXC", "hb", t) }
+            var n = tried
+            var code: Int
+            do {
+                // il cliente è già tornato: non è più uscito, e il battito del ritorno dice tutto
+                if (gen != fgSeq) return@execute
+                code = try {
+                    Panel.heartbeat(null, ack, vpnOn, "", null, vis = false, seg = Sessione.ora.segna(sid), ms = if (quit) Saluto.QUIT_NET_MS else Saluto.NET_MS).first
+                } catch (t: Throwable) { Log.w("KairosXC", "hb", t); 0 }
+                n++
+            } while (quit && Saluto.again(code, n))
             // app in sfondo: gli eventi rimasti in coda partono adesso
-            try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
+            if (tried == 0) try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
+            // senza niente che tenga sveglia la TV: se dorme, il tentativo parte quando si sveglia
+            if (!quit && Saluto.again(code, n)) { val next = n; App.main.postDelayed({ if (gen == fgSeq) bye(sid, gen, ack, vpnOn, next, false) }, Saluto.waitMs(next)) }
         }
     }
 
