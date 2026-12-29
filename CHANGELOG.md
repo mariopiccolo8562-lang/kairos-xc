@@ -46,8 +46,11 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
    l'HDMI non si guarda più. Riga quando si ferma: «TV spenta: visione fermata, linea libera» (`TvSpenta.kt`, `TvGuardia.kt`; prove:
    `TvSpentaTest`).
 
-Corretto insieme: quando il nome del server non si trova, la riga che arriva al pannello non lo porta più scritto (`PlayerActivity.kt`; prova:
-`FixLadderTest`).
+Corretti insieme:
+- quando il nome del server non si trova, la riga che arriva al pannello non lo porta più scritto (`PlayerActivity.kt`; prova: `FixLadderTest`);
+- **VLC, i secondi per partire non contano più le attese che non sono del canale.** Con la VPN obbligatoria giù, dopo 12 secondi usciva
+  «Canale non disponibile», la riprova si fermava e al pannello arrivava un errore del canale. Lo stesso valeva per l'attesa del «posso
+  guardare?». E il canale che aspetta la VPN parte appena torna, senza un altro giro (`VlcActivity.kt`; prova: `AperturaTest`).
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 

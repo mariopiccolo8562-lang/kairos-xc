@@ -46,4 +46,18 @@ class AperturaTest {
         assertTrue("il controllo è nella stessa coda di «play»", chk > run && run > 0)
         assertTrue("un solo punto apre il canale", s.indexOf("mp.play()", play + 1) < 0)
     }
+
+    /** l'attesa della VPN e quella del permesso del pannello non sono colpa del canale: i secondi per partire non le contano, e il controllo
+     *  della VPN non annulla l'apertura che la sta aspettando */
+    @Test fun leAtteseNonSonoColpaDelCanale() {
+        val s = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
+        val vpn = s.substringAfter("private fun checkVpn() {").substringBefore("\n    }")
+        assertTrue(vpn.contains("halt(tieni = vpnWaiting()); vPickAt = 0L"))
+        val play = s.substringAfter("private fun play(value: String, position: Long) {").substringBefore("\n    }")
+        assertTrue("VPN giù", play.contains("halt(); vPickAt = 0L; showInfo(VpnGate.BLOCKED_MSG")); assertTrue("VPN lenta", play.contains("vPickAt += waited"))
+        assertTrue("tornata la VPN si conta da qui", s.contains("if (live && !vShown && !vCapDone && vPickAt == 0L) vPickAt = openingAt"))
+        val ask = s.substringAfter("private fun askThen(").substringBefore("\n    }")
+        assertTrue("dal sì del pannello", ask.indexOf("vPickAt = mono()") in 1 until ask.indexOf("go(); yes()"))
+        assertTrue(s.contains("vPickAt > 0L && !vpnWaiting() && now - vPickAt > StartCap.CAP_MS"))
+    }
 }

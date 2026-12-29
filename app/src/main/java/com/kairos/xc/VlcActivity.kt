@@ -147,7 +147,12 @@ class VlcActivity : BaseActivity(), Stoppable {
         }
         if (first || Limite.wary()) chan {
             val text = Limite.first(key, what, shown)
-            ui { if (!apertura.vale(t) || !mine()) return@ui; if (text != null) no(text) else { go(); yes() } }
+            ui {
+                if (!apertura.vale(t) || !mine()) return@ui
+                if (text != null) { no(text); return@ui }
+                if (vPickAt > 0L) vPickAt = mono() // i secondi per partire si contano dal sì: l'attesa del pannello non è colpa del canale
+                go(); yes()
+            }
         } else { go(); Limite.ask(key, what, shown, allowed = { yes() }) { no(it) } }
     }
 
@@ -157,9 +162,9 @@ class VlcActivity : BaseActivity(), Stoppable {
         else announce(Pulse.Watch(kind, title, "", vodId, "", intent.getStringExtra("recent")?.let { try { JSONObject(it).optString("pl") } catch (_: Exception) { "" } }.orEmpty()))
     }
 
-    /** fermo davvero (collegamento col fornitore chiuso), poi [standDown] */
-    private fun halt() {
-        apertura.apre() // un'apertura ancora in viaggio non vale più
+    /** fermo davvero (collegamento col fornitore chiuso), poi [standDown]. [tieni] = l'apertura che aspetta la VPN resta buona ([checkVpn]) */
+    private fun halt(tieni: Boolean = false) {
+        if (!tieni) apertura.apre() // un'apertura ancora in viaggio non vale più
         App.main.removeCallbacks(retryR)
         openingAt = 0L; bufferingSince = 0L
         io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
@@ -467,7 +472,7 @@ class VlcActivity : BaseActivity(), Stoppable {
            aprire e poi riprovava 3 volte (oltre un minuto di schermo fermo). Ora come il lettore normale: senza un'immagine vera entro
            8 secondi dalla scelta del canale, «Canale non disponibile in questo momento. Prova un altro canale». Una radio (in onda e
            senza video) va bene così */
-        if (live && !vShown && !vCapDone && vPickAt > 0L && now - vPickAt > StartCap.CAP_MS) {
+        if (live && !vShown && !vCapDone && vPickAt > 0L && !vpnWaiting() && now - vPickAt > StartCap.CAP_MS) {
             val radio = try { mp.isPlaying && mp.videoTracksCount == 0 } catch (_: Throwable) { false }
             if (radio) vShown = true else { vCapDone = true; vCapStop(); return }
         }
@@ -615,18 +620,27 @@ class VlcActivity : BaseActivity(), Stoppable {
         // VPN «sempre attiva» a prova di caduta (3.5.0), come PlayerActivity.tune()/startVod(): senza VPN niente flusso NEMMENO da VLC
         // (che fa la rete da sé), messaggio e nuovo tentativo tra 5 s; la VPN intanto si riaccende da sola (Vpns.restart). L'attesa
         // (fino a 8 s) sta su un thread di lavoro, poi si torna qui sul principale
+        val w0 = mono()
+        vpnWait = t
         bg {
-            if (!Vpns.awaitForced()) { ui { if (!isFinishing && !released && apertura.vale(t) && url == value) { halt(); showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.postDelayed(retryR, 5_000) } }; return@bg }
-            ui { if (!isFinishing && !released && apertura.vale(t) && url == value) open(Http.lineUrl(value), position, t) }
+            // 4.1.29: senza VPN i secondi per partire ([vCapStop]) non si contano: a 12 secondi usciva «Canale non disponibile», la riprova si
+            // fermava e al pannello arrivava un errore del canale. Si ricomincia a contare quando si apre davvero ([open])
+            if (!Vpns.awaitForced()) { ui { if (vpnWait == t) vpnWait = 0; if (!isFinishing && !released && apertura.vale(t) && url == value) { halt(); vPickAt = 0L; showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.postDelayed(retryR, 5_000) } }; return@bg }
+            val waited = mono() - w0
+            ui { if (vpnWait == t) vpnWait = 0; if (!isFinishing && !released && apertura.vale(t) && url == value) { if (vPickAt > 0L) vPickAt += waited; open(Http.lineUrl(value), position, t) } }
         }
     }
 
     /** la VPN «sempre attiva» rigida è caduta durante la visione: il flusso non deve continuare fuori dal tunnel (fail-closed, 3.5.0) */
     private var vpnHalted = false
+    /** l'apertura che sta aspettando la VPN ([play]); 0 = nessuna */
+    private var vpnWait = 0
+    private fun vpnWaiting() = vpnWait != 0 && apertura.vale(vpnWait)
     private fun checkVpn() {
         if (vpnHalted || posto.aspetta || url.isEmpty() || KxVpn.state == "on" || !Vpns.strict()) return
         vpnHalted = true
-        halt()
+        // se un'apertura sta già aspettando la VPN parte lei appena torna: annullarla costava fino a 5 secondi di schermo nero in più
+        halt(tieni = vpnWaiting()); vPickAt = 0L
         showInfo(VpnGate.BLOCKED_MSG, 6_000)
         App.main.postDelayed(retryR, 5_000)
     }
@@ -639,6 +653,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         vpnHalted = false
         App.main.removeCallbacks(retryR)
         openingAt = mono()
+        if (live && !vShown && !vCapDone && vPickAt == 0L) vPickAt = openingAt // tornati dalla VPN caduta
         bufferingSince = 0L
         playedOnce = false
         ended = false; vodLen = 0L
