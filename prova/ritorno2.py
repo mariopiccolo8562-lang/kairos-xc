@@ -3,6 +3,8 @@
 # deve spostare il canale sull'HLS per sempre.
 # Dalla 4.1.27 senza memoria (il titolare: «Togli la memoria») l'HLS non si ricorda più da un'apertura all'altra: ogni apertura riparte dal
 # TS. Per questo qui l'HLS si rompe MENTRE lo si guarda, dopo che l'app ci è passata da sola: è l'unico momento in cui un ritorno c'è ancora.
+# Dal 29 dicembre 2026 («cinque secondi di nero», giudizi5.py) un canale che all'apertura resta NERO passa all'HLS dopo 5 secondi, e tornandoci si riparte
+# da lì finché l'app resta aperta: vale per «Stallo inizio», che è nero per 27 secondi. Per sempre non è: chiusa e riaperta l'app si riparte dal TS.
 # Il TS fermo è quello con il peso di una TV vera («rottotv»): l'app ci arriva con la domanda e il cambio dopo 4 secondi.
 exec(open('prova/comuni27.py').read())
 # (nome, canale, come si rompe l'HLS, entro quanti secondi, per quanto si deve muovere senza fermarsi: l'HLS «corto» e «lungo» da solo dà
@@ -70,7 +72,12 @@ def giro(nome,rc):
     for c,n in (('Stallo inizio',65),('Stallo dopo',66)):
         a,t0=apri(c); time.sleep(10 if n==65 else 25); t,m,_=torna(t0,90,20); o=sec(a,n,t0); print(f'   {nome} {c}: con l\'intoppo va dopo {t} s; {o}; messaggi {m}'); ok(t<999,f'{nome} {c}: passato l\'intoppo il canale si vede',(t,o)); lista()
         for v in (2,3):
-            a,t0=apri(c); t,m,_=torna(t0,40,12); o=sec(a,n,t0); print(f'   {nome} {c} apertura {v}: {t} s; {o}'); ok(t<=20,f'{nome} {c} apertura {v}: si vede',(t,o)); ok(not any('m3u8' in q for q in o),f'{nome} {c} apertura {v}: resta sul TS, non è finito sull\'HLS per sempre',(o,memoria())); lista()
+            a,t0=apri(c); t,m,_=torna(t0,40,12); o=sec(a,n,t0); print(f'   {nome} {c} apertura {v}: {t} s; {o}'); ok(t<=20,f'{nome} {c} apertura {v}: si vede',(t,o))
+            if n==65: ok(t<=6 and o and all('m3u8' in q for q in o),f'{nome} {c} apertura {v}: si riparte dal formato che andava, entro 6 s',(t,o))
+            else: ok(not any('m3u8' in q for q in o),f'{nome} {c} apertura {v}: resta sul TS, non è finito sull\'HLS per sempre',(o,memoria()))
+            lista()
+        if n==65: # chiusa e riaperta l'app, dal TS
+            start(RC); a,t0=apri(c); t,m,_=torna(t0,40,12); o=sec(a,n,t0); print(f'   {nome} {c} app riaperta: {t} s; {o}'); ok(t<=20 and [q.split()[0] for q in o]==[f'{n}.ts'],f'{nome} {c} con l\'app riaperta: di nuovo dal TS, non è finito sull\'HLS per sempre',(t,o,memoria())); lista()
     time.sleep(20); print('   righe al pannello',[(q.get('title') or q.get('ch'),q.get('action'),q.get('outcome')) for q in righe(None)][-40:])
     ok(not crash(),f'{nome}: nessuna chiusura improvvisa',sh('logcat -d -b crash')[:2500])
 Q=os.environ.get('PROFILO','')

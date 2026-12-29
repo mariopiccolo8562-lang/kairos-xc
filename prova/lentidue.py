@@ -3,8 +3,10 @@
 #    pezzo arrivano subito) ma il resto arriva solo 6 secondi dopo. Qui il cambio a 4 secondi non fa guadagnare niente: è il prezzo scritto
 #    nelle novità (13-16 secondi al posto di 9). Si pretende che il canale si veda sempre, mai oltre la 4.1.24 più [PREZZO] secondi, senza
 #    messaggi, e che un'apertura dopo non sia peggio della prima.
-#  - «Due nero»: il TS tace 6 secondi (schermo nero, nessuna immagine) e poi parte; l'HLS è lento uguale. Con lo schermo nero non si chiede
-#    e non si cambia niente: tempi della 4.1.24, un solo collegamento, nessuna richiesta HLS.
+#  - «Due nero»: il TS tace 6 secondi (schermo nero, nessuna immagine) e poi parte; l'HLS è lento uguale. Fino al 29 dicembre 2026 con lo schermo nero
+#    non si chiedeva e non si cambiava niente. Con i «cinque secondi di nero» (giudizi5.py) a 3 secondi si chiede e a 5 si cambia: qui non fa
+#    guadagnare niente, ed è il prezzo della regola (al massimo la 4.1.24 più [PREZZO] secondi). Il TS non si riapre, nessun messaggio; e dalla
+#    seconda apertura si parte dal formato che è andato, entro la 4.1.24 più 3 secondi.
 # Se nei secondi fermi il decoder butta fotogrammi in due secondi diversi l'app non chiede l'HLS (vedi corte.py; fino a 8dbd58b ne bastava
 # uno): allora il TS parte da solo, come nella 4.1.24.
 # Con la scorta «mt» del banco (8 secondi prima di partire) un HLS che si muove entro 12,5 secondi dal cambio non lascia l'appunto «è partito
@@ -59,16 +61,22 @@ while fatte<3:
         chiesto.append(t)
     fatte+=1; prima=a
 print(f'   {c}: aperture con il cambio all\'HLS {chiesto}')
-# 2b. schermo nero per 6 secondi, poi parte da solo; HLS lento uguale
-c,num=B; lim=metro[num]+3; rifatta=False; v=0; fatte=0
+# 2b. schermo nero per 6 secondi, poi partirebbe da solo; HLS lento uguale
+c,num=B; imparato=False; rifatta=False; v=0; fatte=0
 while fatte<3:
     v+=1; r=misura(apri,c,num,60,12); t=r['t']; a=appunti().get(str(num))
     print(f'   {c} apertura {v}: si muove dopo {t} s (4.1.24: {metro[num]}); poi si muove {r["s"]} volte su {r["k"]}; TS {r["ts"]}; liste HLS {r["li"]}; appunto «{a or ""}»; messaggi {r["m"]}; una foto ogni {r["pa"]} s')
     if t==999: shot(f'{num}-nero-{v}')
-    ok(not r['li'] and not r['pz'],f'{c} apertura {v}: con lo schermo nero l\'HLS non si chiede',r); ok(len(r['ts'])==1,f'{c} apertura {v}: un solo collegamento, il TS non si riapre',r['ts'])
-    ok(t==999 or r['s']>=min(r['k']-1,r['k']*0.75),f'{c} apertura {v}: poi continua a muoversi',(r['s'],r['k'])); ok(not r['m'],f'{c} apertura {v}: nessun messaggio di errore',r['m']); ok(not a,f'{c} apertura {v}: nessun appunto su un canale mai interrogato',a)
+    lim=metro[num]+(3 if imparato else PREZZO)
+    if imparato: ok(r['li'] and not r['ts'],f'{c} apertura {v}: si riparte dall\'HLS, che l\'altra volta è andato, e il TS non si chiede',r)
+    else:
+        ok(len(r['ts'])==1 and r['li'] and r['ts'][0]<=r['li'][0],f'{c} apertura {v}: si parte dal TS, e non si riapre',r)
+        dom=round(r['li'][0]-r['ts'][0],1) if r['li'] and r['ts'] else None; ok(dom is not None and 2.5<=dom<=4.4,f'{c} apertura {v}: con lo schermo nero si chiede l\'HLS verso i 3 s',(dom,r))
+        dop=[x for x in r['li'] if r['ts'] and x-r['ts'][0]>4.5]; ok(dop and dop[0]-r['ts'][0]<=8,f'{c} apertura {v}: e si cambia dopo 5 s',(r['ts'],r['li']))
+    ok(t==999 or r['s']>=min(r['k']-1,r['k']*0.75),f'{c} apertura {v}: poi continua a muoversi',(r['s'],r['k'])); ok(not r['m'],f'{c} apertura {v}: nessun messaggio di errore',r['m']); nota(not a,f'{c} apertura {v}: nessun appunto',a)
+    imp=imparato; imparato=imparato or (t<999 and bool(r['li'])) # si è guardato più di dieci secondi con l'HLS
     if rifare(rifatta,t<999 and t>lim+max(0,r['pa']-1),f'{c} apertura {v}: {t} s (4.1.24: {metro[num]})',r): rifatta=True; continue
-    ok(t<=lim+max(0,r['pa']-1),f'{c} apertura {v}: si vede con i tempi della 4.1.24 (al massimo {lim:.1f} s)',r); fatte+=1
+    ok(t<=lim+max(0,r['pa']-1),f'{c} apertura {v}: si vede entro {lim:.1f} s (4.1.24: {metro[num]}{"" if imp else f", più {PREZZO} di prezzo"})',r); fatte+=1
 print('   appunti alla fine',appunti()); ok(not ricordi(),'sul disco nessun ricordo di che cosa è servito',ricordi())
 time.sleep(20); print('   righe al pannello',[(q.get('title') or q.get('ch'),q.get('action'),q.get('outcome')) for q in righe(None)][:40])
 fine('lentidue')

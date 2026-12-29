@@ -14,7 +14,8 @@ const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'u
 // da sole: BATT (battito; con vis:false è il saluto dell'uscita), CHIEDE («posso guardare?») e LEGGE (lettura dello stato), con «sid» e «sq»
 // dell'app. Mai il codice della TV né il segreto. Con pannello.json la prova decide che cosa risponde: { "no": "scritta" } = il posto è occupato
 // (stessa risposta del pannello vero: 200, ok:false, error), { "errore": 503 } = il pannello non ce la fa. Senza il file dice sempre sì
-const G29 = /^(uscita|posto|piena|vlcrete|interviene|tvspenta)$/.test(process.env.CASI || '');
+const N5 = /^nero5/.test(process.env.CASI || ''); // giro del 29 dicembre sera, «cinque secondi di nero»: stessi registri della 4.1.29, canali suoi
+const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta)$/.test(process.env.CASI || '');
 const pann = () => { try { return JSON.parse(readFileSync('pannello.json', 'utf8')); } catch { return {}; } };
 const conta29 = (p, B, o) => { const che = p.endsWith('/heartbeat') ? 'BATT' : p.endsWith('/stream') ? 'CHIEDE' : p.endsWith('/register') ? 'LEGGE' : ''; if (!G29 || !che) return;
   console.log(che, (Date.now() / 1000).toFixed(3), JSON.stringify({ sid: B.sid ?? '', sq: B.sq ?? 0, vis: B.vis ?? null, state: B.state ?? '', screen: B.screen ?? '', ch: B.ch || B.title || '', stuck: B.stats?.stuck ?? 0, rcv: B.rcv ?? '', ...o })); };
@@ -100,6 +101,8 @@ G27.segnale5 = [[50, 'Canale Vivo', '1'], [301, 'Cinque rifiuta', '1'], [302, 'C
 G27.hlsno = [[50, 'Canale Vivo', '1'], [401, 'Hls manca', '1'], [402, 'Hls vieta', '1'], [403, 'Hls muto', '1'], [404, 'Hls buono', '1'], [405, 'Hls occupato', '1'], [406, 'Hls svelto', '1'], [407, 'Hls spento', '1'], [408, 'Hls rifiuta', '1'], [409, 'Hls pieno', '1'], [410, 'Hls assente', '1']];
 // giro del 29 dicembre, XC 4.1.29: uscita, posto occupato, linea piena, VLC, impostazioni durante la visione, TV spenta (stessi canali per tutti)
 if (G29) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], [501, 'Canale Secondo', '1'], [502, 'Canale Tardi', '1'], [503, 'Canale Pieno', '1']];
+// giro del 29 dicembre sera, «cinque secondi di nero» (nero5, nero5ante, nero5due, nero5scorta): che cosa fa ogni canale è scritto in comuni5.py
+if (N5) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], ...['uno', 'due', 'tre', 'quattro', 'coda', 'grosso', 'goccia', 'lungo', 'tardi', 'solo', 'doppio', 'ritorna', 'cambia', 'esce', 'allarga', 'spento', 'assente', 'scorta', 'riserva'].map((n, i) => [601 + i, 'Nero ' + n, '1'])];
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];

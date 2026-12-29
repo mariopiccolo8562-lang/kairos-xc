@@ -1,0 +1,61 @@
+# CINQUE SECONDI DI NERO, a schermo intero (29 dicembre 2026; il titolare: «se il cliente apre un canale non aspetta 10 secondi, cambia prima il
+# canale… meglio 4/5 secondi e poi se il canale va bene tiene il nuovo ts o hls»). La regola è scritta in cima a giudizi5.py, i canali in
+# comuni5.py. I numeri fra parentesi sono i secondi attesi dal conto fatto al computer con il codice della regola, e prima della regola:
+#  scena 1  TS che accetta e non manda niente, HLS buono: immagine entro 9 s (7,5; prima 27-29)
+#  scena 2  HLS scelto dal pannello che non risponde, TS buono: entro 9 s (7,5; prima 17-19)
+#  scena 3  HLS scelto che dà 404, TS buono: subito, entro 5 s (2,8)
+#  scena 4  TS nero su una linea da un collegamento solo, HLS buono: entro 11 s (7,5-8,8), mai due insieme, mai «Collegamento rifiutato»
+#  scena 4 bis  lo stesso, e il server conta il collegamento chiuso per altri 3 secondi (10,1-11,1): si misura, non fa fallire
+#  scena 5  TS lento con i dati che arrivano, immagine a 6-7 s: un collegamento solo, NON si ricomincia da capo. È l'errore della 3.5.0
+#  scena 5 bis  lo stesso con la prima immagine già a schermo e ferma
+#  scena 5 ter  dati che arrivano ma immagine a 14 s: si aspettano due secondi in più e poi si cambia, entro 11,5 s (9,5)
+#  scena 6  TS che tace e parte da solo a 8 s, HLS buono: si cambia lo stesso e non si torna indietro quando il TS si sveglia (7,5)
+#  scena 6 bis  lo stesso con l'HLS che non c'è: il TS non si tocca (8-9)
+#  scena 6 ter  lo stesso con l'HLS che non risponde: è il prezzo della regola (circa 22 s, prima 8-9), entro 30 s e poi si resta lì
+#  scena 8  ritorno sul canale dopo averne visto un altro: subito dal formato buono, entro 5 s (1,7). Se quello poi non va si dimentica. Chiusa
+#           e riaperta l'app si riparte da quello normale, e sul disco non c'è niente
+#  scena 10 è questa stessa prova con PROFILO=mxp («Come MaxPlayer») e PROFILO=no (lettore normale senza profilo)
+#  scena 12 Home a 4 secondi di nero: da lì non parte più niente
+# Controprove: l'app di prima della regola (p10) deve fallire la scena 1; un'app che non guarda i dati (cieca) deve fallire la scena 5.
+exec(open('prova/comuni5.py').read())
+prepara(); h={'o.liveFmt':'hls'}
+# --- «Formato TS»
+avvia5(prof5(preview='off')); g0=len(log())
+fai('canale buono, TS','Canale Vivo',lambda D,k:subito(D,k,'ts',8))
+fai('scena 1, TS nero e HLS buono','Nero uno',lambda D,k:cambia(D,k,'ts','hls',9))
+fai('scena 4, TS nero su linea da un collegamento, HLS buono','Nero quattro',lambda D,k:cambia(D,k,'ts','hls',11))
+fai('scena 4 bis, il server conta il TS chiuso per altri 3 s','Nero coda',lambda D,k:cambia(D,k,'ts','hls',13,apre=9),severo=False)
+# senza profilo c'è una regola più vecchia (StartCap, dalla 4.0.8): a 6 secondi senza immagine si prova l'altro formato senza guardare i dati. Lì la
+# scena 5 si misura e basta: si vede se la regola nuova l'ha cambiata, ma il titolare per quel lettore non l'ha chiesto
+PR=Q!='no'
+fai('scena 5, TS lento con i dati che arrivano','Nero grosso',lambda D,k:resta(D,k,8.5,5.5),severo=PR)
+fai('scena 5 bis, TS lento con la prima immagine ferma','Nero goccia',lambda D,k:resta(D,k,8.5,5 if PR else 3),severo=PR)
+fai('scena 5 ter, dati che arrivano e immagine a 14 s','Nero lungo',lambda D,k:cambia(D,k,'ts','hls',11.5,lascia=(6.5 if PR else 5.4,8.8),apre=10.2))
+fai('scena 6, TS che parte da solo a 8 s, HLS buono','Nero tardi',lambda D,k:cambia(D,k,'ts','hls',9))
+fai('scena 6 bis, TS che parte da solo a 8 s, HLS che manca','Nero solo',lambda D,k:resta(D,k,11,7.5,domanda=True))
+if PR: fai('scena 6 ter, TS che parte da solo a 8 s, HLS muto','Nero doppio',lambda D,k:torna(D,k,30),limite=60) # senza profilo a 12 secondi esce la scritta, come sempre: non c'è niente da misurare
+# scena 8: si guarda più di dieci secondi (da lì l'app sa che quel formato va), poi un altro canale, poi si torna
+fai('scena 8, prima volta','Nero ritorna',lambda D,k:cambia(D,k,'ts','hls',9),tieni=15)
+fai('scena 8, un altro canale in mezzo','Canale Vivo',lambda D,k:subito(D,k,'ts',8))
+fai('scena 8, ritorno sul canale','Nero ritorna',lambda D,k:subito(D,k,'hls',5),tieni=12)
+R5[612]={'ts':'vivo','hls':'404'}; regole(R5,'nero5 dopo')
+fai('scena 8, il formato buono non c\'è più','Nero ritorna',lambda D,k:cambia(D,k,'hls','ts',5,lascia=None,apre=3.0),tieni=12)
+fai('scena 8, e si dimentica','Nero ritorna',lambda D,k:subito(D,k,'ts',5))
+R5[612]={'ts':'muto','hls':'ok'}; regole(R5,'nero5 riaperta')
+fai('scena 8, si impara di nuovo','Nero ritorna',lambda D,k:cambia(D,k,'ts','hls',9),tieni=15)
+ok(not ricordi(),'scena 8: sul disco nessun ricordo del formato buono',ricordi()); righe5(g0,['Nero uno','Nero quattro','Nero tardi'])
+avvia5(RC5[0]) # chiusa del tutto e riaperta
+fai('scena 8, app chiusa e riaperta','Nero ritorna',lambda D,k:cambia(D,k,'ts','hls',9))
+esce5('scena 12, Home a 4 s di nero','Nero esce')
+# --- «Formato HLS» scelto dal pannello
+avvia5(prof5(preview='off',**h)); g1=len(log())
+fai('canale buono, HLS','Canale Vivo',lambda D,k:subito(D,k,'hls',8))
+fai('scena 2, HLS che non risponde e TS buono','Nero due',lambda D,k:cambia(D,k,'hls','ts',9))
+fai('scena 3, HLS 404 e TS buono','Nero tre',lambda D,k:cambia(D,k,'hls','ts',5,lascia=None,apre=3.0))
+fai('scena 8 dall\'HLS, prima volta','Nero cambia',lambda D,k:cambia(D,k,'hls','ts',9),tieni=15)
+fai('scena 8 dall\'HLS, un altro canale in mezzo','Canale Vivo',lambda D,k:subito(D,k,'hls',8))
+fai('scena 8 dall\'HLS, ritorno sul canale','Nero cambia',lambda D,k:subito(D,k,'ts',5))
+ok(not ricordi(),'scena 8 dall\'HLS: sul disco nessun ricordo del formato buono',ricordi()); righe5(g1,['Nero due','Nero tre'])
+avvia5(RC5[0])
+fai('scena 8 dall\'HLS, app chiusa e riaperta','Nero cambia',lambda D,k:cambia(D,k,'hls','ts',9))
+chiudi29('nero5')

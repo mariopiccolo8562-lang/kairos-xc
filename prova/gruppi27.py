@@ -5,6 +5,18 @@
 import json,os,sys
 def nome(g): return '-'.join(str(g[k]) for k in ('p','api','profilo','app') if g.get(k))
 NUOVI=[
+ # giro del 29 dicembre sera, «cinque secondi di nero» (codice di claude/xc-5-secondi; la regola è in cima a giudizi5.py, che cosa fa ogni scena in
+ # cima al suo file): a schermo intero, nell'anteprima, con i due formati morti, con la scorta lunga di MirkoTeam Medio (mtm) e Piano (mtp). «con»
+ # = un'app in più accanto alla nuova: nero5due le prova tutte e due sulla stessa TV simulata e confronta i numeri
+ dict(p='nero5',api=30,profilo='mt'),dict(p='nero5',api=30,profilo='mxp'),dict(p='nero5',api=30,profilo='no'),
+ dict(p='nero5ante',api=30,profilo='mt'),dict(p='nero5ante',api=30,profilo='mxp'),dict(p='nero5ante',api=30,profilo='no'),
+ dict(p='nero5due',api=30,profilo='mt',con='p10'),dict(p='nero5due',api=30,profilo='mxp',con='p10'),dict(p='nero5due',api=30,profilo='no',con='p10'),
+ dict(p='nero5scorta',api=30,profilo='mtm'),dict(p='nero5scorta',api=30,profilo='mtp'),
+ # controprove: l'app di prima della regola aspetta 25 secondi; quella «cieca» interrompe un canale che sta per partire, come la 3.5.0
+ dict(p='nero5',api=30,profilo='mt',app='p10',contro='scena 1, TS nero e HLS buono: immagine entro'),
+ dict(p='nero5ante',api=30,profilo='mt',app='p10',contro='scena 9, anteprima allargata a 2 s, TS nero e HLS buono: '),
+ dict(p='nero5',api=30,profilo='mt',app='cieca',contro='scena 5, TS lento con i dati che arrivano: un solo collegamento'),
+ dict(p='nero5scorta',api=30,profilo='mtp',app='cieca',contro='scena 11, e la prima immagine a 8 s: un solo collegamento'),
  # giro del 29 dicembre, XC 4.1.29 (che cosa controlla ognuno è scritto in cima al suo file): l'uscita (anche con VLC e sugli Android delle
  # chiavette più vecchie), una sola connessione, il fornitore che dice «linea già in uso», VLC, le impostazioni durante la visione, la TV
  # spenta. Controprove con la 4.1.24, dove quei difetti c'erano tutti
@@ -70,4 +82,4 @@ if __name__=='__main__':
     print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
     print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
     print('prove='+('1' if prove else ''))
-    print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, prima, p8d, p09, pa5, p5f, p9d)
+    print('app='+' '.join(sorted({g[k] for g in nu for k in ('app','con') if g.get(k)}))) # le app in più che servono a questo giro (v24, prima, p8d, p09, pa5, p5f, p9d, p10, cieca)

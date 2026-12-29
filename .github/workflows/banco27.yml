@@ -1,6 +1,10 @@
-name: Banco 4.1.29 (TV simulata)
+name: Banco cinque secondi (TV simulata)
 
-# SOLO BANCO: gira sul ramo banco-xc-occ, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
+# SOLO BANCO: gira sul ramo banco-xc-5s, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
+# Questo ramo prova i «cinque secondi di nero» (scene nero5, nero5ante, nero5due, nero5scorta): PRIMA di spingerlo ci va unito il ramo con il codice
+# (claude/xc-5-secondi), se no la compilazione di «nuova» si ferma e lo dice. Due app in più: «p10», il codice di 1cf5e0e, cioè la 4.1.29 di prima di
+# quella regola (il metro della scena 7 e due controprove), e «cieca», questo stesso ramo con spento il controllo «i dati stanno arrivando»
+# (due controprove: è l'errore della 3.5.0).
 # Compila le app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova, quella di questo ramo numerata 4.1.29 e, per una
 # controprova, la 4.1.27 di prima della seconda revisione (231229b), quella della seconda revisione (8dbd58b) e quella di prima de «l'app lo
 # dice» (e090155); e per le controprove del passo 4 de «l'app lo dice» quelle di a5f214f («pa5») e di 5fded4f («p5f»), e per quella del passo 5 quella di 9d071f2 («p9d»); tutte puntate al pannello finto.
@@ -10,7 +14,7 @@ name: Banco 4.1.29 (TV simulata)
 #    tutto il banco parte da qui, con una sola spinta sul ramo.
 on:
   push:
-    branches: [banco-xc-occ]
+    branches: [banco-xc-5s]
 
 permissions: { contents: read, actions: read }
 
@@ -27,6 +31,8 @@ jobs:
       prove: ${{ steps.s.outputs.prove }}
     steps:
       - uses: actions/checkout@v4
+      # i giudizi delle scene «nero5» si provano qui, senza TV: verdi con la visione giusta, rossi con quella sbagliata
+      - run: set -o pipefail; python3 prova/giudizi5_prova.py | grep -v '^OK'
       - id: s
         run: set -o pipefail; python3 prova/gruppi27.py | tee -a "$GITHUB_OUTPUT"
 
@@ -47,15 +53,21 @@ jobs:
           - { n: pa5, ver: 4.1.27, code: 40127, ref: a5f214f }
           - { n: p5f, ver: 4.1.27, code: 40127, ref: 5fded4f }
           - { n: p9d, ver: 4.1.27, code: 40127, ref: 9d071f2 }
+          - { n: p10, ver: 4.1.29, code: 40129, ref: 1cf5e0e }
+          - { n: cieca, ver: 4.1.29, code: 40129, ref: '' }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      # già compilata in un giro prima (prova/run27.txt: «nome numero-del-giro»)? allora non si rifà. «prima», «p8d», «p09», «pa5», «p5f» e «p9d» solo se a questo giro servono
+      # già compilata in un giro prima (prova/run27.txt: «nome numero-del-giro»)? allora non si rifà. «prima», «p8d», «p09», «pa5», «p5f», «p9d», «p10» e «cieca» solo se a questo giro servono
       - name: Serve compilare?
         run: |
           if grep -q '^${{ matrix.n }} ' prova/run27.txt 2>/dev/null; then echo SALTA=1 >> "$GITHUB_ENV"; else echo SALTA= >> "$GITHUB_ENV"; fi
-          case "${{ matrix.n }}" in prima|p8d|p09|pa5|p5f|p9d) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
+          case "${{ matrix.n }}" in prima|p8d|p09|pa5|p5f|p9d|p10|cieca) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
           [ -z "${{ matrix.ref }}" ] || git checkout -q ${{ matrix.ref }}
+          # «nuova» e «cieca» sono questo ramo: la regola dei cinque secondi ci deve essere, se no il banco proverebbe l'app di prima credendola nuova
+          N=app/src/main/java/com/kairos/xc/Nero.kt; [ -n "${{ matrix.ref }}" ] || grep -q '^class Nero ' $N || { echo "::error::manca $N: in questo ramo non è stato unito claude/xc-5-secondi"; exit 1; }
+          # «cieca»: la stessa app che non guarda se i dati stanno arrivando. Se la riga nel codice è cambiata ci si ferma qui, non si finge
+          if [ "${{ matrix.n }}" = cieca ]; then sed -i 's|private fun coming(now: Long, min: Long, startMs: Int): Boolean {|& if (at >= 0L) return false|' $N; [ "$(grep -c 'Boolean { if (at >= 0L) return false$' $N)" = 1 ] || { echo "::error::«cieca»: la funzione coming di Nero.kt è cambiata, va aggiornata questa riga del banco"; exit 1; }; fi
           # come nel banco di sempre: il solo server finto (10.0.2.2) può parlare in chiaro. E, quando serve, anche il processore delle TV simulate più vecchie
           K=app/src/main/java/com/kairos/xc/Http.kt; grep -q '10.0.2.2:' $K || sed -i 's|if (NetPolicy.isClear(url) && !clearOk)|if (NetPolicy.isClear(url) \&\& !clearOk \&\& !url.startsWith("http://10.0.2.2:"))|' $K; grep -c 'startsWith("http://10.0.2.2:")' $K
           sed -i 's/abiFilters += listOf("armeabi-v7a", "arm64-v8a")/abiFilters += listOf("armeabi-v7a", "arm64-v8a") + (System.getenv("XC_ABI") ?: "").split(",").filter { it.isNotEmpty() }/' app/build.gradle.kts; grep -c XC_ABI app/build.gradle.kts
@@ -118,7 +130,7 @@ jobs:
               a = E.parse(f).getroot().attrib; v = [int(a['tests']), int(a['failures']) + int(a['errors']), int(a['skipped'])]
               tot = [x + y for x, y in zip(tot, v)]; visti[a['name'].split('.')[-1]] = v
           print(f'PROVE: {len(visti)} classi, {tot[0]} prove, {tot[1]} fallite, {tot[2]} saltate')
-          for n in ('DirectDohTest', 'HlsFlaggedTest', 'XmltvTest', 'SessioneTest', 'AperturaTest', 'AnnuncioTest', 'AttesaTest', 'OccupataTest', 'InterventoTest', 'TvSpentaTest'):
+          for n in ('DirectDohTest', 'HlsFlaggedTest', 'XmltvTest', 'SessioneTest', 'AperturaTest', 'AnnuncioTest', 'AttesaTest', 'OccupataTest', 'InterventoTest', 'TvSpentaTest', 'NeroTest', 'HlsNoTest'):
               print('PROVE', n, 'prove, fallite, saltate:', visti.get(n, 'NON LANCIATA'))
           P
           exit $s
@@ -139,7 +151,7 @@ jobs:
       - name: App, file finti e TV simulata
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d) APP="$APP ${{ matrix.app }}";; esac
+          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d|p10|cieca) APP="$APP ${{ matrix.app }}";; esac; APP="$APP ${{ matrix.con }}" # «con»: un'app in più da avere accanto alla nuova, senza metterla al suo posto
           for n in $APP; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
           X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.29 > nuova.txt; ls -la *.apk

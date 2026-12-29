@@ -1,8 +1,10 @@
 # O. «FORMATO HLS» ACCESO E L'HLS CHE NON SI APRE (29 dicembre 2026; il titolare, con il video di un'anteprima nera: «già attivato hls e non
 # va»). Il pannello finto ha «Formato HLS» acceso; ogni canale ha il TS buono (tranne «Hls spento») e un HLS diverso:
-#  «Hls manca» 404, «Hls vieta» 403, «Hls muto» (risponde e poi tace), «Hls buono», «Hls occupato» (458 per 6 secondi, poi buono),
+#  «Hls manca» 404, «Hls vieta» 403, «Hls muto» (risponde e poi tace), «Hls buono», «Hls occupato» (458 per 3 secondi, poi buono),
 #  «Hls svelto» 403 ma con due OK di fila (lo schermo intero arriva mentre l'anteprima sta ancora provando), «Hls spento» 404 in tutti e due,
-#  «Hls rifiuta» 403 in tutti e due (non è il formato, è la linea), «Hls pieno» 458 per sempre: dopo 15 secondi si passa al TS.
+#  «Hls rifiuta» 403 in tutti e due (non è il formato, è la linea), «Hls pieno» 458 per sempre: dopo 5 secondi si passa al TS.
+# (29 dicembre 2026 sera, «cinque secondi di nero», giudizi5.py: l'HLS muto e la linea occupata si lasciano dopo 5 secondi e non più 15; e un canale andato
+# con il TS per dieci secondi riparte da lì finché l'app resta aperta. Per questo dove si riapre un canale già visto prima si riavvia l'app)
 #  «Hls assente» 404 in HLS e 403 in TS: la linea è in uso altrove e l'HLS non c'è: deve uscire «Collegamento rifiutato» (prima la rotellina non finiva mai).
 # Per ognuno: anteprima e poi OK per lo schermo intero (primo giro), poi direttamente a schermo intero (secondo giro, anteprima spenta).
 #  - manca, vieta, muto, svelto: l'app passa da sola al TS, il canale si vede, allargando non si ricomincia dall'HLS, un collegamento alla volta;
@@ -16,12 +18,11 @@ exec(open('prova/comuni27.py').read())
 CONTRO=os.environ.get('CONTRO',''); Q=os.environ.get('PROFILO','mt')
 RC={**O['mxp' if Q=='mxp' else 'mt'],'x.vero':'on','o.liveFmt':'hls'} # la scorta è quella vera del profilo
 N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407,'Hls rifiuta':408,'Hls pieno':409,'Hls assente':410}
-R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'},409:{'ts':'vivo','hls':'occupato600'},410:{'ts':'403','hls':'404'}}
+R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato3'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'},409:{'ts':'vivo','hls':'occupato600'},410:{'ts':'403','hls':'404'}}
 # secondi, visti dal server, fra la prima richiesta dell'HLS e la prima del TS: 404 subito; 403 al secondo rifiuto di fila (il primo ha i tentativi
-# di sempre del lettore, tre secondi, e la pausa del profilo, fino a due); muto 15 secondi, come a schermo intero da sempre, più la pausa del
-# profilo (con «Come MaxPlayer» due secondi: giro 52417411295, 18,0 secondi con il limite sbagliato di 17,5 scritto qui)
-CAMBIO={'Hls manca':2.5,'Hls vieta':8,'Hls svelto':8,'Hls muto':19.5 if Q=='mxp' else 17.5,'Hls pieno':20.5}
-VOLTO={'Hls manca':('error','HTTP 404'),'Hls vieta':('error','HTTP 403'),'Hls svelto':('error','HTTP 403'),'Hls muto':('stall','non parte in 15 s'),'Hls pieno':('error','HTTP 458')}
+# di sempre del lettore, tre secondi, e la pausa del profilo, fino a due); muto 5 secondi più 0,8 di pausa; occupato 5 secondi più la pausa in corso
+CAMBIO={'Hls manca':2.5,'Hls vieta':8,'Hls svelto':8,'Hls muto':8,'Hls pieno':10.5}
+VOLTO={'Hls manca':('error','HTTP 404'),'Hls vieta':('error','HTTP 403'),'Hls svelto':('error','HTTP 403'),'Hls muto':('stall','non parte in 5 s'),'Hls pieno':('error','HTTP 458')}
 MIS={}
 def chieste(l0,n,t0): # le richieste per il canale [n] dal punto [l0] del registro: (formato, secondi dal tocco, risposta)
     return [(f,round(float(t)-t0,1),c) for f,t,c in re.findall(rf'^(?:APRE|LISTA) {n}\.(ts|m3u8) (\S+) ?(\S*)',log()[l0:],re.M)]
@@ -71,8 +72,8 @@ def anteprima(c,lim,svelto=False,testo='anteprima'):
     print(f'   allargata «{c}»: {w}, in movimento {k}, aperture nuove {ap}')
     if not CONTRO: ok('Player' in w,f'allargata {c}: schermo intero',w); ok(not ap,f'allargata {c}: si continua con lo stesso collegamento',ap); ok(sum(k)>=5,f'allargata {c}: l\'immagine continua',k); ok(insieme(l1)<=1,f'allargata {c}: un collegamento alla volta',insieme(l1))
     time.sleep(12); lista() # dieci secondi buoni: la riga «risolto»
-def muto_allargato(c='Hls muto'): # anteprima muta allargata dopo 8 secondi: i 15 secondi continuano, non ricominciano (prima ne passavano altri 15)
-    n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); time.sleep(8); tocca(p); t=partenza2(t0,LIM); q=chieste(l0,n,t0); segna('muta allargata',c,t,q)
+def muto_allargato(c='Hls muto'): # anteprima muta allargata dopo 2 secondi e mezzo: i 5 secondi continuano, non ricominciano
+    start({**RC,'preview':'click'}); n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); time.sleep(2.5); tocca(p); t=partenza2(t0,LIM); q=chieste(l0,n,t0); segna('muta allargata',c,t,q)
     ok(cambio(q) is not None and cambio(q)<=CAMBIO[c]+1,f'muta allargata {c}: dall\'HLS al TS entro {CAMBIO[c]+1} s',cambio(q)); ok(t<999,f'muta allargata {c}: il canale si vede',corta(q)); ok(insieme(l0)<=1,f'muta allargata {c}: un collegamento alla volta',insieme(l0)); time.sleep(12); lista()
 def intero(c,lim,testo='schermo intero'):
     n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); t=partenza2(t0,lim); q=chieste(l0,n,t0); segna(testo,c,t,q); giudica(testo,c,t,q,l0,t0); time.sleep(12)
@@ -99,6 +100,7 @@ def spento(dove,c,secondi):
     lista()
 def dopo_spento(dove): # si esce da un canale spento, dove l'app ha appena lasciato anche il TS, e si apre «Hls vieta»: i suoi due 403 valgono lo stesso. Nel
     # giro 52417540802 un canale così aspettava 30 secondi sull'HLS: per 40 secondi un 403 valeva come «linea ancora occupata»
+    start({**RC,'preview':'click' if dove=='anteprima' else 'off'}) # «Hls vieta» si è già visto con il TS: senza riavviare si ripartirebbe da lì
     l0=len(log()); p=trova('Hls spento'); t0=tocca(p); time.sleep(10); lista(); q=chieste(l0,407,t0); print(f'   {dove}, canale spento prima: {corta(q)}'); ok(giri(q)==1,f'{dove}: sul canale spento il TS è stato provato e lasciato',giri(q))
     if dove=='anteprima': anteprima('Hls vieta',LIM,testo='anteprima dopo un canale spento')
     else: intero('Hls vieta',LIM,testo='schermo intero dopo un canale spento')

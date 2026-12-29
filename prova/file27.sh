@@ -32,6 +32,16 @@ $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "s
 # due minuti). Serve a «segnale4», punto c: a ogni apertura il canale va per un quarto di minuto e poi l'immagine si ferma, così in un
 # minuto e mezzo il cliente vede tre blocchi e l'app scende da sola alla versione più leggera dello stesso canale
 $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "select='lt(t,16)+gte(t,16)*lt(mod(n-400,350),2)'" -fps_mode vfr -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 25 -b:v 600k -maxrate 600k -bufsize 600k -pix_fmt yuv420p -c:a aac -b:a 96k vafermo.ts
+# la prima immagine è pesante (rumore: circa 130 kB, le altre 15 al massimo), poi un canale come gli altri. Serve a «nero5», il TS lento che sta per
+# partire: il server finto manda quella prima immagine un pezzetto alla volta («grosso6»), così lo schermo resta nero mentre i dati arrivano. Non
+# deve passare i 170 kB: di più, a questa misura, il lettore non ne accetta in un'immagine sola
+$FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 150 -vf "noise=alls=35:allf=t:enable='eq(n,0)'" -c:v libx264 -preset ultrafast -bf 0 -g 25 -crf 30 -pix_fmt yuv420p -c:a aac -b:a 96k grosso.ts
+python3 - <<'P'
+import subprocess as s
+v=[int(x.split(',')[0]) for x in s.run('ffprobe -v error -select_streams v -show_entries packet=size -read_intervals %+4 -of csv=p=0 grosso.ts'.split(),capture_output=True,text=True).stdout.split()]
+print('grosso.ts: prima immagine',v[0],'byte, poi al massimo',max(v[1:]))
+if not 80000<v[0]<170000 or max(v[1:])>60000: raise SystemExit('grosso.ts non è come serve: '+str(v[:5]))
+P
 # un film che il lettore normale non apre (formato ASF/WMV) e VLC sì: serve a «vlcrete», il passaggio da un lettore all'altro a film cominciato
 $FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 240 -c:v wmv2 -b:v 700k -g 25 -c:a wmav2 -b:a 96k strano.wmv; ls -la strano.wmv
-ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts poifermo.ts mossofermo.ts vafermo.ts
+ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts poifermo.ts mossofermo.ts vafermo.ts grosso.ts

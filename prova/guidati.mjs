@@ -16,6 +16,10 @@
 //       canale parte davvero e poi l'immagine si ferma, ancora ai «primi fotogrammi» dell'app; dato come «rottotv», con il peso di una TV)
 //       «vafermo» (14 secondi di video buono e poi fermo con l'audio che continua, come «poifermo» ma subito: a ogni apertura il canale
 //       va, e dopo un quarto di minuto l'immagine si ferma)
+//       «filo» (diretta a tempo di orologio dal primo istante, senza nessun anticipo: chi vuole 5 o 8 secondi di scorta li aspetta tutti),
+//       «goccia6» (per 6 secondi il video arriva cinque volte più piano di come si guarda, la prima immagine c'è e resta ferma; poi sei secondi
+//       tutti insieme e a velocità vera), «grosso6» (la prima immagine è pesante e ci mette 6 secondi ad arrivare tutta: schermo nero, ma i
+//       dati arrivano di continuo; poi come «goccia»). Tutti e due ricominciano da capo a ogni collegamento, come farebbe un server lento
 //       banco 4.1.29: finché c'è il file «tace-<canale>» il server non manda più niente su quel canale, tenendo aperti i collegamenti (anche in HLS)
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero,
 //       «piano7» (la lista c'è subito e ogni pezzo comincia ad arrivare, ma il resto del pezzo solo 7 secondi dopo la prima richiesta della
@@ -23,6 +27,8 @@
 //       «tieni» (come «vuoto», finché la prova non scrive il file «via-<canale>»: da lì i pezzi arrivano interi, anche quelli già chiesti),
 //       «pagina» (risponde bene, ma al posto della lista manda una pagina), «vuota» (risponde bene e non manda niente: zero byte)
 //       «occupato6» (linea occupata: 458 per 6 secondi dalla prima richiesta di questo «giro», poi è «ok»)
+//  uno: linea con una sola connessione. Finché un TS di quel canale è aperto, e per altri [uno] secondi dopo che si è chiuso (0 = subito libera),
+//       ogni altra richiesta del canale, TS, lista o pezzi, trova 458
 //  un elenco ["rotto27","vivo"] = una voce per ogni apertura, l'ultima resta; si riparte dalla prima cambiando «giro»
 import { readFileSync, existsSync } from 'node:fs';
 const T0 = Date.now(), sec = () => (Date.now() / 1000).toFixed(1);
@@ -43,6 +49,22 @@ function flusso(f) {
   }
   return (tenuti[f] = { d, at });
 }
+/** dove comincia la seconda immagine: fin lì il lettore non ha ancora niente da mostrare */
+function dopoLaPrima(t) {
+  if (t.fine1) return t.fine1;
+  const { d } = t; let v = -1;
+  for (let i = 0; i + 188 <= d.length; i += 188) {
+    if (d[i] !== 0x47 || !(d[i + 1] & 0x40)) continue;
+    const pid = ((d[i + 1] & 31) << 8) | d[i + 2], af = (d[i + 3] >> 4) & 3, p = i + 4 + (af & 2 ? 1 + d[i + 4] : 0);
+    if (p + 4 > i + 188 || d[p] || d[p + 1] || d[p + 2] !== 1 || (d[p + 3] & 0xf0) !== 0xe0) continue;
+    if (v < 0) v = pid; else if (pid === v) return (t.fine1 = i);
+  }
+  throw new Error('una sola immagine nel file');
+}
+/** [m] mezzi secondi di flusso (anche a metà) → byte, sempre a pacchetti interi */
+const fin = (at, m) => { const x = Math.max(0, Math.min(m, at.length - 1)), i = Math.floor(x), j = Math.min(i + 1, at.length - 1); return Math.floor((at[i] + (at[j] - at[i]) * (x - i)) / 188) * 188; };
+const tsAperti = {}, tsChiuso = {}; // per canale, per «uno»: quanti TS aperti adesso, e quando si è chiuso l'ultimo
+const occupata = (k, r) => r && r.uno !== undefined && (tsAperti[k] > 0 || Date.now() - (tsChiuso[k] || 0) < 1000 * r.uno);
 const volta = {}; // canale e regola → aperture già date
 const scelta = (k, v, g) => { if (!Array.isArray(v)) return String(v); const c = g + k + JSON.stringify(v), n = volta[c] = (volta[c] || 0) + 1; return String(v[Math.min(n, v.length) - 1]); };
 let aperti = 0, conta = 0; /* conta: ogni collegamento ha il suo numero (#), così si sa quale si chiude */ const ultima = {}, inizio = {};
@@ -55,6 +77,7 @@ export function guidata(q, s, u) {
   const R = regole(); if (!R) return false;
   const pz = /\/vs-(\d+)-(\d+)\.ts$/.exec(u.pathname);
   if (pz) {
+    if (occupata(pz[1], R[pz[1]])) { console.log('PEZZO', pz[1], pz[2], sec(), '458'); s.writeHead(458); s.end(); return true; }
     const come = comeHls[pz[1]] || 'ok', d = readFileSync('vs' + String(+pz[2] % PEZZI).padStart(3, '0') + '.ts'), piano = /^piano(\d+)$/.exec(come);
     console.log('PEZZO', pz[1], pz[2], sec(), come === 'ok' ? '' : come); s.writeHead(200, { 'Content-Type': 'video/mp2t' });
     const via = () => existsSync('via-' + pz[1]); // «tieni»: la prova ha scritto il file, i pezzi possono arrivare
@@ -70,6 +93,7 @@ export function guidata(q, s, u) {
     let come = scelta(nome, R[ch].hls ?? '404', R.giro); const occ = /^occupato(\d+)$/.exec(come), segue = ora - (ultima[ch] || 0) < 6000; // la lista si rilegge ogni 4 secondi: non è un'apertura nuova
     if (occ) come = ora < (inizio[R.giro + nome + come] ||= ora) + 1000 * +occ[1] ? '458' : 'ok';
     if (existsSync('tace-' + ch)) come = 'muto'; // tace tutto il canale: anche la lista si apre e non arriva niente
+    if (occupata(ch, R[ch])) come = '458';
     console.log(segue ? 'LISTA' : 'APRE', nome, sec(), come);
     if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
     if (come === 'muto') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); s.flushHeaders(); s.on('close', () => console.log('MUTOCHIUSO', nome, sec())); return true; }
@@ -81,12 +105,26 @@ export function guidata(q, s, u) {
     for (let n = n0; n < n0 + quanti; n++) { if (n && n % PEZZI === 0) l.push('#EXT-X-DISCONTINUITY'); l.push('#EXTINF:4.000,', `vs-${ch}-${n}.ts`); }
     s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' }); s.end(l.join('\n') + '\n'); return true;
   }
-  const come = scelta(nome, R[ch].ts ?? 'vivo', R.giro); console.log('APRE', nome, sec(), come);
+  const come = occupata(ch, R[ch]) ? '458' : scelta(nome, R[ch].ts ?? 'vivo', R.giro); console.log('APRE', nome, sec(), come);
   if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
   const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, sec(), num);
-  s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec(), num); });
+  tsAperti[ch] = (tsAperti[ch] || 0) + 1;
+  s.on('close', () => { aperti--; tsAperti[ch]--; tsChiuso[ch] = Date.now(); console.log('COLLEGATI', aperti, '-' + nome, sec(), num); });
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
+  const lento = /^(filo|goccia|grosso)(\d*)$/.exec(come);
+  if (lento) { // a tempo di orologio: ogni decimo di secondo si manda quello che a quest'ora dev'essere arrivato
+    const t = flusso(lento[1] === 'grosso' ? 'grosso.ts' : 'vivo.ts'), n = +lento[2] || 0, k0 = lento[1] === 'filo' ? 2 * Math.floor(((ora - T0) / 1000) % (t.at.length / 2 - 350)) + 1 : 0, base = fin(t.at, k0); // un mezzo secondo prima di un'immagine intera
+    const prima = lento[1] === 'grosso' ? dopoLaPrima(t) : 0, scorta = lento[1] === 'filo' ? 0 : 6; let dato = lento[1] === 'filo' ? base : 0;
+    const manda = () => {
+      if (s.destroyed) return clearInterval(it); if (existsSync('tace-' + ch)) return;
+      const x = (Date.now() - ora) / 1000; let fine;
+      if (x < n) { if (prima) { fine = Math.floor((prima * x) / n / 188) * 188; s.write(VUOTI.subarray(0, 188 * 48)); } else fine = fin(t.at, 0.4 * x); } // «grosso»: con i pacchetti vuoti (9 kB ogni decimo) fanno quasi 1 Mbit/s, il peso di una TV leggera
+      else fine = Math.max(prima, fin(t.at, k0 + 2 * (scorta + x - n)));
+      if (fine > dato) { s.write(t.d.subarray(dato, fine)); dato = fine; }
+    };
+    const it = setInterval(manda, 100); manda(); s.on('close', () => clearInterval(it)); return true;
+  }
   const tardi = /^tardi(\d+)$/.exec(come), chiude = /^chiude(\d+)$/.exec(come);
   const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : come === 'poifermo' ? 'poifermo.ts' : come === 'mossofermo' ? 'mossofermo.ts' : come === 'vafermo' ? 'vafermo.ts' : 'vivo.ts');
   const vivo = come === 'vivo' || come.startsWith('intoppo') || !!tardi || !!chiude, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
