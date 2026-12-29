@@ -474,7 +474,9 @@ class VlcActivity : BaseActivity(), Stoppable {
            senza video) va bene così */
         if (live && !vShown && !vCapDone && vPickAt > 0L && !vpnWaiting() && now - vPickAt > StartCap.CAP_MS) {
             val radio = try { mp.isPlaying && mp.videoTracksCount == 0 } catch (_: Throwable) { false }
-            if (radio) vShown = true else { vCapDone = true; vCapStop(); return }
+            if (radio) vShown = true
+            else if (Net.type() == "none") vPickAt = 0L // 4.1.29: manca internet in casa, il canale non ha colpa: si riconta quando si riapre ([open])
+            else { vCapDone = true; vCapStop(); return }
         }
         if (bufferingSince > 0L && playedOnce && now - bufferingSince > BUFFERING_MAX_MS) { bufferingSince = 0L; fail("caricamento di oltre ${BUFFERING_MAX_MS / 1000} s"); return }
         if (openingAt > 0L && !playedOnce && now - openingAt > OPENING_MAX_MS) { openingAt = 0L; fail("apertura oltre ${OPENING_MAX_MS / 1000} s") }

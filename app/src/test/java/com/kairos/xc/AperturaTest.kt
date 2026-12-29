@@ -59,5 +59,6 @@ class AperturaTest {
         val ask = s.substringAfter("private fun askThen(").substringBefore("\n    }")
         assertTrue("dal sì del pannello", ask.indexOf("vPickAt = mono()") in 1 until ask.indexOf("go(); yes()"))
         assertTrue(s.contains("vPickAt > 0L && !vpnWaiting() && now - vPickAt > StartCap.CAP_MS"))
+        assertTrue("senza internet in casa", s.contains("else if (Net.type() == \"none\") vPickAt = 0L"))
     }
 }
