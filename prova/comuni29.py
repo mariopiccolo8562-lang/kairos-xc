@@ -2,7 +2,7 @@
 # ogni richiesta con l'ora (finto.mjs: BATT = battito, CHIEDE = «posso guardare?», LEGGE = lettura dello stato), il fornitore finto ogni
 # collegamento aperto e chiuso (guidati.mjs: COLLEGATI): tutti e due girano su questa macchina, con lo stesso orologio di questa prova.
 exec(open('prova/comuni27.py').read())
-Q=os.environ.get('PROFILO','') or 'mt'; CONTRO=os.environ.get('CONTRO','')
+Q=os.environ.get('PROFILO','') or 'mt'; CONTRO=os.environ.get('CONTRO',''); V24=os.environ.get('APP','')=='v24' # la 4.1.24 salta le parti che non ha; la 4.1.29 di prima («p1c») le fa tutte
 LIMITE='Limite raggiunto: è ammessa una sola connessione. Esci dall\'altro dispositivo e riprova.' # parola per parola quella del pannello (worker.js, limiteTx)
 N={'Canale Vivo':50,'Canale Secondo':501,'Canale Tardi':502,'Canale Pieno':503}
 VIVI={n:{'ts':'vivo','hls':'ok'} for n in N.values()}
@@ -22,6 +22,13 @@ def sta(e): return e['che']=='BATT' and e['vis'] is not False and e['state'] not
 def saluti(l0,sid=''): return [e for e in ev29(l0,'BATT') if e['vis'] is False and (not sid or e['sid']==sid)]
 def visioni(l0): return [e for e in ev29(l0,'BATT') if sta(e)]
 def chiede(l0): return ev29(l0,'CHIEDE')
+def invista(da,a): # i pezzi di tempo fra [da] e [a] in cui nel pannello la TV risulta «sta guardando» (righe PRESENZA di finto.mjs): (quanti secondi dopo [da], quanto dura)
+    r=[]; su=None
+    for t,s in re.findall(r'^PRESENZA (\S+) (si|no) ',log(),re.M):
+        if s=='si': su=float(t) if su is None else su
+        elif su is not None: r.append((su,float(t))); su=None
+    if su is not None: r.append((su,a))
+    return [(round(max(x,da)-da,1),round(min(y,a)-max(x,da),1)) for x,y in r if min(y,a)>max(x,da)]
 def colleg(l0,n=None): # collegamenti con il fornitore: (quando, «+» o «-», nome, quanti aperti, numero del collegamento)
     return [(float(t),s,m,int(k),num) for k,s,m,t,num in re.findall(r'^COLLEGATI (\d+) ([+-])(\S+) (\S+) (#\d+)',log()[l0:],re.M) if n is None or m.startswith(f'{n}.')]
 def vivo29(n): # il numero dell'ultimo collegamento aperto per il canale [n]
@@ -46,12 +53,14 @@ def fino(f,lim,passo=0.4): # aspetta che [f] dia qualcosa, al massimo [lim] seco
 def sidora(): return next((e['sid'] for e in reversed(ev29()) if e['vis'] is not False),'')
 def sidi(l0): return list(dict.fromkeys(e['sid'] for e in ev29(l0) if e['vis'] is not False and e['sid']))
 def davanti(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity|mResumedActivity"')
+def simuove29(z): # come [simuove], ma anche la prima foto deve essere un'immagine: dal nero al primo fotogramma non è ancora un video che si muove
+    a=foto(z); time.sleep(1.2); b=foto(z); PROVE.append('dal nero' if a is not None and b is not None and nero(a) and not nero(b) else detto(a,b)); del PROVE[:-60]; return not nero(a) and not nero(b) and scarto(a,b)>MUOVE
 def muove(t0,lim,z=ZONA): # secondi da [t0] a quando il video si muove e continua: tre coppie di foto di fila (999 = mai). Vale anche per VLC
     s=0; da=None; inizio=time.time(); fine=max(t0+lim,inizio+15) # adb rimasto appeso un minuto (Android 7.1 simulato): il tempo era già finito e non si guardava niente
     if inizio-t0>lim-15: print(f'   (si comincia a guardare {inizio-t0:.0f} s dopo, adb era appeso: i secondi di questa misura non valgono, conta solo se si muove)')
     while time.time()<fine:
         a=time.time()-t0
-        if simuove(z):
+        if simuove29(z):
             s+=1; da=a if da is None else da
             if s>=3: return round(da,1)
         else: s=0; da=None

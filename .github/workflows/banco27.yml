@@ -3,7 +3,7 @@ name: Banco 4.1.29 (TV simulata)
 # SOLO BANCO: gira sul ramo banco-xc-occ, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
 # Compila le app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova, quella di questo ramo numerata 4.1.29 e, per una
 # controprova, la 4.1.27 di prima della seconda revisione (231229b), quella della seconda revisione (8dbd58b) e quella di prima de «l'app lo
-# dice» (e090155); e per le controprove del passo 4 de «l'app lo dice» quelle di a5f214f («pa5») e di 5fded4f («p5f»), e per quella del passo 5 quella di 9d071f2 («p9d»); tutte puntate al pannello finto.
+# dice» (e090155); e per le controprove del passo 4 de «l'app lo dice» quelle di a5f214f («pa5») e di 5fded4f («p5f»), e per quella del passo 5 quella di 9d071f2 («p9d»); e per il secondo controllo della 4.1.29 quella di 1cf5e0e («p1c»); tutte puntate al pannello finto.
 # I gruppi di questo giro li dice prova/giro27.txt («tutti», oppure i nomi): l'elenco intero è in prova/gruppi27.py.
 #  - i gruppi della 4.1.29 (uscita, posto, piena, vlcrete, interviene, tvspenta) e quelli della 4.1.27 (lenti, lentitv, ritorno2, ante2, zapping, aggiorna, corte, lentidue, zapfermi, dietro, segnale, segnaleoff, segnale4, segnale5) nel lavoro «tv»;
 #  - i dieci gruppi di sempre (quelli di build.yml) nel lavoro «sempre», con gli stessi comandi di build.yml e la stessa app «nuova»: così
@@ -47,6 +47,7 @@ jobs:
           - { n: pa5, ver: 4.1.27, code: 40127, ref: a5f214f }
           - { n: p5f, ver: 4.1.27, code: 40127, ref: 5fded4f }
           - { n: p9d, ver: 4.1.27, code: 40127, ref: 9d071f2 }
+          - { n: p1c, ver: 4.1.29, code: 40129, ref: 1cf5e0e }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -54,7 +55,7 @@ jobs:
       - name: Serve compilare?
         run: |
           if grep -q '^${{ matrix.n }} ' prova/run27.txt 2>/dev/null; then echo SALTA=1 >> "$GITHUB_ENV"; else echo SALTA= >> "$GITHUB_ENV"; fi
-          case "${{ matrix.n }}" in prima|p8d|p09|pa5|p5f|p9d) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
+          case "${{ matrix.n }}" in prima|p8d|p09|pa5|p5f|p9d|p1c) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
           [ -z "${{ matrix.ref }}" ] || git checkout -q ${{ matrix.ref }}
           # come nel banco di sempre: il solo server finto (10.0.2.2) può parlare in chiaro. E, quando serve, anche il processore delle TV simulate più vecchie
           K=app/src/main/java/com/kairos/xc/Http.kt; grep -q '10.0.2.2:' $K || sed -i 's|if (NetPolicy.isClear(url) && !clearOk)|if (NetPolicy.isClear(url) \&\& !clearOk \&\& !url.startsWith("http://10.0.2.2:"))|' $K; grep -c 'startsWith("http://10.0.2.2:")' $K
@@ -143,7 +144,7 @@ jobs:
       - name: App, file finti e TV simulata
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d) APP="$APP ${{ matrix.app }}";; esac
+          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d|p1c) APP="$APP ${{ matrix.app }}";; esac
           for n in $APP; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
           X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.29 > nuova.txt; ls -la *.apk
@@ -166,7 +167,7 @@ jobs:
           echo '{}' > rc.json; echo '{}' > regole.json; CASI=${{ matrix.p }} nohup node prova/finto.mjs > srv.log 2>&1 &
           sleep 2
       - name: Prova
-        env: { CONTRO: "${{ matrix.contro }}" }
+        env: { CONTRO: "${{ matrix.contro }}", APP: "${{ matrix.app }}" }
         run: |
           set +e; python3 -u prova/${{ matrix.p }}.py 2>&1 | tee esito.log; s=${PIPESTATUS[0]}; set -e
           if [ -z "$CONTRO" ]; then exit $s; fi

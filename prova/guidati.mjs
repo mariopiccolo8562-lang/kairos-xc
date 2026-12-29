@@ -105,7 +105,8 @@ export function guidata(q, s, u) {
 }
 
 /** banco 4.1.29: i film. Come i canali, ogni collegamento si scrive quando si apre e quando si chiude (COLLEGATI), e il server li manda un po'
- *  alla volta: 3 MB subito e poi 300 kB al secondo, così finché si guarda il collegamento resta aperto. Il film «wmv» è in un formato che il
+ *  alla volta: 3 MB subito e poi 300 kB al secondo (il «wmv» 180: dura dieci minuti e deve essere ancora aperto quando si preme Home, prima era già
+ *  arrivato tutto e la chiusura non si misurava), così finché si guarda il collegamento resta aperto. Il film «wmv» è in un formato che il
  *  lettore normale non apre e VLC sì (strano.wmv di file27.sh). true = richiesta servita qui */
 export function filmata(q, s, u) {
   const m = /\/movie\/.*\/(\d+)\.(mp4|wmv)$/.exec(u.pathname); if (!m) return false;
@@ -113,5 +114,5 @@ export function filmata(q, s, u) {
   console.log('APRE', nome, sec(), 'film'); const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, millesimi(), num); s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, millesimi(), num); });
   s.writeHead(r ? 206 : 200, { 'Content-Type': m[2] === 'wmv' ? 'video/x-ms-wmv' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - o, ...(r ? { 'Content-Range': `bytes ${o}-${d.length - 1}/${d.length}` } : {}) });
   const manda = (n) => { s.write(d.subarray(o, Math.min(o + n, d.length))); o += n; }; manda(3e6);
-  const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (o >= d.length) { clearInterval(it); return s.end(); } manda(75e3); }, 250); s.on('close', () => clearInterval(it)); return true;
+  const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (o >= d.length) { clearInterval(it); return s.end(); } manda(m[2] === 'wmv' ? 45e3 : 75e3); }, 250); s.on('close', () => clearInterval(it)); return true;
 }

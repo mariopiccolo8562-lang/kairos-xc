@@ -1,5 +1,3 @@
-# uscita-25: al risveglio il collegamento con la TV simulata è rimasto appeso un minuto e la scena non ha guardato niente; le altre tre usano la stessa misura (comuni29.muove)
-uscita-25-mt
-posto-30
-vlcrete-30
-tvspenta-30
+# secondo controllo della 4.1.29: l'app è cambiata (saluto dopo una rete giù a lungo, posto lasciato dietro «linea già in uso»), quindi gira tutto da capo
+prove
+tutti

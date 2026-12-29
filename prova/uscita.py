@@ -3,10 +3,12 @@
 # con il fornitore finto; poi per tre quarti di minuto niente «sta guardando» e niente «posso guardare?» con lo stesso «sid», e niente
 # collegamenti nuovi; al rientro un «sid» nuovo.
 #  1. tasto Home mentre guarda; 2. Home e rientro dopo un secondo, con l'icona e con le app recenti; 3. due uscite di fila; 4. standby;
-#  5. rete tolta: per 4 secondi (rifiuta subito), per 6 secondi (non risponde niente), davvero (Wi-Fi e dati spenti e riaccesi); con la rete
-#     che manca più a lungo dei tre tentativi si misura soltanto: il saluto si perde, ed è scritto così nell'app; 6. Indietro fino a chiudere;
+#  5. rete tolta: per 4 secondi (rifiuta subito), per 6 e per 30 secondi (collegata, ma non risponde niente), davvero (Wi-Fi e dati spenti e
+#     riaccesi dopo 2 e dopo 40 secondi): il saluto arriva sempre, appena la rete torna. Con l'app di prima del secondo controllo («p1c») dopo 40
+#     secondi non arrivava più; 6. Indietro fino a chiudere;
 #  7. (lettore normale) Home con l'anteprima nel riquadro; e prima di Indietro, Home mentre il server tace.
 # I secondi partono da quando parte il comando: dentro c'è anche il tempo che Android ci mette a premere il tasto (mezzo secondo e più).
+# E si guarda anche che cosa risulta nel pannello (righe PRESENZA): dal saluto in poi la TV non deve più comparire in visione.
 # Controprova con la 4.1.24: il saluto parte una volta sola, e con la rete tolta per 4 secondi si perde.
 exec(open('prova/comuni29.py').read())
 W='Vlc' if Q=='vlc' else 'Player'
@@ -19,7 +21,7 @@ def giudica(nome,s0,l1,t0,n,salutato=8,chiuso=8,fermo=45,uno=True):
     ok(ts is not None and ts<=salutato,f'{nome}: il saluto arriva entro {salutato} s',(ts,ev29(l1)[:6]))
     if n: ok(tc is not None and tc<=chiuso,f'{nome}: il collegamento con il fornitore si chiude entro {chiuso} s',(tc,colleg(l1)))
     tg=g[0]['t'] if g else t0
-    male=[e for e in ev29(l1) if e['t']>tg and e['sid']==s0 and (sta(e) or e['che']=='CHIEDE')]; ok(not male,f'{nome}: dopo il saluto mai «sta guardando» con lo stesso sid',male)
+    male=[e for e in ev29(l1) if e['t']>tg and e['sid']==s0 and (sta(e) or e['che']=='CHIEDE')]; ok(not male,f'{nome}: dopo il saluto mai «sta guardando» con lo stesso sid',male); iv=invista(tg+0.2,t0+fermo); ok(g and not iv,f'{nome}: dal saluto in poi nel pannello non risulta più in visione',iv)
     if uno:
         # chi ha avuto la risposta non lo ripete. Senza risposta l'app aspetta 4 secondi, poi altri 2, e lo ripete (Saluto): due saluti a 6 secondi vogliono dire che la risposta non è
         # arrivata (la rete della TV simulata ogni tanto si ferma qualche secondo). Un doppione vero arriverebbe subito, o dopo i 2 secondi soli
@@ -74,26 +76,26 @@ if W in cur(): # al risveglio c'è ancora il lettore: il canale deve ripartire d
     b=fino(lambda:[e for e in visioni(l2) if e['sid']==s],30); ok(b,'standby: al risveglio il pannello lo rivede in visione, con il sid nuovo',ev29(l2)[-3:]); misura29('standby, risveglio',**{'di nuovo in onda dopo':t})
 back(); lista29()
 # --- 5. uscita con la rete tolta. La rete si toglie un attimo prima di Home e si ridà dalla TV stessa, così i secondi sono giusti
-def senza(nome,comando,entro,misurasolo=False,dura=0):
+def senza(nome,comando,entro):
     guardo('Canale Vivo',nome); s0=sidora(); a=ev29(); q0=max([e['sq'] for e in a if e['sid']==s0] or [0]); num=vivo29(50); l1=len(log()); t0=time.time(); sh(comando); t1=time.time()
-    g=fino(lambda:saluti(l1,s0),max(entro,dura+20)-(t1-t0)); ts=round(g[0]['t']-t0,1) if g else None
+    g=fino(lambda:saluti(l1,s0),entro+10-(t1-t0)); ts=round(g[0]['t']-t0,1) if g else None
     print(f'   {nome}: comando finito dopo {t1-t0:.1f} s; saluti arrivati {[(round(e["t"]-t0,1),e["sq"]) for e in saluti(l1,s0)]}; ultimo «sq» prima {q0}; collegamenti {[(round(x[0]-t0,1),x[1]+x[2]) for x in colleg(l1)]}')
     tent=g[0]['sq']-q0 if g else None
-    if misurasolo: nota(g,f'{nome}: il saluto non arriva (l\'app prova tre volte in 7 secondi e poi smette: è scritto così)',ts)
-    else: ok(ts is not None and ts<=entro,f'{nome}: il saluto arriva lo stesso, entro {entro} s',(ts,ev29(l1)[:5]))
-    time.sleep(35); male=[e for e in ev29(l1) if e['sid']==s0 and e['t']>(g[0]['t'] if g else t0) and (sta(e) or e['che']=='CHIEDE')]; ok(not male,f'{nome}: dopo mai «sta guardando» con lo stesso sid',male)
+    ok(ts is not None and ts<=entro,f'{nome}: il saluto arriva lo stesso, entro {entro} s',(ts,ev29(l1)[:5]))
+    time.sleep(35); k=saluti(l1,s0); ok(len(k)<=1 or all(b['t']-a['t']>=5.7 for a,b in zip(k,k[1:])) and len(k)<=2,f'{nome}: arrivato, non si ripete',[(round(e['t']-t0,1),e['sq']) for e in k]); iv=invista(g[0]['t']+0.2,time.time()) if g else ['mai salutato']; ok(not iv,f'{nome}: dal saluto in poi nel pannello non risulta più in visione',iv); male=[e for e in ev29(l1) if e['sid']==s0 and e['t']>(g[0]['t'] if g else t0) and (sta(e) or e['che']=='CHIEDE')]; ok(not male,f'{nome}: dopo mai «sta guardando» con lo stesso sid',male)
     c=chiusura(num); misura29(nome,saluto=ts if ts is not None else 'MAI',chiusura=round(c-t0,1) if c else 'non vista (la rete mancava)',**{'numeri «sq» usati per il saluto':tent}); fino(inrete,60,2); l2=len(log()); icona(); rientro(nome,s0,l2); lista29()
 IPT='iptables -{} OUTPUT -d 10.0.2.2 -j {}'
 def taglio(come,s): return IPT.format('I',come)+'; input keyevent KEYCODE_HOME; sleep '+str(s)+'; '+IPT.format('D',come)
 senza('rete tolta per 4 secondi',taglio('REJECT',4),14)
 senza('rete muta per 6 secondi',taglio('DROP',6),24)
-if not CONTRO:
+if not V24:
+    senza('rete muta per 30 secondi',taglio('DROP',30),50)
     sh('svc wifi disable'); r=fino(inrete,30,2); print('   solo dati, in rete:',r); ok(r,'la TV simulata va in rete anche con i soli dati (serve alle due prove qui sotto)')
     senza('rete spenta davvero e riaccesa dopo 2 secondi','svc data disable; input keyevent KEYCODE_HOME; sleep 2; svc data enable',25)
-    senza('rete spenta davvero per 40 secondi','svc data disable; input keyevent KEYCODE_HOME; sleep 40; svc data enable',25,misurasolo=True,dura=40)
+    senza('rete spenta davvero per 40 secondi','svc data disable; input keyevent KEYCODE_HOME; sleep 40; svc data enable',65)
     sh('svc wifi enable'); time.sleep(8)
 # --- 5 bis. si esce mentre il server tace: il lettore è in ascolto, e prima il collegamento restava aperto fino a 8 secondi
-if not CONTRO:
+if not V24:
     guardo('Canale Vivo','Home con il server muto'); s0=sidora(); open('tace-50','w').close(); time.sleep(5); l1=len(log()); t0=time.time(); premi('KEYCODE_HOME')(); ts,tc=giudica('Home con il server muto',s0,l1,t0,50,chiuso=5); os.remove('tace-50'); misura29('Home con il server muto da 5 secondi',saluto=ts,chiusura=tc); l2=len(log()); icona(); rientro('Home con il server muto',s0,l2); lista29()
 # --- 6. Indietro fino a chiudere: dal lettore alla lista, alla Home dell'app, «Vuoi uscire?», «Esci»
 guardo('Canale Vivo','Indietro'); s0=sidora(); num=vivo29(50); l1=len(log()); t0=time.time(); sh('input keyevent KEYCODE_BACK'); c=fino(lambda:chiusura(num),20); tc=round(c-t0,1) if c else None

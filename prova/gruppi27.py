@@ -16,6 +16,9 @@ NUOVI=[
  dict(p='piena',api=30,profilo='mt',app='v24',contro='schermo intero: esce la scritta giusta'),
  dict(p='vlcrete',api=30,app='v24',contro='VLC, internet tolto prima di aprire: mai'),
  dict(p='interviene',api=30,profilo='mt',app='v24',contro='schermo intero, canale fermo: riaperto una volta con le impostazioni nuove'),
+ # secondo controllo del 29 dicembre: due difetti della 4.1.29 di 1cf5e0e («p1c»), corretti dopo. Le scene devono trovarli
+ dict(p='uscita',api=30,profilo='mt',app='p1c',contro='rete spenta davvero per 40 secondi: il saluto arriva lo stesso'),
+ dict(p='piena',api=30,profilo='mt',app='p1c',contro='schermo intero: davanti alla scritta nel pannello risulta in visione solo'),
  dict(p='lenti',api=30,profilo='mt'),dict(p='lenti',api=30,profilo='mxp'),dict(p='lentitv',api=30,profilo='mt'),dict(p='lentitv',api=30,profilo='mxp'),
  dict(p='ritorno2',api=30,profilo='mt'),dict(p='ritorno2',api=30,profilo='mxp'),dict(p='ante2',api=30),dict(p='zapping',api=30),
  dict(p='aggiorna',api=30),dict(p='aggiorna',api=28),dict(p='aggiorna',api=25),dict(p='aggiorna',api=22),
