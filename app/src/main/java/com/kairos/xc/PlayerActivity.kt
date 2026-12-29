@@ -2112,6 +2112,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         return false
     }
 
+    /** 4.1.29, senza profilo: le regole di sempre che cambiano formato all'apertura devono aspettare ancora ([Nero.waits])? Solo partendo dal TS */
+    private fun neroWaits(now: Long, ms: Long): Boolean = neroOn && mode == Modo.OFF && fmt == "ts" && !firstReady &&
+        nero.waits(now, ms, yes = fermoAnswer == Fermo.YES || (fermoAnswer == Fermo.MAYBE && !Ricordo.lineNo(neroSig) && !FermoMemo.doubt(fermoNoted, true)))
+
     /** si cambia formato adesso. [dark] = secondi di audio senza immagine (-1 = il canale non è partito) */
     private fun neroGo(now: Long, hls: Boolean, dark: Int) {
         val why = Nero.why(nero.ms(now), hls, Fermo.plain(playerPlain, Line.device()))
@@ -2823,6 +2827,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
                 urlIdx = nx
                 startAltDone = true
+                for (r in arrayOf(retryR, slotR)) App.main.removeCallbacks(r) // 4.1.29: con la linea occupata una riprova era già in programma: apriva il canale due volte
                 startUrl()
                 true
             }
@@ -3131,8 +3136,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 pickOther = true
                 val wasUhd = (row?.l("q") ?: 0L) >= 4L; val ukey = (baseRow ?: row)?.s("k").orEmpty()
                 if (switchOther(first = true)) { if (wasUhd) UhdMemo.remember(ukey); event("stall", "altra versione del canale (${StartCap.OTHER_MS / 1000} s)", "applicato", "avvio oltre ${StartCap.OTHER_MS / 1000} s") }
-                // 4.1.29: finché decidono i 5 secondi, o i dati arrivano, l'altro formato non si mette alla cieca: si riguarda fra un secondo ([Nero.waits])
-                else if (neroOn && mode == Modo.OFF && !pickShown && nero.waits(now, now - maxOf(pickAt, capFrom))) pickOther = false
+                // 4.1.29: finché decidono i 5 secondi, o il canale sta partendo, l'altro formato non si mette alla cieca: si riguarda fra un secondo ([Nero.waits])
+                else if (neroWaits(now, now - maxOf(pickAt, capFrom))) pickOther = false
                 // 4.1.29: non se il server ha appena detto che l'altro formato non c'è, o se qui lo si è già provato e non andava ([Ricordo.tried]): il
                 // primo può ancora partire, e così ricominciava da capo. E nemmeno se a 5 secondi lo si è già cambiato: era un giro in più, e due righe
                 // (solo finché non si è visto niente: su un canale che andava e si ferma il cambio di sempre resta)
@@ -3176,7 +3181,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val now = mono()
         val canAlt = problem.isEmpty() && urls.size > 1 && FmtPref.nextAlt(fmtKey(), urlIdx, now, urls.size) != null
         val what = StartGuard.decide(now - chanStartAt, firstReady, chanShown, startAltSec(), startNaSec(), startAltDone, canAlt)
-        if (what.isEmpty()) return
+        if (what.isEmpty() || neroWaits(now, now - chanStartAt)) return
         // 3.5.2: il flusso andava al gemello https e non parte: subito l'http del pannello (Http.tryClear, come su onPlayerError),
         // con i suoi 10 s, prima di cambiare formato o server. Una volta sola: durante la prova Http.httpsUsed è falso
         val cur = curUrl()
