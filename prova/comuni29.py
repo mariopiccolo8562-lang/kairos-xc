@@ -28,7 +28,13 @@ def vivo29(n): # il numero dell'ultimo collegamento aperto per il canale [n]
     return next((x[4] for x in reversed(colleg(0,n)) if x[1]=='+'),None)
 def chiusura(num): return next((x[0] for x in colleg(0) if x[1]=='-' and x[4]==num),None) # quando si è chiuso
 def tocchi(l0,n): return sorted(chiesti(l0,n)+liste(l0,n)) # ogni richiesta al fornitore per il canale [n], TS o HLS
-def insieme(l0): return max([x[3] for x in colleg(l0)] or [0]) # quanti collegamenti nello stesso momento
+def insieme(l0): # quanti collegamenti nello stesso momento. Un decimo di secondo è il tempo che ci mette questo server ad accorgersi di una chiusura già
+    # arrivata (prima legge la richiesta nuova, poi scrive che la vecchia è chiusa): sotto quel tempo non è una sovrapposizione. La 4.1.24 ne ha da 0,3 a 8 secondi
+    c=colleg(l0); r=[0]
+    for i,x in enumerate(c):
+        fine=next((y[0] for y in c[i+1:] if y[3]<x[3]),None)
+        if x[3]<=1 or fine is None or fine-x[0]>0.1: r.append(x[3])
+    return max(r)
 def fino(f,lim,passo=0.4): # aspetta che [f] dia qualcosa, al massimo [lim] secondi
     t=time.time()
     while True:
