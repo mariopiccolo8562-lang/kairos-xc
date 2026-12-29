@@ -394,6 +394,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             msg.visibility = View.GONE
             // 3.5.9 (il titolare: «togli solo i messaggi che vede il cliente»): il rimedio resta, in silenzio (registro del pannello)
             gaveUp = false
+            capAgain(other = false)
             startUrl()
         }
     }
@@ -403,6 +404,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!isFinishing && !blocked && gaveUp && player != null && GiveUp.more(giveUps)) {
             giveUps++
             step = 0; lastKind = ""
+            capAgain(other = true)
             msg.visibility = View.GONE
             showSpin()
             // 3.5.2: dopo il ritorno da VLC l'indirizzo può mancare (schermata ricreata): si riparte dal canale o dal film
@@ -2855,13 +2857,22 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (live) { intervento.arriva(Play.firma(), mono()); checkIntervento() }
     }
 
+    /** 4.1.29: fin qui il canale non aveva colpa (internet di casa o VPN obbligatoria assenti): i secondi si contano da questo momento */
+    private var capFrom = 0L
+    /** 4.1.29: si riapre dopo un'attesa (la rete è tornata, «Riprovo da solo»): il canale ha di nuovo i suoi secondi per partire. Prima si
+     *  contavano dalla scelta del cliente, e la riprova si chiudeva dopo un secondo. [other] = l'altra versione non si prova più */
+    private fun capAgain(other: Boolean) { if (pickAt > 0L && !pickShown) { pickAt = mono(); pickOther = other } }
+
     private fun checkCap() {
         if (!live || player == null || blocked || kicked || gaveUp || pickAt == 0L) return
         val now = mono()
         // 4.1.3: partito solo con un'immagine vera (o una radio), non appena il flusso risponde (StartCap.shown)
         if (StartCap.shown(chanShown, firstReady, hasVideoTrack())) pickShown = true
-        val buf = if (bufferingSince > 0L) now - bufferingSince else 0L
-        when (StartCap.decide(now - pickAt, pickShown, pickOther, buf)) {
+        val buf = if (bufferingSince > 0L) now - maxOf(bufferingSince, capFrom) else 0L
+        val che = StartCap.decide(now - maxOf(pickAt, capFrom), pickShown, pickOther, buf)
+        // 4.1.29: senza internet, o con la VPN obbligatoria giù, resta la scritta giusta: «Canale non disponibile» era falso, anche nel pannello
+        if (che.isNotEmpty() && (Net.type() == "none" || Vpns.gateClosed())) { capFrom = now; return }
+        when (che) {
             "other" -> {
                 pickOther = true
                 val wasUhd = (row?.l("q") ?: 0L) >= 4L; val ukey = (baseRow ?: row)?.s("k").orEmpty()

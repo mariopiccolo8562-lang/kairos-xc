@@ -50,7 +50,10 @@ Corretti insieme:
 - quando il nome del server non si trova, la riga che arriva al pannello non lo porta più scritto (`PlayerActivity.kt`; prova: `FixLadderTest`);
 - **VLC, i secondi per partire non contano più le attese che non sono del canale.** Con la VPN obbligatoria giù, dopo 12 secondi usciva
   «Canale non disponibile», la riprova si fermava e al pannello arrivava un errore del canale. Lo stesso valeva per l'attesa del «posso
-  guardare?». E il canale che aspetta la VPN parte appena torna, senza un altro giro (`VlcActivity.kt`; prova: `AperturaTest`).
+  guardare?». E il canale che aspetta la VPN parte appena torna, senza un altro giro (`VlcActivity.kt`; prova: `AperturaTest`);
+- **lettore normale senza profilo, lo stesso:** senza internet in casa, o con la VPN obbligatoria giù, resta la scritta giusta e non diventa
+  più «Canale non disponibile» dopo 12 secondi; e quando l'app riapre da sola («Riprovo da solo», o la rete che torna) un canale mai partito
+  ha di nuovo i suoi secondi: prima la riprova si chiudeva dopo un secondo (`PlayerActivity.kt`; prova: `StartCapTest`).
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
