@@ -92,11 +92,23 @@ class NeroTest {
         assertEquals("con un «c'è» sì", listOf(5_000L), giro(morto, buono(), lineNo = true).cambi)
     }
 
-    /** la risposta non arriva: non si aspetta oltre 6-7 secondi */
+    /** la risposta non arriva: non si cambia alla cieca. Prima a 6,5 secondi si lasciava il TS lo stesso, e un TS che partiva da solo a 9 si vedeva a 22 */
     @Test fun rispostaCheNonArriva() {
-        val e = giro(morto, buono(), dopo = 60_000L)
-        assertEquals(listOf(Nero.SILENT_MS), e.cambi); assertTrue(Nero.SILENT_MS in 6_000L..7_000L)
+        assertEquals(emptyList<Long>(), giro(morto, buono(), dopo = 60_000L).cambi)
+        val e = giro(Formato(parte = 9_000L), morto, dopo = 60_000L); assertEquals("il TS lento non si tocca", emptyList<Long>(), e.cambi); assertEquals(9_000L, e.vistoA)
         assertEquals("risposta a 5,8 secondi: subito", listOf(5_800L), giro(morto, buono(), dopo = 2_800L).cambi)
+        assertEquals("risposta dopo 8 secondi: appena arriva", listOf(11_000L), giro(morto, buono(), dopo = 8_000L).cambi)
+    }
+
+    /** «vietato» (403) e «non ce la faccio» (503) alla domanda sull'HLS: non sono «occupato». Prima si lasciava un TS lento per un HLS vietato */
+    @Test fun comeSiLeggeLaRisposta() {
+        fun r(h: Int, ok: Boolean = false) = Nero.read(Fermo.answer(h), h, ok)
+        for (h in listOf(429, 458, 509)) for (ok in listOf(false, true)) assertEquals("HTTP $h: lo tiene il nostro TS", Fermo.MAYBE, r(h, ok))
+        for (h in listOf(401, 403, 503)) assertEquals("HTTP $h", Fermo.NO, r(h))
+        assertEquals("403 dove un HLS era già andato: la linea è piena", Fermo.MAYBE, r(403, ok = true)); assertEquals("503 mai", Fermo.NO, r(503, ok = true)); assertEquals(Fermo.NO, r(404, ok = true))
+        assertEquals("nessun codice: resta com'è", Fermo.YES, Nero.read(Fermo.YES, 0, false)); assertEquals(Fermo.MAYBE, Nero.read(Fermo.MAYBE, 0, false))
+        val e = giro(Formato(parte = 9_000L), morto, risposta = r(403), sicura = false); assertEquals("il TS parte quando partiva", 9_000L, e.vistoA); assertEquals(emptyList<Long>(), e.cambi)
+        assertFalse(Ricordo.wasOk(sigA)); Ricordo.lineOk(sigA); assertTrue(Ricordo.wasOk(sigA)); assertFalse(Ricordo.wasOk("altra")); Ricordo.lineOk(""); assertFalse("Area riservata", Ricordo.wasOk(""))
     }
 
     /** «no» che può passare (server in difficoltà): si richiede una volta, e se resta «no» si sta sul TS */
@@ -162,9 +174,11 @@ class NeroTest {
 
     /** «Come MirkoTeam» senza «x.vero» gira l'indirizzo da solo a ogni errore: i 5 secondi ripartono sull'indirizzo nuovo, e se va è lui da ricordare */
     @Test fun ilProfiloGiraDaSolo() {
-        val n = Nero(); n.opened(1_000L); n.turn(); assertTrue(n.swapped); assertFalse(n.used); n.opened(2_800L)
+        val n = Nero(); n.opened(1_000L); n.turn(2_000L); assertTrue(n.swapped); assertFalse(n.used); n.opened(2_800L)
         assertEquals("ancora nero anche l'HLS: si torna al TS a 5 secondi dalla sua apertura", Nero.STAY, n.tick(7_700L, true, true, Fermo.NONE, false, 2_500)); assertEquals(Nero.GO, n.tick(7_800L, true, true, Fermo.NONE, false, 2_500))
-        n.turn(); assertFalse("tornato a quello di partenza", n.swapped)
+        n.turn(8_000L); assertFalse("tornato a quello di partenza", n.swapped)
+        // girato dopo un errore di un secondo: il primo non ha avuto la sua occasione, e non si impara. Dopo 5 secondi di nero, o con un 404, sì
+        val x = Nero(); x.opened(1_000L); x.turn(2_000L); assertFalse(x.fair); val y = Nero(); y.opened(1_000L); y.turn(6_000L); assertTrue(y.fair); val z = Nero(); z.opened(1_000L); z.turn(1_200L, no = true); assertTrue(z.fair)
     }
 
     /** la scorta che si ferma a metà non è «sta per partire»: due secondi senza crescere e si cambia */
@@ -199,11 +213,83 @@ class NeroTest {
     @Test fun tempoDellAltroFormato() {
         val n = Nero(); n.opened(1_000L); n.swap(6_000L, fast = true); n.opened(7_000L)
         n.feed(8_000L, 0L, 0L)
-        assertEquals("HLS senza un pezzo", Nero.TRY_MS, n.waitMs(8_000L, true, 2_500, 15_000L))
-        n.feed(9_000L, 0L, 400_000L); assertEquals("i pezzi arrivano", Fermo.tryMs(2_500), n.waitMs(9_000L, true, 2_500, 15_000L))
+        assertEquals("HLS senza un pezzo: una decina di secondi, non cinque", Fermo.tryMs(2_500), n.waitMs(8_000L, true, 2_500, 15_000L)); assertTrue(Fermo.tryMs(2_500) in 9_000L..11_000L)
+        n.feed(9_000L, 0L, 400_000L); assertEquals("i pezzi arrivano: quelli di sempre", 15_000L, n.waitMs(9_000L, true, 2_500, 15_000L))
         assertEquals("Piano: segue la scorta, mai oltre i secondi di sempre", 15_000L, n.waitMs(9_000L, true, 8_000, 15_000L))
         assertEquals("il TS ha i suoi: si viene da un HLS che non parte", 25_000L, n.waitMs(9_000L, false, 2_500, 25_000L))
         val s = Nero(); s.opened(1_000L); s.swap(11_000L, fast = false); assertEquals("messo dalle regole di prima", 15_000L, s.waitMs(12_000L, true, 2_500, 15_000L))
+        val g = Nero(); g.opened(1_000L); g.swap(1_200L, fast = true, no = true); g.opened(2_000L); assertEquals("il TS non c'è: non c'è niente a cui tornare", 15_000L, g.waitMs(3_000L, true, 2_500, 15_000L))
+    }
+
+    /** l'HLS messo in fretta dice sempre «occupato»: 20 secondi, non 40, se da quando l'app è aperta un HLS su quella linea non è mai andato */
+    @Test fun occupatoSenzaFine() {
+        val n = Nero(); n.opened(1_000L); n.swap(6_000L, fast = true)
+        assertEquals(Nero.NEW_MS, n.busyMs(true, false, 40_000L)); assertEquals(20_000L, Nero.NEW_MS); assertEquals("lì un HLS è già andato", 40_000L, n.busyMs(true, true, 40_000L))
+        assertEquals("mai di più di sempre", 5_000L, n.busyMs(true, false, 5_000L)); assertEquals("il TS no", 40_000L, n.busyMs(false, false, 40_000L))
+        assertEquals("cambio di prima", 40_000L, Nero().apply { opened(1_000L); swap(20_000L, fast = false) }.busyMs(true, false, 40_000L))
+        assertEquals("il TS non c'è", 40_000L, Nero().apply { opened(1_000L); swap(1_200L, fast = true, no = true) }.busyMs(true, false, 40_000L))
+    }
+
+    /** si impara solo se quello di partenza ha avuto la sua occasione. Prima bastava una linea occupata per 6 secondi, e il «Formato» del pannello non valeva più */
+    @Test fun siImparaSoloSeIlPrimoHaAvutoLaSuaOccasione() {
+        fun dopo(ms: Long, busy: Boolean = false, no: Boolean = false) = Nero().apply { opened(1_000L); swap(1_000L + ms, fast = true, busy = busy, no = no) }.fair
+        assertTrue("nero da 5 secondi", dopo(5_000L)); assertTrue("il server dice che non c'è", dopo(200L, no = true)); assertFalse("cambiato prima, per un guasto", dopo(3_000L)); assertFalse("linea occupata", dopo(6_000L, busy = true))
+        val n = Nero(); n.opened(1_000L); n.again(); n.swap(9_000L, fast = true); assertFalse("rifiutato fino a un attimo fa: i secondi non contavano", n.fair)
+        val t = Nero().apply { opened(1_000L); swap(6_000L, fast = true) }.tell(7L, 7_000L, Fermo.YES, true); assertTrue("lo sa anche lo schermo intero", Nero().apply { open(t) }.fair)
+    }
+
+    /** nell'anteprima l'altro formato è già andato: a schermo intero è lui quello del canale. Prima restava «in prova», e dopo tre inciampi tornava il nero */
+    @Test fun giaBuonoNellAnteprima() {
+        val pv = Nero(); pv.opened(1_000L); pv.swap(6_000L, fast = true); assertFalse(pv.tell(7L, 9_000L, Fermo.YES, true).kept)
+        pv.shown(); pv.keep(); assertTrue(pv.kept); val t = pv.tell(7L, 30_000L, Fermo.YES, true); assertTrue(t.kept); assertFalse(t.swapped); assertTrue(Nero().apply { open(t) }.kept)
+        val mai = Nero(); mai.opened(1_000L); mai.keep(); assertFalse("quello di partenza: niente da tenere", mai.kept); pv.open(); assertFalse("canale nuovo", pv.kept)
+    }
+
+    /** dall'HLS «occupato» al TS, e lo è anche il TS: è la linea. Non conta come «già cambiato», e il TS si richiede dopo 10 secondi, non subito */
+    @Test fun occupataAncheConIlTs() {
+        val n = Nero(); n.opened(1_000L); n.swap(6_000L, fast = true, busy = true); assertTrue(n.line); n.back(7_000L, busy = true)
+        assertFalse("il cambio dopo 5 secondi resta possibile", n.used); assertTrue(n.lineWait(16_900L)); assertFalse(n.lineWait(17_000L)); assertEquals(10_000L, Nero.LINE_MS)
+        n.opened(8_000L); assertEquals(Nero.GO, n.tick(13_000L, true, true, Fermo.NONE, false, 2_500))
+        val m = Nero(); m.opened(1_000L); m.swap(6_000L, fast = true, busy = true); m.back(20_000L); assertTrue("il TS era muto: provato davvero", m.used); assertFalse(m.lineWait(20_100L))
+    }
+
+    /** anteprima allargata dopo 3 secondi e canale riaperto da capo («x.unico» spento): il TS sano a schermo intero ha avuto 2 secondi. Si cambia, perché per il
+     *  cliente è nero da 5, ma non si impara: prima quel canale partiva poi sempre in HLS */
+    @Test fun allargataSenzaIlLettore() {
+        fun t() = Nero().apply { opened(1_000L) }.tell(7L, 4_000L, Fermo.NONE, false)
+        val n = Nero(); n.open(t()); n.opened(4_200L); assertEquals(Nero.GO, n.tick(6_000L, false, true, Fermo.YES, true, 2_500)); n.swap(6_000L, fast = true); assertFalse(n.fair)
+        val p = Nero(); p.open(t()); p.swap(6_000L, fast = true); assertTrue("lettore prestato: è sempre la stessa apertura", p.fair)
+        val l = Nero(); l.open(t()); l.opened(4_200L); l.swap(9_200L, fast = true); assertTrue("cinque secondi anche qui", l.fair)
+    }
+
+    /** TS muto e HLS buono ma lento (6-9 secondi): imparato, alla riapertura non lo si lascia a 5 secondi, un attimo prima che parta. Prima la seconda
+     *  apertura era più lenta della prima: 21 secondi contro 15 */
+    @Test fun imparatoMaLento() {
+        fun dopo(ms: Long) = Nero().apply { opened(1_000L); swap(6_000L, fast = true); opened(7_000L); shown(7_000L + ms) }
+        assertTrue(dopo(6_000L).late); assertTrue(dopo(Nero.LATE_MS).late); assertFalse("parte in fretta", dopo(1_300L).late)
+        val s = Nero(); s.opened(1_000L); s.shown(8_000L); assertFalse("quello di partenza no: c'è già [Ricordo.slow]", s.late)
+        val x = dopo(6_000L); x.shown(90_000L); assertTrue(x.late); assertTrue("lo sa anche lo schermo intero", Nero().apply { open(x.tell(7L, 14_000L, Fermo.YES, true)) }.late); x.open(); assertFalse("canale nuovo", x.late)
+        Ricordo.learn("pl:1", sigA, hls = true, home = false, late = true); assertTrue(Ricordo.isSlow("pl:1", sigA)); assertEquals("si parte sempre da lui", 1, Ricordo.start("pl:1", sigA, listOf(false, true)))
+        val n = Nero(); n.opened(1_000L)
+        assertEquals(Nero.STAY, n.tick(10_900L, true, true, Fermo.NONE, false, 2_500, slow = true)); assertEquals("a 10 secondi sì: può essersi rotto", Nero.GO, n.tick(11_000L, true, true, Fermo.NONE, false, 2_500, slow = true))
+        Ricordo.learn("pl:1", sigA, hls = true, home = false); assertFalse("adesso parte in fretta", Ricordo.isSlow("pl:1", sigA)); Ricordo.learn("pl:1", "altra", hls = true, home = false, late = true); assertFalse(Ricordo.isSlow("pl:1", sigA))
+    }
+
+    /** la scritta non esce dopo di prima: l'ora a cui usciva già, contata dall'apertura */
+    @Test fun lOraDellaScritta() {
+        fun n(no: Boolean = false) = Nero().apply { opened(1_000L); swap(if (no) 1_200L else 6_000L, fast = true, no = no); back() }
+        val m = n(); assertFalse(m.due(88_900L, max = false)); assertTrue(m.due(89_000L, max = false)); assertFalse("Come MaxPlayer aspettava di più", m.due(154_900L, max = true)); assertTrue(m.due(155_000L, max = true)); assertEquals(88L, m.sec(89_000L))
+        val g = Nero().apply { opened(1_000L); swap(1_200L, fast = true, no = true) }; assertFalse(g.due(18_900L, max = false)); assertTrue(g.due(19_000L, max = false)); assertTrue(g.due(30_000L, max = true)); assertFalse(g.due(29_900L, max = true))
+        m.shown(); assertFalse("il canale si è visto", m.due(900_000L, max = false)); assertFalse("mai aperto", Nero().due(900_000L, max = false))
+        // «linea già in uso»: solo se l'HLS messo in fretta diceva «occupato» e il TS è ancora nero
+        val b = Nero(); b.opened(1_000L); b.swap(6_000L, fast = true); b.back(26_000L, busy = true); assertFalse(b.busyDue(65_900L)); assertTrue(b.busyDue(66_000L)); b.feed(66_000L, 500L, 0L); assertFalse("sta arrivando", b.busyDue(66_500L))
+        assertFalse("l'HLS era muto, non occupato", n().busyDue(300_000L))
+    }
+
+    /** si aspetta sul formato imparato: una richiesta al secondo, come dopo il cambio. E lo schermo intero tiene il passo dell'anteprima */
+    @Test fun pauseCorteAncheSulFormatoImparato() {
+        val n = Nero(); n.opened(1_000L); assertEquals(5_000L, n.slotWait(4, 5_000L)); assertEquals(1_000L, n.slotWait(4, 5_000L, mine = true)); assertEquals(10_000L, Nero.MINE_MS)
+        val t = Nero().apply { opened(1_000L); swap(6_000L, fast = true) }.tell(7L, 7_000L, Fermo.YES, true); assertEquals(1_000L, Nero().apply { open(t) }.slotWait(4, 5_000L))
     }
 
     /** radio: l'audio va e di immagini non ce ne sono. Non è nero */
@@ -252,7 +338,7 @@ class NeroTest {
     /** al secondo giusto, non al controllo dopo: con un controllo al secondo i 5 secondi diventavano 5-6 */
     @Test fun alMomentoGiusto() {
         val n = Nero(); n.opened(1_000L)
-        assertEquals(400L, n.next(3_600L, false)); assertEquals(100L, n.next(5_900L, false)); assertEquals(100L, n.next(5_900L, true)); assertEquals(500L, n.next(7_000L, false))
+        assertEquals(400L, n.next(3_600L, false)); assertEquals(100L, n.next(5_900L, false)); assertEquals(100L, n.next(5_900L, true)); assertEquals(400L, n.next(7_600L, false)); assertEquals("a 6,5 non si decide più niente", 0L, n.next(7_000L, false))
         assertEquals("l'HLS non fa domande", 0L, n.next(3_600L, true)); assertEquals("manca più di un secondo", 0L, n.next(1_500L, false)); assertEquals("i due secondi in più", 200L, n.next(7_800L, true)); assertEquals(0L, n.next(20_000L, false))
         for (sfasa in listOf(1L, 250L, 600L, 990L)) { val x = Nero(); val e = giro(morto, buono(), nero = x.apply { opened(100_000L - sfasa) }); assertEquals("anteprima partita $sfasa ms prima", listOf(5_000L - sfasa), e.cambi) }
     }
@@ -358,16 +444,32 @@ class NeroTest {
         has(pa, "if (Net.type() == \"none\" || Vpns.gateClosed()) { nero.shift(now); return false }"); has(pa, "if (busy || refused) nero.again()")
         has(pa, "val other = fermoOther() >= 0 && !(fermo && fermoDead && fermoOtherHls()) && fermoFmt.backOk(now)")
         has(pa, "wait = if (fermoAway && nero.quick) nero.waitMs(now, fmt == \"hls\", neroStart(), Modo.waitMs(fmt))")
-        has(pa, "spinR, noticeR, resR, neroR))"); has(pa, "if (imparato >= 0 && urlIdx != imparato) { Ricordo.forget(fermoKey()); imparato = -1 }")
+        has(pa, "spinR, noticeR, resR, neroR))"); has(pa, "if (imparato >= 0 && urlIdx != imparato) { if (mioAt == 0L) Ricordo.forget(fermoKey()); imparato = -1 }")
         has(pa, "private fun fermoKey(): String = if (inArea) \"\" else stallKey()")
         assertEquals("si impara in un punto solo per schermata", 1, pa.split("Ricordo.learn(").size - 1); assertEquals(1, la.split("Ricordo.learn(").size - 1)
         // il cambio in fretta che non serve conta come un tentativo: la scritta non esce dopo di prima
-        has(pa, "if (!fermo || (quick && left && !busy) || !(away || slot ||"); has(pa, "if (!modeShown) nero.turn()")
+        has(pa, "if (!fermo || (quick && left && !busy) || !(away || slot ||"); has(pa, "if (!modeShown) nero.turn(now, no = kind == \"error\" && Nero.sureNo(code, http))")
         has(pa, "if (nero.quick && fmt == \"hls\" && !busy) Ricordo.tried(fermoKey(), neroSig)"); has(la, "if (left && !busy && pvNero.quick && Players.isHls(previewUrl)) Ricordo.tried(previewK, pvFirma)")
         // senza profilo il formato lo cambiano anche i rimedi di sempre: il conto lo sa, se no si tornava subito indietro
         has(pa, "pickOther || (neroOn && nero.holds(now))"); has(pa, "if (neroOn && mode == Modo.OFF && !modeShown && neroIdx >= 0 && urlIdx != neroIdx) {")
         has(la, "if (previewId == 0L || grown || handoff || isFinishing || pvTs.isEmpty()) return false"); has(la, "if (pvMove >= Modo.GOOD_SEC) pvBuono()")
         assertEquals("le due strade verso lo schermo intero", 2, la.split("Nero.pass(").size - 1)
         has(pl, "if (live && Fermo.now()) FilmMeter(meter) else meter")
+        // si impara solo se il primo ha avuto la sua occasione, e la risposta si legge con [Nero.read]
+        has(pa, "if (nero.fair) Ricordo.learn("); has(la, "if (pvNero.fair) Ricordo.learn("); has(pa, "late = nero.late)"); has(la, "late = pvNero.late)"); has(pa, "nero.shown(now)"); has(la, "pvNero.shown(now)"); has(pa, "Nero.read(said, http, Ricordo.wasOk(neroSig))"); has(la, "Nero.read(a, http, Ricordo.wasOk(pvFirma))")
+        // «già buono nell'anteprima» arriva allo schermo intero; il formato imparato e rifiutato si aspetta; il passaggio si scrive prima di chiudere la domanda
+        has(pa, "if (kept) neroKept(pvWhy) else if (pass) fermoPassed(pvWhy)"); has(pa, "if (mine && !waitMine && (shut || go || noHls)) { neroRestart("); has(la, "if (daCapo) pvRestart(line = shut)")
+        val g = la.substring(la.indexOf("private fun growFull(")); assertTrue("prima il passaggio, poi si chiude", g.indexOf("Nero.pass(") in 0 until g.indexOf("pvQuiet()"))
+        // senza profilo: a 5 secondi si è già cambiato, a 6 non si rifà. Ma su un canale che andava il cambio di sempre resta
+        has(pa, "else if ((pickShown || !nero.used) && !(fermoAnswer == Fermo.NO && neroSure)")
+        // la domanda in viaggio si chiude dovunque il canale smette
+        val chiusa = "askBasta()"
+        for (f in listOf("private fun stopTimers()", "private fun lineBusy(", "private fun capStop(", "private fun neroRestart(", "private fun fermoGo(")) { val i = pa.indexOf(f); assertTrue(f, i >= 0 && pa.substring(i).substringBefore("\n    }\n").contains(chiusa)) }
+        has(la, "pvNo.close(); Subito.close(); pvAskBasta()")
+        // la domanda rifiutata non ha aperto nessun collegamento: non vale come «HLS appena usato», se no per 40 secondi ogni 403 passava per linea
+        // occupata e la scritta usciva anche 100 secondi dopo di prima
+        has(pa, "if (black && http >= 400 && FermoFmt.hlsAt == fermoAskAt) FermoFmt.hlsAt = before"); has(la, "if (http >= 400 && FermoFmt.hlsAt == at) FermoFmt.hlsAt = before")
+        // senza profilo: con la scritta fuori non resta in programma nessuna riapertura (la riga al pannello arrivava due volte)
+        assertTrue("capStop", pa.substring(pa.indexOf("private fun capStop(")).substringBefore("\n    }\n").contains("for (r in arrayOf(retryR, slotR, giveUpR)) App.main.removeCallbacks(r)"))
     }
 }

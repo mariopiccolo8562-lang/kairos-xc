@@ -50,25 +50,36 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
    secondi, cambia prima il canale… meglio 4/5 secondi e poi se il canale va bene tiene il nuovo ts o hls». Vale da TS a HLS e da HLS a TS, a
    schermo intero e nell'anteprima (i secondi passati lì contano), con i due profili, con `x.vero` e senza profilo. Con `x.fermo` su «off» è tutto
    come prima.
-   - A 3 secondi l'app chiede al server se l'HLS c'è, mentre il TS continua a provare; a 5, se è ancora nero, cambia. Se il server non risponde
-     cambia a 6 e mezzo. Se dice che l'HLS non c'è il TS non si tocca. Dall'HLS al TS non si chiede: sarebbe un collegamento in più, e su una
-     linea da uno solo farebbe danni.
-   - Se il server dice subito che il formato aperto non c'è (404, 410, lista rotta) si cambia subito.
+   - A 3 secondi l'app chiede al server se l'HLS c'è, mentre il TS continua a provare; a 5, se è ancora nero e l'HLS c'è, cambia.
+     Se il server non ha ancora risposto si aspetta la risposta; se dice che l'HLS non c'è, o che è vietato, il TS non si tocca. Dall'HLS al TS
+     non si chiede: sarebbe un collegamento in più, e su una linea da uno solo farebbe danni.
+   - Se il server dice subito che il formato aperto non c'è (404, 410, lista rotta) si cambia subito, senza le tre richieste in più
+     che il lettore faceva da solo (quasi 4 secondi).
    - Se il video sta già arrivando si aspettano ancora due secondi, e con «Medio» e «Piano» quelli della loro scorta, ma solo finché cresce. È
      l'errore della 3.5.0, che interrompeva i canali solo lenti: non deve tornare.
    - Se la linea ha un solo collegamento il server dice «occupato» perché lo tiene il nostro TS nero: si chiude e si passa all'HLS lo stesso.
    - Se il nuovo formato va, si tiene. Tornando sul canale si riparte da quello, ma solo finché l'app resta aperta: sul disco non si scrive
      niente, e dell'Area riservata non resta traccia nemmeno in memoria.
-   - Se non va nessuno dei due un cambio solo, poi si riprova come sempre: niente avanti e indietro. La scritta esce quando usciva prima, o prima.
+   - Si impara solo se il primo formato ha avuto la sua occasione: nero da 5 secondi, o il server dice che non c'è. Una linea occupata per un
+     attimo non insegna niente, e il «Formato» messo dal pannello resta quello.
+   - Tornando sul canale con la linea ancora occupata da quello di prima, il formato che andava bene non si butta: si aspetta lì fino a 10 secondi.
+     Se quel formato va ma parte piano (4 secondi o più) alla riapertura ha 10 secondi, non 5.
+   - Se non va nessuno dei due un cambio solo, poi si riprova come sempre: niente avanti e indietro.
+   - La domanda al server si chiude appena non serve più (canale cambiato, uscita, Home, VPN caduta): non tiene occupata la linea (`Domanda.kt`).
    - L'immagine che si vede e poi si ferma resta com'era: domanda a 3 secondi, cambio a 4.
 
-   Misurato al computer con il codice vero e un server finto, **non su una TV**. Dall'OK alla prima immagine, prima e adesso: TS nero e HLS buono
-   27-29 secondi, adesso 7,5 (la seconda volta 1,7); la stessa cosa su una linea da un collegamento 29-30, adesso 8,8; HLS nero e TS buono 17-19,
-   adesso 7,5; nell'anteprima il TS nero non cambiava mai, adesso 7,5. Un TS lento con i dati che arrivano parte quando partiva.
+   Misurato al computer con il codice vero, un lettore e un server finti, **non su una TV**. Dall'OK alla prima immagine, con un profilo, prima e
+   adesso: TS nero e HLS buono 27-29 secondi, adesso 7,4 (anteprima 57-59, adesso 7,4); HLS nero e TS buono 17-19, adesso 7,4; TS che non c'è
+   (404) e HLS buono 6,2 o mai, adesso 2,6; HLS sempre «occupato» e TS buono fino a 22, adesso circa 8; TS nero e HLS buono su una linea da un
+   collegamento che il server conta ancora per 8 secondi 35-37, adesso 14,6. Un canale imparato, riaperto con la linea occupata per 6 secondi, 7,6.
    **Dove si perde qualcosa**: un TS che parte da solo dopo 5 secondi senza dare nessun segno prima. Da fuori è uguale a un canale morto. Se
-   l'HLS va, il canale che partiva a 6 secondi parte a 7,5; se l'HLS è muto o rifiutato si aspettano 8-17 secondi in più, e fino a 48 se
-   risponde sempre «occupato». Succede la prima volta: poi l'app se lo ricorda finché resta aperta (`Nero.kt`, `PlayerActivity.kt`,
-   `LiveActivity.kt`, `Riapri.kt`; prove: `NeroTest`, `HlsNoTest`).
+   l'HLS va, il canale che partiva a 6 secondi parte a 7,4. Se l'HLS è muto o vietato adesso parte quando partiva; se risponde sempre
+   «occupato» un TS da 9 secondi la prima volta parte a 36. Un HLS che parte piano, a 7 secondi, con il TS muto la prima volta parte a 40, perché
+   il TS non si può chiedere prima. Dalla seconda volta l'app se lo ricorda, finché resta aperta. Un canale che il server accende su richiesta,
+   pronto dopo 8-10 secondi, circa 2 in più. Senza profilo restano i 12 secondi in tutto.
+   **La scritta «non disponibile»**: quasi sempre esce quando usciva prima, o prima. In uno o due casi difficili su cento, quasi tutti con
+   nessuno dei due formati buono e una linea da un collegamento solo, esce ancora dopo, di solito di qualche secondo (`Nero.kt`, `Domanda.kt`, `Riapri.kt`, `Players.kt`,
+   `PlayerActivity.kt`, `LiveActivity.kt`; prove: `NeroTest`, `HlsNoTest`, `DomandaTest`).
 9. **Il «sì, puoi guardare» finisce con la visione.** Per 2 minuti valeva anche per chi era tornato ai menu: se intanto un'altra TV prendeva il
    posto e la prima riapriva lo stesso canale, guardavano in due con un abbonamento da una connessione. Adesso chi lascia la visione richiede il
    permesso; resta buono per le riaperture dell'app, l'anteprima allargata e il passaggio a VLC (`Pulse.kt`, `StreamOnce.kt`,

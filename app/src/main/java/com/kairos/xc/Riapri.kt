@@ -127,6 +127,10 @@ class HlsNo {
         else -> sure(code, http) || n >= 1
     }
 
+    /** il lettore ha appena ricevuto [http] per la lista: i secondi di «occupato» si contano da qui. Prima si contavano da quando il lettore, dopo le sue tre
+     *  richieste, lo diceva all'app: quattro secondi dopo, e i [BUSY_MS] diventavano nove. Arriva dal filo del lettore */
+    fun heard(http: Int, at: Long) { if (!was && busy(http) && busyAt == 0L) busyAt = at }
+
     /** l'HLS ha dato questo errore: si segna. true = si passa al TS */
     fun fail(code: Int, http: Int, at: Long): Boolean {
         val go = now(code, http, at); val wait = busy(http)
@@ -139,4 +143,33 @@ class HlsNo {
     fun waits(code: Int, at: Long): Boolean = !was && code < DECODER && busyAt > 0L && at - busyAt < BUSY_MS
     /** la pausa mentre si aspetta: quella di sempre ([wait]), ma non oltre i [BUSY_MS]; e dove ci si sarebbe fermati ([Riapri.STOP]) si riprova */
     fun pause(wait: Long, at: Long): Long = minOf(if (wait == Riapri.STOP) STOP_MS else wait, (busyAt + BUSY_MS - at).coerceAtLeast(Fermo.MIN_WAIT_MS))
+}
+
+/**
+ * 4.1.29: quali «no» del server il lettore deve dire subito. Di suo, prima di dirlo all'app, richiede lo stesso indirizzo altre tre volte: quasi quattro
+ * secondi, e con lo schermo nero sono tutti secondi persi. Fuori da questi casi resta la regola di serie, com'è sempre stata:
+ *  - la lista dell'HLS di partenza, quando quel «no» basta per passare al TS ([HlsNo.now]);
+ *  - la lista dell'HLS messo in fretta al posto di un TS nero ([hls]): ogni rifiuto. Le pause le decide l'app, una richiesta al secondo ([Nero.slotWait]);
+ *    prima i 5 secondi dell'HLS se li mangiavano le tre richieste del lettore, e con un solo collegamento il canale partiva dopo un minuto e mezzo. Lo
+ *    stesso per l'HLS imparato ([Ricordo]) che la linea rifiuta ([Nero.MINE_MS]);
+ *  - il TS ancora nero, con l'altro formato mai provato ([ts]): solo se il server dice che quell'indirizzo non c'è (404, 410…);
+ *  - il TS chiesto perché l'HLS di partenza diceva «occupato» ([line]): se lo dice anche lui è la linea, e una risposta basta.
+ * Lo legge il filo del lettore ([Players]), lo scrive la schermata a ogni apertura. Appena il canale parte si spegne ([close]). Prove in HlsNoTest.
+ */
+object Subito {
+    @Volatile private var hls = false
+    @Volatile private var ts = false
+    @Volatile private var line = false
+    /** si apre adesso: [hls] = l'HLS messo in fretta, o quello imparato; [ts] = un TS che, se non c'è, lascia il posto all'altro formato; [line] = il TS chiesto perché l'HLS
+     *  di partenza diceva «occupato» */
+    fun open(hls: Boolean, ts: Boolean, line: Boolean = false) { this.hls = hls; this.ts = ts; this.line = line }
+    /** il canale è partito, o la schermata non lo sta più aprendo */
+    fun close() { hls = false; ts = false; line = false }
+    /** [list] = è la lista di un HLS; [http] = il codice del server (0 = nessuna risposta); [at] = adesso */
+    fun now(list: Boolean, http: Int, at: Long): Boolean {
+        if (!list) return (ts && http >= 400 && Nero.sureNo(0, http)) || (line && http in Occupata.DICE)
+        val home = HlsNo.opening
+        home?.heard(http, at)
+        return home?.now(0, http, at) == true || (hls && http >= 400)
+    }
 }

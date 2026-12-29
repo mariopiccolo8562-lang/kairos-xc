@@ -174,22 +174,22 @@ class HlsNoTest {
         fun src(n: String) = java.io.File("src/main/java/com/kairos/xc/$n.kt").readText()
         fun has(s: String, what: String) = assertTrue(what, s.contains(what))
         val pa = src("PlayerActivity"); val la = src("LiveActivity"); val pl = src("Players")
-        // il lettore salta le richieste in più solo per la lista, e solo con un HLS che lascerebbe il posto al TS
-        has(pl, "if (live) sources.setLoadErrorHandlingPolicy(ListPolicy())"); has(pl, "i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST && HlsNo.opening?.now(0, httpCode(i.exception), android.os.SystemClock.elapsedRealtime()) == true) C.TIME_UNSET")
+        // il lettore salta le richieste in più solo dove lo dice [Subito]: prima di tutto la lista di un HLS che lascerebbe il posto al TS
+        has(pl, "if (live) sources.setLoadErrorHandlingPolicy(ListPolicy())"); has(pl, "if (Subito.now(i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST, httpCode(i.exception), android.os.SystemClock.elapsedRealtime())) C.TIME_UNSET"); has(src("Riapri"), "return home?.now(0, http, at) == true || (hls && http >= 400)")
         // tutto sotto «x.fermo»: spenta, l'anteprima non sa nemmeno che l'altro formato c'è, e lo schermo intero non guarda la regola
         has(la, "val fermo = Fermo.now()"); has(la, "val ts = if (fermo) all.firstOrNull { Players.isHls(it) != Players.isHls(url) } ?: \"\" else \"\"")
         has(la, "private fun pvHls(): Boolean = pvTs.isNotEmpty() && Players.isHls(pvHome)")
-        has(la, "HlsNo.opening = if (pvHls() && !pvAway() && pvFmt.backOk(pvOpenAt)) pvNo else null")
+        has(la, "HlsNo.opening = if (pvHls() && !pvAway() && pvFmt.backOk(pvOpenAt) && !pvNero.lineWait(pvOpenAt)) pvNo else null")
         // (29 dicembre, [Nero]) e dal TS all'HLS solo se è nero da 5 secondi, o con un «no» sicuro del server
-        has(la, "val turn = pvTs.isNotEmpty() && !away && !none && (if (black) true else if (!pvHls()) !mute && !busy && !refused && !previewShown && !pvPlayed && pvAnswer != Fermo.NO && Nero.sureNo(code, http)\n            else if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now)")
+        has(la, "val turn = pvTs.isNotEmpty() && !away && !none && !waitMine && (if (black) true else if (!pvHls()) !mute && !busy && !refused && !previewShown && !pvPlayed && pvAnswer != Fermo.NO && Nero.sureNo(code, http)\n            else if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now) && (black || !pvNero.lineWait(now))")
         // la linea occupata non ferma il riquadro prima dei 5 secondi, e dopo si cambia anche mentre la si aspettava, nelle due schermate
-        has(la, "val slot = hold && !turn"); has(la, "if (waits) pvSlotN++ else if (!held) pvFails++"); has(la, "mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }")
+        has(la, "val slot = (hold || waitMine) && !turn && !daCapo"); has(la, "if (waits) pvSlotN++ else if (!held) pvFails++"); has(la, "mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }")
         has(pa, "val slot = hold && !noHls"); has(pa, "App.main.postDelayed(retryR, if (waits) hlsNo.pause(pause, now) else pause)")
         has(pa, "private fun hlsHome(): Boolean = live && fermo && urlIdx == fermoStartIdx && (fermoStartIdx == 0 || fermoStartIdx == imparato) && fermoOther() >= 0 && !fermoOtherHls() && \"hls\" !in fermoPlayed")
-        has(pa, "val noHls = kind == \"error\" && hlsHome() && hlsNo.fail(code, http, now) && fermoFmt.backOk(now)")
-        has(pa, "HlsNo.opening = if (hlsHome() && fermoFmt.backOk(startAt)) hlsNo else null")
+        has(pa, "val noHls = kind == \"error\" && !waitMine && hlsHome() && hlsNo.fail(code, http, now) && neroBack(now)")
+        has(pa, "HlsNo.opening = if (hlsHome() && neroBack(startAt)) hlsNo else null"); has(pa, "private fun neroBack(now: Long): Boolean = fermoFmt.backOk(now) && !nero.lineWait(now)")
         // il secondo 403 di fila vale anche nei 40 secondi dopo un altro cambio di formato ([Fermo.slotHold]): si guarda prima
-        assertTrue(pa.indexOf("        val noHls = ") in 0 until pa.indexOf("        val slot = hold && ")); assertTrue(la.indexOf("        val turn = ") in 0 until la.indexOf("        val slot = hold && "))
+        assertTrue(pa.indexOf("        val noHls = ") in 0 until pa.indexOf("        val slot = hold && ")); assertTrue(la.indexOf("        val turn = ") in 0 until la.indexOf("        val slot = (hold || waitMine) && "))
         // un collegamento alla volta: nel riquadro il lettore si ferma prima di mettere l'altro indirizzo
         assertTrue(la.indexOf("try { p.stop() } catch (_: Exception) {} // il collegamento di prima si chiude prima di riaprire") in 0 until la.indexOf("pvWhy = why; pvGo(pvTs); pvFmt.arrive(now);"))
         // allargando si dice allo schermo intero quello che si sa, nelle due strade
@@ -213,5 +213,47 @@ class HlsNoTest {
         has(pa, "val same = fermo && fermoNoHls && refused && (refuseN > 0 || (fermoAway && !Fermo.slotHold(now, fermoMuteAt)))")
         has(pa, "val keepRef = fermoNoHls && !busy && hlsHome()"); has(pa, "refuseWhy = why } else if (!keepRef) refuseN = 0 }")
         has(pa, "if (busy && urlIdx != was) fermoFmt.busyKeep(since)")
+    }
+
+    /**
+     * 4.1.29: i 5 secondi di «occupato» si contano dal primo rifiuto che il lettore ha ricevuto ([HlsNo.heard]), non da quando, dopo altre tre richieste,
+     * lo dice all'app. Prima erano quasi dieci: un canale con l'HLS sempre «occupato» passava al TS a 10 secondi
+     */
+    @Test fun iSecondiDalPrimoRifiuto() {
+        val x = HlsNo(); x.heard(458, 10_200L); x.heard(458, 10_400L); assertEquals(10_200L, x.busyAt)
+        assertFalse("il lettore lo dice a 13,8", x.fail(http, 458, 13_800L)); assertTrue("cinque secondi dal primo", x.now(0, 458, 15_200L)); assertTrue(x.fail(http, 458, 15_200L))
+        val y = HlsNo(); y.heard(404, 10_000L); y.heard(0, 10_000L); assertEquals("solo «occupato»", 0L, y.busyAt)
+        val z = HlsNo(); z.good(); z.heard(458, 10_000L); assertEquals("l'HLS qui è già andato", 0L, z.busyAt)
+    }
+
+    /** 4.1.29 ([Subito]): quali «no» il lettore dice subito, senza richiederli altre tre volte */
+    @Test fun iNoCheArrivanoSubito() {
+        try {
+            HlsNo.opening = null; Subito.close()
+            for (l in listOf(true, false)) for (h in listOf(0, 401, 403, 404, 410, 458, 503)) assertFalse("di serie, HTTP $h", Subito.now(l, h, 1_000L))
+            Subito.open(hls = true, ts = false)
+            for (h in listOf(401, 403, 404, 429, 458, 503, 509)) { assertTrue("HLS messo in fretta, HTTP $h", Subito.now(true, h, 1_000L)); assertFalse("il TS no, HTTP $h", Subito.now(false, h, 1_000L)) }
+            assertFalse("rete: di serie", Subito.now(true, 0, 1_000L))
+            Subito.open(hls = false, ts = true)
+            for (h in listOf(404, 410, 400, 405)) assertTrue("TS che non c'è, HTTP $h", Subito.now(false, h, 1_000L))
+            for (h in listOf(0, 401, 403, 429, 458, 500, 502, 503, 509)) assertFalse("TS, HTTP $h", Subito.now(false, h, 1_000L))
+            assertFalse("la lista no", Subito.now(true, 404, 1_000L))
+            Subito.open(hls = false, ts = false, line = true)
+            for (h in listOf(429, 458, 509)) assertTrue("TS chiesto perché l'HLS era occupato, HTTP $h", Subito.now(false, h, 1_000L)); assertFalse(Subito.now(false, 404, 1_000L)); assertFalse(Subito.now(false, 403, 1_000L))
+            Subito.close(); assertFalse("canale partito", Subito.now(false, 458, 1_000L))
+            // l'HLS di partenza: decide [HlsNo.now], e i secondi si contano da qui
+            val x = HlsNo(); HlsNo.opening = x
+            assertTrue(Subito.now(true, 404, 1_000L)); assertFalse(Subito.now(true, 458, 2_000L)); assertEquals(2_000L, x.busyAt); assertFalse(Subito.now(true, 458, 6_900L)); assertTrue("dopo 5 secondi", Subito.now(true, 458, 7_000L))
+        } finally { HlsNo.opening = null; Subito.close() }
+    }
+
+    /** le righe che accendono e spengono [Subito] ci sono ancora, e il lettore lo chiede davvero */
+    @Test fun subitoSiAccendeESiSpegne() {
+        fun src(n: String) = java.io.File("src/main/java/com/kairos/xc/$n.kt").readText()
+        fun has(s: String, w: String) = assertTrue(w, s.contains(w))
+        has(src("Players"), "if (Subito.now(i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST, httpCode(i.exception), android.os.SystemClock.elapsedRealtime())) C.TIME_UNSET")
+        val pa = src("PlayerActivity"); val la = src("LiveActivity")
+        has(pa, "        neroSubito()\n"); has(pa, "val dark = live && neroOn && !modeShown"); has(la, "val dark = Fermo.now() && !pvPlayed")
+        assertEquals("canale partito, e schermata ferma", 2, pa.split("Subito.close()").size - 1); assertEquals(2, la.split("Subito.close()").size - 1)
     }
 }

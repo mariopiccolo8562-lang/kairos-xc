@@ -235,14 +235,18 @@ object Players {
      * oppure al posto della lista manda un'altra cosa. Un «no» che può passare da solo (5xx, tempo scaduto, collegamento rifiutato o
      * caduto, una risposta vuota, un pezzo di video ancora vuoto) non lo è. (passo 5) Lo decide [Fermo.sureAt], che ha la sua prova riga
      * per riga: qui gli si passano solo i fatti
+     * 4.1.29: [done] riceve anche il codice del server, se ha rifiutato (0 = no); e la domanda si può interrompere ([Domanda]): dopo, [done] non arriva
      */
-    fun askHls(ctx: Context, url: String, done: (Int, Boolean) -> Unit) {
+    fun askHls(ctx: Context, url: String, done: (Int, Boolean, Int) -> Unit): Domanda {
         val src = lineNet(ctx.applicationContext, NetPolicy.httpsOnly, 8_000).createDataSource()
-        Thread({
-            var a = Fermo.MAYBE; var sure = false; var u = url; val b = ByteArray(65_536)
+        val d = Domanda()
+        d.parte({ src.close() }) {
+            var a = Fermo.MAYBE; var sure = false; var http = 0; var u = url; val b = ByteArray(65_536)
             try {
                 for (hop in 1..3) {
+                    if (d.basta) break
                     src.open(DataSpec(Uri.parse(u)))
+                    if (d.basta) break // chiusa mentre il collegamento si apriva
                     var n = src.read(b, 0, b.size).coerceAtLeast(0)
                     val list = Fermo.listed(String(b, 0, n))
                     sure = Fermo.sureAt(hop, n, list, 200) // il server ha risposto bene: un rifiuto non arriva fin qui
@@ -253,19 +257,20 @@ object Players {
                     u = UriUtil.resolve(src.uri?.toString() ?: u, next)
                     src.close()
                 }
-            } catch (e: Throwable) { val h = httpCode(e); a = Fermo.answer(h); sure = Fermo.sureAt(0, 0, false, h) } finally { try { src.close() } catch (_: Throwable) {} }
-            done(a, sure)
-        }, "kx-ask").apply { isDaemon = true }.start()
+            } catch (e: Throwable) { http = httpCode(e); a = Fermo.answer(http); sure = Fermo.sureAt(0, 0, false, http) } finally { try { src.close() } catch (_: Throwable) {} }
+            if (!d.basta) done(a, sure, http)
+        }
+        return d
     }
 
     /**
-     * 4.1.27 ([HlsNo]): di suo il lettore, prima di dire che una lista HLS non si apre, la richiede altre tre volte in tre secondi. Mentre si apre
-     * un HLS che al primo «no» lascerebbe il posto al TS, quel «no» arriva subito. In tutti gli altri casi (canale già partito, linea occupata da
-     * meno di 5 secondi, TS, «x.fermo» spenta) resta la regola di serie, com'è sempre stata
+     * 4.1.27 ([HlsNo]): di suo il lettore, prima di dire che un indirizzo non si apre, lo richiede altre tre volte in tre secondi. Mentre si apre
+     * un canale ancora nero, un «no» che farebbe cambiare formato arriva subito: quali sono lo dice [Subito]. In tutti gli altri casi (canale già
+     * partito, linea occupata da meno di 5 secondi, «x.fermo» spenta) resta la regola di serie, com'è sempre stata
      */
     private class ListPolicy : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(i: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-            if (i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST && HlsNo.opening?.now(0, httpCode(i.exception), android.os.SystemClock.elapsedRealtime()) == true) C.TIME_UNSET
+            if (Subito.now(i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST, httpCode(i.exception), android.os.SystemClock.elapsedRealtime())) C.TIME_UNSET
             else super.getRetryDelayMsFor(i)
     }
 
@@ -303,7 +308,7 @@ object Players {
         fun net(ms: Int) = lineNet(ctx, httpsOnly, ms)
         val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)
-        if (live) sources.setLoadErrorHandlingPolicy(ListPolicy()) // 4.1.27: solo per l'HLS che non si apre ([HlsNo])
+        if (live) sources.setLoadErrorHandlingPolicy(ListPolicy()) // 4.1.27: solo per il canale che non si apre ([HlsNo], [Subito])
         // HLS in diretta (§3): più lontani dal bordo e senza rincorsa sulle linee deboli, altrimenti i buffer sono irraggiungibili
         var hlsOffset = C.TIME_UNSET; var hlsMin = C.RATE_UNSET; var hlsMax = C.RATE_UNSET
         // 4.1.23: la «Scorta» vale anche per il lettore dell'anteprima, che al 2° OK è lo schermo intero: prima sul primo canale non faceva niente
