@@ -140,6 +140,19 @@ class FiloTest {
         assertEquals(0, Filo.sgombera()); esci.countDown()
     }
 
+    /** il canale fermato mentre il server tace: il collegamento si chiude subito, non quando si apre il prossimo ([Filo.presto]). Se no su una linea da un solo
+     *  collegamento il server lo trovava ancora aperto e diceva «occupato» (visto con la TV simulata) */
+    @Test fun fermandoIlCanale_siChiudeSubito() {
+        fun corpo(file: String, da: String) = File("src/main/java/com/kairos/xc/$file.kt").readText().let { val i = it.indexOf(da); assertTrue(da, i >= 0); it.substring(i).substringBefore("\n    }\n") }
+        for (f in listOf("private fun modeFail(", "private fun neroGo(", "private fun neroRestart(", "private fun lineBusy(", "private fun capStop(")) {
+            val c = corpo("PlayerActivity", f); assertTrue(f, c.indexOf("Filo.presto()") > c.lastIndexOf(".stop() }") && c.contains(".stop() }"))
+        }
+        for (f in listOf("private fun pvFail(", "private fun pvEnd(")) { val c = corpo("LiveActivity", f); assertTrue(f, c.indexOf("Filo.presto()") > c.indexOf("p.stop() }") && c.contains("p.stop() }")) }
+        // sempre prima della riapertura più svelta, che è dopo [Fermo.MIN_WAIT_MS]
+        val ms = Regex("PRESTO_MS = longArrayOf\\((\\d+), (\\d+)\\)").find(File("src/main/java/com/kairos/xc/Filo.kt").readText())!!.groupValues.drop(1).map { it.toLong() }
+        assertTrue("$ms", ms[0] > Filo.MUTO_MS && ms[1] + Filo.ATTESA_MS < Fermo.MIN_WAIT_MS)
+    }
+
     /** sta sotto tutti i lettori, prima di aprire, e chi si era riattaccato da solo capisce che non deve farlo */
     @Test fun doveSta() {
         val p = File("src/main/java/com/kairos/xc/Players.kt").readText()

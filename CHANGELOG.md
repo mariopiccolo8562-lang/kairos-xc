@@ -59,12 +59,16 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
    - Se il video sta già arrivando si aspettano ancora due secondi, e con «Medio» e «Piano» quelli della loro scorta, ma solo finché cresce. È
      l'errore della 3.5.0, che interrompeva i canali solo lenti: non deve tornare.
    - Se la linea ha un solo collegamento il server dice «occupato» perché lo tiene il nostro TS nero: si chiude e si passa all'HLS lo stesso.
+     Trovato con la TV simulata: il TS che taceva si chiudeva solo mentre si chiedeva già l'HLS, il server a volte diceva ancora «occupato» e si
+     perdeva più di un secondo. Adesso si chiude appena si decide il cambio, mezzo secondo prima (`Filo.kt`; prova: `FiloTest`).
    - Se il nuovo formato va, si tiene. Tornando sul canale si riparte da quello, ma solo finché l'app resta aperta: sul disco non si scrive
      niente, e dell'Area riservata non resta traccia nemmeno in memoria.
    - Si impara solo se il primo formato ha avuto la sua occasione: nero da 5 secondi, o il server dice che non c'è. Una linea occupata per un
      attimo non insegna niente, e il «Formato» messo dal pannello resta quello.
    - Tornando sul canale con la linea ancora occupata da quello di prima, il formato che andava bene non si butta: si aspetta lì fino a 10 secondi.
      Se quel formato va ma parte piano (4 secondi o più) alla riapertura ha 10 secondi, non 5.
+   - Se l'HLS che andava bene non c'è più (404) si dimentica del tutto: la volta dopo il canale è come mai visto, 5 secondi e non 7 (trovato con la
+     TV simulata).
    - Se non va nessuno dei due un cambio solo, poi si riprova come sempre: niente avanti e indietro.
    - La domanda al server si chiude appena non serve più (canale cambiato, uscita, Home, VPN caduta): non tiene occupata la linea (`Domanda.kt`).
    - L'immagine che si vede e poi si ferma resta com'era: domanda a 3 secondi, cambio a 4.
