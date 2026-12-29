@@ -605,6 +605,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         super.onStart()
         if (inArea && !Area.open) return // BaseActivity la sta chiudendo
         if (vlcHandoff) return
+        tvTornata()
         startPlayback()
     }
 
@@ -673,6 +674,35 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     override fun onStop() {
         super.onStop()
+        chiudi()
+    }
+
+    /** 4.1.29 ([TvGuardia]): TV spenta con la chiavetta accesa: come uscendo dall'app, ma la schermata resta; quando torna si riparte da qui */
+    override fun onTv(spenta: Boolean) {
+        if (vlcHandoff || isFinishing || stopped) return // in VLC ci pensa la sua schermata
+        if (spenta) {
+            chiudi()
+            tvFerma = true
+            findViewById<View>(R.id.root).keepScreenOn = false // a visione ferma la chiavetta può andare in standby
+            showMsg(TvSpenta.TESTO)
+            return
+        }
+        if (inArea && !Area.open) { finish(); return }
+        tvTornata()
+        if (player == null) startPlayback()
+    }
+    private var tvFerma = false
+    /** via la scritta; anche quando nel frattempo la chiavetta è andata davvero in standby, e si torna da [onStart] */
+    private fun tvTornata() {
+        if (!tvFerma) return
+        tvFerma = false
+        findViewById<View>(R.id.root).keepScreenOn = true
+        msg.visibility = View.GONE
+    }
+    override fun soloAudio(): Boolean = player?.playbackState == Player.STATE_READY && hasVideoTrack() == false
+
+    /** la visione finisce qui, da qualunque strada: timer fermi, diario e punto del film scritti, collegamento chiuso, il pannello lo sa */
+    private fun chiudi() {
         stopTimers()
         // 3.5.2: i timer che avrebbero nascosto avviso, barra, rotellina e numero digitato sono appena stati tolti: si nasconde
         // tutto adesso, altrimenti al ritorno restavano a schermo sopra il video
@@ -3750,6 +3780,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     /* ---------------- telecomando ---------------- */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (TvGuardia.tasto(event)) return true // 4.1.29: qui certi tasti non arrivano alla schermata di base
         Img.key(this, event) // zapping col tasto tenuto premuto: i loghi aspettano il rilascio
         val shown = bottom.visibility == View.VISIBLE
         if (event.action == KeyEvent.ACTION_DOWN && shown) bump()

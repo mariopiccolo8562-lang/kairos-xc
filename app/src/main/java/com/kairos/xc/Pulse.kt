@@ -60,6 +60,19 @@ object Pulse {
     }
 
     fun foreground(fg: Boolean) {
+        davanti(fg)
+        if (fg) Updater.onForeground() else {
+            Updater.onBackground()
+            // 6 dicembre 2026 (EngineReg, dal Player): nessuna schermata visibile ⇒ tutti i motori video fermi, niente audio in sfondo
+            try { EngineReg.silence() } catch (_: Throwable) {}
+        }
+    }
+
+    /** 4.1.29 ([TvGuardia]): TV spenta con l'app ancora davanti: per il pannello è un'uscita, e quando la TV torna un'apertura nuova */
+    fun tv(spenta: Boolean) { if (spenta == on && !left) davanti(!spenta) }
+
+    private fun davanti(fg: Boolean) {
+        val era = on
         on = fg
         App.main.removeCallbacks(tick)
         App.main.removeCallbacks(lateBeat)
@@ -69,15 +82,11 @@ object Pulse {
             fgSeq++
             fgDue = true
             App.main.postDelayed(tick, 1_000) // battito subito (entro 1-2 s), poi il giro solito ogni 20 s
-            Updater.onForeground()
         } else {
             watching = null
             fgDue = false
-            if (!left) gone()
+            if (era && !left) gone() // se era già fuori (TV spenta) il «vado via» è già partito
             Limite.forget() // 4.1.29: il posto è libero, al ritorno si richiede
-            Updater.onBackground()
-            // 6 dicembre 2026 (EngineReg, dal Player): nessuna schermata visibile ⇒ tutti i motori video fermi, niente audio in sfondo
-            try { EngineReg.silence() } catch (_: Throwable) {}
         }
     }
 

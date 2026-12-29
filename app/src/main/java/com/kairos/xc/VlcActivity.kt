@@ -44,6 +44,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     private lateinit var video: VLCVideoLayout
     private lateinit var spin: ProgressBar
     private lateinit var info: TextView
+    private var root: FrameLayout? = null
     private var live = false
     /** modalità semplice (come MirkoTeam), letta all'apertura; tentativi di riaprire lo stesso canale dopo un errore */
     /* 16 dicembre 2026 (il titolare: con «Migliora» i film restavano neri e muti): solo per la TV in diretta; film e serie come sempre */
@@ -186,6 +187,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
         video = VLCVideoLayout(this)
         val root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        this.root = root
         root.keepScreenOn = true // come activity_player.xml: niente salvaschermo o standby durante la visione (Fire TV / Android TV)
         root.addView(video, FrameLayout.LayoutParams(-1, -1))
         spin = ProgressBar(this).apply {
@@ -299,6 +301,30 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onStart() {
         super.onStart()
+        avvia()
+    }
+
+    /** 4.1.29 ([TvGuardia]): TV spenta con la chiavetta accesa: come uscendo dall'app, ma la schermata resta; quando torna si riparte da qui */
+    override fun onTv(spenta: Boolean) {
+        if (isFinishing || released || stopped) return
+        if (spenta) {
+            chiudi()
+            tvFerma = true
+            root?.keepScreenOn = false // a visione ferma la chiavetta può andare in standby
+            spin.visibility = View.GONE
+            showInfo(TvSpenta.TESTO, 24 * 3_600_000L)
+            return
+        }
+        if (inArea && !Area.open) { finish(); return }
+        Pulse.stats = { stats() }
+        avvia()
+    }
+    override fun soloAudio(): Boolean = live && try { mp.isPlaying && playedOnce && mp.videoTracksCount == 0 } catch (_: Throwable) { false }
+
+    private var tvFerma = false
+    private fun avvia() {
+        // via la scritta della TV spenta, anche quando nel frattempo la chiavetta è andata davvero in standby
+        if (tvFerma) { tvFerma = false; root?.keepScreenOn = true; showInfo() }
         Img.playerOn()
         for (a in App.alive.toList()) if (a !== this && a is BaseActivity && a.stopped) a.releaseForPlayer()
         App.main.removeCallbacks(tick)
@@ -336,6 +362,11 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onStop() {
         super.onStop()
+        chiudi()
+    }
+
+    /** la visione finisce qui, da qualunque strada */
+    private fun chiudi() {
         apertura.ferma()
         posto.basta()
         App.main.removeCallbacks(tick)

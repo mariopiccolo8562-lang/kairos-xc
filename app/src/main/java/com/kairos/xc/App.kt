@@ -61,13 +61,13 @@ class App : Application() {
             override fun onActivityCreated(a: Activity, b: Bundle?) { alive.add(a) }
             override fun onActivityStarted(a: Activity) {
                 started++
-                if (started == 1) { Pulse.foreground(true); Idle.foreground(true) }
+                if (started == 1) { Pulse.foreground(true); Idle.foreground(true); TvGuardia.foreground(true) }
             }
             override fun onActivityResumed(a: Activity) { top = a; Idle.touch() }
             override fun onActivityPaused(a: Activity) { if (top === a) { if (isPlayer(a)) viewEnded(); top = null } }
             override fun onActivityStopped(a: Activity) {
                 started--
-                if (started <= 0) { started = 0; Area.close(); LiveStart.left(); Idle.foreground(false); Pulse.foreground(false) }
+                if (started <= 0) { started = 0; Area.close(); LiveStart.left(); Idle.foreground(false); TvGuardia.foreground(false); Pulse.foreground(false) }
             }
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) { alive.remove(a) }

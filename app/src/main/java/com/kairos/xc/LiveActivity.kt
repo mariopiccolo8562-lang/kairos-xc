@@ -191,8 +191,21 @@ class LiveActivity : BaseActivity() {
 
     override fun onPause() {
         super.onPause()
+        tvRow = null
         App.main.removeCallbacks(openTick)
         if (!handoff && !grown) stopVideo() // passaggio allo schermo intero: l'anteprima si spegne da sola (handoffEnd)
+    }
+
+    /** 4.1.29 ([TvGuardia]): TV spenta: anche l'anteprima si ferma e lascia la linea; quando torna riparte. A schermo intero ci pensa la sua schermata */
+    private var tvRow: Db.Row? = null
+    override fun onTv(spenta: Boolean) {
+        if (spenta) {
+            if (grown || handoff || previewId == 0L) return
+            val r = pvRow
+            stopVideo(); releaseVideo()
+            tvRow = r
+            if (r != null) { pmsg.text = TvSpenta.TESTO; pmsg.visibility = View.VISIBLE }
+        } else tvRow?.let { r -> tvRow = null; seatOff(); startVideo(r) }
     }
 
     /** «Disconnetti» dal pannello: anche l'anteprima nel riquadro si ferma, in silenzio (prima continuava sotto l'avviso) */

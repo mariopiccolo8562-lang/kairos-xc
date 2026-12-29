@@ -154,6 +154,10 @@ abstract class BaseActivity : Activity() {
 
     override fun onUserInteraction() { super.onUserInteraction(); Idle.touch() }
 
+    // 4.1.29 ([TvGuardia]): un tasto (più sotto) o un tocco vero, non le schermate che l'app apre da sola: per quelle Android chiama
+    // onUserInteraction lo stesso
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean { TvGuardia.tasto(); return super.dispatchTouchEvent(event) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // dopo una chiusura forzata di Android (poca memoria) si riparte dall'ultimo stato salvato
@@ -206,6 +210,7 @@ abstract class BaseActivity : Activity() {
     open fun restoreImages() {}
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (TvGuardia.tasto(event)) return true // 4.1.29: ha fatto ripartire la visione ferma a TV spenta
         Img.key(this, event) // tasto tenuto premuto: i caricamenti delle immagini aspettano il rilascio
         return super.dispatchKeyEvent(event)
     }
@@ -284,6 +289,11 @@ abstract class BaseActivity : Activity() {
      * invisibili al cliente). Nei menu non c'è niente da fermare; il lettore e l'anteprima della lista canali lo fanno da sé.
      */
     open fun onKicked() {}
+
+    /** 4.1.29 ([TvGuardia]): la TV risulta spenta da qualche minuto: si ferma la visione come uscendo dall'app; [spenta] falso = è tornata, si riparte */
+    open fun onTv(spenta: Boolean) {}
+    /** va una radio: si ascolta anche a schermo spento */
+    open fun soloAudio(): Boolean = false
 
     /** lo stato dal pannello è cambiato (playlist, permessi, messaggi…) */
     open fun onStateChanged() {}
