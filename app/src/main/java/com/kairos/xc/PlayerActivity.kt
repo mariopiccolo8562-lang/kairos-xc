@@ -2696,6 +2696,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (FixLadder.vlcAllowed(netErr) && fallbackToVlc()) return
         // 4.1.29: provato tutto, e il server continua a dire «linea già in uso»: lo si dice al cliente ([Occupata])
         if (occupata.colpa(now)) { lineBusy(problemErr); return }
+        // 4.1.29: canale mai partito, provati già tutti e due i formati: la scritta di sempre, senza altri giri a vuoto ([Nero.ends])
+        if (neroOn && mode == Modo.OFF && pickAt > 0L && nero.ends(pickShown)) { capStop("non parte in ${(mono() - pickAt) / 1000} s"); return }
         // provato tutto: ci si ferma, con nuovi tentativi automatici ogni 30 s (al massimo 3, GiveUp), poi il messaggio chiaro
         event(problem, lastAction.ifEmpty { "nessuna" }, "non risolto", problemErr)
         problem = ""

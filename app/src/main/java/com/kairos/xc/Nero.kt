@@ -205,6 +205,13 @@ class Nero {
      *  lo dà appena si libera il collegamento di prima: restando solo sull'HLS il canale non partiva più */
     fun lineWait(now: Long): Boolean = lineAt > 0L && now - lineAt < LINE_MS
 
+    /**
+     * Senza profilo, finiti i rimedi di sempre: ci si ferma con «Canale non disponibile»? Sì se l'altro formato è già stato provato e su questo canale non
+     * si è visto niente. Provandolo subito i rimedi finiscono prima dei 12 secondi ([StartCap.CAP_MS]), e al posto di quella scritta usciva «Riprovo da
+     * solo tra poco»: altri tre giri a vuoto, e quella vera anche due minuti dopo di prima
+     */
+    fun ends(shown: Boolean): Boolean = used && !shown && !seen
+
     /** l'altro formato va: da qui è lui quello del canale */
     fun keep() { if (swapped) kept = true; swapped = false; quick = false; line = false; failed = false; hurry = false }
 

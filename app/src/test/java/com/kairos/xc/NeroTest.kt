@@ -444,6 +444,19 @@ class NeroTest {
     }
 
     /** Area riservata: chiave vuota, e non resta traccia. E la memoria non cresce senza fine */
+    /** senza profilo, 404 su tutti e due i formati: i rimedi finiscono prima dei 12 secondi, e la scritta deve restare quella che ferma il canale */
+    @Test fun senzaProfiloMortiTuttiEDue() {
+        val n = Nero(); n.open(); n.opened(1_000L)
+        assertFalse("un formato solo provato: i rimedi di sempre", n.ends(false))
+        n.swap(1_500L, fast = false, no = true); n.opened(1_500L)
+        assertTrue("il primo non c'è, l'altro nemmeno", n.ends(false))
+        n.back(); n.opened(8_800L)
+        assertTrue("anche tornati al primo", n.ends(false))
+        assertFalse("un canale che si era visto riprova da solo, come sempre", n.ends(true))
+        n.shown(9_000L); assertFalse("si è vista un'immagine", n.ends(false))
+        n.open(); n.opened(20_000L); assertFalse("canale nuovo, da capo", n.ends(false))
+    }
+
     @Test fun areaRiservataNienteTracce() {
         Ricordo.learn("", sigA, hls = true, home = false); Ricordo.slow("", sigA); assertEquals(0, Ricordo.start("", sigA, lista)); assertFalse(Ricordo.isSlow("", sigA))
         for (i in 0..Ricordo.MAX) Ricordo.learn("c$i", sigA, hls = true, home = false)
@@ -485,6 +498,8 @@ class NeroTest {
         val g = la.substring(la.indexOf("private fun growFull(")); assertTrue("prima il passaggio, poi si chiude", g.indexOf("Nero.pass(") in 0 until g.indexOf("pvQuiet()"))
         // senza profilo: a 5 secondi si è già cambiato, a 6 non si rifà. Ma su un canale che andava il cambio di sempre resta
         has(pa, "else if ((pickShown || !nero.used) && !(fermoAnswer == Fermo.NO && neroSure)")
+        // senza profilo, provati tutti e due: la scritta che ferma il canale viene prima di «Riprovo da solo»
+        val fine = pa.indexOf("nero.ends(pickShown)) { capStop("); assertTrue("la scritta di sempre", fine >= 0 && fine < pa.indexOf("if (GiveUp.more(giveUps)) {\n            showMsg("))
         // la domanda in viaggio si chiude dovunque il canale smette
         val chiusa = "askBasta()"
         for (f in listOf("private fun stopTimers()", "private fun lineBusy(", "private fun capStop(", "private fun neroRestart(", "private fun fermoGo(")) { val i = pa.indexOf(f); assertTrue(f, i >= 0 && pa.substring(i).substringBefore("\n    }\n").contains(chiusa)) }
