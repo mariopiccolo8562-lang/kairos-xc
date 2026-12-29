@@ -5,7 +5,12 @@ exec(open('prova/comuni27.py').read())
 import base64
 API=int(sh('getprop ro.build.version.sdk') or 0); NUOVA=open('nuova.txt').read().strip(); PIN='4826'
 RC={k:v for k,v in {**MT}.items() if k!='p.quality'} # la qualità la sceglie il cliente: è l'impostazione che si controlla dopo
-def prefs(): return sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+def prefs(): # con le TV simulate vecchie ogni tanto il comando torna vuoto, senza nemmeno un errore: si rilegge
+    for _ in range(5):
+        p=sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+        if '<map' in p: return p
+        time.sleep(1)
+    return p
 def scorri(c,giri=12): # una riga delle Impostazioni
     for _ in range(giri):
         t=nodes()
