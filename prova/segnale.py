@@ -21,7 +21,8 @@
 #     un'immagine e poi si ferma il banco non lo sa fare.
 # Gruppo «segnaleoff» (segnaleoff.py): lo stesso canale del punto 1 con «x.fermo» spenta dal pannello, confrontato con la 4.1.24 misurata
 # nello stesso lavoro (anche qui alla riapertura il TS è «muto»: un blocco solo). Lì deve restare tutto com'era: niente HLS, blocco contato
-# subito, righe senza code, e nel battito gli stessi campi della 4.1.24 (i due numeri nuovi non ci devono essere).
+# subito, righe senza code, e nel battito gli stessi campi della 4.1.24 (i due numeri nuovi non ci devono essere), più i tre che la 4.1.29 ha
+# aggiunto apposta per tutti: «sid», «sq» e «stuck».
 # Controprova: gli stessi punti 1 e 2 con la 4.1.27 di e090155, che il canale lo cura allo stesso modo ma il blocco lo dice «visto»: lì la
 # prova deve trovare l'errore, se no non vede la differenza.
 # Che cosa NON prova: la «terza volta di fila», l'ora che passa, la pausa, l'uscita con «indietro» (quei numeri si perdono con la schermata,
@@ -223,10 +224,12 @@ if SPENTA:
         ok(not [x for x in r['righe'] if "HLS dell'app" in (x.get('err') or '') or x.get('action','').startswith('altro formato')],'«x.fermo» spenta: nessuna riga nuova (né code, né «HLS dell\'app lasciato», né «altro formato»)',blocchi(r['righe'])+altre(r['righe']))
         tipi=lambda q: sorted({(i.get('problem',''),re.sub(r' \(come \w+\)$','',i.get('action',''))) for i in q['righe']})
         nota(set(tipi(r))<=set(tipi(m)),'«x.fermo» spenta: righe degli stessi tipi della 4.1.24',(tipi(r),tipi(m)))
-        ok(set(r['fuori'])==set(m['fuori']),'«x.fermo» spenta: fuori da «stats» il battito ha gli stessi campi della 4.1.24',sorted(set(r['fuori'])^set(m['fuori'])))
+        # 4.1.29: ogni richiesta al pannello porta «sid» e «sq», e «stats» dice da quanti secondi il canale è fermo («stuck»). Sono cambiati apposta
+        # (CHANGELOG, 4.1.29, punti 1 e 6) e non dipendono da «x.fermo»: devono esserci, e solo loro
+        ok(set(r['fuori'])-{'sid','sq'}==set(m['fuori']) and {'sid','sq'}<=set(r['fuori']),'«x.fermo» spenta: fuori da «stats» il battito ha gli stessi campi della 4.1.24, più «sid» e «sq» della 4.1.29',sorted(set(r['fuori'])^set(m['fuori'])))
         a=set(m['campi'])-OGNI_TANTO; b=set(r['campi'])-OGNI_TANTO
         ok(not a-b,'«x.fermo» spenta: in «stats» non manca nessun campo della 4.1.24',sorted(a-b))
-        ok(not (b-a)-set(NUOVI),'«x.fermo» spenta: in «stats» nessun altro campo in più',sorted((b-a)-set(NUOVI)))
+        ok((b-a)-set(NUOVI)=={'stuck'},'«x.fermo» spenta: in «stats» in più c\'è solo «stuck» della 4.1.29',sorted((b-a)-set(NUOVI)))
         ci=sorted(set(NUOVI)&b); val=sorted({(k,x[{'stallsOwn':'own','stallsLeft':'left'}[k]]) for x in r['bb'] for k in ci})
         ok(not ci,'«x.fermo» spenta: in «stats» i due numeri nuovi non ci sono, come nella 4.1.24 (stallsOwn, stallsLeft)',f'ci sono: {ci}; valori visti in tutti i battiti: {val}')
         if ci: nota(all(v==0 for _,v in val),'«x.fermo» spenta: i due numeri nuovi, che ci sono, valgono sempre 0',val)

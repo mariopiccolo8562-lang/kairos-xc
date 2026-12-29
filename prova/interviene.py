@@ -3,7 +3,8 @@
 #  1. il canale va: l'app le riceve e non tocca niente, nessuna riapertura, l'immagine continua;
 #  2. il canale è fermo (il server tace, collegamento aperto): il battito dice da quanti secondi, e quando le impostazioni nuove arrivano il
 #     canale si riapre UNA volta con quelle (una riga sola, «impostazioni nuove del pannello · riaperto»); un altro cambio subito dopo, a canale
-#     ancora fermo, non riapre di nuovo (al massimo una volta ogni due minuti).
+#     ancora fermo, non riapre di nuovo (al massimo una volta ogni due minuti). Tace anche l'HLS, se no il canale ripartiva di lì. E con un server
+#     che tace i collegamenti non sono mai due insieme.
 # A schermo intero con il lettore di PROFILO (mt, vlc) e, con mt, anche nel riquadro. Il canale fermo lo riapre anche l'app con le regole di
 # sempre: per questo si contano le righe, e la riapertura delle impostazioni si riconosce dal momento (entro 3 secondi dal battito che le ha
 # portate). Controprova con la 4.1.24: a canale fermo le impostazioni nuove aspettano il canale dopo.
@@ -28,12 +29,17 @@ def giro(dove,rc,W):
     # il riquadro nel battito non manda le statistiche del lettore: lì i secondi di fermo non ci sono, e le impostazioni si cambiano dopo 14 secondi
     if not riq: ok(g,f'{dove}, canale fermo: il battito dice da quanti secondi è fermo',ev29(l2,'BATT')[-3:])
     x=fino(lambda:ricevute(l2,v1),60,0.1); n1=fino(lambda:nostre(l2,'Canale Secondo'),45); trx=round(x['t']-t2,1) if x else None
-    print(f'   {dove}: server muto da 0 s; il battito dice «fermo» (stuck {g["stuck"] if g else "-"}) dopo {tg} s; configurazione nuova confermata dal battito dopo {trx} s; richieste al fornitore {[round(q-t2,1) for q in tocchi(l2,501)]}; righe {nostre(l2,"Canale Secondo")}')
+    print(f'   {dove}: server muto da 0 s (TS e HLS); il battito dice «fermo» (stuck {g["stuck"] if g else "-"}) dopo {tg} s; configurazione nuova confermata dal battito dopo {trx} s; richieste al fornitore {[round(q-t2,1) for q in tocchi(l2,501)]}; righe {nostre(l2,"Canale Secondo")}')
     ok(len(n1 or [])==1,f'{dove}, canale fermo: riaperto una volta con le impostazioni nuove',(nostre(l2,'Canale Secondo'),righe29(l2)[-5:])); ok(n1 and 'scorta' in n1[0][2],f'{dove}, canale fermo: la riga dice che cosa è cambiato',n1); ok([q for q in tocchi(l2,501) if q>tcam],f'{dove}, canale fermo: il canale è stato richiesto al fornitore',[round(q-t2,1) for q in tocchi(l2,501)])
-    # --- un altro cambio subito dopo, a canale ancora fermo
-    v2=x['rcv'] if x else ''; l3=len(log()); cambia(r2,**{'p.start':'7'}); y=fino(lambda:ricevute(l3,v2),60); time.sleep(25); ok(y,f'{dove}, secondo cambio: ricevuto',ev29(l3,'BATT')[-3:]); ok(len(nostre(l2,'Canale Secondo'))==1,f'{dove}, secondo cambio a canale ancora fermo: non si riapre di nuovo',nostre(l2,'Canale Secondo')); ok(insieme(l1)<=1,f'{dove}: mai due collegamenti insieme',colleg(l1))
-    l4=len(log()); tace(501,False); t4=time.time(); t=muove(t4,75,z); ok(t<999,f'{dove}: il server riprende e il canale si vede',(cur(),scritte())); ok(W in cur(),f'{dove}: si resta dove si era',cur()); time.sleep(25); ok(len(nostre(l2,'Canale Secondo'))==1,f'{dove}: in tutto una riga sola',nostre(l2,'Canale Secondo'))
-    misura29(f'{dove}, canale fermo',**{'il battito dice «fermo» dopo':tg,'configurazione confermata dopo':trx,'riaperture per le impostazioni':len(nostre(l2,'Canale Secondo')),'server ripreso, in onda dopo':t}); back(); time.sleep(3)
+    # --- un altro cambio subito dopo, a canale ancora fermo. La regola è «al massimo una volta ogni due minuti»: si guarda fino a un attimo prima.
+    # Nel riquadro si guarda meno a lungo, perché dopo due minuti senza video si ferma lui con la sua scritta (regola di prima)
+    o=orari29(l2,RIGA,'Canale Secondo'); t3=o[0] if o else time.time(); lim=t2+106 if riq else t3+114; l3=len(log()); cambia(r2,**{'p.start':'7'})
+    y=fino(lambda:ev29(l3,'BATT'),max(5,lim-6-time.time())); ok(y,f'{dove}, secondo cambio: il pannello lo consegna (con la risposta al battito) a canale ancora fermo',ev29(l2,'BATT')[-3:]); time.sleep(max(0,lim-time.time())); fermo=not simuove(z); o=orari29(l2,RIGA,'Canale Secondo'); fin=round(time.time()-t3)
+    ok(fermo,f'{dove}, secondo cambio: il canale è davvero ancora fermo'); ok(len(o)==1,f'{dove}, secondo cambio a canale ancora fermo: per {fin} secondi non si riapre di nuovo',[round(q-t3,1) for q in o]); ok(insieme(l1)<=1,f'{dove}: mai due collegamenti insieme',colleg(l1))
+    l4=len(log()); tace(501,False); t4=time.time(); t=muove(t4,75,z); ok(t<999,f'{dove}: il server riprende e il canale si vede',(cur(),scritte())); ok(W in cur(),f'{dove}: si resta dove si era',cur()); time.sleep(25); o=orari29(l2,RIGA,'Canale Secondo')
+    # se il canale è ancora fermo quando i due minuti finiscono, le impostazioni arrivate da poco si possono usare: è la regola, non un errore
+    ok(1<=len(o)<=2 and all(b-a>=119 for a,b in zip(o,o[1:])),f'{dove}: mai due riaperture a meno di due minuti',[round(q-t3,1) for q in o])
+    misura29(f'{dove}, canale fermo',**{'il battito dice «fermo» dopo':tg,'configurazione confermata dopo':trx,'riaperto per le impostazioni dopo':round(t3-t2,1) if o else None,'altre riaperture, dalla prima':[round(q-t3,1) for q in o[1:]] or 'nessuna','collegamenti insieme al massimo':insieme(l1),'server ripreso, in onda dopo':t}); back(); time.sleep(3)
 prepara()
 giro('VLC' if Q=='vlc' else 'schermo intero',prof(preview='off'),'Vlc' if Q=='vlc' else 'Player')
 if Q!='vlc': giro('anteprima',prof(preview='click'),'Live')

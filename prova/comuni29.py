@@ -59,6 +59,13 @@ def righe29(l0,titolo=None): # righe mandate dall'app al pannello: (azione, esit
         try: r+=[(i.get('action',''),i.get('outcome',''),i.get('err',''),i.get('title','')) for i in json.loads(x.split(' ',1)[1]).get('items',[]) if titolo is None or i.get('title')==titolo]
         except Exception: pass
     return r
+def orari29(l0,inizio,titolo): # quando l'app ha scritto le righe che cominciano così (secondi, orologio della TV: è quello di questa macchina)
+    r=[]
+    for x in log()[l0:].splitlines():
+        if not x.startswith('/api/player/errors'): continue
+        try: r+=[i['t']/1000 for i in json.loads(x.split(' ',1)[1]).get('items',[]) if i.get('title')==titolo and i.get('action','').startswith(inizio)]
+        except Exception: pass
+    return sorted(r)
 def guardo(c,nome,z=ZONA,lim=45,battito=True): # apre il canale dalla lista e aspetta che si veda e (se [battito]) che il pannello lo sappia
     l0=len(log()); p=trova(c); t0=tocca(p) if p else time.time(); t=muove(t0,lim,z); ok(t<999,f'{nome}: il canale si vede',(cur(),scritte()))
     b=fino(lambda:visioni(l0),40) if battito else None

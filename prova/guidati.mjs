@@ -16,7 +16,7 @@
 //       canale parte davvero e poi l'immagine si ferma, ancora ai «primi fotogrammi» dell'app; dato come «rottotv», con il peso di una TV)
 //       «vafermo» (14 secondi di video buono e poi fermo con l'audio che continua, come «poifermo» ma subito: a ogni apertura il canale
 //       va, e dopo un quarto di minuto l'immagine si ferma)
-//       banco 4.1.29: finché c'è il file «tace-<canale>» il server non manda più niente su quel canale, tenendo aperti i collegamenti
+//       banco 4.1.29: finché c'è il file «tace-<canale>» il server non manda più niente su quel canale, tenendo aperti i collegamenti (anche in HLS)
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero,
 //       «piano7» (la lista c'è subito e ogni pezzo comincia ad arrivare, ma il resto del pezzo solo 7 secondi dopo la prima richiesta della
 //       lista: a chi chiede «c'è l'HLS?» il server dice di sì, e poi l'HLS è lento a partire), «vuoto» (lo stesso, ma il resto non arriva mai)
@@ -69,6 +69,7 @@ export function guidata(q, s, u) {
   if (hls) {
     let come = scelta(nome, R[ch].hls ?? '404', R.giro); const occ = /^occupato(\d+)$/.exec(come), segue = ora - (ultima[ch] || 0) < 6000; // la lista si rilegge ogni 4 secondi: non è un'apertura nuova
     if (occ) come = ora < (inizio[R.giro + nome + come] ||= ora) + 1000 * +occ[1] ? '458' : 'ok';
+    if (existsSync('tace-' + ch)) come = 'muto'; // tace tutto il canale: anche la lista si apre e non arriva niente
     console.log(segue ? 'LISTA' : 'APRE', nome, sec(), come);
     if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
     if (come === 'muto') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); s.flushHeaders(); s.on('close', () => console.log('MUTOCHIUSO', nome, sec())); return true; }

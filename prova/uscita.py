@@ -5,7 +5,7 @@
 #  1. tasto Home mentre guarda; 2. Home e rientro dopo un secondo, con l'icona e con le app recenti; 3. due uscite di fila; 4. standby;
 #  5. rete tolta: per 4 secondi (rifiuta subito), per 6 secondi (non risponde niente), davvero (Wi-Fi e dati spenti e riaccesi); con la rete
 #     che manca più a lungo dei tre tentativi si misura soltanto: il saluto si perde, ed è scritto così nell'app; 6. Indietro fino a chiudere;
-#  7. (lettore normale) Home con l'anteprima nel riquadro.
+#  7. (lettore normale) Home con l'anteprima nel riquadro; e prima di Indietro, Home mentre il server tace.
 # I secondi partono da quando parte il comando: dentro c'è anche il tempo che Android ci mette a premere il tasto (mezzo secondo e più).
 # Controprova con la 4.1.24: il saluto parte una volta sola, e con la rete tolta per 4 secondi si perde.
 exec(open('prova/comuni29.py').read())
@@ -82,6 +82,9 @@ if not CONTRO:
     senza('rete spenta davvero e riaccesa dopo 2 secondi','svc data disable; input keyevent KEYCODE_HOME; sleep 2; svc data enable',25)
     senza('rete spenta davvero per 40 secondi','svc data disable; input keyevent KEYCODE_HOME; sleep 40; svc data enable',25,misurasolo=True,dura=40)
     sh('svc wifi enable'); time.sleep(8)
+# --- 5 bis. si esce mentre il server tace: il lettore è in ascolto, e prima il collegamento restava aperto fino a 8 secondi
+if not CONTRO:
+    guardo('Canale Vivo','Home con il server muto'); s0=sidora(); open('tace-50','w').close(); time.sleep(5); l1=len(log()); t0=time.time(); premi('KEYCODE_HOME')(); ts,tc=giudica('Home con il server muto',s0,l1,t0,50,chiuso=5); os.remove('tace-50'); misura29('Home con il server muto da 5 secondi',saluto=ts,chiusura=tc); l2=len(log()); icona(); rientro('Home con il server muto',s0,l2); lista29()
 # --- 6. Indietro fino a chiudere: dal lettore alla lista, alla Home dell'app, «Vuoi uscire?», «Esci»
 guardo('Canale Vivo','Indietro'); s0=sidora(); num=vivo29(50); l1=len(log()); t0=time.time(); sh('input keyevent KEYCODE_BACK'); c=fino(lambda:chiusura(num),20); tc=round(c-t0,1) if c else None
 ok(tc is not None and tc<=8,'Indietro: uscendo dal lettore il collegamento si chiude entro 8 s',(tc,colleg(l1))); b=fino(lambda:[e for e in ev29(l1,'BATT') if e['state']=='idle' and e['vis'] is not False],25); ti=round(b[0]['t']-t0,1) if b else None

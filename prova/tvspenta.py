@@ -11,10 +11,10 @@ exec(open('prova/comuni29.py').read())
 DUBBIO='TV forse spenta: segnale non sicuro, la visione continua'; FERMA='TV spenta: visione fermata, linea libera'
 def hdmi(su): return sh(f'am broadcast -a android.media.action.HDMI_AUDIO_PLUG --ei android.media.extra.AUDIO_PLUG_STATE {1 if su else 0}')
 radice(); sh('setenforce 0'); print('   HDMI, che cosa dice il dispositivo prima:',repr(sh('getprop ro.hdmi.device_type').strip())); sh('setprop ro.hdmi.device_type 4'); tipo=sh('getprop ro.hdmi.device_type').strip(); print('   e adesso:',repr(tipo)); prepara(); start(prof(preview='off'))
-def tieni(nome,secondi,n,l0,s0): # il canale va avanti per [secondi], con lo stesso collegamento
+def tieni(nome,secondi,n,l0,s0): # il canale va avanti per [secondi], con lo stesso collegamento. A canale che va l'app manda un battito ogni 40 secondi
     t0=time.time(); k=[]
     while time.time()-t0<secondi: k.append(int(simuove())); time.sleep(4)
-    ok(sum(k)>=0.9*len(k),f'{nome}: l\'immagine continua per {secondi} secondi',k); ok(not colleg(l0),f'{nome}: stesso collegamento, mai chiuso né riaperto',colleg(l0)); v=[e for e in visioni(l0) if e['sid']==s0]; ok(len(v)>=secondi//25 and not saluti(l0),f'{nome}: il pannello lo vede sempre in visione, nessun saluto',(len(v),saluti(l0))); return f'{sum(k)} su {len(k)}'
+    ok(sum(k)>=0.9*len(k),f'{nome}: l\'immagine continua per {secondi} secondi',k); ok(not colleg(l0),f'{nome}: stesso collegamento, mai chiuso né riaperto',colleg(l0)); v=[e for e in visioni(l0) if e['sid']==s0]; ok(len(v)>=max(1,secondi//40) and not saluti(l0),f'{nome}: il pannello lo vede sempre in visione, nessun saluto',(len(v),saluti(l0))); return f'{sum(k)} su {len(k)}'
 W='Vlc' if Q=='vlc' else 'Player'
 guardo('Canale Vivo','HDMI'); s0=sidora(); o=hdmi(True); print('   avviso «HDMI collegato»:',o.strip()[-120:]); ok('Broadcast completed' in o,'la TV simulata accetta l\'avviso dell\'HDMI',o); time.sleep(5)
 l0=len(log()); hdmi(False); f=tieni('HDMI staccato, schermo acceso',255,50,l0,s0); r=righe29(l0); print('   righe',r); d=[x for x in r if x[0]==DUBBIO]
