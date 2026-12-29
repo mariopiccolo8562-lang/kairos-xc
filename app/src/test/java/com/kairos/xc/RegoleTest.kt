@@ -51,12 +51,14 @@ class RegoleTest {
     }
     @Test fun dueAvviiAndatiMale_siTornaIndietro() {
         Regole.arrive(set(3, "nero.go" to 4000), false, t); Regole.arrive(set(4, "nero.go" to 6000), false, t + 10)
-        Regole.start(c, 1, t + 20); assertEquals("un avvio solo può essere un caso", 6_000L, Nero.GO_MS)
-        Regole.start(c, 2, t + 30); assertEquals("quelle di prima", 4_000L, Nero.GO_MS); assertEquals("3|4:avvio", Regole.tell())
+        assertFalse(Regole.start(c, 1, t + 20)); assertEquals(6_000L, Nero.GO_MS)
+        assertFalse(Regole.start(c, 2, t + 25)); assertEquals("un avvio solo non riuscito può essere un caso: chiavetta staccata appena aperta l'app", 6_000L, Nero.GO_MS)
+        assertTrue(Regole.start(c, 3, t + 30)); assertEquals("quelle di prima", 4_000L, Nero.GO_MS); assertEquals("3|4:avvio", Regole.tell())
+        assertFalse("il conto è ripartito: hanno la loro occasione", Regole.start(c, 2, t + 35)); assertEquals(3, Regole.ver)
         Regole.arrive(set(4, "nero.go" to 6000), false, t + 40); assertEquals("qui non tornano più", 3, Regole.ver)
-        Regole.start(c, 2, t + 50); assertEquals("anche quelle: si resta con i numeri dell'app", 0, Regole.ver); assertEquals(5_000L, Nero.GO_MS)
-        Regole.arrive(set(5, "nero.go" to 6000), false, t); Regole.start(c, 2, t + Regole.Prova.NEW_MS + 1); assertEquals("dopo un giorno non è colpa loro", 5, Regole.ver)
-        Regole.start(c, 2, t - 5_000); assertEquals("orologio della TV indietro: non si sa", 5, Regole.ver)
+        assertTrue(Regole.start(c, 3, t + 50)); assertEquals("anche quelle: si resta con i numeri dell'app", 0, Regole.ver); assertEquals(5_000L, Nero.GO_MS)
+        Regole.arrive(set(5, "nero.go" to 6000), false, t); Regole.start(c, 3, t + Regole.Prova.NEW_MS + 1); assertEquals("dopo un giorno non è colpa loro", 5, Regole.ver)
+        Regole.start(c, 3, t - 5_000); assertEquals("orologio della TV indietro: non si sa", 5, Regole.ver)
     }
     @Test fun blocchiMoltiDiPiù_siTornaIndietro() {
         assertFalse(Regole.viewed(7_200, 2, t)) // prima: 1 all'ora

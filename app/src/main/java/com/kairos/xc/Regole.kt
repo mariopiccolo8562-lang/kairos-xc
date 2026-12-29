@@ -93,12 +93,15 @@ object Regole {
     private fun verOf(s: String): Int = json(s)?.optInt("v", 0) ?: 0
     fun isBad(c: Casa, v: Int): Boolean = c.bad.split(',').any { it.substringBefore(':') == "$v" }
 
-    /** all'avvio, prima di tutto il resto. [fails] = avvii di seguito non arrivati in fondo, questo compreso ([App]) */
-    @Synchronized fun start(c: Casa, fails: Int, now: Long) {
+    /** all'avvio, prima di tutto il resto. [n] = avvii di seguito non arrivati in fondo, più questo ([App]). Vero = quelle nuove non andavano, si è
+     *  tornati a quelle di prima */
+    @Synchronized fun start(c: Casa, n: Int, now: Long): Boolean {
         casa = c
-        if (c.now.isNotEmpty() && fails >= Prova.STARTS && now - c.at in 0..Prova.NEW_MS) back(c, "avvio", now)
+        val back = c.now.isNotEmpty() && n > Prova.STARTS && now - c.at in 0..Prova.NEW_MS
+        if (back) back(c, "avvio", now)
         val a = json(c.now)?.let { read(it) }
         if (a == null) { if (c.now.isNotEmpty()) c.now = ""; use = base; ver = 0 } else { use = a; ver = verOf(c.now) }
+        return back
     }
     /** «avvio sicuro»: via tutto, si riparte dai numeri dell'app */
     @Synchronized fun reset(c: Casa) { c.now = ""; c.before = ""; c.next = ""; c.count = ""; use = base; ver = 0 }
@@ -171,7 +174,7 @@ object Regole {
 
     /** quando le regole nuove si dicono «peggio di prima» */
     object Prova {
-        /** avvii di seguito non riusciti, entro il primo giorno */
+        /** avvii di seguito non riusciti, entro il primo giorno. Uno solo non basta: basta staccare la chiavetta appena aperta l'app */
         const val STARTS = 2
         const val NEW_MS = 24 * 3600_000L
         /** per quanto si tengono d'occhio i blocchi */
