@@ -1,4 +1,7 @@
-# lentitv: nel giro di chiusura, in tutti e due i profili, la stessa apertura ha perso 5 secondi mentre la TV simulata cercava le reti Wi-Fi (rifatta,
-# è andata in 8 secondi). Si riguarda una volta per essere sicuri che non sia l'app
-lentitv-30-mt
-lentitv-30-mxp
+# uscita (il risveglio mentre la TV simulata cerca le reti Wi-Fi) e aggiorna sulle TV simulate più vecchie (le foto che tornano vuote si rifanno)
+uscita-30-mt
+uscita-30-vlc
+uscita-28-mt
+uscita-25-mt
+aggiorna-25
+aggiorna-22

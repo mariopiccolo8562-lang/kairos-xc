@@ -35,6 +35,8 @@ def insieme(l0): # quanti collegamenti nello stesso momento. Un decimo di second
         fine=next((y[0] for y in c[i+1:] if y[3]<x[3]),None)
         if x[3]<=1 or fine is None or fine-x[0]>0.1: r.append(x[3])
     return max(r)
+def ricerca_wifi(da,a): # la TV simulata, mentre cerca le reti Wi-Fi, non fa passare più niente (da 5 a 11 secondi, misurati). Quando è finita una ricerca fra [da] e [a]? Lo dice Android
+    v=[float(x) for x in re.findall(r'^ *(\d+\.\d+).*WifiNative: Scan result ready',sh('logcat -d -v epoch'),re.M)]; return [round(x-da,1) for x in v if da-2<=x<=a+2]
 def fino(f,lim,passo=0.4): # aspetta che [f] dia qualcosa, al massimo [lim] secondi
     t=time.time()
     while True:

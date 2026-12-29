@@ -65,7 +65,12 @@ misura29('due uscite di fila',primo=round(g1[0]['t']-t0,1) if g1 else None,secon
 guardo('Canale Vivo','standby'); s0=sidora(); l1=len(log()); t0=time.time(); premi('KEYCODE_SLEEP')(); ts,tc=giudica('standby',s0,l1,t0,50,15,15); misura29('standby',saluto=ts,chiusura=tc)
 l2=len(log()); t2=time.time(); sveglia(); time.sleep(2); print('   risveglio',cur()); s=rientro('standby',s0,l2)
 if W in cur(): # al risveglio c'è ancora il lettore: il canale deve ripartire da solo, una volta sola
-    t=muove(t2,45); ok(t<999,'standby: al risveglio il canale riparte da solo',scritte()); ok(len([x for x in colleg(l2,50) if x[1]=='+'])==1 and insieme(l2)<=1,'standby: al risveglio una sola apertura',colleg(l2)); b=fino(lambda:[e for e in visioni(l2) if e['sid']==s],30); ok(b,'standby: al risveglio il pannello lo rivede in visione, con il sid nuovo',ev29(l2)[-3:]); misura29('standby, risveglio',**{'di nuovo in onda dopo':t})
+    t=muove(t2,45); ok(t<999,'standby: al risveglio il canale riparte da solo',scritte()); 
+    # una sola apertura. Se il server tace per 8 secondi l'app riapre, ed è giusto: succede quando, accendendosi, la TV simulata cerca le reti Wi-Fi. Si accetta solo se lo dice Android, e
+    # solo se fra le due aperture ci sono quegli 8 secondi: due aperture ravvicinate restano un errore
+    o=[x[0] for x in colleg(l2,50) if x[1]=='+']; d=[round(b-a,1) for a,b in zip(o,o[1:])]; w=ricerca_wifi(o[0],o[-1]) if d else []
+    ok(o and insieme(l2)<=1 and (not d or len(d)==1 and d[0]>=7.9 and w),'standby: al risveglio una sola apertura',(colleg(l2),w)); nota(not d,f'standby, risveglio: la TV simulata cercava le reti Wi-Fi (finito dopo {w} s) e il server taceva: l\'app ha riaperto dopo {d} s')
+    b=fino(lambda:[e for e in visioni(l2) if e['sid']==s],30); ok(b,'standby: al risveglio il pannello lo rivede in visione, con il sid nuovo',ev29(l2)[-3:]); misura29('standby, risveglio',**{'di nuovo in onda dopo':t})
 back(); lista29()
 # --- 5. uscita con la rete tolta. La rete si toglie un attimo prima di Home e si ridà dalla TV stessa, così i secondi sono giusti
 def senza(nome,comando,entro,misurasolo=False,dura=0):
