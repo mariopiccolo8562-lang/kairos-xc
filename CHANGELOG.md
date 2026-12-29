@@ -118,6 +118,20 @@ Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
 - riquadro fermo: il controllo di ogni secondo si spegne davvero; una radio nel riquadro va anche a schermo spento, come a schermo intero
   (`LiveActivity.kt`; prove: `AperturaTest`, `TvSpentaTest`).
 
+Corretti dopo la prova sulla TV simulata (29 dicembre 2026):
+- **VLC, internet che manca mentre si apre il canale.** Se la rete tornava durante la pausa fra una riprova e l'altra usciva lo stesso «Canale non
+  disponibile», la riprova si fermava, il canale non ripartiva più e al pannello arrivava un errore del canale. E dopo un paio di minuti senza
+  rete VLC smetteva di provare. Adesso fa come il lettore normale: «Connessione assente. La visione riprende da sola appena torna la rete.», non
+  consuma i tentativi, e appena la rete torna riapre (`SenzaRete` in `Apertura.kt`, `VlcActivity.kt`; prove: `AperturaTest`);
+- **un collegamento alla volta col fornitore.** Quando il server resta collegato ma non manda più niente, l'app riapriva il canale mentre il
+  collegamento di prima restava aperto fino a 8 secondi: due insieme, e con una sola connessione sulla linea è un rifiuto. Lo stesso, per un
+  attimo, a ogni cambio di canale. Adesso prima si chiude quello vecchio e poi si apre quello nuovo (al massimo un quarto di secondo di attesa),
+  e chi esce mentre il server tace libera la linea subito. Era così anche nella 4.1.24. VLC fa per conto suo (`Filo.kt`, `Players.kt`,
+  `BaseActivity.kt`; prove: `FiloTest`);
+- **un canale lasciato che si ricollegava da solo.** Se si cambiava canale, si usciva o l'app riapriva proprio mentre il canale di prima si stava
+  riattaccando a un server caduto, quello non capiva di essere stato lasciato: un secondo dopo riapriva un collegamento per nessuno, che restava
+  lì fino a 8 secondi accanto a quello nuovo. Adesso smette subito. Era così anche nella 4.1.24 (`Filo.kt`; prove: `FiloTest`).
+
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
 **Immagine ferma: via la memoria dei 14 giorni** (il titolare, 26 dicembre 2026: «Togli la memoria»). La 4.1.26 si ricordava, canale per
