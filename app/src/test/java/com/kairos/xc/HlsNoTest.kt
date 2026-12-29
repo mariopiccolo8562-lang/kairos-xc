@@ -175,7 +175,7 @@ class HlsNoTest {
         fun has(s: String, what: String) = assertTrue(what, s.contains(what))
         val pa = src("PlayerActivity"); val la = src("LiveActivity"); val pl = src("Players")
         // il lettore salta le richieste in più solo dove lo dice [Subito]: prima di tutto la lista di un HLS che lascerebbe il posto al TS
-        has(pl, "if (live) sources.setLoadErrorHandlingPolicy(ListPolicy())"); has(pl, "if (Subito.now(i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST, httpCode(i.exception), android.os.SystemClock.elapsedRealtime())) C.TIME_UNSET"); has(src("Riapri"), "return home?.now(0, http, at) == true || (hls && http >= 400)")
+        has(pl, "if (live) sources.setLoadErrorHandlingPolicy(ListPolicy())"); has(pl, "if (Subito.now(i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST, httpCode(i.exception), android.os.SystemClock.elapsedRealtime())) C.TIME_UNSET"); has(src("Riapri"), "return no?.now(0, http, at) == true || (hls && http >= 400) || (home && http >= 400 && Nero.sureNo(0, http))")
         // tutto sotto «x.fermo»: spenta, l'anteprima non sa nemmeno che l'altro formato c'è, e lo schermo intero non guarda la regola
         has(la, "val fermo = Fermo.now()"); has(la, "val ts = if (fermo) all.firstOrNull { Players.isHls(it) != Players.isHls(url) } ?: \"\" else \"\"")
         has(la, "private fun pvHls(): Boolean = pvTs.isNotEmpty() && Players.isHls(pvHome)")
@@ -241,6 +241,11 @@ class HlsNoTest {
             Subito.open(hls = false, ts = false, line = true)
             for (h in listOf(429, 458, 509)) assertTrue("TS chiesto perché l'HLS era occupato, HTTP $h", Subito.now(false, h, 1_000L)); assertFalse(Subito.now(false, 404, 1_000L)); assertFalse(Subito.now(false, 403, 1_000L))
             Subito.close(); assertFalse("canale partito", Subito.now(false, 458, 1_000L))
+            // senza profilo: l'HLS del pannello che non c'è si lascia subito, prima il TS partiva dopo 3 secondi (trovato con la TV simulata)
+            Subito.open(hls = false, ts = false, home = true)
+            for (h in listOf(400, 404, 405, 410)) { assertTrue("HLS di partenza senza profilo, HTTP $h", Subito.now(true, h, 1_000L)); assertFalse(Subito.now(false, h, 1_000L)) }
+            for (h in listOf(0, 401, 403, 429, 458, 500, 503, 509)) assertFalse("HLS di partenza senza profilo, HTTP $h: di serie", Subito.now(true, h, 1_000L))
+            Subito.close(); assertFalse("canale partito", Subito.now(true, 404, 1_000L))
             // l'HLS di partenza: decide [HlsNo.now], e i secondi si contano da qui
             val x = HlsNo(); HlsNo.opening = x
             assertTrue(Subito.now(true, 404, 1_000L)); assertFalse(Subito.now(true, 458, 2_000L)); assertEquals(2_000L, x.busyAt); assertFalse(Subito.now(true, 458, 6_900L)); assertTrue("dopo 5 secondi", Subito.now(true, 458, 7_000L))
@@ -253,7 +258,7 @@ class HlsNoTest {
         fun has(s: String, w: String) = assertTrue(w, s.contains(w))
         has(src("Players"), "if (Subito.now(i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST, httpCode(i.exception), android.os.SystemClock.elapsedRealtime())) C.TIME_UNSET")
         val pa = src("PlayerActivity"); val la = src("LiveActivity")
-        has(pa, "        neroSubito()\n"); has(pa, "val dark = live && neroOn && !modeShown"); has(la, "val dark = Fermo.now() && !pvPlayed")
+        has(pa, "        neroSubito()\n"); has(pa, "val dark = live && neroOn && !modeShown"); has(pa, "home = dark && fmt == \"hls\" && !fermo && !nero.used && fermoOther() >= 0)"); has(la, "val dark = Fermo.now() && !pvPlayed")
         assertEquals("canale partito, e schermata ferma", 2, pa.split("Subito.close()").size - 1); assertEquals(2, la.split("Subito.close()").size - 1)
     }
 }

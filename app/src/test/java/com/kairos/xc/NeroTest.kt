@@ -421,6 +421,16 @@ class NeroTest {
         assertFalse(Ricordo.lineNo(sigA)); Ricordo.refused(sigA); assertTrue(Ricordo.lineNo(sigA)); Ricordo.lineOk(sigA); assertFalse(Ricordo.lineNo(sigA))
     }
 
+    /** su una linea dove l'HLS si è già visto, un canale con l'HLS vietato non toglie il cambio agli altri: prima il canale dopo, nero su una linea da un collegamento,
+     *  restava nero per sempre (trovato con la TV simulata) */
+    @Test fun unCanaleVietatoNonFermaLaLinea() {
+        Ricordo.clear(); Ricordo.lineOk(sigA)
+        val r = Nero(); r.opened(1_000L); r.swap(6_000L, fast = true)
+        assertFalse(r.refuse(6_800L, 403, sigA)); assertTrue("qui si torna al TS", r.refuse(7_900L, 403, sigA)); assertFalse("ma la linea va", Ricordo.lineNo(sigA))
+        assertEquals("il canale dopo cambia a 5 secondi, con «occupato»", listOf(5_000L), giro(morto, buono(), risposta = Fermo.MAYBE, sicura = false, lineNo = Ricordo.lineNo(sigA)).cambi)
+        Ricordo.clear(); assertTrue(r.refuse(9_000L, 403, sigA)); assertTrue("dove un HLS non si è mai visto vale come prima", Ricordo.lineNo(sigA))
+    }
+
     /** il formato imparato oggi non va: si dimentica sempre. Se il server ha detto che quell'HLS non c'è il canale è come mai visto, con i suoi 5 secondi; se no l'altro
      *  formato si riprova dopo 7. Trovato con la TV simulata: con un 404 il cambio dopo arrivava a 7,7 secondi */
     @Test fun formatoImparatoCheNonCePiu() {

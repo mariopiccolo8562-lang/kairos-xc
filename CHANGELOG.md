@@ -55,7 +55,8 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
      Se il server non ha ancora risposto si aspetta la risposta; se dice che l'HLS non c'è, o che è vietato, il TS non si tocca. Dall'HLS al TS
      non si chiede: sarebbe un collegamento in più, e su una linea da uno solo farebbe danni.
    - Se il server dice subito che il formato aperto non c'è (404, 410, lista rotta) si cambia subito, senza le tre richieste in più
-     che il lettore faceva da solo (quasi 4 secondi).
+     che il lettore faceva da solo (quasi 4 secondi). Anche senza profilo con l'HLS scelto dal pannello: lì si aspettavano ancora 3 secondi
+     (trovato con la TV simulata; prova: `HlsNoTest`).
    - Se il video sta già arrivando si aspettano ancora due secondi, e con «Medio» e «Piano» quelli della loro scorta, ma solo finché cresce. È
      l'errore della 3.5.0, che interrompeva i canali solo lenti: non deve tornare.
    - Se la linea ha un solo collegamento il server dice «occupato» perché lo tiene il nostro TS nero: si chiude e si passa all'HLS lo stesso.
@@ -69,6 +70,10 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
      Se quel formato va ma parte piano (4 secondi o più) alla riapertura ha 10 secondi, non 5.
    - Se l'HLS che andava bene non c'è più (404) si dimentica del tutto: la volta dopo il canale è come mai visto, 5 secondi e non 7 (trovato con la
      TV simulata).
+   - Un canale con l'HLS vietato (403) non toglie più il cambio agli altri canali della stessa linea, se lì un HLS si è già visto: il canale nero dopo
+     restava nero (trovato con la TV simulata).
+   - Immagine vista e poi ferma: resta com'era. Quando il server tace alla domanda e intanto si passa all'HLS dopo 10 secondi, l'appunto «non si sa» si
+     scrive come prima (si era perso, trovato con la TV simulata).
    - Se non va nessuno dei due un cambio solo, poi si riprova come sempre: niente avanti e indietro.
    - La domanda al server si chiude appena non serve più (canale cambiato, uscita, Home, VPN caduta): non tiene occupata la linea (`Domanda.kt`).
    - L'immagine che si vede e poi si ferma resta com'era: domanda a 3 secondi, cambio a 4.
