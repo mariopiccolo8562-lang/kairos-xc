@@ -46,6 +46,13 @@ class StreamOnceTest {
         assertTrue(touched == 1)
     }
 
+    /** 4.1.29: uscito con Home, o lettore che si è arreso: intanto un'altra TV può aver preso il posto, quindi si richiede */
+    @Test fun lasciatoIlPostoSiRichiede() {
+        val s = StreamOnce(); s.ok("pl:101", 1_000); s.forget()
+        assertTrue(s.need("pl:101", 1_100)); assertFalse("non è un no: il canale parte subito", s.wary(1_100))
+        s.no("pl:101", 2_000); s.forget(); assertTrue("il no resta", s.wary(2_100))
+    }
+
     @Test fun areaRiservataSempre() {
         val s = StreamOnce(); s.ok("", 1_000)
         assertTrue(s.need("", 1_001))

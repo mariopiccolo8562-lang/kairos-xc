@@ -1,5 +1,84 @@
 # Novità di Kairos XC
 
+## 4.1.29 — prova (29 dicembre 2026): chi esce esce davvero, una sola connessione, il pannello interviene durante la visione
+
+(Il numero 4.1.28 è la 4.1.24 ricompilata, per tornare indietro.) Le regole di «Come MirkoTeam», «Come MaxPlayer» e `x.fermo` restano come
+sono.
+
+Il titolare, 29 dicembre 2026: «controlla che se il cliente esce realmente e correttamente non rimanga ancora in visione e se apre su altro
+dispositivo app gli dica ammessa una sola connessione esci dall'altro dispositivo»; «se il pannello capisce che anche durante la visione il
+cliente ha blocchi rotella che gira o altro può intervenire anche durante la visione».
+
+1. **Il «vado via» non si perde più.** Partiva una volta sola: se il Wi-Fi cadeva in quel momento il cliente risultava in visione per altri
+   minuti. Adesso, senza risposta, si riprova fino a 3 volte in tutto; non tiene sveglia la TV e chi esce non aspetta. Ogni richiesta al
+   pannello porta due campi nuovi, `sid` (un nome a caso per ogni apertura dell'app) e `sq` (un numero che cresce): così una risposta partita
+   prima dell'uscita e arrivata dopo non rimette più la TV in linea. Un pannello che non li conosce li ignora (`Sessione.kt`, `Pulse.kt`,
+   `Panel.kt`; prove: `SessioneTest`).
+2. **VLC: Home mentre il canale si apre, o fra una riprova e l'altra.** Il canale partiva lo stesso di nascosto e teneva occupata la linea;
+   al ritorno restava lo schermo nero. Adesso uscendo non parte più niente e al ritorno il canale, o il film dal suo punto, si riapre
+   (`Apertura.kt`, `VlcActivity.kt`; prove: `AperturaTest`).
+3. **Davanti a una scritta non si «sta guardando».** Quando il lettore si arrende il collegamento col fornitore si chiude e il pannello lo sa
+   subito; se poi l'immagine torna, da sola o con OK, lo si ridice. Dal messaggio dei film è sparito il motivo tecnico (`Annuncio.kt`,
+   `PlayerActivity.kt`, `VlcActivity.kt`; prove: `AnnuncioTest`).
+4. **Una sola connessione ammessa.** Quando il pannello dice di no il cliente legge il testo del pannello e la scritta resta, anche
+   nell'anteprima, dove spariva dopo un attimo. OK richiede il posto subito, e l'app lo richiede da sola ogni 15 secondi finché si libera:
+   chiede solo al pannello, il fornitore non si tocca. Da sola smette dopo 10 minuti senza tasti, poi basta OK: una TV dimenticata non deve
+   portare via il posto a chi guarda. Una domanda senza risposta non è un sì; alla seconda di fila però il canale si apre, perché un pannello
+   spento non deve chiudere fuori nessuno. Adesso chiede il permesso anche VLC, e chi sta già guardando non viene fermato se il pannello non
+   risponde (`Attesa.kt`, `Posto.kt`, `Limite.kt`, `LiveActivity.kt`; prove: `AttesaTest`).
+5. **Linea già in uso (429, 458, 509) che insiste.** Al posto della rotellina senza fine, dopo circa 40 secondi: «Collegamento rifiutato. La
+   linea può essere già in uso su un altro dispositivo: esci da lì e riprova.» Servono almeno tre rifiuti di fila; il 503 non conta, perché è
+   il server, e nemmeno la rete che manca. L'app riprova piano, ogni 15 secondi per 10 minuti, poi con OK. Al pannello arrivano la riga
+   «linea già in uso: scritta al cliente, riprovo piano» e, quando passa, «la linea si è liberata» (`Occupata.kt`; prove: `OccupataTest`).
+6. **Il pannello interviene durante la visione.** Se arrivano impostazioni nuove che contano per il lettore (formato, scorta, qualità, profilo,
+   motore, tolleranza) e proprio in quel momento il canale in diretta è in difficoltà, l'app lo riapre da sola una volta con quelle. Se il
+   canale va non si tocca niente, e valgono dal canale dopo; se si ferma di nuovo entro 2 minuti dal loro arrivo si usano lì. Mai i film, mai
+   più di una volta ogni 2 minuti. Quando un canale entra in difficoltà il battito parte appena si può (uno ogni 15 secondi, come sempre) e
+   dice da quanti secondi è fermo (`stats.stuck`). Riga al pannello: «impostazioni nuove del pannello · riaperto» (`Intervento.kt`,
+   `Diario.kt`, `Play.kt`; prove: `InterventoTest`, `VistiTest`).
+7. **TV spenta con la chiavetta accesa.** Il canale andava avanti per ore. Adesso si ferma, ma solo quando è sicuro: Android deve dirlo due
+   volte (schermo spento e dispositivo in standby, oppure schermo spento e HDMI staccato) e per 3 minuti di fila. Allora la linea si libera, il
+   pannello lo sa e quando la TV torna il canale riparte da solo; i film riprendono dal loro punto, come dopo Home. **Con un segnale solo non
+   si ferma niente**: l'HDMI staccato è un avviso dell'audio e può arrivare con l'immagine a video. Parte solo una riga al pannello, «TV forse
+   spenta: segnale non sicuro, la visione continua», e il canale va avanti come prima. Non contano, nemmeno per la riga: un buco più corto, un
+   dispositivo che non lo segnala, una TV con l'app dentro (lì l'HDMI è quello della soundbar), l'audio nelle cuffie, le radio, uno stacco dopo
+   il quale qualcuno usa il telecomando. Se dopo la riga il cliente usa il telecomando e l'HDMI non torna entro un minuto, su quel dispositivo
+   l'HDMI non si guarda più. Riga quando si ferma: «TV spenta: visione fermata, linea libera» (`TvSpenta.kt`, `TvGuardia.kt`; prove:
+   `TvSpentaTest`).
+
+Corretti insieme:
+- quando il nome del server non si trova, la riga che arriva al pannello non lo porta più scritto (`PlayerActivity.kt`; prova: `FixLadderTest`);
+- **VLC, i secondi per partire non contano più le attese che non sono del canale.** Con la VPN obbligatoria giù, o senza internet in casa, dopo 12
+  secondi usciva «Canale non disponibile», la riprova si fermava e al pannello arrivava un errore del canale. Lo stesso valeva per l'attesa
+  del «posso guardare?». E il canale che aspetta la VPN parte appena torna, senza un altro giro (`VlcActivity.kt`; prova: `AperturaTest`);
+- **lettore normale senza profilo, lo stesso:** senza internet in casa, o con la VPN obbligatoria giù, resta la scritta giusta e non diventa
+  più «Canale non disponibile» dopo 12 secondi; e quando l'app riapre da sola («Riprovo da solo», o la rete che torna) un canale mai partito
+  ha di nuovo i suoi secondi: prima la riprova si chiudeva dopo un secondo (`PlayerActivity.kt`; prova: `StartCapTest`).
+
+Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
+- **chi si chiude non cancella più quello che ha detto chi si è aperto.** Android chiude la schermata di prima dopo aver aperto quella nuova: un
+  film passato dal lettore normale a VLC per il pannello non risultava in visione fino alla fine, e mancavano le sue statistiche. Adesso ogni
+  schermata cancella solo il suo (`Voce` in `Annuncio.kt`, `Pulse.kt`, lettori e riquadro; prove: `AnnuncioTest`);
+- **dietro «linea già in uso» i tentativi da soli non sono «sta guardando»**, a schermo intero e nel riquadro: ogni 15 secondi il cliente
+  tornava in visione davanti alla scritta e si teneva il posto. Il riquadro che si ferma adesso lascia il posto, e prima di riprovare da solo lo
+  richiede; la sua scritta dice anche che cosa fa OK (`PlayerActivity.kt`, `LiveActivity.kt`; prove: `AnnuncioTest`);
+- **VLC, con il pannello lento a dire «puoi guardare»** dopo 12 secondi usciva «Canale non disponibile» e il sì arrivato dopo non apriva più
+  niente. E quello che VLC dice mentre si sta fermando non si ascolta più: riportava la rotellina sopra la scritta, diceva «sta guardando» a
+  chi era già uscito, e un errore del canale di prima faceva riaprire quello nuovo (`VlcActivity.kt`; prove: `AperturaTest`);
+- **liste aggiornate mentre l'app era in sfondo.** Al ritorno il numero del canale è cambiato: VLC restava nero senza una parola, il lettore
+  normale diceva «Canale non più disponibile» o poteva aprirne un altro. Adesso il canale si ritrova dalla sua chiave; se non c'è più lo si dice
+  (`Db.kt`, `VlcActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
+- **canale cambiato dentro VLC che poi non va:** si tornava al canale di partenza con la scritta «non risponde». Adesso il lettore normale apre
+  quello scelto dal cliente (`VlcActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
+- **lettore normale, una sola apertura.** Home e rientro dopo un secondo aprivano il film due volte; una riprova in programma per il canale di
+  prima (rete tornata, VPN, «Riprovo da solo») poteva aprire quello vecchio, o due volte quello nuovo. Con una sola connessione sulla linea era
+  un rifiuto sicuro. E l'attesa del permesso prima di una riprova non conta nei secondi per partire (`PlayerActivity.kt`; prove: `AperturaTest`,
+  `StartCapTest`);
+- **VPN obbligatoria caduta:** il riquadro dell'anteprima continuava fuori dal tunnel, e con OK davanti alla scritta anche lo schermo intero, per un
+  secondo. Adesso no (`LiveActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
+- riquadro fermo: il controllo di ogni secondo si spegne davvero; una radio nel riquadro va anche a schermo spento, come a schermo intero
+  (`LiveActivity.kt`; prove: `AperturaTest`, `TvSpentaTest`).
+
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
 **Immagine ferma: via la memoria dei 14 giorni** (il titolare, 26 dicembre 2026: «Togli la memoria»). La 4.1.26 si ricordava, canale per

@@ -173,6 +173,17 @@
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
+                <!-- 4.1.29: la scritta del pannello («una sola connessione»): copre il riquadro finché il posto non si libera -->
+                <TextView
+                    android:id="@+id/pmsg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="#F2000000"
+                    android:gravity="center"
+                    android:padding="10dp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_s"
+                    android:visibility="gone" />
             </FrameLayout>
             <TextView
                 android:id="@+id/nowTitle"

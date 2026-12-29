@@ -119,6 +119,7 @@ class LiveActivity : BaseActivity() {
         pvideo = findViewById(R.id.pvideo)
         pspin = findViewById(R.id.pspin)
         phint = findViewById(R.id.phint)
+        pmsg = findViewById(R.id.pmsg)
         plogo = findViewById(R.id.plogo)
         pch = findViewById(R.id.pch)
         nowTitle = findViewById(R.id.nowTitle)
@@ -190,9 +191,27 @@ class LiveActivity : BaseActivity() {
 
     override fun onPause() {
         super.onPause()
+        tvRow = null
         App.main.removeCallbacks(openTick)
         if (!handoff && !grown) stopVideo() // passaggio allo schermo intero: l'anteprima si spegne da sola (handoffEnd)
     }
+
+    /** 4.1.29 ([TvGuardia]): TV spenta: anche l'anteprima si ferma e lascia la linea; quando torna riparte. A schermo intero ci pensa la sua schermata */
+    private var tvRow: Db.Row? = null
+    override fun onTv(spenta: Boolean) {
+        if (spenta) {
+            if (grown || handoff || previewId == 0L) return
+            val r = pvRow
+            stopVideo(); releaseVideo()
+            tvRow = r
+            if (r != null) { pmsg.text = TvSpenta.TESTO; pmsg.visibility = View.VISIBLE }
+        } else tvRow?.let { r -> tvRow = null; seatOff(); startVideo(r) }
+    }
+
+    /** una radio nel riquadro va anche a schermo spento, come a schermo intero ([TvGuardia]) */
+    override fun soloAudio(): Boolean = previewId != 0L && player?.let { p ->
+        p.playbackState == Player.STATE_READY && try { p.currentTracks.groups.let { g -> !g.isEmpty() && g.none { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO } } } catch (_: Throwable) { false }
+    } == true
 
     /** «Disconnetti» dal pannello: anche l'anteprima nel riquadro si ferma, in silenzio (prima continuava sotto l'avviso) */
     override fun onKicked() {
@@ -217,6 +236,22 @@ class LiveActivity : BaseActivity() {
     // il pannello ha cambiato qualcosa: si ricarica solo se cambiano playlist o profilo, senza spostare la selezione
     override fun onStateChanged() {
         if (sig() != loadedSig) { curRow?.let { restoreK = it.s("k") }; loadCats(refresh = true) }
+        pvInt.arriva(Play.firma(), pvMono())
+        pvIntervento()
+    }
+
+    /** 4.1.29 ([Intervento]): impostazioni nuove del pannello mentre il riquadro è fermo: si riapre una volta con quelle. Se va, niente */
+    private val pvInt = Intervento()
+    private fun pvIntervento() {
+        val now = pvMono()
+        val guaio = previewId != 0L && !grown && !handoff && !stopped && !isFinishing && !pvLinea.scritta && (pvWait || (pvBufAt > 0L && now - pvBufAt >= Diario.MIN_MS)) && Net.type() != "none"
+        if (!pvInt.tocca(guaio, now)) return
+        val r = pvRow ?: return
+        try {
+            Telemetry.add(org.json.JSONObject().put("t", System.currentTimeMillis()).put("problem", "info").put("action", Intervento.RIGA).put("outcome", "applicato")
+                .put("err", pvInt.cambiate() + " (anteprima)").put("title", r.s("name")).put("id", r.s("k")).put("k", "live").put("engine", "exo").put("fmt", if (Players.isHls(previewUrl)) "hls" else "ts"))
+        } catch (_: Throwable) {}
+        startVideo(r)
     }
 
     /* ---------------- categorie ---------------- */
@@ -337,6 +372,7 @@ class LiveActivity : BaseActivity() {
     private fun onChannelClick(pos: Int) {
         val c = chAdapter.cursor ?: return
         val k = try { if (pos < 0 || c.isClosed || !c.moveToPosition(pos)) return; c.getString(1) ?: "" } catch (_: Exception) { return }
+        if (posto.aspetta && k == seatK) { posto.ok(); return } // 4.1.29: davanti a «una sola connessione» OK richiede il posto
         if (!previewOn() || (previewId > 0 && k == previewK) || k == failedK) { failedK = ""; play(pos); return }
         if (pos != curPos || curRow == null) onChannelFocus(pos) // al tocco (telefoni) il canale non prende il focus
         startVideo()
@@ -360,7 +396,29 @@ class LiveActivity : BaseActivity() {
     }
 
     /** suggerimento nel riquadro quando il video non è partito */
-    private fun idleHint() = hint(if (previewOn() && curRow != null) key() + " · anteprima" else null)
+    private fun idleHint() = hint(if (posto.aspetta && curRow?.s("k") == seatK) key() + " · riprova" else if (previewOn() && curRow != null) key() + " · anteprima" else null)
+
+    /**
+     * 4.1.29: il pannello ha detto no all'anteprima («è ammessa una sola connessione»). Prima la scritta era un avviso che spariva dopo un
+     * attimo; adesso resta nel riquadro, OK sullo stesso canale richiede, e l'app richiede da sola ogni 15 secondi ([Posto]). Appena il posto
+     * è libero l'anteprima di quel canale parte. Un altro canale scelto con OK, lo schermo intero o l'uscita la tolgono
+     */
+    private val posto = Posto({ !isFinishing && !stopped && !grown && !handoff }) { pmsg.text = it; pmsg.visibility = View.VISIBLE }
+    private lateinit var pmsg: TextView
+    private var seatK = ""
+    private fun waitSeat(r: Db.Row, text: String) {
+        seatOff()
+        seatK = r.s("k")
+        posto.aspetta(seatK, "live", r.s("name"), text) { seatOff(); startVideo(r) }
+        idleHint()
+    }
+    private fun seatOff() {
+        App.main.removeCallbacks(pvLineaR)
+        pvLinea.basta()
+        posto.basta()
+        seatK = ""
+        if (::pmsg.isInitialized) pmsg.visibility = View.GONE
+    }
 
     private fun updatePreview() {
         val r = curRow ?: return
@@ -440,7 +498,15 @@ class LiveActivity : BaseActivity() {
     }
     private fun pvMono(): Long = android.os.SystemClock.elapsedRealtime()
     private val pvRetryR = Runnable { pvOpen() }
-    private val pvTick = object : Runnable { override fun run() { pvCheck(); App.main.postDelayed(this, 1_000) } }
+    private val pvTick = object : Runnable { override fun run() { val my = videoSeq; pvVpn(); if (my == videoSeq) pvCheck(); if (my == videoSeq) pvIntervento(); if (my == videoSeq && previewId != 0L) App.main.postDelayed(this, 1_000) } }
+    /** 4.1.29: VPN obbligatoria caduta con il riquadro acceso: il video andava avanti fuori dal tunnel (lo schermo intero si ferma già). Si chiude,
+     *  e [startVideo] riapre lo stesso canale solo se la VPN torna */
+    private fun pvVpn() {
+        if (previewId == 0L || grown || handoff || !Vpns.gateClosed()) return
+        val r = pvRow
+        stopVideo()
+        if (r != null) startVideo(r)
+    }
 
     /** niente più tentativi né controlli in programma per il riquadro */
     private fun pvQuiet() {
@@ -484,6 +550,39 @@ class LiveActivity : BaseActivity() {
         if (now - pvBufAt >= max) pvFail(net = true, refused = false, mute = true, why = HlsNo.mute(previewShown, max / 1000))
     }
 
+    /* 4.1.29 ([Occupata]): il server dei canali dice «linea già in uso», e insiste: la stessa scritta dello schermo intero, nel riquadro. Si
+       riprova piano da soli, con la scritta a video finché il canale non va; OK apre lo schermo intero, come dopo «Anteprima non disponibile» */
+    private val pvLinea = Occupata()
+    private var pvRow: Db.Row? = null
+    private val pvLineaR = Runnable { if (!isFinishing && !stopped && !grown && !handoff && previewId == 0L && pvLinea.scritta) pvRow?.let { startVideo(it, linea = true) } }
+    private fun pvOccupata(p: Player) {
+        val now = pvMono()
+        pvLinea.mostra(now)
+        pvEnd(p)
+        pmsg.text = Occupata.TESTO + "\n" + key() + " su questo canale: schermo intero"; pmsg.visibility = View.VISIBLE // il suggerimento in alto è coperto dalla scritta
+        hint(key() + ": schermo intero")
+        App.main.removeCallbacks(pvLineaR)
+        val ms = pvLinea.pausa(now)
+        if (ms != Occupata.MAI) App.main.postDelayed(pvLineaR, ms)
+    }
+    /** 4.1.29: i tentativi dietro la scritta non sono «sta guardando»: si tiene da parte, e lo si dice quando il canale va ([pvDice]) */
+    private var pvSay: Pulse.Watch? = null
+    private fun pvDice() { pvSay?.let { pvSay = null; Pulse.watch(it) } }
+    /** il riquadro si ferma: niente più in onda, e il pannello lo sa */
+    private fun pvEnd(p: Player) {
+        pvQuiet()
+        try { p.stop() } catch (_: Exception) {}
+        if (previewId != 0L) Pulse.zitta(this)
+        pvSay = null
+        Limite.forget() // il posto è libero per un'altra TV, come quando si arrende lo schermo intero
+        previewId = 0
+        failedK = previewK
+        Players.previewing = false
+        Players.openEnd()
+        pview?.visibility = View.INVISIBLE
+        pspin.visibility = View.GONE
+    }
+
     /** il flusso del riquadro si è chiuso, ha dato errore o è fermo: si riapre lo stesso indirizzo, oppure «Anteprima non disponibile».
      *  [net] = guaio di rete; [refused] = rifiuto chiaro del server (401, 403); [busy] = occupato o vietato ([SLOT_BUSY]). 4.1.27: [code] e [http] =
      *  errore del lettore e risposta del server (0 = non c'è); [mute] = aperto e rimasto senza dati; [why] = il motivo, per il pannello */
@@ -492,6 +591,8 @@ class LiveActivity : BaseActivity() {
         if (previewId == 0L || grown || handoff || pvWait || isFinishing) return
         pvGood = 0; pvBufAt = 0L
         val now = pvMono()
+        if (code in 2000..2999 && pvLinea.risposta(http, now)) { pvOccupata(p); return }
+        if (pvLinea.scritta) { seatOff(); pvDice() } // adesso il guaio è un altro
         // 4.1.27 ([HlsNo]): il TS messo al posto dell'HLS ha fatto vedere il canale: da qui è lui l'indirizzo del riquadro, con le regole di sempre
         if (pvAway() && (previewShown || pvSec >= FermoFmt.SEEN_SEC)) pvTs = ""
         val away = pvAway()
@@ -519,16 +620,8 @@ class LiveActivity : BaseActivity() {
         val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn) Fermo.MIN_WAIT_MS else if (held) Fermo.slotWait(++pvSlotN)
             else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails + (if (waits) pvSlotN else 0), net || again, now - pvOpenAt, pvRefN, now - pvRefAt, mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }
         if (wait == Riapri.STOP) {
-            pvQuiet()
-            try { p.stop() } catch (_: Exception) {}
-            // niente più in onda: il pannello e la scritta sul riquadro lo sanno
-            if (previewId != 0L) Pulse.watch(null)
-            previewId = 0
-            failedK = previewK
-            Players.previewing = false
-            Players.openEnd()
-            pview?.visibility = View.INVISIBLE
-            pspin.visibility = View.GONE
+            if (pvLinea.colpa(now)) { pvOccupata(p); return } // 4.1.29
+            pvEnd(p)
             hint("Anteprima non disponibile · " + key() + ": schermo intero")
             return
         }
@@ -540,15 +633,20 @@ class LiveActivity : BaseActivity() {
         App.main.postDelayed(pvRetryR, wait)
     }
 
-    private fun startVideo() {
+    /** [row] = il canale che aspettava il posto ([waitSeat]); null = quello su cui sta il cursore. [linea] = tentativo da solo dietro la scritta
+     *  della linea occupata ([pvOccupata]): la scritta resta finché il canale non va */
+    private fun startVideo(row: Db.Row? = null, linea: Boolean = false) {
         if (!previewOn() || isFinishing) return
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
-        val r = curRow ?: return
-        val full = Play.liveUrls(r).firstOrNull() ?: run { playRow(r.l("_id"), r.s("k")); return }
+        val r = row ?: curRow ?: return
+        if (!linea) seatOff()
+        val full = Play.liveUrls(r).firstOrNull() ?: run { if (linea) seatOff() else playRow(r.l("_id"), r.s("k")); return }
+        pvRow = r
         // canale diverso già in anteprima: si chiude prima (un decoder e una visione alla volta per il pannello)
         if (previewId != 0L) stopVideo()
         val id = r.l("_id")
         previewId = id
+        pvInt.aperto(Play.firma()) // 4.1.29
         failedK = ""
         Players.previewing = true // niente lavori di fondo (liste, APK) finché il riquadro va
         Players.openStart() // 4.1.24: finché il canale si apre la guida TV non chiede niente al fornitore
@@ -559,7 +657,8 @@ class LiveActivity : BaseActivity() {
         previewLabel = (if (r.l("num") > 0) r.l("num").toString() + " · " else "") + r.s("name")
         val my = ++videoSeq
         pspin.visibility = View.VISIBLE
-        hint(key() + " · schermo intero")
+        previewHint() // 4.1.29: il canale che aspettava il posto può non essere quello del cursore
+        if (row != null) pch.text = previewLabel
         // 4.1.24 «x.vero»: nel riquadro il canale scelto, non la sua versione HD (vedi QualityPolicy.previewQ)
         val chosen = Vero.now()
         val weak = App.tiny || App.max || Line.device() == "D"
@@ -589,16 +688,17 @@ class LiveActivity : BaseActivity() {
             val url = all.firstOrNull() ?: full
             val ts = if (Fermo.now() && Players.isHls(url)) all.firstOrNull { !Players.isHls(it) } ?: "" else "" // 4.1.27 ([HlsNo])
             // VPN «sempre attiva»: anche l'anteprima passa dalla VPN. 3.5.0: senza VPN niente anteprima (si riaccende da sola)
-            if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@chan }
+            if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; seatOff(); idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@chan }
             if (my != videoSeq) return@chan // nel frattempo si è passati a un altro canale
             // Seconda verifica: se il pannello ha appena detto «limite raggiunto» a questa TV, finché non dice sì l'anteprima aspetta la
             // risposta come prima della 4.1.24 ([Limite.wary]): una TV oltre il limite non riapre il collegamento con il fornitore a ogni OK
             val k = r.s("k")
-            val first = Limite.wary()
+            // 4.1.29: e lo stesso i tentativi da soli dietro la scritta della linea occupata: il posto è stato lasciato ([pvEnd]), si richiede
+            val first = Limite.wary() || (linea && Panel.streamLimited())
             val block = if (first) Limite.first(k, "live", r.s("name")) else null
             ui {
                 if (isFinishing || my != videoSeq || previewK != k) return@ui
-                if (block != null) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(block); return@ui }
+                if (block != null) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; waitSeat(r, block); return@ui }
                 // 4.1.23: il pannello ha cambiato la scorta: il lettore del riquadro si rifà (al 2° OK è lui lo schermo intero)
                 if (player != null && pvSig != Players.bufSig()) releaseVideo()
                 val p = player ?: Players.build(this, true, preview = true).also { pl ->
@@ -613,6 +713,7 @@ class LiveActivity : BaseActivity() {
                     pl.addListener(object : Player.Listener {
                         override fun onPlaybackStateChanged(state: Int) {
                             if (previewId == 0L || grown) return
+                            if (state == Player.STATE_READY && pvLinea.scritta) { seatOff(); pvDice() } // 4.1.29: la linea si è liberata
                             pspin.visibility = if (state == Player.STATE_BUFFERING || pvWait) View.VISIBLE else View.GONE
                             // 4.1.24: il server ha chiuso il flusso: si riapre (prima il riquadro restava sull'ultima immagine)
                             if (state == Player.STATE_ENDED) pvFail(net = true, refused = false, why = "il flusso si è chiuso")
@@ -645,10 +746,11 @@ class LiveActivity : BaseActivity() {
                 // altre, ma non aspetta più la risposta. Se è un no il riquadro si ferma con la scritta del pannello.
                 // Il pannello viene a sapere che cosa si guarda solo dopo il suo sì (subito, se l'abbonamento non ha un limite): vedi [Limite]
                 val w = Pulse.Watch("live", "", r.s("name"), k, "", r.s("pl"))
-                val yes: () -> Unit = { if (!isFinishing && !grown && previewId != 0L && previewK == k) Pulse.watch(w) }
+                Pulse.parla(this, null); pvSay = null
+                val yes: () -> Unit = { if (!isFinishing && !grown && previewId != 0L && previewK == k) { if (pvLinea.scritta) pvSay = w else Pulse.watch(w) } }
                 // [first]: il sì è già arrivato qui sopra, prima dell'avvio
                 if (first) yes() else Limite.ask(k, "live", r.s("name"), allowed = yes) { no ->
-                    if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); Ui.toast(no) }
+                    if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); if (!stopped) waitSeat(r, no) }
                 }
             }
         }
@@ -656,8 +758,10 @@ class LiveActivity : BaseActivity() {
 
     private fun stopVideo() {
         videoSeq++
+        seatOff()
         pvQuiet()
-        if (previewId != 0L) Pulse.watch(null)
+        if (previewId != 0L) Pulse.zitta(this)
+        pvSay = null
         previewId = 0
         previewUrl = ""
         Players.previewing = false
@@ -785,6 +889,7 @@ class LiveActivity : BaseActivity() {
         PvLend.end(null)
         grown = false
         shrink?.invoke(); shrink = null
+        Pulse.zitta(this) // se lo schermo intero non è mai partito parla ancora il riquadro
         stopVideo()
         if (curPos >= 0) channels.focusWhenReady(curPos)
     }
@@ -798,7 +903,8 @@ class LiveActivity : BaseActivity() {
         handoff = false
         Players.onFullReady = null
         App.main.removeCallbacks(handoffR)
-        previewId = 0 // lo schermo intero ha già detto al pannello cosa si guarda: niente «watch(null)» da qui
+        previewId = 0
+        Pulse.zitta(this) // la parola l'ha già presa lo schermo intero: qui si cancella solo se non è mai partito
         stopVideo()
         if (!hasWindowFocus() || isFinishing) releaseVideo()
     }

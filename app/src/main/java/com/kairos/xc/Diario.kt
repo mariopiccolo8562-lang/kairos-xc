@@ -56,6 +56,9 @@ class Diario {
     /** un blocco di almeno [MIN_MS] è in corso adesso, da quanti ms (0 = no) */
     fun nowMs(now: Long): Long = if (started && from > 0L && good == 0 && now - from >= MIN_MS) now - from else 0L
 
+    /** 4.1.29: il canale non è ancora partito, da quanti ms (0 = è partito, o non se ne sta aprendo nessuno). Lo legge [Intervento] */
+    fun avvioMs(now: Long): Long = if (!started && from > 0L && good == 0) now - from else 0L
+
     /** 4.1.27: c'è un blocco aperto adesso (anche da meno di [MIN_MS], anche con un primo secondo buono)? Lo legge [Visti], per sapere se
      *  il diario ha perso il blocco che teneva da parte (la TV dormiva: [GAP_MS]) */
     val open: Boolean get() = started && from > 0L

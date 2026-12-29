@@ -508,6 +508,12 @@ object Db {
     private fun like(t: String) = t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     /** titolo cercato per chiave stabile (portale:numero), non cambia quando le liste si aggiornano */
+    /** 4.1.29: il canale [id], che prima aveva la chiave [k]: quando le liste si aggiornano i numeri cambiano, la chiave no. null = non c'è più */
+    fun liveOf(id: Long, k: String?): Row? {
+        val r = one("live", id)
+        return if (k.isNullOrEmpty() || r?.s("k") == k) r else oneByK("live", k)
+    }
+
     fun oneByK(table: String, k: String): Row? =
         if (k.isEmpty()) null else r.rawQuery("SELECT * FROM $table WHERE k = ? LIMIT 1", arrayOf(k)).use { c -> if (c.moveToFirst()) row(c) else null }
 

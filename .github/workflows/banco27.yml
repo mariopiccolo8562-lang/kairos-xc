@@ -1,7 +1,7 @@
-name: Banco 4.1.27 (TV simulata)
+name: Banco 4.1.29 (TV simulata)
 
 # SOLO BANCO: gira sul ramo banco-xc-occ, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
-# Compila le app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova, quella di questo ramo numerata 4.1.27 e, per una
+# Compila le app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova, quella di questo ramo numerata 4.1.29 e, per una
 # controprova, la 4.1.27 di prima della seconda revisione (231229b), quella della seconda revisione (8dbd58b) e quella di prima de «l'app lo
 # dice» (e090155); e per le controprove del passo 4 de «l'app lo dice» quelle di a5f214f («pa5») e di 5fded4f («p5f»), e per quella del passo 5 quella di 9d071f2 («p9d»); tutte puntate al pannello finto.
 # I gruppi di questo giro li dice prova/giro27.txt («tutti», oppure i nomi): l'elenco intero è in prova/gruppi27.py.
@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: nuova, ver: 4.1.27, code: 40127, ref: '' }
+          - { n: nuova, ver: 4.1.29, code: 40129, ref: '' }
           - { n: v26, ver: 4.1.26, code: 40126, ref: 34362f3 }
           - { n: v24, ver: 4.1.24, code: 40124, ref: v4.1.24 }
           - { n: prima, ver: 4.1.27, code: 40127, ref: 231229b }
@@ -111,7 +111,7 @@ jobs:
           APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d) APP="$APP ${{ matrix.app }}";; esac
           for n in $APP; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
-          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.27 > nuova.txt; ls -la *.apk
+          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.29 > nuova.txt; ls -la *.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
           bash prova/file27.sh
@@ -142,7 +142,7 @@ jobs:
         with: { name: "esito-${{ matrix.nome }}-${{ github.run_attempt }}", path: "*.log\n*.png\n*.xml\n!dl.*\n!ca.*" }
 
   # i dieci gruppi di sempre: gli stessi comandi del lavoro «tv» di build.yml, parola per parola. Cambia solo da dove arriva l'app: è la
-  # «nuova» compilata qui sopra (numerata 4.1.27), non una compilazione a parte
+  # «nuova» compilata qui sopra (numerata 4.1.29), non una compilazione a parte
   sempre:
     needs: [scelta, apk]
     if: ${{ !cancelled() && needs.scelta.outputs.ha_vecchi == '1' }}

@@ -262,6 +262,10 @@ object Store {
     var tuneStalls: String
         get() = s("tuneStalls", "")
         set(v) = put("tuneStalls", v)
+    /** 4.1.29: su questo dispositivo «HDMI staccato» non vuol dire TV spenta (visto una volta, [TvSpenta]) */
+    var tvHdmiNo: Boolean
+        get() = p.getBoolean("tvHdmiNo", false)
+        set(v) = p.edit().putBoolean("tvHdmiNo", v).apply()
     /** scelta del cliente sulla modalità leggera, senza quella del pannello (per «Come prima») */
     fun liteRaw(): String = s("liteMode", "auto")
     var liteMode: String

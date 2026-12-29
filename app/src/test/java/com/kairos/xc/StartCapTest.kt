@@ -1,6 +1,7 @@
 package com.kairos.xc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 4.0.7: al massimo 15 secondi dalla scelta del canale, prima un'altra versione e poi «Canale non disponibile» */
@@ -29,6 +30,20 @@ class StartCapTest {
         assertEquals("other", StartCap.decide(600_000, true, false, 6_000))
         assertEquals("", StartCap.decide(600_000, true, true, 11_000))
         assertEquals("stop", StartCap.decide(600_000, true, false, 12_000))
+    }
+
+    /** 4.1.29: il canale non ha colpa se manca internet, se la VPN obbligatoria è giù, o se è l'app che riapre dopo un'attesa */
+    @Test fun leAtteseNonSonoColpaDelCanale() {
+        val s = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        val cap = s.substringAfter("private fun checkCap() {").substringBefore("\n    }")
+        assertTrue(cap.indexOf("(Net.type() == \"none\" || Vpns.gateClosed())) { capFrom = now; return }") in 1 until cap.indexOf("\"stop\" -> capStop"))
+        for (r in listOf("private val netWaitR", "private val giveUpR")) {
+            val b = s.substringAfter(r).substringBefore("\n    }")
+            assertTrue(r, b.indexOf("capAgain(") in 1 until b.lastIndexOf("startUrl()"))
+        }
+        assertTrue("l'attesa del permesso prima di una riprova", s.contains("else if (retry) capAgain(other = pickOther)"))
+        // tornata la rete dopo un'ora, il canale ha tutti i suoi secondi
+        assertEquals("", StartCap.decide(1_000, false, false, 1_000)); assertEquals("stop", StartCap.decide(StartCap.CAP_MS, false, true, StartCap.CAP_MS))
     }
 }
 

@@ -104,4 +104,10 @@ class FixLadderTest {
         assertTrue(FixLadder.vlcAllowed(netErr = true))
         assertTrue(FixLadder.vlcAllowed(netErr = false))
     }
+
+    /** 4.1.29: nelle righe per il pannello non va il nome del server che non si trova (il pannello sa già qual è il DNS del cliente) */
+    @Test fun ilNomeDelServerNonVaNeiRegistri() {
+        val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        assertTrue(pa.contains("name = \"dns · nome non risolto\" //")); assertTrue(pa.contains("event(\"dns\", \"nome non risolto\", \"applicato\", \"dns\")"))
+    }
 }
