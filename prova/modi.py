@@ -61,7 +61,10 @@ for m in ('mirko','max'):
     ok('Player' in cur(),m+': rifiuta, schermo intero',cur())
     x=times('12')[b:]; gaps=[round(q[1]-p[1],1) for p,q in zip(x,x[1:])]; print('   rifiuta',x,gaps,round(time.time()-t0),'s'); shot(m+'-rifiuta'); ok(seen,m+': alla fine il messaggio',txt())
     if m=='mirko': ok(any('m3u8' in q[0] for q in x) and any('.ts' in q[0] for q in x),'mirko: HLS e TS a turno',x)
-    else: ok(any(g>=6 for g in gaps),'max: aspetta sempre di piu',gaps)
+    else:
+        # 4.1.29, cinque secondi di nero: il server dice subito di no al TS e l'app prova subito l'HLS. Conta come uno dei quattro tentativi, quindi le attese sono due (2 e 4 secondi)
+        # e non tre (2, 4 e 8), e il messaggio esce prima: 13 secondi al posto di 22 (giri 52531332939 e 52526738656). Più tardi di prima non deve uscire mai
+        ok(max(gaps or [0])>=3.5,'max: fra un tentativo e l\'altro aspetta sempre di piu (fino a 4 secondi)',gaps); ok(sum('m3u8' in q[0] for q in x)<=2,'max: l\'HLS si prova al massimo due volte, niente avanti e indietro',x); ok(x[-1][1]-x[0][1]<=33,'max: il messaggio non arriva più tardi di prima (i tentativi finivano dopo 33 secondi)',gaps)
     n1=len(times('12')); time.sleep(12); ok(len(times('12'))==n1,m+': dopo il messaggio non insiste',times('12')[n1:]); back()
     # canale partito che poi cade di continuo: si riapre senza limite, mai il messaggio
     if m=='mirko':

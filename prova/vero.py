@@ -33,7 +33,7 @@ def giro(tag,rc,vero):
         d,_=moving(tag+'-occupato'); buoni=buoni+1 if d>1 else 0
         if buoni==2: parte=time.time()-t0; break
     o=[q[0] for q in apre()[a:]]; print('  ',tag,'occupato: in movimento dopo',round(parte,1),'s; messaggio',visto,o)
-    if vero: ok(parte<60,tag+': dopo 20 s di «occupato» il canale parte da solo',parte); ok(not visto,tag+': mai «Canale non disponibile»',txt()[:8]); ok(not any('m3u8' in q for q in o),tag+' occupato: stesso indirizzo',o); ok(len(o)<=30,tag+' occupato: riprova con calma',len(o))
+    if vero: ok(parte<60,tag+': dopo 20 s di «occupato» il canale parte da solo',parte); ok(not visto,tag+': mai «Canale non disponibile»',txt()[:8]); ok(sum('m3u8' in q for q in o)<=1 and 'ts' in o[-1],tag+' occupato: stesso indirizzo (per l\'HLS solo la domanda dei 3 secondi di nero, 4.1.29: qui il server dice che non c\'è)',o); ok(len(o)<=30,tag+' occupato: riprova con calma',len(o))
     back()
     # 3. il server tace dopo 20 secondi tenendo aperto il collegamento
     time.sleep(3); a=len(apre()); entra('Canale Muto'); time.sleep(16); k=guarda(tag+'-muto',55); o=[q for q in apre()[a:]]; print('  ',tag,'muto',k,o)

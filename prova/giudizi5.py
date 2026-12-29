@@ -56,12 +56,15 @@ def corta5(S): # la storia in poche parole: «ts muto 0.1; domanda 3.2 ok; chius
     L,D=tappe(S); r=[(q['da'],f"{q['f']} {q['da']} {q['come']}"+(f" ({q['pezzi']} pezzi)" if q['f']=='hls' else '')+(f" chiuso {q['fine']}" if q['fine'] is not None else '')) for q in L]+[(q['t'],f"domanda {q['t']} {q['come']}") for q in D]
     r=[x for _,x in sorted(r)]; return '; '.join(r[:14])+(f'; … in tutto {len(r)}' if len(r)>14 else '') or 'nessuna richiesta'
 NOMI={'ts':'TS','hls':'HLS'}
-# D = una visione: t = secondi dal tasto OK all'immagine che si muove (999 = mai), prima = quando lo schermo smette di essere nero, S = storia, msg = messaggi di errore visti, w = è nel
+# D = una visione: t = secondi dal tasto OK all'immagine che si muove (999 = mai), r = da quando si muove e non smette più, ferma = quanto resta fermo il video fra i due, rinero = in mezzo è tornato nero,
+# prima = quando lo schermo smette di essere nero, S = storia, msg = messaggi di errore visti, w = è nel
 # lettore giusto, tol = secondi in più se le foto sono state rade, s e k = quante volte si muove ancora dopo, su quante
-def comuni(D,k,lim):
-    t=D['t']; r=[Voce(f'{k}: il canale si vede',t<999,corta5(D['S']))]
+def comuni(D,k,lim,ferma=4): # [ferma] None = la prima immagine è ferma apposta: contano i secondi fino a quando il video va e non smette più
+    t=D['t'] if ferma else D.get('r',D['t']); r=[Voce(f'{k}: il canale si vede',t<999,corta5(D['S']))]
     if t<999: r+=[Voce(f'{k}: immagine entro {lim} s dal tasto OK',t<=lim+D.get('tol',0),(t,corta5(D['S'])),tempo=True),Voce(f'{k}: poi l\'immagine continua',D['s']>=min(D['k']-1,D['k']*0.75),(D['s'],D['k']))]
     if D.get('prima') is not None: r.append(Voce(f'{k}: schermo nero per al massimo {lim-1:g} s',D['prima']<=lim-1+D.get('tol',0),(D['prima'],corta5(D['S'])),tempo=True))
+    if t<999: r.append(Voce(f'{k}: una volta partita l\'immagine non torna nera',not D.get('rinero'),corta5(D['S'])))
+    if t<999 and ferma: r.append(Voce(f'{k}: e non resta ferma più di {ferma} s',D.get('ferma',0)<=ferma,(D.get('ferma',0),corta5(D['S'])),tempo=True))
     r+=[Voce(f'{k}: con il canale che va nessun messaggio a schermo',not D['msg'],D['msg']),Voce(f'{k}: resta dove il cliente l\'ha aperto',D['w'],D.get('dove',''))]
     r.append(Voce(f'{k}: mai due collegamenti insieme',insieme5(D['S'])<=1 and all(q['pezzi']<=1 for q in tappe(D['S'])[1]),corta5(D['S']))); return r
 def cambia(D,k,da,a,lim,lascia=LASCIA,apre=APRE_ALTRO,aperture=1): # si parte da [da], che resta nero, e si passa ad [a], che va. [lascia] None = si cambia subito (il server ha detto di no)
@@ -91,10 +94,10 @@ def libera(D,k): # linea da un collegamento solo: quando si chiede l'altro forma
     L,_=tappe(D['S']); st=corta5(D['S']); p=next((i for i,q in enumerate(L) if q['f']=='hls'),0); f=L[p-1]['fine'] if p else None
     return [Voce(f'{k}: il TS è già chiuso da almeno 0,2 s quando si chiede l\'HLS',f is not None and f<=L[p]['da']-0.2,st),
             Voce(f'{k}: dopo il cambio mai «linea occupata»',p>0 and not [e for e in D['S'] if e['che']=='lista' and e['come']=='458' and e['t']>=L[p]['da']],st)]
-def resta(D,k,lim,minimo,domanda=None): # il TS lento sta per partire: non si tocca. [minimo] = prima di così il video non poteva andare (la scena è vera)
-    L,Q=tappe(D['S']); r=comuni(D,k,lim); st=corta5(D['S']); ts=[q for q in L if q['f']=='ts']
+def resta(D,k,lim,minimo,domanda=None,ferma=4): # il TS lento sta per partire: non si tocca. [minimo] = prima di così il video non poteva andare (la scena è vera)
+    L,Q=tappe(D['S']); r=comuni(D,k,lim,ferma); st=corta5(D['S']); ts=[q for q in L if q['f']=='ts']
     r+=[Voce(f'{k}: un solo collegamento, il TS non riparte da capo',len(ts)==1 and ts[0]['fine'] is None,st),Voce(f'{k}: non si passa all\'HLS',not [q for q in L if q['f']=='hls'],st)]
-    if D['t']<999: r.append(Voce(f'{k}: la scena è vera (il video non andava prima di {minimo} s)',D['t']>=minimo,D['t'],tempo=True))
+    if D['t']<999: r.append(Voce(f'{k}: la scena è vera (il video non andava prima di {minimo} s)',D.get('r',D['t'])>=minimo,D.get('r',D['t']),tempo=True))
     if domanda is not None: r.append(Voce(f'{k}: '+('a 3 s si chiede se l\'HLS c\'è' if domanda else 'niente domanda sull\'HLS: il canale va'),bool(Q)==domanda,st))
     return r
 def subito(D,k,f,lim): # si parte da [f] e basta: l'altro formato non si chiede mai

@@ -1,78 +1,24 @@
-# PRIMO GIRO dei «cinque secondi di nero» (29 dicembre 2026): le scene nuove con le loro controprove, le tre scene vecchie che la regola nuova ha
-# cambiato (lentidue, hlsno, ritorno2) e le prove del codice. Rifatto con le due correzioni dell'app (il TS muto chiuso subito, il formato che non
-# c'è più dimenticato del tutto) e con i canali trovati nella lista lunga; le quattro controprove con il «#» sono già riuscite nel giro 52522544491
+# TERZO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice definitivo 2014101. Già verdi e non rifatti: nel giro 52530555295 (662b17a) nero5ante,
+# nero5scorta, nero5due, lentidue, hlsno, ritorno2; nel giro 52531332939 (bd4bb7b, il giro di chiusura) stanno
+# tutti gli altri gruppi, dall'uscita a «fermo». Qui: le scene rosse, quelle toccate dalle correzioni e una per ogni famiglia
 prove
 nero5-30-mt
 nero5-30-mxp
 nero5-30-no
-nero5ante-30-mt
-nero5ante-30-mxp
-nero5ante-30-no
-nero5due-30-mt
-nero5due-30-mxp
-nero5due-30-no
 nero5casi-30-mt
 nero5casi-30-mxp
 nero5casi-30-no
-nero5scorta-30-mtm
+nero5ante-30-mt
 nero5scorta-30-mtp
-nero5-30-mt-p10
-#nero5ante-30-mt-p10
-#nero5casi-30-mt-p10
-#nero5-30-mt-cieca
-#nero5scorta-30-mtp-cieca
-lentidue-30-mt
-lentidue-30-mxp
+nero5casi-30-mt-p10
+nero5casi-30-no-p10
+segnale4-30-mt
+segnale4-30-mxp
+segnale5-30-mt
+segnale5-30-mxp
+vero
+modi
 hlsno-30-mt
-hlsno-30-mxp
+lentidue-30-mt
 ritorno2-30-mt
-ritorno2-30-mxp
-# SECONDO GIRO, quando il primo è verde: tutto il resto, perché è cambiato il modo in cui parte ogni canale in diretta. Togliere il «#» dalle
-# righe qui sotto (e, per non ricompilare, scrivere in run27.txt «nuova» e «p10» con il numero del primo giro, se il codice è lo stesso)
-#uscita-30-mt
-#uscita-30-vlc
-#uscita-28-mt
-#uscita-25-mt
-#posto-30
-#piena-30-mt
-#piena-30-mxp
-#piena-30-no
-#vlcrete-30
-#interviene-30-mt
-#interviene-30-vlc
-#tvspenta-30
-#tvspenta-28
-#lenti-30-mt
-#lenti-30-mxp
-#lentitv-30-mt
-#lentitv-30-mxp
-#ante2-30
-#zapping-30
-#aggiorna-30
-#aggiorna-28
-#aggiorna-25
-#aggiorna-22
-#corte-30-mt
-#corte-30-mxp
-#zapfermi-30-mt
-#zapfermi-30-mxp
-#zapfermi-30-mxn
-#dietro-30-mt
-#dietro-30-mxp
-#segnale-30-mt
-#segnale-30-mxp
-#segnaleoff-30-mt
-#segnale4-30-mt
-#segnale4-30-mxp
-#segnale5-30-mt
-#segnale5-30-mxp
-#lento
-#nuove
-#area
-#filmi
-#blocchi
-#cadute
-#vero
-#modi
-#sopra24
-#fermo
+piena-30-mt

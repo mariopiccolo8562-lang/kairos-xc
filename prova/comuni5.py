@@ -51,41 +51,59 @@ def trova(c): # qui la lista ha quasi trenta canali: quella di comuni27 si ferma
             prima=v; y=giro.split(); sh(f'input swipe 900 {y[0]} 900 {y[1]} 400'); time.sleep(1.2)
     print('   NON TROVO',c,'in',txt()[:40]); return None
 def avvia5(rc): # l'app riparte con queste impostazioni e si sta nella lista dei canali: in memoria non resta niente
-    RC5[0]=rc; start(rc); regole(R5,'nero5')
+    # e riparte anche l'audio della TV simulata (Android lo riaccende da solo). Con le ore la sua uscita dell'audio resta indietro: il video, che segue l'audio, dopo due o tre secondi
+    # si ferma per un po', sempre di più col passare del tempo, anche con l'app di prima della regola (giro 52530555295: da 1 a 2,3 secondi con quella, da 1 a 4 con la nuova)
+    RC5[0]=rc; sh('am force-stop '+P+'; su 0 pkill -f android.hardware.audio.service; su 0 pkill audioserver'); time.sleep(3); start(rc); regole(R5,'nero5')
 def riquadro(): # dove guardare nell'anteprima; si misura con un canale buono, e il riquadro resta aperto
     p=trova('Canale Vivo'); tocca(p); time.sleep(7); ZP[0]=zona(); ok(ZP[0],'il riquadro dell\'anteprima c\'è',txt()[:20]); print('   riquadro',ZP[0])
-def partenza5(t0,limite,z=ZONA): # come partenza2 di comuni27, e in più dice quando lo schermo ha smesso di essere nero, anche con l'immagine ancora ferma: (si muove, non è più nero). Quale
+def pulita(q,z=ZONA): # a schermo intero si toglie la striscia più a destra: su questa TV simulata a volte ci resta la barra dei tasti di Android, che nera non è e faceva sembrare acceso uno schermo nero
+    return q if q is None or z!=ZONA else [q[i-i%48+min(i%48,41)] for i in range(len(q))]
+def primo5(l,r): # [l] = foto, [r] = da quando si muove e non smette più: (si muove da, non è più nero da, quanto resta fermo in mezzo, è tornato nero?)
+    v=[]
+    for i,(ta,fa) in enumerate(l):
+        c=next(((tb,fb) for tb,fb in l[i+1:] if tb-ta>=0.9),None); v.append(None if c is None else (not nero(fa) and not nero(c[1]) and scarto(fa,c[1])>MUOVE,c[0]))
+    i=next((i for i in range(len(v)-1) if v[i] and v[i+1] and v[i][0] and v[i+1][0]),None); t=r if i is None else min(r,round(max(l[i][0],v[i][1]-1.0),1))
+    k=max([i for i,a in enumerate(l) if a[0]<=t+0.05 and nero(a[1])],default=None); p=t if k is None or k+1>=len(l) else min(t,round(l[k+1][0],1))
+    f=0; da=None
+    for (a,fa),(b,fb) in zip(l,l[1:]):
+        if a<t or b>r+1.2: continue
+        if scarto(fa,fb)<0.2: da=a if da is None else da; f=max(f,b-da)
+        else: da=None
+    return t,p,round(f,1),any(t<a<=r and nero(q) for a,q in l)
+def partenza5(t0,limite,z=ZONA): # come partenza2 di comuni27 (r = da quando il video si muove e non smette più, 999 = mai), e in più quando compare la prima immagine e quando comincia a muoversi. Quale
     # schermata è davanti si chiede ogni sei foto e non a ogni foto: è una domanda pesante, e rallentava la TV simulata proprio mentre si misura
     global PASSO
     l=[]; r=None; i=0; dentro=False
     while r is None and time.time()-t0<limite:
         if not dentro or i%6==0: w=cur(); dentro='Player' in w or ('Live' in w and z!=ZONA)
-        i+=1; t=time.time()-t0; q=foto(z)
+        i+=1; t=time.time()-t0; q=pulita(foto(z),z)
         if q is not None and dentro: l.append((t,q))
         PASSO=round((time.time()-t0-l[0][0])/len(l),1) if l else 0.5; r=conta2(l); time.sleep(0.1)
-    p=next((round(a[0],1) for a,b in zip(l,l[1:]+l[-1:]) if not nero(a[1]) and not nero(b[1])),None)
-    if p is not None and (r is None or r-p>1.5): # l'immagine c'è ma non si muove: si scrive che cosa si è visto, e se è l'uscita dell'audio della TV simulata che è ferma (il video segue l'audio)
-        print('   immagine ferma da',p,'· scarti',' '.join(f'{a[0]:.1f}:'+('nero' if nero(a[1]) else f'{scarto(a[1],b[1]):.1f}') for a,b in zip(l,l[1:]))[:400])
-        print('   carico',sh('cat /proc/loadavg').strip(),'·',' · '.join(re.sub(r'\s+',' ',x) for x in sh('dumpsys media.audio_flinger | grep -iE "blocked in write|delayed writes|total writes|last write"').splitlines()[:6])[:300])
-    return (999 if r is None else r),p
+    if r is None: t,p,f,b=999,None,0,False
+    else: t,p,f,b=primo5(l,r)
+    if l and (r is None or r-p>1.5): # l'immagine c'è ma non si muove, o si ferma: si scrive che cosa si è visto
+        print('   foto:' if r else '   mai in movimento:',' '.join(f'{a[0]:.1f}:'+('nero' if nero(a[1]) else f'{scarto(a[1],b_[1]):.1f}') for a,b_ in zip(l,l[1:]))[:400],'· carico',sh('cat /proc/loadavg').strip())
+    return dict(t=t,prima=p,r=999 if r is None else r,ferma=f,rinero=b)
 def apri5(c,limite,z=ZONA,allarga=0,tieni=7,lettore=None):
     n=N5[c]; p=trova(c)
     if not p: return dict(t=999,S=[],msg=['canale non trovato nella lista'],w=False,dove=cur(),s=0,k=1,tol=0,passo=0)
     l0=len(log()); t0=tocca(p); t2=None
     if allarga: time.sleep(max(0,allarga-(time.time()-t0)-0.1)); t2=round(tocca(p)-t0,1)
-    t,p=partenza5(t0,limite,z); pa=PASSO; s,k=guarda(tieni,z) if t<999 else (0,1); m=scritte(); w=cur(); testo=log()[l0:]
-    v=re.findall(rf'^APRE {n}\.\S+ ([\d.]+)',testo,re.M); base=min([t0]+[float(x) for x in v[:1]]); t=t if t==999 else round(t+t0-base,1); p=None if p is None else round(p+t0-base,1)
-    D=dict(t=t,prima=p,S=storia(testo,n,base),msg=m,w=(lettore or ('Live' if z!=ZONA else 'Player')) in w,dove=w,s=s,k=k,tol=max(0,round(pa-1,1)),passo=pa,t2=t2)
+    M=partenza5(t0,limite,z); t=M['r']; pa=PASSO; s,k=guarda(tieni,z) if t<999 else (0,1); m=scritte(); w=cur(); testo=log()[l0:]
+    v=re.findall(rf'^APRE {n}\.\S+ ([\d.]+)',testo,re.M); base=min([t0]+[float(x) for x in v[:1]]); sp=lambda x: x if x in (None,999) else round(x+t0-base,1); t=sp(M['t']); p=sp(M['prima'])
+    D=dict(t=t,prima=p,r=sp(M['r']),ferma=M['ferma'],rinero=M['rinero'],S=storia(testo,n,base),msg=m,w=(lettore or ('Live' if z!=ZONA else 'Player')) in w,dove=w,s=s,k=k,tol=max(0,round(pa-1,1)),passo=pa,t2=t2)
     print(f'   «{c}»: schermo nero fino a {p if p is not None else "MAI"} s, immagine che si muove dopo {t if t<999 else "MAI"} s; {corta5(D["S"])}'+(f'; allargato a {t2} s' if t2 else '')+f'; una foto ogni {pa} s'+(f'; messaggi {m}' if m else '')); return D
-def fai(k,c,giudizio,limite=45,severo=True,**a): # una scena: si apre, si giudica ([severo] falso = si scrive soltanto, non fa fallire). Se è solo fuori tempo si rifà una volta con l'app riaperta (la memoria del formato buono falserebbe la seconda)
+def fai(k,c,giudizio,limite=45,severo=True,ripasso=None,**a): # una scena: si apre, si giudica ([severo] falso = si scrive soltanto, non fa fallire). Se è solo fuori tempo si rifà una volta con l'app riaperta (la memoria del formato buono falserebbe la seconda)
     for giro in (1,2):
         D=apri5(c,limite,**a); V=giudizio(D,k); no=[v for v in V if not v.bene]
         if severo and giro==1 and no and all(v.tempo for v in no) and not CONTRO:
-            nota(False,f'{k}: fuori tempo, si riapre l\'app e si rifà una volta (se è la TV simulata che si è fermata la volta dopo va)',[(v.nome,v.dati) for v in no][:3]); lista(); avvia5(RC5[0]); continue
+            nota(False,f'{k}: fuori tempo, si riapre l\'app e si rifà una volta (se è la TV simulata che si è fermata la volta dopo va)',[(v.nome,v.dati) for v in no][:3]); lista(); avvia5(RC5[0]); ripasso and ripasso(); continue # [ripasso] = le visite di prima, per le scene che contano su quello che l'app ha imparato: riaperta non sa più niente
         break
     if no: shot(re.sub(r'\W+','-',k)[:60])
     for v in V: (ok if severo else nota)(v.bene,v.nome,v.dati)
-    misura29(k,**{'prima immagine':f'{D["prima"]} s' if D.get('prima') is not None else 'MAI','si muove da':f'{D["t"]} s' if D['t']<999 else 'MAI','richieste':corta5(D['S'])}); lista(); return D
+    misura29(k,**{'prima immagine':f'{D["prima"]} s' if D.get('prima') is not None else 'MAI','si muove da':f'{D["t"]} s' if D['t']<999 else 'MAI',**({'poi ferma per':f'{D["ferma"]} s'} if D.get('ferma',0)>=1 else {}),'richieste':corta5(D['S'])}); lista(); return D
+def visita(c,tieni=15,**a): # una visione che non si giudica: serve all'app per imparare
+    D=apri5(c,60,tieni=tieni,**a); lista(); return D
 def esce5(k,c,z=ZONA,durata=45): # Home a circa 4 secondi di nero: il comando del tasto ci mette qualche decimo ad arrivare
     for giro in (1,2):
         n=N5[c]; p=trova(c); l0=len(log()); t0=tocca(p); fino(lambda:tocchi(l0,n),5,0.1); v=tocchi(l0,n); base=min([t0]+v[:1]); time.sleep(max(0,base+3.6-time.time())); sh('input keyevent KEYCODE_HOME'); tH=round(time.time()-base,1)

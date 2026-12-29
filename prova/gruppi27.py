@@ -18,6 +18,7 @@ NUOVI=[
  dict(p='nero5',api=30,profilo='mt',app='p10',contro='scena 1, TS nero e HLS buono: immagine entro'),
  dict(p='nero5ante',api=30,profilo='mt',app='p10',contro='scena 9, anteprima allargata a 2 s, TS nero e HLS buono: '),
  dict(p='nero5casi',api=30,profilo='mt',app='p10',contro='scena 13, TS 404 e HLS buono: il canale si vede'),
+ dict(p='nero5casi',api=30,profilo='no',app='p10',contro='scena 14, TS che parte da solo a 7 s, HLS 403: a 3 s si chiede'),
  dict(p='nero5',api=30,profilo='mt',app='cieca',contro='scena 5, TS lento con i dati che arrivano: un solo collegamento'),
  dict(p='nero5scorta',api=30,profilo='mtp',app='cieca',contro='scena 11, e la prima immagine a 8 s: un solo collegamento'),
  # giro del 29 dicembre, XC 4.1.29 (che cosa controlla ognuno è scritto in cima al suo file): l'uscita (anche con VLC e sugli Android delle
