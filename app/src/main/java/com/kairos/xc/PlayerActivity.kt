@@ -908,8 +908,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     /** 4.1.29: che cosa si è detto al pannello di questa visione ([Annuncio]) */
     private val annuncio = Annuncio<Pulse.Watch>()
-    /** da qui si guarda [w]. Se intanto il lettore si è arreso si tiene da parte: lo si dice quando l'immagine torna ([standUp]) */
-    private fun announce(w: Pulse.Watch, arreso: Boolean = gaveUp) { annuncio.dice(w, arreso)?.let { Pulse.watch(inArea, it) } }
+    /** da qui si guarda [w]. Se intanto il lettore si è arreso, o c'è la scritta della linea occupata o della VPN, si tiene da parte: lo si
+     *  dice quando l'immagine torna ([standUp]) */
+    private fun announce(w: Pulse.Watch, arreso: Boolean = gaveUp || occupata.scritta || Vpns.gateClosed()) { annuncio.dice(w, arreso)?.let { Pulse.watch(inArea, it) } }
     /** il lettore si è arreso e resta una scritta: per il pannello nessuno sta guardando, e il posto è libero per un'altra TV */
     private fun standDown() {
         Limite.forget()

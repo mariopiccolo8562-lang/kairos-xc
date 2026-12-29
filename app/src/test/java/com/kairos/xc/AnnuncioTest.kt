@@ -84,4 +84,23 @@ class AnnuncioTest {
         assertTrue("VLC non ce l'ha fatta: davanti alla scritta nessuno guarda", torna.contains("Pulse.watch(null)"))
         assertFalse("il riquadro cancella solo il suo", src("LiveActivity").contains("Pulse.watch(null)"))
     }
+
+    /** i tentativi da soli dietro «linea già in uso» non sono «sta guardando»: lo si dice quando il canale va */
+    @Test fun dietroLaScrittaDellaLineaOccupataNonSiGuarda() {
+        assertTrue(src("PlayerActivity").contains("arreso: Boolean = gaveUp || occupata.scritta ||"))
+        val l = src("LiveActivity")
+        assertTrue(l.contains("if (pvLinea.scritta) pvSay = w else Pulse.watch(w)"))
+        assertEquals("quando la linea si libera, o il guaio è un altro", 2, Regex("seatOff\\(\\); pvDice\\(\\)").findAll(l).count())
+        val a = Annuncio<String>()
+        a.nuovo(); assertNull("riprova da sola", a.dice("canale 1", arreso = true)); assertTrue("il posto è lasciato: la prossima volta si richiede", a.zitto)
+        assertEquals("l'immagine torna", "canale 1", a.riparte())
+    }
+
+    /** il riquadro che si ferma lascia il posto, e prima di riprovare da solo lo richiede */
+    @Test fun ilRiquadroFermoLasciaIlPosto() {
+        val l = src("LiveActivity")
+        assertTrue(l.substringAfter("private fun pvEnd(").substringBefore("\n    }").contains("Limite.forget()"))
+        assertTrue(l.contains("val first = Limite.wary() || (linea && Panel.streamLimited())"))
+        assertFalse("lo schermo intero conta sul sì già avuto", l.substringAfter("private fun stopVideo() {").substringBefore("\n    }").contains("Limite.forget"))
+    }
 }

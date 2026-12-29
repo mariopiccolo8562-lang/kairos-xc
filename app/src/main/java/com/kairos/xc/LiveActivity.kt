@@ -546,17 +546,22 @@ class LiveActivity : BaseActivity() {
         val now = pvMono()
         pvLinea.mostra(now)
         pvEnd(p)
-        pmsg.text = Occupata.TESTO; pmsg.visibility = View.VISIBLE
+        pmsg.text = Occupata.TESTO + "\n" + key() + " su questo canale: schermo intero"; pmsg.visibility = View.VISIBLE // il suggerimento in alto è coperto dalla scritta
         hint(key() + ": schermo intero")
         App.main.removeCallbacks(pvLineaR)
         val ms = pvLinea.pausa(now)
         if (ms != Occupata.MAI) App.main.postDelayed(pvLineaR, ms)
     }
+    /** 4.1.29: i tentativi dietro la scritta non sono «sta guardando»: si tiene da parte, e lo si dice quando il canale va ([pvDice]) */
+    private var pvSay: Pulse.Watch? = null
+    private fun pvDice() { pvSay?.let { pvSay = null; Pulse.watch(it) } }
     /** il riquadro si ferma: niente più in onda, e il pannello lo sa */
     private fun pvEnd(p: Player) {
         pvQuiet()
         try { p.stop() } catch (_: Exception) {}
         if (previewId != 0L) Pulse.zitta(this)
+        pvSay = null
+        Limite.forget() // il posto è libero per un'altra TV, come quando si arrende lo schermo intero
         previewId = 0
         failedK = previewK
         Players.previewing = false
@@ -574,7 +579,7 @@ class LiveActivity : BaseActivity() {
         pvGood = 0; pvBufAt = 0L
         val now = pvMono()
         if (code in 2000..2999 && pvLinea.risposta(http, now)) { pvOccupata(p); return }
-        if (pvLinea.scritta) seatOff() // adesso il guaio è un altro
+        if (pvLinea.scritta) { seatOff(); pvDice() } // adesso il guaio è un altro
         // 4.1.27 ([HlsNo]): il TS messo al posto dell'HLS ha fatto vedere il canale: da qui è lui l'indirizzo del riquadro, con le regole di sempre
         if (pvAway() && (previewShown || pvSec >= FermoFmt.SEEN_SEC)) pvTs = ""
         val away = pvAway()
@@ -675,7 +680,8 @@ class LiveActivity : BaseActivity() {
             // Seconda verifica: se il pannello ha appena detto «limite raggiunto» a questa TV, finché non dice sì l'anteprima aspetta la
             // risposta come prima della 4.1.24 ([Limite.wary]): una TV oltre il limite non riapre il collegamento con il fornitore a ogni OK
             val k = r.s("k")
-            val first = Limite.wary()
+            // 4.1.29: e lo stesso i tentativi da soli dietro la scritta della linea occupata: il posto è stato lasciato ([pvEnd]), si richiede
+            val first = Limite.wary() || (linea && Panel.streamLimited())
             val block = if (first) Limite.first(k, "live", r.s("name")) else null
             ui {
                 if (isFinishing || my != videoSeq || previewK != k) return@ui
@@ -694,7 +700,7 @@ class LiveActivity : BaseActivity() {
                     pl.addListener(object : Player.Listener {
                         override fun onPlaybackStateChanged(state: Int) {
                             if (previewId == 0L || grown) return
-                            if (state == Player.STATE_READY && pvLinea.scritta) seatOff() // 4.1.29: la linea si è liberata
+                            if (state == Player.STATE_READY && pvLinea.scritta) { seatOff(); pvDice() } // 4.1.29: la linea si è liberata
                             pspin.visibility = if (state == Player.STATE_BUFFERING || pvWait) View.VISIBLE else View.GONE
                             // 4.1.24: il server ha chiuso il flusso: si riapre (prima il riquadro restava sull'ultima immagine)
                             if (state == Player.STATE_ENDED) pvFail(net = true, refused = false, why = "il flusso si è chiuso")
@@ -727,8 +733,8 @@ class LiveActivity : BaseActivity() {
                 // altre, ma non aspetta più la risposta. Se è un no il riquadro si ferma con la scritta del pannello.
                 // Il pannello viene a sapere che cosa si guarda solo dopo il suo sì (subito, se l'abbonamento non ha un limite): vedi [Limite]
                 val w = Pulse.Watch("live", "", r.s("name"), k, "", r.s("pl"))
-                Pulse.parla(this, null)
-                val yes: () -> Unit = { if (!isFinishing && !grown && previewId != 0L && previewK == k) Pulse.watch(w) }
+                Pulse.parla(this, null); pvSay = null
+                val yes: () -> Unit = { if (!isFinishing && !grown && previewId != 0L && previewK == k) { if (pvLinea.scritta) pvSay = w else Pulse.watch(w) } }
                 // [first]: il sì è già arrivato qui sopra, prima dell'avvio
                 if (first) yes() else Limite.ask(k, "live", r.s("name"), allowed = yes) { no ->
                     if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); if (!stopped) waitSeat(r, no) }
@@ -742,6 +748,7 @@ class LiveActivity : BaseActivity() {
         seatOff()
         pvQuiet()
         if (previewId != 0L) Pulse.zitta(this)
+        pvSay = null
         previewId = 0
         previewUrl = ""
         Players.previewing = false

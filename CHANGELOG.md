@@ -59,6 +59,9 @@ Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
 - **chi si chiude non cancella più quello che ha detto chi si è aperto.** Android chiude la schermata di prima dopo aver aperto quella nuova: un
   film passato dal lettore normale a VLC per il pannello non risultava in visione fino alla fine, e mancavano le sue statistiche. Adesso ogni
   schermata cancella solo il suo (`Voce` in `Annuncio.kt`, `Pulse.kt`, lettori e riquadro; prove: `AnnuncioTest`);
+- **dietro «linea già in uso» i tentativi da soli non sono «sta guardando»**, a schermo intero e nel riquadro: ogni 15 secondi il cliente
+  tornava in visione davanti alla scritta e si teneva il posto. Il riquadro che si ferma adesso lascia il posto, e prima di riprovare da solo lo
+  richiede; la sua scritta dice anche che cosa fa OK (`PlayerActivity.kt`, `LiveActivity.kt`; prove: `AnnuncioTest`);
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
