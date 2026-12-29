@@ -55,7 +55,8 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
      Se il server non ha ancora risposto si aspetta la risposta; se dice che l'HLS non c'è, o che è vietato, il TS non si tocca. Dall'HLS al TS
      non si chiede: sarebbe un collegamento in più, e su una linea da uno solo farebbe danni.
    - Se il server dice subito che il formato aperto non c'è (404, 410, lista rotta) si cambia subito, senza le tre richieste in più
-     che il lettore faceva da solo (quasi 4 secondi).
+     che il lettore faceva da solo (quasi 4 secondi). Anche senza profilo con l'HLS scelto dal pannello: lì si aspettavano ancora 3 secondi
+     (trovato con la TV simulata; prova: `HlsNoTest`).
    - Se il video sta già arrivando si aspettano ancora due secondi, e con «Medio» e «Piano» quelli della loro scorta, ma solo finché cresce. È
      l'errore della 3.5.0, che interrompeva i canali solo lenti: non deve tornare.
    - Se la linea ha un solo collegamento il server dice «occupato» perché lo tiene il nostro TS nero: si chiude e si passa all'HLS lo stesso.
