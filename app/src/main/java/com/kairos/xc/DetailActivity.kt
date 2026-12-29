@@ -287,7 +287,7 @@ class DetailActivity : BaseActivity() {
         if (table == "vod") {
             val url = Play.movieUrl(r) ?: run { Ui.toast("Indirizzo del film non valido"); return }
             val start = if (fromStart) 0L else Store.position(key)
-            if (inArea) { Area.play(this, title) { Play.vod(this, "movie", key, title, "", url, 0L, JSONObject().put("pl", r.s("pl")), null, area = true) }; return }
+            if (inArea) { Area.play(this) { Play.vod(this, "movie", key, title, "", url, 0L, JSONObject().put("pl", r.s("pl")), null, area = true) }; return }
             val rec = JSONObject().put("id", key).put("kind", "movie").put("title", title).put("img", backdrop.ifEmpty { poster })
                 .put("pl", r.s("pl")).put("sid", r.s("sid")).put("ext", r.s("ext")).put("url", r.s("url"))
             Play.vod(this, "movie", key, title, "", url, start, rec, null)
@@ -302,7 +302,7 @@ class DetailActivity : BaseActivity() {
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
         val url = epUrl(e) ?: run { Ui.toast("Indirizzo dell'episodio non valido"); return }
         // Area riservata: un episodio alla volta, senza episodi in coda
-        if (inArea) { val sub = "S${e.season} E${e.num} · " + e.title; Area.play(this, "$title · S${e.season} E${e.num}") { Play.vod(this, "series", epKey(e), title, sub, url, 0L, JSONObject().put("pl", r.s("pl")), null, area = true) }; return }
+        if (inArea) { val sub = "S${e.season} E${e.num} · " + e.title; Area.play(this) { Play.vod(this, "series", epKey(e), title, sub, url, 0L, JSONObject().put("pl", r.s("pl")), null, area = true) }; return }
         val all = episodes
         val i = all.indexOf(e)
         val queue = JSONArray()

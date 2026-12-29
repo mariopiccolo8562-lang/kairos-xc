@@ -267,6 +267,11 @@ class FermoFmt {
      *  contano per «Canale non disponibile»: con una linea da un collegamento solo il canale di prima può risultare in uso per mezzo minuto */
     fun homeShut(now: Long): Boolean = homeBusy > 0 && now - homeBusyAt >= Fermo.SLOT_MS
 
+    /** da quando l'indirizzo di partenza dice «occupato» (0 = non lo dice): il conto continua se è per questo che il profilo gira l'indirizzo.
+     *  Se no, dove tutti e due i formati dicono di no, i secondi di [homeShut] ricominciavano a ogni giro e la scritta non usciva mai */
+    fun busyFrom(): Long = if (homeBusy > 0) homeBusyAt else 0L
+    fun busyKeep(from: Long) { if (from > 0L) { homeBusy = 1; homeBusyAt = from } }
+
     private fun rested(now: Long): Boolean = now - leftAt >= quiet(left)
     /** si può (ri)provare l'altro formato, se il canale non parte? */
     fun backOk(now: Long): Boolean = left == 0 || rested(now)

@@ -3,6 +3,7 @@
 #  «Hls manca» 404, «Hls vieta» 403, «Hls muto» (risponde e poi tace), «Hls buono», «Hls occupato» (458 per 6 secondi, poi buono),
 #  «Hls svelto» 403 ma con due OK di fila (lo schermo intero arriva mentre l'anteprima sta ancora provando), «Hls spento» 404 in tutti e due,
 #  «Hls rifiuta» 403 in tutti e due (non è il formato, è la linea), «Hls pieno» 458 per sempre: dopo 15 secondi si passa al TS.
+#  «Hls assente» 404 in HLS e 403 in TS: la linea è in uso altrove e l'HLS non c'è: deve uscire «Collegamento rifiutato» (prima la rotellina non finiva mai).
 # Per ognuno: anteprima e poi OK per lo schermo intero (primo giro), poi direttamente a schermo intero (secondo giro, anteprima spenta).
 #  - manca, vieta, muto, svelto: l'app passa da sola al TS, il canale si vede, allargando non si ricomincia dall'HLS, un collegamento alla volta;
 #  - buono e occupato: mai una richiesta del TS;
@@ -14,8 +15,8 @@
 exec(open('prova/comuni27.py').read())
 CONTRO=os.environ.get('CONTRO',''); Q=os.environ.get('PROFILO','mt')
 RC={**O['mxp' if Q=='mxp' else 'mt'],'x.vero':'on','o.liveFmt':'hls'} # la scorta è quella vera del profilo
-N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407,'Hls rifiuta':408,'Hls pieno':409}
-R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'},409:{'ts':'vivo','hls':'occupato600'}}
+N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407,'Hls rifiuta':408,'Hls pieno':409,'Hls assente':410}
+R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'},409:{'ts':'vivo','hls':'occupato600'},410:{'ts':'403','hls':'404'}}
 # secondi, visti dal server, fra la prima richiesta dell'HLS e la prima del TS: 404 subito; 403 al secondo rifiuto di fila (il primo ha i tentativi
 # di sempre del lettore, tre secondi, e la pausa del profilo, fino a due); muto 15 secondi, come a schermo intero da sempre, più la pausa del
 # profilo (con «Come MaxPlayer» due secondi: giro 52417411295, 18,0 secondi con il limite sbagliato di 17,5 scritto qui)
@@ -70,6 +71,9 @@ def anteprima(c,lim,svelto=False,testo='anteprima'):
     print(f'   allargata «{c}»: {w}, in movimento {k}, aperture nuove {ap}')
     if not CONTRO: ok('Player' in w,f'allargata {c}: schermo intero',w); ok(not ap,f'allargata {c}: si continua con lo stesso collegamento',ap); ok(sum(k)>=5,f'allargata {c}: l\'immagine continua',k); ok(insieme(l1)<=1,f'allargata {c}: un collegamento alla volta',insieme(l1))
     time.sleep(12); lista() # dieci secondi buoni: la riga «risolto»
+def muto_allargato(c='Hls muto'): # anteprima muta allargata dopo 8 secondi: i 15 secondi continuano, non ricominciano (prima ne passavano altri 15)
+    n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); time.sleep(8); tocca(p); t=partenza2(t0,LIM); q=chieste(l0,n,t0); segna('muta allargata',c,t,q)
+    ok(cambio(q) is not None and cambio(q)<=CAMBIO[c]+1,f'muta allargata {c}: dall\'HLS al TS entro {CAMBIO[c]+1} s',cambio(q)); ok(t<999,f'muta allargata {c}: il canale si vede',corta(q)); ok(insieme(l0)<=1,f'muta allargata {c}: un collegamento alla volta',insieme(l0)); time.sleep(12); lista()
 def intero(c,lim,testo='schermo intero'):
     n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); t=partenza2(t0,lim); q=chieste(l0,n,t0); segna(testo,c,t,q); giudica(testo,c,t,q,l0,t0); time.sleep(12)
     if not CONTRO: b=brutto(); ok(not b,f'{testo} {c}: nessun messaggio di errore',b)
@@ -113,13 +117,13 @@ g0=len(log()); GIRO=['Canale Vivo','Hls manca','Hls vieta','Hls muto','Hls buono
 regole(R,'anteprima 2')
 for c in GIRO: anteprima(c,LIM)
 anteprima('Hls svelto',LIM,svelto=True); pannello('anteprima',g0,GIRO+['Hls svelto'])
-if not CONTRO: spento('anteprima','Hls spento',75); rifiuta('anteprima'); dopo_spento('anteprima')
+if not CONTRO: spento('anteprima','Hls spento',75); rifiuta('anteprima'); dopo_spento('anteprima'); muto_allargato()
 # --- secondo giro: subito schermo intero
 regole(R,'intero'); start({**RC,'preview':'off'}); g1=len(log())
 for c in GIRO: intero(c,LIM)
 pannello('schermo intero',g1,GIRO)
 if not CONTRO:
-    spento('schermo intero','Hls spento',75); rifiuta('schermo intero'); dopo_spento('schermo intero')
+    spento('schermo intero','Hls spento',75); rifiuta('schermo intero'); rifiuta('schermo intero','Hls assente'); dopo_spento('schermo intero')
     # --- con «x.fermo» spenta è come nella 4.1.24: si resta sull'HLS
     for dove,pv in (('anteprima','click'),('schermo intero','off')):
         start({**RC,'preview':pv,'x.fermo':'off'}); p=trova('Hls manca'); l0=len(log()); t0=tocca(p); time.sleep(20); q=chieste(l0,401,t0); print(f'   x.fermo spenta, {dove}: {corta(q)}'); ok(q and not [x for x in q if x[0]=='ts'],f'x.fermo spenta, {dove}: mai il TS, come nella 4.1.24',corta(q)); lista()

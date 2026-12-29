@@ -115,6 +115,16 @@ class HlsNoTest {
         assertFalse("a 14 secondi dalla prima, che era nel riquadro", full.fail(http, 458, 64_000L)); assertTrue("a 15", full.fail(http, 458, 65_000L))
     }
 
+    /** «occupato» passato, l'HLS si è aperto e si vede: un errore diverso dopo 15 secondi non basta da solo, il secondo di fila sì; e se torna
+     *  a dire «occupato» si esce a 15 secondi dal primo, come prima: un HLS che si apre e muore di continuo non tiene il canale nero */
+    @Test fun occupatoPassatoNonFaLasciareUnHlsCheVa() {
+        val x = HlsNo(); assertFalse(x.fail(http, 458, 1_000L)); x.ready()
+        assertFalse("un singhiozzo a 20 secondi", x.fail(2001, 0, 20_000L)); assertTrue("due di fila", x.fail(2001, 0, 22_000L))
+        val y = HlsNo(); y.fail(http, 458, 1_000L); y.ready(); assertFalse(y.fail(http, 458, 9_000L)); y.ready(); assertTrue("occupato che torna", y.fail(http, 458, 16_000L))
+        val z = HlsNo(); z.fail(http, 458, 1_000L); z.ready(); z.fail(http, 458, 9_000L); assertTrue("dopo l'ultimo occupato non si è più aperto", z.fail(2001, 0, 16_000L))
+        z.fail(http, 458, 1_000L); z.ready(); z.open(); z.fail(http, 458, 1_000L); assertTrue("canale nuovo: non resta niente", z.now(2001, 0, 16_000L))
+    }
+
     /** il lettore salta le sue tre richieste in più solo quando quel «no» basta per cambiare: è la stessa risposta di [HlsNo.fail] */
     @Test fun ilLettoreDiceNoSubitoSoloSeBasta() {
         val x = HlsNo()
@@ -182,5 +192,22 @@ class HlsNoTest {
         assertEquals(2, la.split(".putExtra(\"hlsWhy\", ").size - 1); assertEquals(2, la.split(".putExtra(\"hlsN\", ").size - 1); assertEquals(2, la.split(".putExtra(\"hlsBusy\", ").size - 1)
         has(pa, "hlsNo.open(pvN, pvBusyAt)")
         has(pa, "if (!variant && id != pvId) pvId = 0L")
+        // secondo OK svelto su un canale nuovo: quello che si sa dell'HLS si azzera appena il canale cambia, prima di tutto il resto di [startVideo]
+        val reset = "pvNo.open(); pvFmt.open(); pvWhy = \"\"; pvTs = \"\""
+        has(la, reset); assertTrue(la.indexOf("previewId = id\n") in 0 until la.indexOf(reset)); assertTrue(la.indexOf(reset) < la.indexOf("pvHome = url; pvTs = ts; pvNo.open()"))
+        // schermata ricreata da Android: quello che si sapeva dall'anteprima non si rilegge
+        has(pa, "if (savedInstanceState == null) { pvId = curId; pvWhy = ")
+        // i 15 secondi dell'HLS muto continuano allargando; «occupato» finisce solo quando si apre l'HLS, non il TS
+        has(la, "pvBytes0, pvBufAt) {"); has(pa, "l.bufAt in 1 until bufferingSince) bufferingSince = l.bufAt")
+        has(la, "if (pvAway()) pvNo.close() else pvNo.ready()"); has(pa, "if (fmt == \"hls\") hlsNo.ready() else hlsNo.close()")
+        has(la, "net || again, now - pvOpenAt")
+        // il TS messo al posto dell'HLS: vale anche per una radio e con il video nero; server nuovo e HLS che è andato: si riparte puliti
+        has(pa, "if (fermoNoHls && fermoAway && (chanShown || kind == \"freeze\" || fermoMoveSec >= FermoFmt.SEEN_SEC))")
+        has(pa, "hlsNo.open(); fermoFmt.open(); slotTries = 0"); has(pa, "{ hlsNo.good(); fermoNoHls = false }")
+        has(pa, "Fermo.flip(fmt in fermoPlayed, kind == \"stall\", net, modeFails, fermoCalm() && !hlsHome())")
+        // i rifiuti presi dal TS arrivano alla scritta anche se in mezzo l'HLS risponde 404 o tace
+        has(pa, "val same = fermo && fermoNoHls && refused && (refuseN > 0 || (fermoAway && !Fermo.slotHold(now, fermoMuteAt)))")
+        has(pa, "val keepRef = fermoNoHls && !busy && hlsHome()"); has(pa, "refuseWhy = why } else if (!keepRef) refuseN = 0 }")
+        has(pa, "if (busy && urlIdx != was) fermoFmt.busyKeep(since)")
     }
 }

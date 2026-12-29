@@ -527,7 +527,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             else hint.text = "▲ ▼ cambia canale   ·   numeri: vai al canale   ·   INDIETRO: lista canali"
             cat = intent.getStringExtra("cat") ?: Db.ALL
             curId = intent.getLongExtra("rowId", 0)
-            pvId = curId; pvWhy = intent.getStringExtra("hlsWhy") ?: ""; pvN = intent.getIntExtra("hlsN", 0); pvBusyAt = intent.getLongExtra("hlsBusy", 0L)
+            // solo al primo avvio: se Android ricrea la schermata l'intent è lo stesso, e quello che si sapeva dall'anteprima è vecchio
+            if (savedInstanceState == null) { pvId = curId; pvWhy = intent.getStringExtra("hlsWhy") ?: ""; pvN = intent.getIntExtra("hlsN", 0); pvBusyAt = intent.getLongExtra("hlsBusy", 0L) }
             badge.text = "LIVE"
         } else {
             prev.setImageResource(R.drawable.ic_rew)
@@ -742,6 +743,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (p.playbackState != Player.STATE_READY && p.playbackState != Player.STATE_BUFFERING) { startUrl(); return } // caduto nel frattempo
         p.playWhenReady = true
         if (p.videoSize.height > 0) listener.onVideoSizeChanged(p.videoSize)
+        // 4.1.27 ([HlsNo]): HLS aperto e muto già nel riquadro: i 15 secondi continuano da lì, il collegamento è lo stesso
+        if (hlsHome() && p.playbackState == Player.STATE_BUFFERING && !l.shown() && l.bufAt in 1 until bufferingSince) bufferingSince = l.bufAt
         listener.onPlaybackStateChanged(p.playbackState)
         if (l.shown()) listener.onRenderedFirstFrame()
         listener.onIsPlayingChanged(p.isPlaying)
@@ -845,7 +848,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     if (!firstReady) { playStartAt = now; fillT0 = now; fillP0 = player?.bufferedPosition ?: 0L; slotTries = 0; denyN = 0; Players.openEnd(); if (mode == Modo.OFF) ritorno.clear() } // con un profilo «pronto» non basta: serve visione buona (checkMode)
                     if (startCushionArmed) { startCushionArmed = false; startCushion() }
                     seeking = false
-                    hlsNo.close() // 4.1.27: da qui la lista HLS ha di nuovo i suoi tentativi di sempre
+                    if (fmt == "hls") hlsNo.ready() else hlsNo.close() // 4.1.27: da qui la lista HLS ha di nuovo i suoi tentativi di sempre
                     if (!firstReady) Players.onFullReady?.let { cb -> Players.onFullReady = null; try { cb() } catch (_: Throwable) {} } // l'anteprima tenuta accesa si spegne
                     firstReady = true
                     reconnects = 0
@@ -1005,7 +1008,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                             App.main.removeCallbacks(retryR); App.main.removeCallbacks(slotR); App.main.removeCallbacks(giveUpR)
                             msg.visibility = View.GONE
                             showSpin()
-                            urls = moved; urlIdx = 0; fermoStartIdx = 0; fermoNoHls = false; fermoDead = false; hlsNo.open(); slotTries = 0; denyN = 0; refuseN = 0; modeFails = 0; modeMine = 0; modeDry = 0 // server nuovo: i tentativi ripartono da capo
+                            urls = moved; urlIdx = 0; fermoStartIdx = 0; fermoNoHls = false; fermoDead = false; hlsNo.open(); fermoFmt.open(); slotTries = 0; denyN = 0; refuseN = 0; modeFails = 0; modeMine = 0; modeDry = 0 // server nuovo: i tentativi ripartono da capo
                             startUrl()
                         }
                     }, "kx-deny").apply { isDaemon = true }.start()
@@ -1297,6 +1300,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var vero = false
     private var refuseN = 0
     private var refuseAt = 0L
+    private var refuseWhy = "" // l'ultimo rifiuto: è lui il motivo della scritta, non l'errore dell'altro formato arrivato dopo
+    private var fermoMuteAt = 0L // quando si è lasciato un HLS di partenza aperto e muto: il server può contarlo ancora in uso ([Fermo.slotHold])
     /* 4.1.26 «Immagine ferma: rimedi veri» (vedi [Fermo]; il titolare: «Trova la causa, sistema tutto una volta per sempre»). [fermo] si legge
        all'apertura del canale: vale con uno dei due profili, finché il pannello non manda «x.fermo» = «off» (allora tutto come nella 4.1.24).
        4.1.27: ogni canale si apre dall'indirizzo normale; niente ricordi di che cosa è servito l'altra volta */
@@ -1456,7 +1461,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             if (modeGood == 0) { goodN0 = n; goodD0 = dr; goodAt = now }
             if (++modeGood >= Modo.GOOD_SEC) {
                 modePlayed = true; modeFails = 0; modeMine = 0; modeDry = 0; refuseN = 0; ritorno.good(row?.l("_id") ?: 0L)
-                if (fermo) { fermoPlayed.add(fmt); if (fmt == "hls") hlsNo.good(); fermoFmt.good(fermoMoveSec, fermoAway); fermoSlotN = 0 }
+                if (fermo) { fermoPlayed.add(fmt); if (fmt == "hls") { hlsNo.good(); fermoNoHls = false }; fermoFmt.good(fermoMoveSec, fermoAway); fermoSlotN = 0 }
                 // 4.1.26: l'immagine va davvero: l'episodio è finito ([fermoGood]); se la decodifica software in prova va a scatti si è già riaperto
                 if (fermo && !still && !radio && fermoGood(n - goodN0, dr - goodD0, now - goodAt, fps)) return
             }
@@ -1577,9 +1582,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (drainBack(why, quiet = kind != "error")) return // 4.1.23: la versione leggera non va (errore, muta, nera, ferma): si torna a quella che andava
         val now = mono()
         // 4.1.27 ([HlsNo]): il TS messo al posto di un HLS che non si apre ha fatto vedere il canale: da qui è lui l'indirizzo di partenza
-        if (fermoNoHls && fermoAway && chanShown) { if (kind == "freeze" || !net) fermoTry = ""; fermoStay() }
+        // (anche una radio, che di immagini non ne ha; e anche un TS che va ma con il video nero: lì servono i rimedi, non un HLS che non c'è)
+        if (fermoNoHls && fermoAway && (chanShown || kind == "freeze" || fermoMoveSec >= FermoFmt.SEEN_SEC)) { if (kind == "freeze" || !net) fermoTry = ""; fermoStay() }
         // e se il server rifiuta anche lì (401, 403) non è il formato, è la linea: il conto dei rifiuti va avanti, con il messaggio di sempre
-        val same = fermo && fermoNoHls && refused && refuseN > 0
+        // Il conto comincia anche dal TS (l'HLS può aver detto 404), ma non finché può essere l'HLS muto appena chiuso a tenere la linea
+        val same = fermo && fermoNoHls && refused && (refuseN > 0 || (fermoAway && !Fermo.slotHold(now, fermoMuteAt)))
         // 4.1.27: questo guaio l'ha dato l'altro formato, messo dall'app: non conta per il messaggio finale
         val away = fermoAway
         // 4.1.27: linee con un solo collegamento: sull'indirizzo di partenza «occupato» può essere ancora l'HLS (o l'apertura) appena lasciato
@@ -1627,14 +1634,16 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         modeFrozen = 0; modeGood = 0; modeN = -1
         // «l'app lo dice»: l'attesa si conta come sempre; mentre il tentativo dell'app è in corso si tiene da parte ([Visti.trouble])
         visti.trouble(mono(), kind != "error"); if (kind != "error") lastStallAt = mono()
-        if (!away || same) { if (refused && !slot) { if (refuseN++ == 0) refuseAt = now } else refuseN = 0 } else if (fermoNoHls) refuseN = 0
+        // un 404 o il silenzio dell'HLS di partenza non dicono niente della linea: i rifiuti presi dal TS restano contati
+        val keepRef = fermoNoHls && !busy && hlsHome()
+        if (!away || same) { if (refused && !slot) { if (refuseN++ == 0) refuseAt = now; refuseWhy = why } else if (!keepRef) refuseN = 0 } else if (fermoNoHls) refuseN = 0
         val refN = if ((away && !same) || turn) 0 else refuseN
         // 4.1.26: un canale già visto non si ferma più con il messaggio ([Riapri.next], «shown»)
         val shown = fermo && modeShown
         var wait = Riapri.next(mode, vero, modePlayed, modeFails, net, now - startAt, refN, now - refuseAt, shown, mine = if (away || turn || slot) 0 else modeMine)
         val stopDue = wait == Riapri.STOP
         if (stopDue) {
-            if (vero && Vero.refusedForGood(refN, now - refuseAt)) { capStop("il server rifiuta di continuo · $why", Vero.MSG_REFUSED); return }
+            if (vero && Vero.refusedForGood(refN, now - refuseAt)) { capStop("il server rifiuta di continuo · $refuseWhy", Vero.MSG_REFUSED); return }
             // 4.1.26: canale mai visto con l'immagine nera: prima del messaggio si finiscono i rimedi veri (compreso VLC), poi come prima.
             // 4.1.27: e mai mentre si passa all'HLS che il server ha appena detto di avere ([Fermo.stopNow])
             if (Fermo.stopNow(early, ladder, fermoMore())) { capStop("non parte dopo ${Modo.TRIES} tentativi · $why"); return }
@@ -1673,16 +1682,18 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // con «x.vero» il formato non è un rimedio: stesso indirizzo. Senza, il profilo gira l'indirizzo dopo un errore come sempre: non mentre un
         // rimedio è in prova o la linea si sta liberando, e non dall'altro formato, da cui si esce solo con [FermoFmt]. Da lì si riparte
         if (!vero && rung == null && !rested && !away && !turn && !slot && !fermoTrying()) {
+            val since = fermoFmt.busyFrom()
             urlIdx = Modo.nextIdx(mode, kind == "error", urlIdx, urls.size, modeFails)
             // (passo 2) qui il numero della domanda non si tocca più: con [fermoAnswer] tornato a «nessuna» una risposta in viaggio non vale già
             // ([Fermo.answerMine] vuole che si stia ancora aspettando), e una domanda nuova prende comunque un numero nuovo ([fermoAsk])
             if (urlIdx != was) { fermoStartIdx = urlIdx; fermoFmt.open(); fermoAnswer = Fermo.NONE; fermoVidH = 0; fermoVidMime = null; fermoHomeSeen = false; fermoPending = "" }
+            if (busy && urlIdx != was) fermoFmt.busyKeep(since)
         }
         // 4.1.26 (il titolare: «se cerca ts e non va passa a hls, e se poi hls non va passa al ts»): anche con «x.vero» e con «Come MaxPlayer»
         // un canale che non parte prova l'altro formato ([Fermo.flip]). Non per un server che rifiuta o è occupato: lì cambiare non serve.
         // 4.1.27: a un formato già lasciato si torna solo se quello di partenza va peggio, o dopo una pausa ([FermoFmt]): niente avanti e indietro
         if (fermo && rung == null && !rested && !away && !slot && urlIdx == was && fermoOther() >= 0 &&
-            (turn || noHls || (!refused && !busy && !(fermoDead && fermoOtherHls()) && fermoFmt.backOk(now) && Fermo.flip(fmt in fermoPlayed, kind == "stall", net, modeFails, fermoCalm())))) {
+            (turn || noHls || (!refused && !busy && !(fermoDead && fermoOtherHls()) && fermoFmt.backOk(now) && Fermo.flip(fmt in fermoPlayed, kind == "stall", net, modeFails, fermoCalm() && !hlsHome())))) {
             // (29 dicembre) e per l'HLS di partenza che non si apre basta meno ([HlsNo]): un 404 è un errore di rete, e da lì non si usciva mai
             val dark = hlsHome() && !fermoHomeSeen
             // le attese della linea occupata non sono tentativi falliti: il TS comincia con le pause e le righe che ha dopo un 403
@@ -1690,7 +1701,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             fermoLadder()
             fermoGo("")
             if (turn) fermoTry = "" // ci si era già stati: niente riga «risolto» un'altra volta
-            if (dark) fermoNoHls = true
+            if (dark) { fermoNoHls = true; if (kind == "stall") fermoMuteAt = now }
         }
         // al pannello le prime riaperture di fila, non una riga ogni due secondi (4.1.26: i gradini della scala solo nel primo giro, con le prove)
         if (rung != null) { if (!fermoRowsDone) event(kind, Fermo.label(fermoTry) + " (${Modo.label(mode)})", "applicato", cause) }
@@ -1872,6 +1883,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      */
     private fun fermoPassed(why: String) {
         fermoGo(""); fermoNoHls = true
+        if (HlsNo.kind(why) == "stall") fermoMuteAt = mono()
         fmt = "hls" // la riga è dell'HLS; [startUrl] poi mette quello che si apre
         event(HlsNo.kind(why), "riaperto con l'altro formato (${Modo.label(mode)})", "applicato", why)
     }

@@ -284,4 +284,12 @@ class FermoFmtTest {
         val f = back(80); f.homeFail(0, false, true); f.homeBusy(20_000); f.open()
         assertEquals(0, f.left); assertFalse(f.trial); assertFalse(f.goBack(10 * min)); assertTrue(f.backOk(21_000)); assertFalse(f.homeShut(10 * min))
     }
+
+    /** tutti e due i formati «occupati» e il profilo che gira l'indirizzo a ogni errore: i 40 secondi si contano dal primo, non da ogni giro */
+    @Test fun occupatoContaAncheSeIlProfiloGiraIndirizzo() {
+        val f = FermoFmt(); var shutAt = 0L
+        for (t in 1_000L..60_000L step 3_000L) { f.homeBusy(t); if (f.homeShut(t)) { shutAt = t; break }; val from = f.busyFrom(); f.open(); f.busyKeep(from) }
+        assertTrue("$shutAt", shutAt in 41_000L..44_000L)
+        val g = FermoFmt(); assertEquals(0L, g.busyFrom()); g.busyKeep(0L); assertFalse("niente da tenere", g.homeShut(100_000L))
+    }
 }
