@@ -290,7 +290,7 @@ abstract class BaseActivity : Activity() {
      */
     open fun onKicked() {}
 
-    /** 4.1.29 ([TvGuardia]): la TV risulta spenta da qualche minuto: si ferma la visione come uscendo dall'app; [spenta] falso = è tornata, si riparte */
+    /** 4.1.29 ([TvGuardia]): la TV è spenta di sicuro da qualche minuto: si ferma la visione come uscendo dall'app; [spenta] falso = è tornata, si riparte */
     open fun onTv(spenta: Boolean) {}
     /** va una radio: si ascolta anche a schermo spento */
     open fun soloAudio(): Boolean = false

@@ -36,13 +36,15 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
    più di una volta ogni 2 minuti. Quando un canale entra in difficoltà il battito parte appena si può (uno ogni 15 secondi, come sempre) e
    dice da quanti secondi è fermo (`stats.stuck`). Riga al pannello: «impostazioni nuove del pannello · riaperto» (`Intervento.kt`,
    `Diario.kt`, `Play.kt`; prove: `InterventoTest`, `VistiTest`).
-7. **TV spenta con la chiavetta accesa.** Il canale andava avanti per ore. Se Android dice che lo schermo è spento, o che l'HDMI che c'era non
-   c'è più, e resta così per 3 minuti di fila, la visione si ferma, la linea si libera e il pannello lo sa; quando la TV torna il canale
-   riparte da solo. Un buco più corto non ferma niente. Non contano: un dispositivo che non lo segnala, una TV con l'app dentro (lì l'HDMI è
-   quello della soundbar), l'audio nelle cuffie, uno stacco dopo il quale qualcuno usa il telecomando, una radio a schermo spento. Se la TV
-   era accesa il cliente legge «Premi un tasto per riprendere», il canale riparte, e su quel dispositivo l'HDMI non si guarda più. I film
-   riprendono dal loro punto, come dopo Home. Riga al pannello: «TV spenta: visione fermata, linea libera» (`TvSpenta.kt`, `TvGuardia.kt`;
-   prove: `TvSpentaTest`).
+7. **TV spenta con la chiavetta accesa.** Il canale andava avanti per ore. Adesso si ferma, ma solo quando è sicuro: Android deve dirlo due
+   volte (schermo spento e dispositivo in standby, oppure schermo spento e HDMI staccato) e per 3 minuti di fila. Allora la linea si libera, il
+   pannello lo sa e quando la TV torna il canale riparte da solo; i film riprendono dal loro punto, come dopo Home. **Con un segnale solo non
+   si ferma niente**: l'HDMI staccato è un avviso dell'audio e può arrivare con l'immagine a video. Parte solo una riga al pannello, «TV forse
+   spenta: segnale non sicuro, la visione continua», e il canale va avanti come prima. Non contano, nemmeno per la riga: un buco più corto, un
+   dispositivo che non lo segnala, una TV con l'app dentro (lì l'HDMI è quello della soundbar), l'audio nelle cuffie, le radio, uno stacco dopo
+   il quale qualcuno usa il telecomando. Se dopo la riga il cliente usa il telecomando e l'HDMI non torna entro un minuto, su quel dispositivo
+   l'HDMI non si guarda più. Riga quando si ferma: «TV spenta: visione fermata, linea libera» (`TvSpenta.kt`, `TvGuardia.kt`; prove:
+   `TvSpentaTest`).
 
 Corretto insieme: quando il nome del server non si trova, la riga che arriva al pannello non lo porta più scritto (`PlayerActivity.kt`; prova:
 `FixLadderTest`).

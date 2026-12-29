@@ -697,6 +697,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!tvFerma) return
         tvFerma = false
         findViewById<View>(R.id.root).keepScreenOn = true
+        lineOver() // se c'era «linea già in uso» si riparte da capo: senza, restava uno schermo nero senza rotellina finché il film non partiva
         msg.visibility = View.GONE
     }
     override fun soloAudio(): Boolean = player?.playbackState == Player.STATE_READY && hasVideoTrack() == false

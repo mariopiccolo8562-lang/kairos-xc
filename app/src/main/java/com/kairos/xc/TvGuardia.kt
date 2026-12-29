@@ -8,15 +8,16 @@ import android.hardware.display.DisplayManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import android.view.Display
 import android.view.KeyEvent
 import org.json.JSONObject
 
 /**
- * 4.1.29: ascolta schermo e HDMI finché l'app è davanti, e chiede alla regola ([TvSpenta]) se la TV è spenta. Se lo è: motori fermi e linea
- * libera ([BaseActivity.onTv]), «vado via» al pannello ([Pulse.tv]); quando torna, tutto riparte da solo. Non tiene sveglia la chiavetta: a
- * visione ferma lo schermo può addormentarsi, e da lì vale la strada di sempre (standby e ritorno). Tutto sul thread principale; se Android non
- * dà un'informazione, quella non conta.
+ * 4.1.29: ascolta schermo, standby e HDMI finché l'app è davanti, e chiede alla regola ([TvSpenta]) se la TV è spenta. Se è sicuro: motori
+ * fermi e linea libera ([BaseActivity.onTv]), «vado via» al pannello ([Pulse.tv]); quando torna, tutto riparte da solo. Se non è sicuro parte
+ * solo una riga per il pannello, e il canale non si tocca. Non tiene sveglia la chiavetta: a visione ferma lo schermo può addormentarsi, e da
+ * lì vale la strada di sempre (standby e ritorno). Tutto sul thread principale; se Android non dà un'informazione, quella non conta.
  */
 object TvGuardia {
     private const val GIRO_MS = 15_000L
@@ -26,7 +27,10 @@ object TvGuardia {
     private fun audio(): AudioManager? = App.I.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private fun schermi(): DisplayManager? = App.I.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
 
-    /** la visione è ferma perché la TV risulta spenta */
+    /** il dispositivo è in standby; se Android non lo dice, no */
+    private fun dorme(): Boolean = (App.I.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
+
+    /** la visione è ferma perché la TV è spenta */
     val ferma: Boolean get() = regola?.ferma == true
 
     private val giro = object : Runnable { override fun run() { if (!on) return; guarda(); App.main.postDelayed(this, GIRO_MS) } }
@@ -77,9 +81,9 @@ object TvGuardia {
         val r = regola ?: return
         if (!on) return
         when (try { schermi()?.getDisplay(Display.DEFAULT_DISPLAY)?.state } catch (_: Throwable) { null }) {
-            Display.STATE_OFF -> r.schermo(false)
-            Display.STATE_ON -> r.schermo(true)
-            else -> {}
+            null, Display.STATE_UNKNOWN -> r.schermo(null)
+            Display.STATE_OFF -> r.schermo(false, standby = try { dorme() } catch (_: Throwable) { false })
+            else -> r.schermo(true) // acceso, o acceso a metà: nel dubbio qualcuno può guardare
         }
         passo(r)
     }
@@ -90,12 +94,13 @@ object TvGuardia {
         if (era && !r.credibile) Store.tvHdmiNo = true
         when (che) {
             TvSpenta.FERMA -> {
-                riga("TV spenta: visione fermata, linea libera", r.perche(), Pulse.watching)
+                riga(TvSpenta.RIGA_FERMA, r.perche(), Pulse.watching)
                 Pulse.tv(spenta = true)
                 Area.close() // come uscendo dall'app: al ritorno l'Area riservata richiede il PIN
                 for (a in aperte()) try { a.onTv(spenta = true) } catch (_: Throwable) {}
                 if (Telemetry.pending() > 0) net { Telemetry.flush() } // da qui non partono più battiti: la riga si manda adesso
             }
+            TvSpenta.DUBBIO -> riga(TvSpenta.RIGA_DUBBIO, r.perche(), Pulse.watching) // parte col battito, come le altre righe
             TvSpenta.RIPARTE -> {
                 Pulse.tv(spenta = false)
                 for (a in aperte()) try { a.onTv(spenta = false) } catch (_: Throwable) {}
