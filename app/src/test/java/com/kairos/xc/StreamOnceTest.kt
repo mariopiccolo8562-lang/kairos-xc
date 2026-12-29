@@ -75,6 +75,18 @@ class StreamOnceTest {
         for (n in listOf("PlayerActivity", "VlcActivity")) assertFalse(n, src(n).contains("continua = "))
     }
 
+    /** il pannello, quando dice sì, segna subito la TV in visione: chi non ne ha fatto niente glielo dice, e una volta sola */
+    @Test fun unSiNonUsatoSiRestituisce() {
+        val s = StreamOnce(); assertFalse("mai chiesto", s.forget())
+        s.segna(); assertTrue(s.forget()); assertFalse("già detto", s.forget())
+        // dietro «linea già in uso»: ogni tentativo chiede, ha un sì e il fornitore rifiuta
+        for (i in 0 until 3) { s.segna(); s.ok("pl:101", i * 15_000L); assertTrue(s.forget()) }
+        val p = java.io.File("src/main/java/com/kairos/xc/Panel.kt").readText().substringAfter("fun permesso(").substringBefore("\n    }\n")
+        assertTrue("vale per ogni domanda, anche dei film", p.contains("if (no == null) Limite.segna()")); assertTrue("e se la risposta si è persa", p.contains("catch (_: Exception) { Limite.segna();"))
+        for (f in listOf("PlayerActivity", "VlcActivity")) assertTrue(f, java.io.File("src/main/java/com/kairos/xc/$f.kt").readText().substringAfter("private fun standDown() {").substringBefore("\n    }\n")
+            .contains("if (annuncio.basta()) Pulse.watch(null) else if (preso) Pulse.libera()"))
+    }
+
     @Test fun areaRiservataSempre() {
         val s = StreamOnce(); s.ok("", 1_000)
         assertTrue(s.need("", 1_001))

@@ -27,8 +27,13 @@ class StreamOnce(private val keepMs: Long = KEEP_MS, private val waryMs: Long = 
     /** il pannello ha detto no */
     fun no(k: String, now: Long) { if (k == key) { key = ""; at = 0L }; refused = true; refusedAt = now }
 
-    /** 4.1.29: il posto è stato lasciato (app in sfondo, lettore che si è arreso, ritorno ai menu): il «sì» di prima non vale più, alla prossima si richiede */
-    fun forget() { key = ""; at = 0L }
+    /** 4.1.29: il pannello, quando dice sì, segna subito questa TV «in visione»: finché non gli si dice altro il posto è suo */
+    private var seat = false
+    fun segna() { seat = true }
+
+    /** 4.1.29: il posto è stato lasciato (app in sfondo, lettore che si è arreso, ritorno ai menu): il «sì» di prima non vale più, alla
+     *  prossima si richiede. Vero = c'è un sì di cui il pannello non sa ancora che non se n'è fatto niente */
+    fun forget(): Boolean { key = ""; at = 0L; val s = seat; seat = false; return s }
 
     /** l'ultima risposta del pannello è stata un «no», da meno di [waryMs]: il prossimo canale aspetta la risposta prima di partire */
     fun wary(now: Long): Boolean = refused && now - refusedAt in 0 until waryMs
