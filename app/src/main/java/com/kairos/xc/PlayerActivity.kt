@@ -1553,6 +1553,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var neroNo = false
     /** la domanda «c'è l'HLS?» in viaggio ([fermoAsk]): si chiude appena non serve più */
     private var fermoDom: Domanda? = null
+    /** quella domanda era per lo schermo nero, o per un'immagine ferma? */
+    private var fermoDomBlack = false
     /** il video dell'indirizzo di partenza, com'era l'ultima volta che il lettore lo ha letto in questo canale scelto (righe e formato; 0 e null =
      *  mai visto): serve alla scala quando torna dall'altro formato, che può non aver mostrato nessun video ([fermoSoftOk]) */
     private var fermoVidH = 0
@@ -1982,7 +1984,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (fermoAnswer != Fermo.NONE || fermoFmt.left > 0 || !fermoOtherHls() || (!black && fermoCalm())) return
         fermoAnswer = Fermo.ASKING
         val before = FermoFmt.hlsAt
-        fermoAskAt = mono(); FermoFmt.hlsAt = fermoAskAt
+        fermoAskAt = mono(); FermoFmt.hlsAt = fermoAskAt; fermoDomBlack = black
         // (ritocchi) ogni domanda ha il suo numero: vale solo la risposta all'ultima, fatta per questo canale scelto ([Fermo.answerMine])
         val my = tuneSeq; val asked = ++fermoAskN
         fermoDom = Players.askHls(this, urls[fermoOther()]) { said, sure, http -> App.main.post {
@@ -2223,7 +2225,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // «l'app lo dice»: è il primo rimedio di questo canale scelto, dal TS all'HLS ([Visti.own])? Allora da qui il blocco in corso si tiene
         // da parte finché non si sa com'è finita. Si guarda prima di spostare l'indirizzo
         val own = Visti.own(fermo, early, fermoHits, fermoDone, fermoTs(), fermoOtherHls(), fermoFmt.left, fermoRestUntil, modePlayed)
-        fermoUndo(); askBasta()
+        fermoUndo()
+        if (Fermo.mute(fermoAnswer, fermoDomBlack, mono() - fermoAskAt)) fermoWrite(Fermo.asked(Fermo.MAYBE, false)) // la risposta non si aspetta più: è «non si sa»
+        askBasta()
         urlIdx = fermoOther().coerceAtLeast(0)
         fermoFmt.arrive(mono(), early); fermoSlotN = 0
         if (!modeShown) nero.swap(mono(), fast, busy, no) // 4.1.29: quello di partenza non era partito

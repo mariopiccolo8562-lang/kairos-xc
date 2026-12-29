@@ -210,6 +210,14 @@ object Fermo {
      */
     const val DENIED = "deny-hls"
     fun asked(answer: Int, sure: Boolean): String = if (answer == NO && sure) DENIED else note(hls = true, proven = false)
+    /** da quanto il server tace alla domanda per dire che è un «non si sa» anche senza aspettare fino in fondo (sono 8 secondi) */
+    const val MUTE_MS = 5_000L
+    /**
+     * 4.1.29: la scala passa all'HLS mentre la domanda è ancora in viaggio, e la domanda si chiude ([Domanda]). Se era per un'immagine ferma e il
+     * server taceva da [ms] vale lo stesso «non si sa» di quando si aspettava la fine: senza quell'appunto la visita dopo rifaceva la domanda e
+     * cambiava a 4 secondi, e l'immagine vista e poi ferma deve restare com'era. Con lo schermo nero ([black]) si scrive solo il «no» sicuro
+     */
+    fun mute(state: Int, black: Boolean, ms: Long): Boolean = state == ASKING && !black && ms >= MUTE_MS
     /**
      * (passo 4) Il «no» alla domanda è sicuro? Sì se il server risponde bene ma al posto della lista manda un'altra cosa ([page]: una pagina),
      * o se rifiuta con un codice 4xx che non vuol dire «occupato». (passo 5) Prima solo 404 e 410: ma un 401 o un 400 dato dall'HLS alla

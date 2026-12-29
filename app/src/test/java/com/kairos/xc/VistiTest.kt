@@ -716,6 +716,17 @@ class VistiTest {
         assertFalse(v.held); assertEquals(listOf(1, 0, 0), counts()); t += 500; assertNull(leave("cambiato canale", state = false)); assertEquals(listOf(1, 0, 0), counts())
     }
 
+    /** 4.1.29: immagine ferma, il server tace alla domanda e intanto la scala passa all'HLS: la domanda si chiude, ma l'appunto «non si sa» resta quello di
+     *  prima. Senza, la visita dopo cambiava a 4 secondi al posto di 10 (trovato con la TV simulata, «Cinque tace») */
+    @Test fun domandaChiusaDallaScala() {
+        assertTrue(Fermo.mute(Fermo.ASKING, black = false, ms = 7_000L)); assertEquals("busy-hls", Fermo.asked(Fermo.MAYBE, false))
+        assertFalse("appena partita: il server poteva ancora dire «c'è»", Fermo.mute(Fermo.ASKING, false, 1_500L))
+        assertFalse("schermo nero: per un giorno toglierebbe la domanda all'immagine ferma", Fermo.mute(Fermo.ASKING, true, 7_000L))
+        for (a in listOf(Fermo.NONE, Fermo.YES, Fermo.NO, Fermo.MAYBE)) assertFalse("la risposta c'era già, o non si era chiesto niente", Fermo.mute(a, false, 7_000L))
+        val pa = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText(); val go = pa.substring(pa.indexOf("    private fun fermoGo("), pa.indexOf("\n    }\n", pa.indexOf("    private fun fermoGo(")))
+        assertTrue("prima l'appunto, poi si chiude", go.indexOf("if (Fermo.mute(fermoAnswer, fermoDomBlack, mono() - fermoAskAt)) fermoWrite(") in 0 until go.indexOf("askBasta()"))
+    }
+
     /** punto 2: solo un no sicuro lascia l'appunto del «no»; uno che può passare lascia quello di sempre, e l'HLS che poi cura conta curato */
     @Test fun soloIlNoSicuroLasciaLAppuntoDelNo() {
         assertTrue(Fermo.sure(404, page = false)); assertTrue(Fermo.sure(410, false)); assertTrue("una pagina al posto della lista", Fermo.sure(0, page = true)); assertTrue(Fermo.sure(200, true))
