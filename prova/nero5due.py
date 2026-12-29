@@ -10,14 +10,17 @@
 exec(open('prova/comuni5.py').read())
 if not os.path.exists('p10.apk'): print('ERRORE manca p10.apk, l\'app di prima della regola'); sys.exit(1)
 def morto(c,durata,ferma): # si apre e si guarda lo schermo di continuo per [durata] secondi; [ferma] = basta appena esce la scritta che ferma il canale
-    n=N5[c]; p=trova(c); l0=len(log()); t0=tocca(p); scr=riga=None
+    n=N5[c]; p=trova(c); l0=len(log()); t0=tocca(p); scr=riga=altra=None
     while time.time()-t0<durata:
         a=time.time()-t0; t=txt()
         if scr is None and brutto(t): scr=round(a,1); print(f'   «{c}»: a {scr} s {brutto(t)}')
         if riga is None and any('non risponde' in q.lower() for q in t): riga=round(a,1); print(f'   «{c}»: a {riga} s {[q for q in t if "non risponde" in q.lower()]}')
-        if ferma and scr is not None: break
+        if altra is None and any('non risponde in questo momento' in q.lower() for q in t): altra=round(a,1)
+        if ferma and (scr is not None or (app=='p10' and altra is not None)): break
         time.sleep(0.3)
-    testo=log()[l0:]; v=re.findall(rf'^APRE {n}\.\S+ ([\d.]+)',testo,re.M); base=min([t0]+[float(x) for x in v[:1]]); d=dict(S=storia(testo,n,base),scr=scr,riga=riga,durata=round(time.time()-t0,1)); L,_=tappe(d['S'])
+    testo=log()[l0:]; v=re.findall(rf'^APRE {n}\.\S+ ([\d.]+)',testo,re.M); base=min([t0]+[float(x) for x in v[:1]]); # con due 404 l'app di prima finiva a volte con «Canale non disponibile» e a volte, se i rimedi finivano un attimo prima, con «Riprovo da solo tra poco» (giri 52547719607 e 52552410288):
+    # per lei vale la prima delle due. Quella nuova deve dire sempre quella che ferma il canale
+    d=dict(S=storia(testo,n,base),scr=scr or (altra if app=='p10' else None),riga=riga,durata=round(time.time()-t0,1)); L,_=tappe(d['S'])
     print(f'   «{c}», {d["durata"]} s: {len(chiesti(l0,n))} richieste del TS, {len(liste(l0,n))} della lista HLS, cambi di formato a {cambi(L)[:12]}; scritta {scr}; riga piccola {riga}; {corta5(d["S"])}')
     lista(); time.sleep(2); return d
 CASI5=[('senza x.vero',False,[('muti tutti e due','Nero spento',190,True),('404 tutti e due','Nero assente',60,True)])]+([] if Q in ('no','nop') else [('con x.vero',True,[('muti tutti e due','Nero spento',120,False),('404 tutti e due','Nero assente',60,False)])])

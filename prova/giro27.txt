@@ -1,9 +1,19 @@
-# SESTO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice 49dfd15: senza profilo, se mancano tutti e due i formati, la scritta resta «Canale non disponibile» (nel giro
-# 52547719607 usciva «Riprovo da solo tra poco», e quella vera arrivava molto dopo). La correzione vale solo senza profilo: qui i gruppi di quel lato
+# SETTIMO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice c87b288: senza profilo non si cambia più alla cieca a 6 secondi, e con due formati morti la scritta è sempre
+# «Canale non disponibile». Le due correzioni valgono solo senza profilo: tutti i gruppi di quel lato, più «nero5» con «Come MaxPlayer» (macchina lenta nei due giri prima) e una prova
+# per ogni famiglia sull'app definitiva
+prove
 nero5due-30-nop
 nero5due-30-no
 nero5casi-30-nop
 nero5casi-30-no
+nero5ante-30-nop
 nero5-30-nop
 nero5-30-no
+nero5-30-mxp
+nero5-30-mt
 modi
+vero
+fermo
+segnale4-30-mt
+uscita-30-mt
+posto-30

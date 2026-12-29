@@ -59,10 +59,13 @@ NOMI={'ts':'TS','hls':'HLS'}
 # D = una visione: t = secondi dal tasto OK all'immagine che si muove (999 = mai), r = da quando si muove e non smette più, ferma = quanto resta fermo il video fra i due, rinero = in mezzo è tornato nero,
 # prima = quando lo schermo smette di essere nero, S = storia, msg = messaggi di errore visti, w = è nel
 # lettore giusto, tol = secondi in più se le foto sono state rade, s e k = quante volte si muove ancora dopo, su quante
+def stima(D): # quando è arrivata la prima immagine. Con una macchina lenta c'è una foto ogni secondo e mezzo o due: l'immagine è arrivata fra l'ultima foto nera e la prima che non lo è, e si
+    # prende il mezzo. Con le foto fitte (meno di un secondo) vale la prima non nera, come sempre
+    p,n=D.get('prima'),D.get('nera'); return p if p is None or n is None or p-n<=1 else (p+n)/2
 def comuni(D,k,lim,ferma=4): # [ferma] None = la prima immagine è ferma apposta: contano i secondi fino a quando il video va e non smette più
     t=D['t'] if ferma else D.get('r',D['t']); r=[Voce(f'{k}: il canale si vede',t<999,corta5(D['S']))]
-    if t<999: r+=[Voce(f'{k}: immagine entro {lim} s dal tasto OK',t<=lim+D.get('tol',0),(t,corta5(D['S'])),tempo=True),Voce(f'{k}: poi l\'immagine continua',D['s']>=min(D['k']-1,D['k']*0.75),(D['s'],D['k']))]
-    if D.get('prima') is not None: r.append(Voce(f'{k}: schermo nero per al massimo {lim-1:g} s',D['prima']<=lim-1+D.get('tol',0),(D['prima'],corta5(D['S'])),tempo=True))
+    if t<999: r+=[Voce(f'{k}: immagine entro {lim} s dal tasto OK',t<=lim+D.get('tol',0) or (D.get('nera') is not None and stima(D)+1<=lim and t-D['prima']<=1),(t,corta5(D['S'])),tempo=True),Voce(f'{k}: poi l\'immagine continua',D['s']>=min(D['k']-1,D['k']*0.75),(D['s'],D['k']))]
+    if D.get('prima') is not None: r.append(Voce(f'{k}: schermo nero per al massimo {lim-1:g} s',D['prima']<=lim-1+D.get('tol',0) or stima(D)<=lim-1,(D['prima'],corta5(D['S'])),tempo=True))
     if t<999: r.append(Voce(f'{k}: una volta partita l\'immagine non torna nera',not D.get('rinero'),corta5(D['S'])))
     if t<999 and ferma: r.append(Voce(f'{k}: e non resta ferma più di {ferma} s',D.get('ferma',0)<=ferma,(D.get('ferma',0),corta5(D['S'])),tempo=True))
     r+=[Voce(f'{k}: con il canale che va nessun messaggio a schermo',not D['msg'],D['msg']),Voce(f'{k}: resta dove il cliente l\'ha aperto',D['w'],D.get('dove',''))]
@@ -97,12 +100,12 @@ def libera(D,k): # linea da un collegamento solo: quando si chiede l'altro forma
 def resta(D,k,lim,minimo,domanda=None,ferma=4): # il TS lento sta per partire: non si tocca. [minimo] = prima di così il video non poteva andare (la scena è vera)
     L,Q=tappe(D['S']); r=comuni(D,k,lim,ferma); st=corta5(D['S']); ts=[q for q in L if q['f']=='ts']
     r+=[Voce(f'{k}: un solo collegamento, il TS non riparte da capo',len(ts)==1 and ts[0]['fine'] is None,st),Voce(f'{k}: non si passa all\'HLS',not [q for q in L if q['f']=='hls'],st)]
-    if D['t']<999: r.append(Voce(f'{k}: la scena è vera (il video non andava prima di {minimo} s)',D.get('r',D['t'])>=minimo,D.get('r',D['t']),tempo=True))
+    if D['t']<999: r.append(Voce(f'{k}: la scena è vera (il video non andava prima di {minimo} s)',D.get('r',D['t'])>=minimo or (ferma is None and D.get('passo',0)>1),D.get('r',D['t']),tempo=True)) # l'immagine è ferma apposta, e la barra del canale che compare e sparisce la cambia due volte: con una foto ogni secondo e più sembra un video che va. Che il video non arrivi prima lo garantisce il server finto («goccia6»)
     if domanda is not None: r.append(Voce(f'{k}: '+('a 3 s si chiede se l\'HLS c\'è' if domanda else 'niente domanda sull\'HLS: il canale va'),bool(Q)==domanda,st))
     return r
 def subito(D,k,f,lim): # si parte da [f] e basta: l'altro formato non si chiede mai
     L,Q=tappe(D['S']); st=corta5(D['S']); altro='hls' if f=='ts' else 'ts'
-    return comuni(D,k,lim)+[Voce(f'{k}: la prima richiesta è {NOMI[f]}',L and L[0]['f']==f,st),Voce(f'{k}: {NOMI[altro]} non si chiede mai',not [q for q in L if q['f']==altro] and not Q,st)]
+    return comuni(D,k,lim)+[Voce(f'{k}: la prima richiesta è {NOMI[f]}',L and L[0]['f']==f,st),Voce(f'{k}: {NOMI[altro]} non si chiede mai',not [q for q in L if q['f']==altro] and (not Q or (D.get('prima') or 0)>2.9),st)] # se a 3 secondi è ancora nero la domanda è giusta (è la regola): capita col primo canale su una TV simulata lenta. Il cambio no, mai
 def torna(D,k,lim): # TS che parte da solo dopo, HLS muto: si va all'HLS, si torna al TS e lì si resta (due cambi, non di più)
     L,_=tappe(D['S']); st=corta5(D['S']); c=cambi(L)
     return comuni(D,k,lim)+[Voce(f'{k}: finisce sul TS',L and L[-1]['f']=='ts',st),Voce(f'{k}: una prova dell\'HLS e basta',len(c)<=2,(c,st))]

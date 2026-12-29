@@ -27,12 +27,12 @@ fai('canale buono, TS','Canale Vivo',lambda D,k:subito(D,k,'ts',8))
 fai('scena 1, TS nero e HLS buono','Nero uno',lambda D,k:cambia(D,k,'ts','hls',9))
 fai('scena 4, TS nero su linea da un collegamento, HLS buono','Nero quattro',lambda D,k:cambia(D,k,'ts','hls',9)+libera(D,k))
 fai('scena 4 bis, il server conta il TS chiuso per altri 3 s','Nero coda',lambda D,k:cambia(D,k,'ts','hls',13,apre=9),severo=False)
-# senza profilo c'è una regola più vecchia (StartCap, dalla 4.0.8): a 6 secondi senza immagine si prova l'altro formato senza guardare i dati. Lì la
-# scena 5 si misura e basta: si vede se la regola nuova l'ha cambiata, ma il titolare per quel lettore non l'ha chiesto
+# con «no» (MirkoTeam senza «x.vero») la scena 5 si misura e basta. Con il lettore normale vero («nop») c'era una regola più vecchia (StartCap, dalla 4.0.8): a 6 secondi l'altro formato
+# senza guardare se c'è e se i dati arrivano. Dal 29 dicembre aspetta anche lei (Nero.waits), e la scena 5 vale come per i profili. La 5 bis no: l'immagine si è vista, valgono le regole di prima
 PR=Q not in ('no','nop')
-fai('scena 5, TS lento con i dati che arrivano','Nero grosso',lambda D,k:resta(D,k,8.5,5.5),severo=PR)
+fai('scena 5, TS lento con i dati che arrivano','Nero grosso',lambda D,k:resta(D,k,8.5,5.5),severo=PR or Q=='nop')
 fai('scena 5 bis, TS lento con la prima immagine ferma','Nero goccia',lambda D,k:resta(D,k,8.5,5 if PR else 3,ferma=None),severo=PR)
-fai('scena 5 ter, dati che arrivano e immagine a 14 s','Nero lungo',lambda D,k:cambia(D,k,'ts','hls',11.5,lascia=(6.5 if PR else 5.4,8.8),apre=10.2))
+fai('scena 5 ter, dati che arrivano e immagine a 14 s','Nero lungo',lambda D,k:cambia(D,k,'ts','hls',11.5,lascia=(6.5 if PR or Q=='nop' else 5.4,8.8),apre=10.2))
 fai('scena 6, TS che parte da solo a 7 s, HLS buono','Nero tardi',lambda D,k:cambia(D,k,'ts','hls',9))
 fai('scena 6 bis, TS che parte da solo a 7 s, HLS che manca','Nero solo',lambda D,k:resta(D,k,10,6.5,domanda=True))
 fai('scena 6 ter, TS che parte da solo a 7 s, HLS muto','Nero doppio',lambda D,k:resta(D,k,10,6.5,domanda=True))
