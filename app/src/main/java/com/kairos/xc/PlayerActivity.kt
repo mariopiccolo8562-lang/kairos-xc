@@ -1594,9 +1594,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val early = (fermoEarly && kind == "freeze") || (cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES); fermoEarly = false
         if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite(Fermo.note(hls = true, proven = false))
         val hold = fermo && !away && !early && !same && (cut || (busy && Fermo.slotHold(now, FermoFmt.hlsAt)))
-        // 4.1.27 ([HlsNo]): l'HLS di partenza, che su questo canale non è mai andato, non si apre: si passa al TS? Se dice «occupato» da 15
-        // secondi sì, anche mentre si aspettava la linea ([hold])
-        val noHls = kind == "error" && hlsHome() && hlsNo.fail(code, http, now, hold) && fermoFmt.backOk(now)
+        // 4.1.27 ([HlsNo]): l'HLS di partenza, che su questo canale non è mai andato, non si apre: si passa al TS? Si guarda prima di
+        // aspettare la linea ([hold]): un secondo 403 di fila, o 15 secondi di «occupato», bastano anche se l'app ha appena lasciato un altro
+        // formato, magari sul canale di prima. Se no si aspettava fino a 40 secondi un canale che in TS va; e se la linea è occupata davvero
+        // lo dice anche il TS, e lì si aspetta
+        val noHls = kind == "error" && hlsHome() && hlsNo.fail(code, http, now) && fermoFmt.backOk(now)
         val slot = hold && !noHls
         // 4.1.26 ([Fermo]): il rimedio in prova che non è servito si toglie subito ([fermoFailed]); [broke] = si era a metà della scala, tocca al
         // gradino dopo. [left] = si è lasciato l'altro formato; [turn] = quello di partenza va peggio del formato lasciato, si torna a quello
@@ -1625,7 +1627,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         modeFrozen = 0; modeGood = 0; modeN = -1
         // «l'app lo dice»: l'attesa si conta come sempre; mentre il tentativo dell'app è in corso si tiene da parte ([Visti.trouble])
         visti.trouble(mono(), kind != "error"); if (kind != "error") lastStallAt = mono()
-        if (!away || same) { if (refused && !hold) { if (refuseN++ == 0) refuseAt = now } else refuseN = 0 } else if (fermoNoHls) refuseN = 0
+        if (!away || same) { if (refused && !slot) { if (refuseN++ == 0) refuseAt = now } else refuseN = 0 } else if (fermoNoHls) refuseN = 0
         val refN = if ((away && !same) || turn) 0 else refuseN
         // 4.1.26: un canale già visto non si ferma più con il messaggio ([Riapri.next], «shown»)
         val shown = fermo && modeShown

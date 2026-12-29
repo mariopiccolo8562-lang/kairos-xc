@@ -502,16 +502,16 @@ class LiveActivity : BaseActivity() {
         // pause, senza contare il tentativo né il rifiuto (come a schermo intero, [Fermo.slotHold])
         val hold = busy && !away && Modo.now() != Modo.OFF && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
         // l'HLS di partenza non è mai andato e non si apre: tocca al TS. Con la rete di casa assente no: lì il formato non c'entra
-        // Se dice «occupato» da 15 secondi ci si passa anche mentre si aspettava la linea ([hold])
+        // Si guarda prima di aspettare la linea ([hold]): il secondo rifiuto di fila, o 15 secondi di «occupato», bastano anche lì
         val none = code in 2000..2999 && Net.type() == "none"
-        val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http, now, hold)) && pvFmt.backOk(now)
+        val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now)
         val slot = hold && !turn
         // sul TS appena messo «occupato» può essere ancora l'apertura di prima: si aspetta con le pause di quel caso, come a schermo intero
         val held = slot || (busy && away && !left)
         // prima di quei 15 secondi si aspetta: non è un tentativo fallito, se no il riquadro si fermava con la scritta prima di provare il TS
         val waits = pvTs.isNotEmpty() && !away && !turn && !held && pvFmt.backOk(now) && pvNo.waits(code, now)
         if (waits) pvSlotN++ else if (!held) pvFails++
-        if (refused && !hold) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
+        if (refused && !slot) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
         if (pvDownAt == 0L) pvDownAt = now
         // il riquadro non insiste per sempre: dopo due minuti senza video si ferma con la sua scritta ([Riapri.previewOver])
         val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn) Fermo.MIN_WAIT_MS else if (held) Fermo.slotWait(++pvSlotN)

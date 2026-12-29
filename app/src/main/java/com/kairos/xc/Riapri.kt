@@ -109,18 +109,17 @@ class HlsNo {
     /** l'HLS è partito, o la schermata non lo sta più aprendo: la lista ha di nuovo i suoi tentativi di sempre ([opening]) */
     fun close() { if (opening === this) opening = null }
 
-    /** con questo errore, arrivato a [at], si passa al TS adesso? [hold] = la linea può essere ancora in uso per colpa dell'app ([Fermo.slotHold]):
-     *  lì anche un 403 vale «occupato» */
-    fun now(code: Int, http: Int, at: Long, hold: Boolean = false): Boolean = when {
+    /** con questo errore, arrivato a [at], si passa al TS adesso? */
+    fun now(code: Int, http: Int, at: Long): Boolean = when {
         was || code >= DECODER -> false
         busyAt > 0L && at - busyAt >= BUSY_MS -> true
-        busy(http) || hold -> false
+        busy(http) -> false
         else -> sure(code, http) || n >= 1
     }
 
     /** l'HLS ha dato questo errore: si segna. true = si passa al TS */
-    fun fail(code: Int, http: Int, at: Long, hold: Boolean = false): Boolean {
-        val go = now(code, http, at, hold); val wait = busy(http) || hold
+    fun fail(code: Int, http: Int, at: Long): Boolean {
+        val go = now(code, http, at); val wait = busy(http)
         n = if (wait || code >= DECODER) 0 else n + 1
         if (wait && busyAt == 0L) busyAt = at
         return go
