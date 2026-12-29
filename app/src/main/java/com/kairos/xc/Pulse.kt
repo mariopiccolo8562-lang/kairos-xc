@@ -118,9 +118,16 @@ object Pulse {
     /** 4.1.29 ([Voce]): da qui parla [chi], con le sue statistiche; quello che si sta guardando resta finché non dice altro. Thread principale */
     fun parla(chi: Any, statistiche: (() -> JSONObject?)?) { voce.prende(chi); stats = statistiche }
 
-    /** [chi] non guarda più niente. Se intanto parla un'altra schermata non cambia nulla */
-    fun zitta(chi: Any) {
+    /**
+     * [chi] non guarda più niente. Se intanto parla un'altra schermata non cambia nulla: la visione continua di là (anteprima allargata, passaggio
+     * a VLC e ritorno), e continua a valere anche il «sì, puoi guardare» del pannello ([Limite]). 29 dicembre 2026: se invece non parla più
+     * nessuno il posto è lasciato e quel «sì» finisce qui. Prima durava ancora due minuti: chi tornava ai menu, lasciava il posto a un'altra TV e
+     * riapriva lo stesso canale guardava senza chiedere, in due con un abbonamento da uno. [continua] = si sta chiudendo il riquadro per aprire
+     * subito lo stesso canale a schermo intero: nessuno parla per un attimo, ma la visione non è finita
+     */
+    fun zitta(chi: Any, continua: Boolean = false) {
         if (!voce.lascia(chi)) return
+        if (!continua) Limite.forget()
         stats = null
         watch(null)
     }

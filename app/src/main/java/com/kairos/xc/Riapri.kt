@@ -56,9 +56,13 @@ object Riapri {
  *    essere la linea ancora occupata dal canale di prima, o un singhiozzo;
  *  - linea occupata (429, 458, 509, e 503): si aspetta, di solito è il canale di prima. Ma se dopo [BUSY_MS] dalla prima risposta non è ancora
  *    passata si prova il TS: c'è chi risponde così solo all'HLS, e il canale restava nero per sempre. Un «occupato» in mezzo agli altri errori
- *    fa ripartire il loro conto, non quei secondi: anche da 503 e 502 alternati si esce;
+ *    fa ripartire il loro conto, non quei secondi: anche da 503 e 502 alternati si esce. (29 dicembre, «cinque secondi di nero», vedi [Nero])
+ *    Erano 15 secondi, adesso 5: il TS si chiede una volta sola, e se dice «occupato» anche lui è davvero la linea, e si torna subito ad
+ *    aspettare sull'HLS ([Nero.line]). Così chi risponde «occupato» solo all'HLS parte 10 secondi prima, e chi ha il canale di prima ancora
+ *    contato parte quando la linea si libera, nel formato scelto, come prima;
  *  - un errore del decoder non è dell'indirizzo: regole di prima.
- * L'HLS che si apre e poi tace lo vede il controllo dei secondi (15), nel riquadro come a schermo intero ([Fermo.flip]).
+ * L'HLS che si apre e poi tace lo vede il controllo dei secondi: erano 15, adesso 5 ([Nero.GO_MS]), nel riquadro come a schermo intero, e un
+ * paio di più se i pezzi di video stanno arrivando.
  * Solo dall'HLS di partenza al TS. Se nemmeno il TS va decide [FermoFmt], come per ogni altro cambio: niente avanti e indietro. Spento con
  * «x.fermo» = «off». Un oggetto per schermata, azzerato a ogni canale scelto ([open]). Logica pura, il tempo lo dà chi chiama (HlsNoTest).
  */
@@ -81,8 +85,8 @@ class HlsNo {
         /** da qui in su è il decoder, l'audio o la protezione del video, non l'indirizzo */
         private const val DECODER = 4000
         private fun busy(http: Int): Boolean = http in SLOT_BUSY && http !in Vero.REFUSED
-        /** da quanto l'HLS deve dire «occupato» prima di provare il TS: un collegamento appena chiuso di solito si libera prima */
-        const val BUSY_MS = FermoFmt.HOME_BUSY_MS
+        /** da quanto l'HLS deve dire «occupato» prima di provare il TS */
+        const val BUSY_MS = 5_000L
         /** mentre si aspetta, la pausa dove prima ci si fermava con la scritta */
         const val STOP_MS = 5_000L
     }

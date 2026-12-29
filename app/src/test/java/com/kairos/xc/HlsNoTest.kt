@@ -7,7 +7,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 4.1.27 ([HlsNo]): «Formato HLS» e il canale che in HLS non si apre: quando si passa al TS */
+/** 4.1.27 ([HlsNo]): «Formato HLS» e il canale che in HLS non si apre: quando si passa al TS. Dal 29 dicembre 2026 la linea «occupata» si aspetta 5
+ *  secondi e non più 15: il titolare non vuole 10 secondi di nero prima di provare l'altro formato («meglio 4/5 secondi», [Nero]) */
 class HlsNoTest {
     private val http = 2004 // «risposta del server con un codice d'errore» (PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
     private val occupati = listOf(429, 458, 503, 509)
@@ -31,22 +32,23 @@ class HlsNoTest {
         }
     }
 
-    /** linea occupata: prima dei 15 secondi si aspetta, quante che siano le risposte, e il conto dei rifiuti riparte */
+    /** linea occupata: prima dei 5 secondi si aspetta, quante che siano le risposte, e il conto dei rifiuti riparte */
     @Test fun lineaOccupataPrimaSiAspetta() {
-        for (h in occupati) { val x = HlsNo(); for (t in 0L..14_999L step 500L) assertFalse("HTTP $h a $t ms", x.fail(http, h, 1_000L + t)); assertEquals(0, x.n) }
+        for (h in occupati) { val x = HlsNo(); for (t in 0L..4_999L step 500L) assertFalse("HTTP $h a $t ms", x.fail(http, h, 1_000L + t)); assertEquals(0, x.n) }
         val x = HlsNo()
         assertFalse(x.fail(http, 403)); assertFalse("in mezzo la linea era occupata", x.fail(http, 458)); assertFalse("non è il secondo di fila", x.fail(http, 403)); assertTrue(x.fail(http, 403))
     }
 
-    /** e dopo 15 secondi dalla prima si passa al TS, anche con due risposte sole; una sola non basta mai */
-    @Test fun lineaOccupataDa15Secondi() {
+    /** e dopo 5 secondi dalla prima si passa al TS, anche con due risposte sole; una sola non basta mai */
+    @Test fun lineaOccupataDa5Secondi() {
+        assertEquals(5_000L, HlsNo.BUSY_MS)
         for (h in occupati) {
-            val x = HlsNo(); assertFalse("HTTP $h, la prima", x.fail(http, h, 90_000L)); assertFalse("a 14,9 s", x.fail(http, h, 104_999L)); assertTrue("a 15 s", x.fail(http, h, 105_000L))
+            val x = HlsNo(); assertFalse("HTTP $h, la prima", x.fail(http, h, 90_000L)); assertFalse("a 4,9 s", x.fail(http, h, 94_999L)); assertTrue("a 5 s", x.fail(http, h, 95_000L))
             val due = HlsNo(); assertFalse("HTTP $h, la prima", due.fail(http, h, 90_000L)); assertTrue("la seconda, dopo mezzo minuto", due.fail(http, h, 120_000L))
         }
     }
 
-    /** 458 senza fine, con le pause vere dei due profili e del riquadro senza profilo: si esce sempre fra 15 e 20 secondi dalla prima risposta */
+    /** 458 senza fine, con le pause vere dei due profili e del riquadro senza profilo: si esce sempre fra 5 e 10 secondi dalla prima risposta */
     @Test fun occupataSenzaFineSiEsceSempre() {
         for ((mode, vero) in listOf(Modo.MIRKO to true, Modo.MIRKO to false, Modo.MAX to true, Modo.MAX to false, Modo.OFF to false)) {
             val x = HlsNo(); var now = 100_000L; var n = 0
@@ -58,7 +60,7 @@ class HlsNoTest {
                 assertTrue("mai la scritta mentre si aspetta: $w", w in 0L..8_000L); now += w
                 assertTrue("profilo $mode, x.vero $vero: non si esce", n < 20)
             }
-            assertTrue("profilo $mode, x.vero $vero: ${now - x.busyAt} ms", now - x.busyAt in 15_000L..20_000L)
+            assertTrue("profilo $mode, x.vero $vero: ${now - x.busyAt} ms", now - x.busyAt in 5_000L..10_000L)
             assertFalse("poi non si aspetta più", x.waits(http, now))
         }
     }
@@ -68,7 +70,7 @@ class HlsNoTest {
         for (primo in listOf(502, 503)) {
             val x = HlsNo(); var t = 1_000L; var h = primo; var out = 0L
             while (t < 60_000L) { if (x.fail(http, h, t)) { out = t; break }; h = 1005 - h; t += 3_000L }
-            assertTrue("prima $primo: a $out ms", x.busyAt > 0L && out - x.busyAt in 15_000L..18_000L)
+            assertTrue("prima $primo: a $out ms", x.busyAt > 0L && out - x.busyAt in 5_000L..8_000L)
         }
     }
 
@@ -76,20 +78,20 @@ class HlsNoTest {
     @Test fun occupataMaLHlsAndava() {
         val x = HlsNo(); x.fail(http, 458, 1_000L); x.good()
         for (t in listOf(20_000L, 40_000L, 90_000L)) { assertFalse("a $t ms", x.fail(http, 458, t)); assertFalse(x.waits(http, t)) }
-        x.open(); assertEquals(0L, x.busyAt); assertFalse("canale nuovo", x.fail(http, 458, 100_000L)); assertFalse(x.fail(http, 458, 110_000L)); assertTrue(x.fail(http, 458, 115_000L))
+        x.open(); assertEquals(0L, x.busyAt); assertFalse("canale nuovo", x.fail(http, 458, 100_000L)); assertFalse(x.fail(http, 458, 103_000L)); assertTrue(x.fail(http, 458, 105_000L))
     }
 
-    /** i 40 secondi dopo un collegamento lasciato dall'app ([Fermo.slotHold]): il secondo 403 di fila basta anche lì, l'«occupato» vero aspetta i suoi 15 secondi */
+    /** i 40 secondi dopo un collegamento lasciato dall'app ([Fermo.slotHold]): il secondo 403 di fila basta anche lì, l'«occupato» vero aspetta i suoi 5 secondi */
     @Test fun lineaTenutaDallApp() {
         val x = HlsNo(); assertFalse(x.fail(http, 403, 1_000L)); assertTrue("il secondo", x.fail(http, 403, 4_000L))
-        val y = HlsNo(); for (t in listOf(1_000L, 4_000L, 9_000L, 15_999L)) assertFalse("a $t ms", y.fail(http, 458, t)); assertTrue(y.fail(http, 458, 16_000L))
+        val y = HlsNo(); for (t in listOf(1_000L, 2_500L, 4_000L, 5_999L)) assertFalse("a $t ms", y.fail(http, 458, t)); assertTrue(y.fail(http, 458, 6_000L))
     }
 
-    /** la pausa mentre si aspetta: quella di sempre, mai oltre i 15 secondi, mai a zero per colpa del conto */
+    /** la pausa mentre si aspetta: quella di sempre, mai oltre i 5 secondi, mai a zero per colpa del conto */
     @Test fun pausaMentreSiAspetta() {
         val x = HlsNo(); x.fail(http, 458, 10_000L)
-        assertEquals(800L, x.pause(800L, 10_000L)); assertEquals(8_000L, x.pause(8_000L, 12_000L)); assertEquals("mancano 3 secondi", 3_000L, x.pause(8_000L, 22_000L))
-        assertEquals(Fermo.MIN_WAIT_MS, x.pause(8_000L, 24_990L)); assertEquals("al posto della scritta", HlsNo.STOP_MS, x.pause(Riapri.STOP, 12_000L)); assertEquals(2_000L, x.pause(Riapri.STOP, 23_000L))
+        assertEquals(800L, x.pause(800L, 10_000L)); assertEquals(2_000L, x.pause(2_000L, 12_000L)); assertEquals("mancano 3 secondi", 3_000L, x.pause(8_000L, 12_000L))
+        assertEquals(Fermo.MIN_WAIT_MS, x.pause(8_000L, 14_990L)); assertEquals("al posto della scritta", HlsNo.STOP_MS, x.pause(Riapri.STOP, 10_000L)); assertEquals(2_000L, x.pause(Riapri.STOP, 13_000L))
         assertFalse("il decoder ha le sue regole", x.waits(4001, 12_000L)); assertFalse("mai occupata", HlsNo().waits(http, 12_000L))
     }
 
@@ -111,18 +113,18 @@ class HlsNoTest {
         assertFalse("nel riquadro l'HLS andava", full.fail(http, 404)); assertFalse(full.fail(http, 404))
         pv.open(); full.open(pv.tell()); assertFalse(full.fail(http, 403)); assertTrue(full.fail(http, 404))
         // e anche i secondi della linea occupata
-        pv.open(); pv.fail(http, 458, 50_000L); pv.fail(http, 458, 60_000L); full.open(pv.tell(), pv.busyAt)
-        assertFalse("a 14 secondi dalla prima, che era nel riquadro", full.fail(http, 458, 64_000L)); assertTrue("a 15", full.fail(http, 458, 65_000L))
+        pv.open(); pv.fail(http, 458, 50_000L); pv.fail(http, 458, 53_000L); full.open(pv.tell(), pv.busyAt)
+        assertFalse("a 4 secondi dalla prima, che era nel riquadro", full.fail(http, 458, 54_000L)); assertTrue("a 5", full.fail(http, 458, 55_000L))
     }
 
-    /** «occupato» passato, l'HLS si è aperto e si vede: un errore diverso dopo 15 secondi non basta da solo, il secondo di fila sì; e se torna
-     *  a dire «occupato» si esce a 15 secondi dal primo, come prima: un HLS che si apre e muore di continuo non tiene il canale nero */
+    /** «occupato» passato, l'HLS si è aperto e si vede: un errore diverso dopo 5 secondi non basta da solo, il secondo di fila sì; e se torna
+     *  a dire «occupato» si esce a 5 secondi dal primo: un HLS che si apre e muore di continuo non tiene il canale nero */
     @Test fun occupatoPassatoNonFaLasciareUnHlsCheVa() {
         val x = HlsNo(); assertFalse(x.fail(http, 458, 1_000L)); x.ready()
         assertFalse("un singhiozzo a 20 secondi", x.fail(2001, 0, 20_000L)); assertTrue("due di fila", x.fail(2001, 0, 22_000L))
-        val y = HlsNo(); y.fail(http, 458, 1_000L); y.ready(); assertFalse(y.fail(http, 458, 9_000L)); y.ready(); assertTrue("occupato che torna", y.fail(http, 458, 16_000L))
-        val z = HlsNo(); z.fail(http, 458, 1_000L); z.ready(); z.fail(http, 458, 9_000L); assertTrue("dopo l'ultimo occupato non si è più aperto", z.fail(2001, 0, 16_000L))
-        z.fail(http, 458, 1_000L); z.ready(); z.open(); z.fail(http, 458, 1_000L); assertTrue("canale nuovo: non resta niente", z.now(2001, 0, 16_000L))
+        val y = HlsNo(); y.fail(http, 458, 1_000L); y.ready(); assertFalse(y.fail(http, 458, 4_000L)); y.ready(); assertTrue("occupato che torna", y.fail(http, 458, 6_000L))
+        val z = HlsNo(); z.fail(http, 458, 1_000L); z.ready(); z.fail(http, 458, 4_000L); assertTrue("dopo l'ultimo occupato non si è più aperto", z.fail(2001, 0, 6_000L))
+        z.fail(http, 458, 1_000L); z.ready(); z.open(); z.fail(http, 458, 1_000L); assertTrue("canale nuovo: non resta niente", z.now(2001, 0, 6_000L))
     }
 
     /** il lettore salta le sue tre richieste in più solo quando quel «no» basta per cambiare: è la stessa risposta di [HlsNo.fail] */
@@ -132,8 +134,8 @@ class HlsNoTest {
         assertEquals("guardare non conta", 0, x.n)
         x.fail(http, 403); assertTrue("403, il secondo", x.now(0, 403)); assertTrue(x.now(0, 0)); assertFalse("occupata: mai", x.now(0, 458))
         for (n in 0..3) for (h in listOf(0, 401, 403, 404, 410, 429, 458, 500, 503, 509)) { val a = HlsNo().apply { open(n) }; val b = a.now(0, h); assertEquals("n $n HTTP $h", b, a.fail(if (h == 0) 2001 else http, h)) }
-        // occupata da 15 secondi: il «no» basta, e arriva subito
-        val y = HlsNo(); y.fail(http, 458, 1_000L); assertFalse(y.now(0, 458, 15_999L)); for (h in listOf(0, 403, 458, 502)) assertTrue("HTTP $h", y.now(0, h, 16_000L))
+        // occupata da 5 secondi: il «no» basta, e arriva subito
+        val y = HlsNo(); y.fail(http, 458, 1_000L); assertFalse(y.now(0, 458, 5_999L)); for (h in listOf(0, 403, 458, 502)) assertTrue("HTTP $h", y.now(0, h, 6_000L))
     }
 
     /** quello che si sta aprendo lo chiude solo chi l'ha aperto: l'anteprima che si ferma dopo non toglie quello dello schermo intero */
@@ -174,20 +176,22 @@ class HlsNoTest {
         val pa = src("PlayerActivity"); val la = src("LiveActivity"); val pl = src("Players")
         // il lettore salta le richieste in più solo per la lista, e solo con un HLS che lascerebbe il posto al TS
         has(pl, "if (live) sources.setLoadErrorHandlingPolicy(ListPolicy())"); has(pl, "i.mediaLoadData.dataType == C.DATA_TYPE_MANIFEST && HlsNo.opening?.now(0, httpCode(i.exception), android.os.SystemClock.elapsedRealtime()) == true) C.TIME_UNSET")
-        // tutto sotto «x.fermo»: spenta, l'anteprima non sa nemmeno che il TS c'è, e lo schermo intero non guarda la regola
-        has(la, "val ts = if (Fermo.now() && Players.isHls(url)) all.firstOrNull { !Players.isHls(it) } ?: \"\" else \"\"")
-        has(la, "HlsNo.opening = if (pvTs.isNotEmpty() && !pvAway() && pvFmt.backOk(pvOpenAt)) pvNo else null")
-        has(la, "val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now)")
-        // la linea occupata non ferma il riquadro prima dei 15 secondi, e dopo si cambia anche mentre la si aspettava, nelle due schermate
+        // tutto sotto «x.fermo»: spenta, l'anteprima non sa nemmeno che l'altro formato c'è, e lo schermo intero non guarda la regola
+        has(la, "val fermo = Fermo.now()"); has(la, "val ts = if (fermo) all.firstOrNull { Players.isHls(it) != Players.isHls(url) } ?: \"\" else \"\"")
+        has(la, "private fun pvHls(): Boolean = pvTs.isNotEmpty() && Players.isHls(pvHome)")
+        has(la, "HlsNo.opening = if (pvHls() && !pvAway() && pvFmt.backOk(pvOpenAt)) pvNo else null")
+        // (29 dicembre, [Nero]) e dal TS all'HLS solo se è nero da 5 secondi, o con un «no» sicuro del server
+        has(la, "val turn = pvTs.isNotEmpty() && !away && !none && (if (black) true else if (!pvHls()) !mute && !busy && !refused && !previewShown && !pvPlayed && pvAnswer != Fermo.NO && Nero.sureNo(code, http)\n            else if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now)")
+        // la linea occupata non ferma il riquadro prima dei 5 secondi, e dopo si cambia anche mentre la si aspettava, nelle due schermate
         has(la, "val slot = hold && !turn"); has(la, "if (waits) pvSlotN++ else if (!held) pvFails++"); has(la, "mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }")
         has(pa, "val slot = hold && !noHls"); has(pa, "App.main.postDelayed(retryR, if (waits) hlsNo.pause(pause, now) else pause)")
-        has(pa, "private fun hlsHome(): Boolean = live && fermo && urlIdx == 0 && fermoStartIdx == 0 && fermoOther() >= 0 && !fermoOtherHls() && \"hls\" !in fermoPlayed")
+        has(pa, "private fun hlsHome(): Boolean = live && fermo && urlIdx == fermoStartIdx && (fermoStartIdx == 0 || fermoStartIdx == imparato) && fermoOther() >= 0 && !fermoOtherHls() && \"hls\" !in fermoPlayed")
         has(pa, "val noHls = kind == \"error\" && hlsHome() && hlsNo.fail(code, http, now) && fermoFmt.backOk(now)")
         has(pa, "HlsNo.opening = if (hlsHome() && fermoFmt.backOk(startAt)) hlsNo else null")
         // il secondo 403 di fila vale anche nei 40 secondi dopo un altro cambio di formato ([Fermo.slotHold]): si guarda prima
         assertTrue(pa.indexOf("        val noHls = ") in 0 until pa.indexOf("        val slot = hold && ")); assertTrue(la.indexOf("        val turn = ") in 0 until la.indexOf("        val slot = hold && "))
         // un collegamento alla volta: nel riquadro il lettore si ferma prima di mettere l'altro indirizzo
-        assertTrue(la.indexOf("try { p.stop() } catch (_: Exception) {} // il collegamento di prima si chiude prima di riaprire") in 0 until la.indexOf("if (turn) { pvWhy = why; pvGo(pvTs); pvFmt.arrive(now) }"))
+        assertTrue(la.indexOf("try { p.stop() } catch (_: Exception) {} // il collegamento di prima si chiude prima di riaprire") in 0 until la.indexOf("pvWhy = why; pvGo(pvTs); pvFmt.arrive(now);"))
         // allargando si dice allo schermo intero quello che si sa, nelle due strade
         assertEquals(2, la.split(".putExtra(\"hlsWhy\", ").size - 1); assertEquals(2, la.split(".putExtra(\"hlsN\", ").size - 1); assertEquals(2, la.split(".putExtra(\"hlsBusy\", ").size - 1)
         has(pa, "hlsNo.open(pvN, pvBusyAt)")
@@ -197,7 +201,7 @@ class HlsNoTest {
         has(la, reset); assertTrue(la.indexOf("previewId = id\n") in 0 until la.indexOf(reset)); assertTrue(la.indexOf(reset) < la.indexOf("pvHome = url; pvTs = ts; pvNo.open()"))
         // schermata ricreata da Android: quello che si sapeva dall'anteprima non si rilegge
         has(pa, "if (savedInstanceState == null) { pvId = curId; pvWhy = ")
-        // i 15 secondi dell'HLS muto continuano allargando; «occupato» finisce solo quando si apre l'HLS, non il TS
+        // i secondi dell'HLS muto continuano allargando; «occupato» finisce solo quando si apre l'HLS, non il TS
         has(la, "pvBytes0, pvBufAt) {"); has(pa, "l.bufAt in 1 until bufferingSince) bufferingSince = l.bufAt")
         has(la, "if (pvAway()) pvNo.close() else pvNo.ready()"); has(pa, "if (fmt == \"hls\") hlsNo.ready() else hlsNo.close()")
         has(la, "net || again, now - pvOpenAt")

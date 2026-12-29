@@ -1,9 +1,10 @@
 # Novità di Kairos XC
 
-## 4.1.29 — prova (29 dicembre 2026): chi esce esce davvero, una sola connessione, il pannello interviene durante la visione
+## 4.1.29 — prova (29 dicembre 2026): cinque secondi di nero, chi esce esce davvero, una sola connessione, il pannello interviene durante la visione
 
 (Il numero 4.1.28 è la 4.1.24 ricompilata, per tornare indietro.) Le regole di «Come MirkoTeam», «Come MaxPlayer» e `x.fermo` restano come
-sono.
+sono, tranne una: il canale che resta nero quando si apre (punto 8). I tempi di prima, 10 secondi per il TS e 15 per l'HLS, scritti più sotto
+nella 4.1.27, non valgono più.
 
 Il titolare, 29 dicembre 2026: «controlla che se il cliente esce realmente e correttamente non rimanga ancora in visione e se apre su altro
 dispositivo app gli dica ammessa una sola connessione esci dall'altro dispositivo»; «se il pannello capisce che anche durante la visione il
@@ -45,6 +46,33 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
    il quale qualcuno usa il telecomando. Se dopo la riga il cliente usa il telecomando e l'HDMI non torna entro un minuto, su quel dispositivo
    l'HDMI non si guarda più. Riga quando si ferma: «TV spenta: visione fermata, linea libera» (`TvSpenta.kt`, `TvGuardia.kt`; prove:
    `TvSpentaTest`).
+8. **Canale nero: si cambia formato dopo 5 secondi, non 10.** Il titolare, per la terza volta: «se il cliente apre un canale non aspetta 10
+   secondi, cambia prima il canale… meglio 4/5 secondi e poi se il canale va bene tiene il nuovo ts o hls». Vale da TS a HLS e da HLS a TS, a
+   schermo intero e nell'anteprima (i secondi passati lì contano), con i due profili, con `x.vero` e senza profilo. Con `x.fermo` su «off» è tutto
+   come prima.
+   - A 3 secondi l'app chiede al server se l'HLS c'è, mentre il TS continua a provare; a 5, se è ancora nero, cambia. Se il server non risponde
+     cambia a 6 e mezzo. Se dice che l'HLS non c'è il TS non si tocca. Dall'HLS al TS non si chiede: sarebbe un collegamento in più, e su una
+     linea da uno solo farebbe danni.
+   - Se il server dice subito che il formato aperto non c'è (404, 410, lista rotta) si cambia subito.
+   - Se il video sta già arrivando si aspettano ancora due secondi, e con «Medio» e «Piano» quelli della loro scorta, ma solo finché cresce. È
+     l'errore della 3.5.0, che interrompeva i canali solo lenti: non deve tornare.
+   - Se la linea ha un solo collegamento il server dice «occupato» perché lo tiene il nostro TS nero: si chiude e si passa all'HLS lo stesso.
+   - Se il nuovo formato va, si tiene. Tornando sul canale si riparte da quello, ma solo finché l'app resta aperta: sul disco non si scrive
+     niente, e dell'Area riservata non resta traccia nemmeno in memoria.
+   - Se non va nessuno dei due un cambio solo, poi si riprova come sempre: niente avanti e indietro. La scritta esce quando usciva prima, o prima.
+   - L'immagine che si vede e poi si ferma resta com'era: domanda a 3 secondi, cambio a 4.
+
+   Misurato al computer con il codice vero e un server finto, **non su una TV**. Dall'OK alla prima immagine, prima e adesso: TS nero e HLS buono
+   27-29 secondi, adesso 7,5 (la seconda volta 1,7); la stessa cosa su una linea da un collegamento 29-30, adesso 8,8; HLS nero e TS buono 17-19,
+   adesso 7,5; nell'anteprima il TS nero non cambiava mai, adesso 7,5. Un TS lento con i dati che arrivano parte quando partiva.
+   **Dove si perde qualcosa**: un TS che parte da solo dopo 5 secondi senza dare nessun segno prima. Da fuori è uguale a un canale morto. Se
+   l'HLS va, il canale che partiva a 6 secondi parte a 7,5; se l'HLS è muto o rifiutato si aspettano 8-17 secondi in più, e fino a 48 se
+   risponde sempre «occupato». Succede la prima volta: poi l'app se lo ricorda finché resta aperta (`Nero.kt`, `PlayerActivity.kt`,
+   `LiveActivity.kt`, `Riapri.kt`; prove: `NeroTest`, `HlsNoTest`).
+9. **Il «sì, puoi guardare» finisce con la visione.** Per 2 minuti valeva anche per chi era tornato ai menu: se intanto un'altra TV prendeva il
+   posto e la prima riapriva lo stesso canale, guardavano in due con un abbonamento da una connessione. Adesso chi lascia la visione richiede il
+   permesso; resta buono per le riaperture dell'app, l'anteprima allargata e il passaggio a VLC (`Pulse.kt`, `StreamOnce.kt`,
+   `LiveActivity.kt`; prove: `StreamOnceTest`).
 
 Corretti insieme:
 - quando il nome del server non si trova, la riga che arriva al pannello non lo porta più scritto (`PlayerActivity.kt`; prova: `FixLadderTest`);

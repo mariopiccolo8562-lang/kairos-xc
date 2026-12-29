@@ -261,7 +261,7 @@ object Players {
     /**
      * 4.1.27 ([HlsNo]): di suo il lettore, prima di dire che una lista HLS non si apre, la richiede altre tre volte in tre secondi. Mentre si apre
      * un HLS che al primo «no» lascerebbe il posto al TS, quel «no» arriva subito. In tutti gli altri casi (canale già partito, linea occupata da
-     * meno di 15 secondi, TS, «x.fermo» spenta) resta la regola di serie, com'è sempre stata
+     * meno di 5 secondi, TS, «x.fermo» spenta) resta la regola di serie, com'è sempre stata
      */
     private class ListPolicy : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(i: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
@@ -399,7 +399,7 @@ object Players {
             selector.setParameters(selector.buildUponParameters().setMaxVideoSize(cap.first, cap.second).setMaxVideoBitrate(maxQualityBitrate(quality, net)))
         }
         val p = ExoPlayer.Builder(ctx, renderers)
-            .setBandwidthMeter(if (preview) (if (live && Modo.now() != Modo.OFF && Fermo.now()) FilmMeter(meter) else meter) else FilmMeter(WifiWatch.CapMeter(meter))) // 4.0.0: tetto del Wi-Fi debole, senza ricaricare; 4.1.25: si contano i byte arrivati ([FilmMeter]); 4.1.27: anche nell'anteprima, che al 2° OK diventa lo schermo intero
+            .setBandwidthMeter(if (preview) (if (live && Fermo.now()) FilmMeter(meter) else meter) else FilmMeter(WifiWatch.CapMeter(meter))) // 4.0.0: tetto del Wi-Fi debole, senza ricaricare; 4.1.25: si contano i byte arrivati ([FilmMeter]); 4.1.27: anche nell'anteprima, che al 2° OK diventa lo schermo intero (4.1.29: anche senza profilo, serve a [Nero])
             .setTrackSelector(selector)
             .setLoadControl(load)
             .setMediaSourceFactory(factory)

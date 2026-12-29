@@ -1000,7 +1000,7 @@ class VistiTest {
         assertEquals("in tune() i conti si azzerano in un punto solo", 1, Regex("modePlayed = false").findAll(tune).count())
         // (passo 4) il «no» lascia il suo appunto solo se è sicuro; gli appunti passano tutti da [Fermo.keep]; l'HLS partito piano o lasciato senza prova ha il suo nome
         val ask = body("fermoAsk")
-        assertTrue(ask.contains("        Players.askHls(this, urls[fermoOther()]) { a, sure -> App.main.post {\n")); assertTrue(ask.contains("                if (a != Fermo.YES) fermoWrite(Fermo.asked(a, sure))\n"))
+        assertTrue(ask.contains("        Players.askHls(this, urls[fermoOther()]) { a, sure -> App.main.post {\n")); assertTrue(ask.contains("                if (a != Fermo.YES && fermo && (!black || sure)) fermoWrite(Fermo.asked(a, sure))\n"))
         assertTrue(body("fermoWrite").contains("        val n = Fermo.keep(fermoNoted, note)\n        fermoNoted = n; fermoPending = \"\"; FermoMemo.note(fermoKey(), n)"))
         assertTrue(lv.contains("        val note = Fermo.keep(fermoNoted, Fermo.gone(fmt == \"hls\", proven))\n        if (Fermo.noteNow(fermoHomeSeen, otherSeen = !fermoFmt.trial)) fermoWrite(note) else { fermoNoted = note; fermoPending = note }\n"))
         assertTrue("(passo 5) a 4 secondi «non si sa», a 7 «oggi non ce l'ha fatta»", check.contains("            FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == \"hls\", proven = false)) ") && check.contains("            FermoFmt.STAYS -> fermoWrite(Fermo.late(fmt == \"hls\")) "))
