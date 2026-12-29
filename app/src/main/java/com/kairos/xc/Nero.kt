@@ -326,9 +326,14 @@ class Nero {
      *  - ancora nero: sì finché decide questa ([LAST_MS]), e poi finché i dati arrivano, se non si sa di un altro formato buono. Prima un TS che partiva
      *    da solo a 7 secondi si lasciava a 6 per un HLS che non aveva risposto, e usciva «Canale non disponibile»;
      *  - l'immagine è appena comparsa: [MORE_MS] per mettersi in moto. I secondi di quelle regole si contano dall'apertura, e il canale si lasciava
-     *    nell'istante in cui si vedeva
+     *    nell'istante in cui si vedeva. Se è comparsa tardi e i dati arrivano altri [MORE_MS]: quel lettore vuole otto secondi di scorta prima di
+     *    partire, e due non gli bastano sempre. Un'immagine arrivata presto e rimasta ferma no: lì si cambia quando si cambiava prima
      */
-    fun waits(now: Long, ms: Long, yes: Boolean): Boolean = at > 0L && !used && (if (seen) now - seenAt < MORE_MS else ms < LAST_MS || (!yes && flowing(now)))
+    fun waits(now: Long, ms: Long, yes: Boolean): Boolean = at > 0L && !used && (if (seen) now - seenAt < (if (seenAt - at >= GO_MS && flowing(now)) 2 * MORE_MS else MORE_MS)
+        else ms < LAST_MS || (!yes && flowing(now)))
+    /** senza profilo: fra quanto finisce il tempo di questa regola ([LAST_MS]) e tocca a quelle vecchie, se manca meno di un secondo (0 = no). [ms] = come
+     *  in [waits]. Guardavano una volta al secondo, e gli 8 secondi diventavano 9 */
+    fun last(ms: Long): Long = if (at == 0L || seen || used) 0L else (LAST_MS - ms).takeIf { it in 1L until 1_000L } ?: 0L
 
     private var goodAt = 0L
     /** senza profilo non c'è un conto della visione buona: [ok] = il canale va e si vede. true quando va da [Modo.GOOD_SEC] secondi di fila */

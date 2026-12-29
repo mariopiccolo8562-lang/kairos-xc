@@ -471,6 +471,14 @@ class NeroTest {
         n.open(); n.opened(1_000L); n.shown(8_900L); n.shown(9_900L)
         assertTrue("immagine comparsa adesso: due secondi per mettersi in moto", n.waits(9_900L, 8_900L, true))
         assertFalse("ed è rimasta ferma", n.waits(10_900L, 9_900L, false))
+        n.open(); n.opened(1_000L); n.feed(8_000L, 0L, 0L); n.shown(8_900L); n.feed(10_500L, 3_000L, 900_000L)
+        assertTrue("comparsa tardi, e la scorta cresce", n.waits(11_000L, 10_000L, true)); n.feed(12_800L, 5_000L, 1_500_000L)
+        assertFalse("ma non per sempre", n.waits(12_900L, 11_900L, true))
+        n.open(); n.opened(1_000L); n.shown(3_000L); n.feed(6_000L, 200L, 0L); n.feed(6_900L, 400L, 90_000L)
+        assertFalse("immagine comparsa presto e ferma, i dati arrivano a gocce: si cambia quando si cambiava prima", n.waits(7_000L, 6_000L, false))
+        n.open(); assertEquals(0L, n.last(7_500L)); n.opened(1_000L)
+        assertEquals("manca ancora più di un secondo", 0L, n.last(7_000L)); assertEquals(1L, n.last(7_999L)); assertEquals(400L, n.last(7_600L)); assertEquals("già passati", 0L, n.last(8_000L))
+        n.shown(8_700L); assertEquals("si vede", 0L, n.last(7_800L))
         n.open(); n.opened(1_000L); n.shown(3_000L); assertFalse("immagine ferma da un pezzo: le regole di sempre", n.waits(7_000L, 6_000L, false))
     }
 
@@ -517,6 +525,8 @@ class NeroTest {
         has(pa, "else if ((pickShown || !nero.used) && !(fermoAnswer == Fermo.NO && neroSure)")
         has(pa, "else if (neroWaits(now, now - maxOf(pickAt, capFrom))) pickOther = false"); has(pa, "if (what.isEmpty() || neroWaits(now, now - chanStartAt)) return")
         has(pa, "neroOn && mode == Modo.OFF && fmt == \"ts\" && !firstReady &&")
+        has(pa, "if (mode == Modo.OFF && !firstReady) nero.feed("); has(pa, "private val neroR = Runnable { if (!neroTick() && mode == Modo.OFF) checkCap() }")
+        has(pa, "val last = if (mode == Modo.OFF && pickAt > 0L) nero.last(now - maxOf(pickAt, capFrom)) else 0L")
         // l'altro formato non lascia in programma una seconda apertura
         assertTrue("alt", pa.substring(pa.indexOf("\"alt\" -> if (!live || urls.size < 2")).substringBefore("startUrl()").contains("for (r in arrayOf(retryR, slotR)) App.main.removeCallbacks(r)"))
         // senza profilo, provati tutti e due: la scritta che ferma il canale viene prima di «Riprovo da solo»
