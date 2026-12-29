@@ -74,6 +74,10 @@ Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
   prima (rete tornata, VPN, «Riprovo da solo») poteva aprire quello vecchio, o due volte quello nuovo. Con una sola connessione sulla linea era
   un rifiuto sicuro. E l'attesa del permesso prima di una riprova non conta nei secondi per partire (`PlayerActivity.kt`; prove: `AperturaTest`,
   `StartCapTest`);
+- **VPN obbligatoria caduta:** il riquadro dell'anteprima continuava fuori dal tunnel, e con OK davanti alla scritta anche lo schermo intero, per un
+  secondo. Adesso no (`LiveActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
+- riquadro fermo: il controllo di ogni secondo si spegne davvero; una radio nel riquadro va anche a schermo spento, come a schermo intero
+  (`LiveActivity.kt`; prove: `AperturaTest`, `TvSpentaTest`).
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 

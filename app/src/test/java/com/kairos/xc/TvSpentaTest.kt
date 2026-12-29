@@ -135,6 +135,7 @@ class TvSpentaTest {
         for ((n, k) in listOf("BaseActivity" to "android.view.KeyEvent", "PlayerActivity" to "KeyEvent"))
             assertTrue(n, src(n).substringAfter("override fun dispatchKeyEvent(event: $k): Boolean {\n").trimStart().startsWith("if (TvGuardia.tasto(event)) return true"))
         for (n in listOf("PlayerActivity", "VlcActivity", "LiveActivity")) assertTrue(n, src(n).contains("override fun onTv(spenta: Boolean)"))
+        for (n in listOf("PlayerActivity", "VlcActivity", "LiveActivity")) assertTrue("$n: le radio non si fermano", src(n).contains("override fun soloAudio(): Boolean"))
         assertTrue(src("App").contains("TvGuardia.foreground(true)")); assertTrue(src("App").contains("TvGuardia.foreground(false); Pulse.foreground(false)"))
         assertTrue(src("Pulse").contains("if (era && !left) gone()"))
         assertTrue("anche a schermata in pausa", src("TvGuardia").contains("App.viewing() || Pulse.watching != null"))

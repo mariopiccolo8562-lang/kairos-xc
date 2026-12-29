@@ -208,6 +208,11 @@ class LiveActivity : BaseActivity() {
         } else tvRow?.let { r -> tvRow = null; seatOff(); startVideo(r) }
     }
 
+    /** una radio nel riquadro va anche a schermo spento, come a schermo intero ([TvGuardia]) */
+    override fun soloAudio(): Boolean = previewId != 0L && player?.let { p ->
+        p.playbackState == Player.STATE_READY && try { p.currentTracks.groups.let { g -> !g.isEmpty() && g.none { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO } } } catch (_: Throwable) { false }
+    } == true
+
     /** «Disconnetti» dal pannello: anche l'anteprima nel riquadro si ferma, in silenzio (prima continuava sotto l'avviso) */
     override fun onKicked() {
         stopVideo()
@@ -493,7 +498,15 @@ class LiveActivity : BaseActivity() {
     }
     private fun pvMono(): Long = android.os.SystemClock.elapsedRealtime()
     private val pvRetryR = Runnable { pvOpen() }
-    private val pvTick = object : Runnable { override fun run() { pvCheck(); val my = videoSeq; pvIntervento(); if (my == videoSeq) App.main.postDelayed(this, 1_000) } }
+    private val pvTick = object : Runnable { override fun run() { val my = videoSeq; pvVpn(); if (my == videoSeq) pvCheck(); if (my == videoSeq) pvIntervento(); if (my == videoSeq && previewId != 0L) App.main.postDelayed(this, 1_000) } }
+    /** 4.1.29: VPN obbligatoria caduta con il riquadro acceso: il video andava avanti fuori dal tunnel (lo schermo intero si ferma già). Si chiude,
+     *  e [startVideo] riapre lo stesso canale solo se la VPN torna */
+    private fun pvVpn() {
+        if (previewId == 0L || grown || handoff || !Vpns.gateClosed()) return
+        val r = pvRow
+        stopVideo()
+        if (r != null) startVideo(r)
+    }
 
     /** niente più tentativi né controlli in programma per il riquadro */
     private fun pvQuiet() {

@@ -116,4 +116,16 @@ class AperturaTest {
         assertTrue(tune.contains("if (!variant) for (r in arrayOf(netWaitR, giveUpR, vpnRetryR)) App.main.removeCallbacks(r)"))
         assertTrue(s.substringAfter("private fun retryByHand() {").substringBefore("\n    }\n").contains("arrayOf(giveUpR, netWaitR, slotR, vpnRetryR)"))
     }
+
+    /** VPN obbligatoria giù: niente esce dal tunnel, nemmeno il riquadro, nemmeno con OK */
+    @Test fun laVpnObbligatoria() {
+        val s = File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        val url = s.substringAfter("private fun startUrl(pos: Long? = null) {").substringBefore("\n    }\n")
+        assertTrue(url.indexOf("if (Vpns.gateClosed()) { vpnDown(); return }") in 1 until url.indexOf("p.prepare()"))
+        val l = File("src/main/java/com/kairos/xc/LiveActivity.kt").readText()
+        assertTrue(l.substringAfter("private fun pvVpn() {").substringBefore("\n    }").contains("Vpns.gateClosed()"))
+        val tick = l.lines().single { it.contains("private val pvTick") }
+        assertTrue("il riquadro fermo non lascia un timer", tick.contains("previewId != 0L) App.main.postDelayed(this"))
+        assertTrue("dopo una riapertura il giro è quello nuovo", tick.indexOf("val my = videoSeq") in 1 until tick.indexOf("pvVpn()"))
+    }
 }

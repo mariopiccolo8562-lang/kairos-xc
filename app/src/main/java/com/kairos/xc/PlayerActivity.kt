@@ -3433,6 +3433,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         fermoSoftSec = 0 // il tempo per vedere se la decodifica software è fluida si conta da ogni apertura
         val p = player ?: return
         if (blocked || kicked) return
+        if (Vpns.gateClosed()) { vpnDown(); return } // 4.1.29: nessuna riapertura (OK, rete tornata, tentativi da soli) esce dal tunnel, nemmeno per un secondo
         val u = if (live) urls.getOrNull(urlIdx) else vodUrl
         if (u.isNullOrEmpty()) return
         stopCushion()
@@ -3758,6 +3759,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (KxVpn.state == "on" || !Vpns.strict() || kicked) return
         val p = player ?: return
         if (p.playbackState == Player.STATE_IDLE) return // già fermo (anche da un giro precedente): si aspetta vpnRetryR
+        vpnDown()
+    }
+    private fun vpnDown() {
+        val p = player ?: return
         // film: vpnRetryR riparte da startVod(), che legge startPos: va aggiornato al punto in cui si era (come fa onStop),
         // altrimenti dopo la VPN caduta il film ricomincerebbe dal punto di partenza della visione
         if (!live) vodHere()
