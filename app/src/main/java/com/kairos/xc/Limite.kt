@@ -23,6 +23,8 @@ object Limite {
     private val once = StreamOnce()
     private var wait: Req? = null
     private var fly: Req? = null
+    /** quante volte si è lasciato il posto: un «sì» chiesto prima non si ricorda ([forget]) */
+    private var left = 0
     private val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "kx-limite").apply { isDaemon = true } }
     private fun mono(): Long = android.os.SystemClock.elapsedRealtime()
 
@@ -52,7 +54,7 @@ object Limite {
     }
 
     /** 4.1.29: questa TV ha lasciato il posto: il «sì» avuto prima non vale più ([StreamOnce.forget]) */
-    fun forget() = synchronized(this) { once.forget() }
+    fun forget() { synchronized(this) { left++; once.forget() } }
 
     /** il pannello ha appena detto no a questa TV: il prossimo canale aspetta la risposta prima di partire ([first]) */
     fun wary(): Boolean = Panel.streamLimited() && synchronized(this) { once.wary(mono()) }
@@ -62,17 +64,33 @@ object Limite {
      * null = si può guardare (e per questo canale [ask] non richiede più), altrimenti la scritta del pannello.
      */
     fun first(key: String, state: String, title: String): String? {
+        val gen = synchronized(this) { left }
         val no = try { Panel.stream(state, title) } catch (_: Throwable) { null }
-        synchronized(this) { if (no == null) once.ok(key, mono()) else once.no(key, mono()) }
+        synchronized(this) { if (no != null) once.no(key, mono()) else if (gen == left) once.ok(key, mono()) }
         return no
     }
 
+    /**
+     * 4.1.29: la TV rifiutata richiede se il posto si è liberato ([Posto]), senza aprire niente dal fornitore. [then] sul thread principale:
+     * il pannello ha risposto davvero? e la scritta del rifiuto (null = si può). Dopo un sì [ask] per questo canale non richiede.
+     */
+    fun ancora(key: String, state: String, title: String, then: (Boolean, String?) -> Unit) {
+        try {
+            pool.execute {
+                val p = try { Panel.permesso(state, title) } catch (_: Throwable) { Panel.Permesso(null, false) }
+                synchronized(this) { if (p.no != null) once.no(key, mono()) else if (p.risposto) once.ok(key, mono()) }
+                ui { then(p.risposto, p.no) }
+            }
+        } catch (_: Throwable) { then(false, null) }
+    }
+
     private fun run() {
-        val r = synchronized(this) { val x = wait; wait = null; fly = x; x } ?: return
+        var gen = 0
+        val r = synchronized(this) { val x = wait; wait = null; fly = x; gen = left; x } ?: return
         val no = try { Panel.stream(r.state, r.title) } catch (_: Throwable) { null }
         val (yes, told) = synchronized(this) {
             fly = null
-            if (no == null) once.ok(r.key, mono()) else once.no(r.key, mono())
+            if (no != null) once.no(r.key, mono()) else if (gen == left) once.ok(r.key, mono())
             ArrayList(r.yes) to ArrayList(r.told)
         }
         ui { if (no == null) yes.forEach { try { it() } catch (_: Throwable) {} } else told.forEach { try { it(no) } catch (_: Throwable) {} } }

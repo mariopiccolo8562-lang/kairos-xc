@@ -425,20 +425,27 @@ object Panel {
     /** l'abbonamento ha un limite di visioni contemporanee: solo allora [stream] chiede qualcosa al pannello */
     fun streamLimited(): Boolean = (state?.account?.maxStreams ?: 0) > 0
 
+    /** risposta a «posso guardare?»: [no] = la scritta del rifiuto (null = si può), [risposto] = il pannello ha detto davvero qualcosa */
+    class Permesso(val no: String?, val risposto: Boolean)
+
     /** limite di visioni contemporanee: null = si può guardare, altrimenti il messaggio */
-    fun stream(state: String, title: String): String? {
-        val acc = this.state?.account ?: return null
-        if (acc.maxStreams <= 0) return null
+    fun stream(state: String, title: String): String? = permesso(state, title).no
+
+    /** 4.1.29: come [stream], ma dice anche se il pannello ha risposto: chi aspetta il posto non prende il silenzio per un sì ([Attesa]) */
+    fun permesso(state: String, title: String): Permesso {
+        val acc = this.state?.account ?: return Permesso(null, true)
+        if (acc.maxStreams <= 0) return Permesso(null, true)
         return try {
             // come KAIROS TV: risposta entro 2,5 s, altrimenti si guarda comunque
             val (c, j) = post("/api/player/stream", auth().put("state", state).put("title", title).segno(), 2_500, 2_500)
-            when {
+            val no = when {
                 j == null -> null
-                j.has("ok") && !j.optBoolean("ok", true) -> j.optString("error").ifEmpty { "Limite di visioni contemporanee raggiunto" }
+                j.has("ok") && !j.optBoolean("ok", true) -> j.optString("error").ifEmpty { Attesa.diSerie(acc.maxStreams) }
                 c == 403 -> j.optString("error").ifEmpty { null }
                 else -> null
             }
-        } catch (_: Exception) { null } // nel dubbio non si blocca la visione
+            Permesso(no, no != null || (j != null && c in 200..299))
+        } catch (_: Exception) { Permesso(null, false) } // nel dubbio non si blocca la visione
     }
 
     /** codice a 6 cifre per collegare un'altra TV a questo abbonamento */

@@ -596,6 +596,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     /** EngineReg: nessuna schermata dell'app visibile, il motore si ferma anche se qualche strada l'ha lasciato acceso */
     override fun stop() {
+        posto.basta()
         App.main.removeCallbacks(retryR); App.main.removeCallbacks(slotR); App.main.removeCallbacks(giveUpR)
         App.main.removeCallbacks(netWaitR); App.main.removeCallbacks(tuneR)
         stopCushion()
@@ -610,6 +611,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun stopTimers() {
         for (r in arrayOf(tickR, slotR, retryR, netWaitR, giveUpR, cushionR, filmR, tuneR, vpnRetryR, hideR, zapR, spinR, noticeR, resR))
             App.main.removeCallbacks(r)
+        posto.basta()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -798,6 +800,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     override fun onKicked() {
         kicked = true
         blocked = true
+        posto.basta()
         App.main.removeCallbacks(giveUpR)
         App.main.removeCallbacks(netWaitR)
         App.main.removeCallbacks(retryR)
@@ -833,7 +836,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** 4.1.24: il pannello ha risposto «limite di visioni raggiunto» a canale già partito: ci si ferma con la sua scritta, come
      *  quando la risposta arrivava prima dell'avvio. Scegliendo un altro canale si richiede */
     private fun panelBlock(text: String) {
-        if (isFinishing || kicked || player == null) return
+        if (isFinishing || stopped || kicked || player == null) return
         blocked = true
         limitOk = false
         for (r in arrayOf(retryR, slotR, giveUpR, netWaitR, vpnRetryR)) App.main.removeCallbacks(r)
@@ -845,7 +848,22 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // continuavano a dirlo finché restava la scritta: per il pannello le visioni erano due, e l'altra TV (quella che guardava
         // davvero) veniva rifiutata al primo cambio di canale
         standDown()
-        showMsg(text)
+        waitSeat(text)
+    }
+
+    /** 4.1.29: rifiutati dal pannello: la scritta resta, OK richiede subito e l'app da sola ogni 15 secondi ([Posto]), senza toccare il
+     *  fornitore. Appena il posto è libero il canale (o il film, dal punto in cui era) si apre */
+    private val posto = Posto({ !isFinishing && !stopped && !kicked && player != null }) { showMsg(it) }
+    /** il permesso per questo film è appena arrivato: [startVod] non lo richiede */
+    private var vodSure = false
+    private fun waitSeat(text: String) {
+        val r = baseRow ?: row
+        posto.aspetta(if (inArea) "" else if (live) r?.s("k").orEmpty() else "vod:$vodId", if (live) "live" else kind,
+            if (inArea) Area.NAME else if (live) r?.s("name").orEmpty() else vodTitle, text) {
+            blocked = false
+            msg.visibility = View.GONE
+            if (live) tune(curId) else { vodSure = true; startVod() }
+        }
     }
 
     /* ---------------- eventi del lettore ---------------- */
@@ -3021,6 +3039,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (variant && blocked) return
         // cambio canale con l'aggiornamento obbligatorio ormai scaduto: si esce, nel menu c'è il blocco
         if (!variant && Updater.must()) { leave(); return }
+        if (!variant) posto.basta()
         if (!variant) {
             drainSamples.clear()
             ritorno.clear()
@@ -3174,7 +3193,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (!inArea) Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
-                if (block != null) { player?.stop(); hideSpin(); Players.openEnd(); limitOk = false; standDown(); showMsg(block); return@ui }
+                if (block != null) { player?.stop(); hideSpin(); Players.openEnd(); limitOk = false; standDown(); if (bad) showMsg(block) else waitSeat(block); return@ui }
                 if (urls.isEmpty()) { player?.stop(); hideSpin(); Players.openEnd(); limitOk = false; standDown(); showMsg("Indirizzo del canale non valido."); return@ui }
                 // 4.1.26: canale scelto dal cliente: l'immagine vista fin qui era del canale di prima
                 if (!variant) modeShown = false
@@ -3347,17 +3366,19 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         subV.text = vodSub
         val st = kind
         val title = vodTitle
+        val sure = vodSure; vodSure = false
+        posto.basta()
         showSpin()
         bg {
             val w0 = mono()
             if (!Vpns.awaitForced()) { ui { if (!isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); standDown(); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
-            val block = Panel.stream(st, if (inArea) Area.NAME else title)
+            val block = if (sure) null else Panel.stream(st, if (inArea) Area.NAME else title)
             val waited = mono() - w0
             ui {
                 if (player == null || isFinishing) return@ui
                 waitMs = waited
                 blocked = block != null
-                if (block != null) { player?.stop(); hideSpin(); standDown(); showMsg(block); return@ui }
+                if (block != null) { player?.stop(); hideSpin(); standDown(); waitSeat(block); return@ui }
                 if (vodUrl.isEmpty()) { player?.stop(); hideSpin(); standDown(); showMsg("Indirizzo non valido."); return@ui }
                 audioOn()
                 reconnects = 0
@@ -3448,6 +3469,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
 
     private fun togglePlay() {
         val p = player ?: return
+        if (posto.aspetta) { posto.ok(); return } // 4.1.29: davanti a «una sola connessione» si richiede il posto
         if (cushioning) { stopCushion(); return } // il cliente vuole ripartire subito
         if (!p.isPlaying && p.playbackState == Player.STATE_IDLE) { retryByHand(); return }
         p.playWhenReady = !p.playWhenReady
@@ -3639,6 +3661,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             KeyEvent.KEYCODE_DPAD_RIGHT -> { if (live) showOverlay() else { seekBy(10_000); showOverlay() }; return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 // 3.5.2: in diretta OK riprova se c'è il messaggio «non risponde» (GiveUp.FINAL_LIVE dice «premi OK per riprovare»)
+                if (posto.aspetta) { posto.ok(); return true } // 4.1.29
                 if (live && gaveUp && !blocked && player != null && msg.visibility == View.VISIBLE) { retryByHand(); return true }
                 if (!live) togglePlay()
                 showOverlay()

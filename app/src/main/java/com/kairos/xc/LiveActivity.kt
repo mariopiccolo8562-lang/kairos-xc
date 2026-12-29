@@ -119,6 +119,7 @@ class LiveActivity : BaseActivity() {
         pvideo = findViewById(R.id.pvideo)
         pspin = findViewById(R.id.pspin)
         phint = findViewById(R.id.phint)
+        pmsg = findViewById(R.id.pmsg)
         plogo = findViewById(R.id.plogo)
         pch = findViewById(R.id.pch)
         nowTitle = findViewById(R.id.nowTitle)
@@ -337,6 +338,7 @@ class LiveActivity : BaseActivity() {
     private fun onChannelClick(pos: Int) {
         val c = chAdapter.cursor ?: return
         val k = try { if (pos < 0 || c.isClosed || !c.moveToPosition(pos)) return; c.getString(1) ?: "" } catch (_: Exception) { return }
+        if (posto.aspetta && k == seatK) { posto.ok(); return } // 4.1.29: davanti a «una sola connessione» OK richiede il posto
         if (!previewOn() || (previewId > 0 && k == previewK) || k == failedK) { failedK = ""; play(pos); return }
         if (pos != curPos || curRow == null) onChannelFocus(pos) // al tocco (telefoni) il canale non prende il focus
         startVideo()
@@ -360,7 +362,26 @@ class LiveActivity : BaseActivity() {
     }
 
     /** suggerimento nel riquadro quando il video non è partito */
-    private fun idleHint() = hint(if (previewOn() && curRow != null) key() + " · anteprima" else null)
+    private fun idleHint() = hint(if (posto.aspetta && curRow?.s("k") == seatK) key() + " · riprova" else if (previewOn() && curRow != null) key() + " · anteprima" else null)
+
+    /**
+     * 4.1.29: il pannello ha detto no all'anteprima («è ammessa una sola connessione»). Prima la scritta era un avviso che spariva dopo un
+     * attimo; adesso resta nel riquadro, OK sullo stesso canale richiede, e l'app richiede da sola ogni 15 secondi ([Posto]). Appena il posto
+     * è libero l'anteprima di quel canale parte. Un altro canale scelto con OK, lo schermo intero o l'uscita la tolgono
+     */
+    private val posto = Posto({ !isFinishing && !stopped && !grown && !handoff }) { pmsg.text = it; pmsg.visibility = View.VISIBLE }
+    private lateinit var pmsg: TextView
+    private var seatK = ""
+    private fun waitSeat(r: Db.Row, text: String) {
+        seatK = r.s("k")
+        posto.aspetta(seatK, "live", r.s("name"), text) { seatOff(); startVideo(r) }
+        idleHint()
+    }
+    private fun seatOff() {
+        posto.basta()
+        seatK = ""
+        if (::pmsg.isInitialized) pmsg.visibility = View.GONE
+    }
 
     private fun updatePreview() {
         val r = curRow ?: return
@@ -540,10 +561,12 @@ class LiveActivity : BaseActivity() {
         App.main.postDelayed(pvRetryR, wait)
     }
 
-    private fun startVideo() {
+    /** [row] = il canale che aspettava il posto ([waitSeat]); null = quello su cui sta il cursore */
+    private fun startVideo(row: Db.Row? = null) {
         if (!previewOn() || isFinishing) return
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
-        val r = curRow ?: return
+        val r = row ?: curRow ?: return
+        seatOff()
         val full = Play.liveUrls(r).firstOrNull() ?: run { playRow(r.l("_id"), r.s("k")); return }
         // canale diverso già in anteprima: si chiude prima (un decoder e una visione alla volta per il pannello)
         if (previewId != 0L) stopVideo()
@@ -559,7 +582,8 @@ class LiveActivity : BaseActivity() {
         previewLabel = (if (r.l("num") > 0) r.l("num").toString() + " · " else "") + r.s("name")
         val my = ++videoSeq
         pspin.visibility = View.VISIBLE
-        hint(key() + " · schermo intero")
+        previewHint() // 4.1.29: il canale che aspettava il posto può non essere quello del cursore
+        if (row != null) pch.text = previewLabel
         // 4.1.24 «x.vero»: nel riquadro il canale scelto, non la sua versione HD (vedi QualityPolicy.previewQ)
         val chosen = Vero.now()
         val weak = App.tiny || App.max || Line.device() == "D"
@@ -598,7 +622,7 @@ class LiveActivity : BaseActivity() {
             val block = if (first) Limite.first(k, "live", r.s("name")) else null
             ui {
                 if (isFinishing || my != videoSeq || previewK != k) return@ui
-                if (block != null) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; idleHint(); Ui.toast(block); return@ui }
+                if (block != null) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; waitSeat(r, block); return@ui }
                 // 4.1.23: il pannello ha cambiato la scorta: il lettore del riquadro si rifà (al 2° OK è lui lo schermo intero)
                 if (player != null && pvSig != Players.bufSig()) releaseVideo()
                 val p = player ?: Players.build(this, true, preview = true).also { pl ->
@@ -648,7 +672,7 @@ class LiveActivity : BaseActivity() {
                 val yes: () -> Unit = { if (!isFinishing && !grown && previewId != 0L && previewK == k) Pulse.watch(w) }
                 // [first]: il sì è già arrivato qui sopra, prima dell'avvio
                 if (first) yes() else Limite.ask(k, "live", r.s("name"), allowed = yes) { no ->
-                    if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); Ui.toast(no) }
+                    if (!isFinishing && !grown && previewId != 0L && previewK == k) { stopVideo(); if (!stopped) waitSeat(r, no) }
                 }
             }
         }
@@ -656,6 +680,7 @@ class LiveActivity : BaseActivity() {
 
     private fun stopVideo() {
         videoSeq++
+        seatOff()
         pvQuiet()
         if (previewId != 0L) Pulse.watch(null)
         previewId = 0

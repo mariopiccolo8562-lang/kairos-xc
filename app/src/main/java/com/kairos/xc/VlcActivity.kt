@@ -92,7 +92,13 @@ class VlcActivity : BaseActivity(), Stoppable {
     private var idsReady = false
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kx-vlc").apply { isDaemon = true } }
     private val hideInfo = Runnable { info.visibility = View.GONE }
-    private val retryR = Runnable { if (!isFinishing && !released && !apertura.fermo && url.isNotEmpty()) { showInfo(); play(url, resumePos()) } }
+    private val retryR = Runnable {
+        if (!isFinishing && !released && !apertura.fermo && url.isNotEmpty()) {
+            showInfo()
+            // 4.1.29: ci si era arresi e il posto è stato lasciato: con un limite sull'abbonamento si richiede il permesso prima di riaprire
+            if (annuncio.zitto && Panel.streamLimited()) askThen(first = true) { play(url, resumePos()) } else play(url, resumePos())
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
@@ -112,6 +118,39 @@ class VlcActivity : BaseActivity(), Stoppable {
         Limite.forget()
         if (annuncio.basta()) Pulse.watch(null)
     }
+    /** 4.1.29: rifiutati dal pannello: la scritta resta, OK richiede subito e l'app da sola ogni 15 secondi ([Posto]) */
+    private val posto = Posto({ !isFinishing && !released && !apertura.fermo }) { showInfo(it, 60 * 60_000L) }
+
+    /**
+     * 4.1.29: anche VLC chiede al pannello «posso guardare?» (prima non lo chiedeva mai: con una sola connessione ammessa, da VLC si guardava in
+     * due). Come il lettore normale: il canale parte ([go]) e la domanda va intanto, e solo dopo un «no», o con [first], prima si
+     * aspetta la risposta. Il pannello che non risponde non ferma nessuno. Che cosa si guarda si dice solo dopo il sì
+     */
+    private fun askThen(first: Boolean = false, go: () -> Unit) {
+        val id = curId; val name = title
+        val key = if (inArea) "" else if (live) row?.s("k").orEmpty() else "vod:$vodId"
+        val what = if (live) "live" else kind; val shown = if (inArea) Area.NAME else name
+        val t = apertura.apre()
+        fun mine() = !isFinishing && !released && !apertura.fermo && id == curId && name == title
+        fun yes() { if (mine()) announceNow() }
+        fun no(text: String) {
+            if (!mine()) return
+            halt()
+            vPickAt = 0L
+            posto.aspetta(key, what, shown, text) { if (live) tune(curId) else { showInfo(); askThen { play(url, resumePos()) } } }
+        }
+        if (first || Limite.wary()) chan {
+            val text = Limite.first(key, what, shown)
+            ui { if (!apertura.vale(t) || !mine()) return@ui; if (text != null) no(text) else { go(); yes() } }
+        } else { go(); Limite.ask(key, what, shown, allowed = { yes() }) { no(it) } }
+    }
+
+    /** si dice al pannello che cosa si guarda; se ci si è arresi intanto, quando l'immagine torna */
+    private fun announceNow() {
+        if (live) row?.let { announce(Pulse.Watch("live", "", title, it.s("k"), "", it.s("pl"))) }
+        else announce(Pulse.Watch(kind, title, "", vodId, "", intent.getStringExtra("recent")?.let { try { JSONObject(it).optString("pl") } catch (_: Exception) { "" } }.orEmpty()))
+    }
+
     /** fermo davvero (collegamento col fornitore chiuso), poi [standDown] */
     private fun halt() {
         apertura.apre() // un'apertura ancora in viaggio non vale più
@@ -212,10 +251,10 @@ class VlcActivity : BaseActivity(), Stoppable {
                 }
             }
         } else {
-            watchVod()
             showInfo()
             diario.open(mono())
-            play(url, startPos)
+            // dal lettore normale ([fromExo]) il permesso c'è già: è la stessa visione
+            if (fromExo) { announceNow(); play(url, startPos) } else askThen { play(url, startPos) }
         }
         Pulse.stats = { stats() }
     }
@@ -234,7 +273,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         val moving = plays && playedOnce && lastTime != diaT
         diaT = lastTime
         if (!live) try { mp.length.takeIf { it > 0L }?.let { vodLen = it } } catch (_: Throwable) {}
-        diario.tick(now, !vpnHalted && !(playedOnce && Diario.tail(vodLen, lastTime)), moving, Diario.SPIN)?.let { seen(it) }
+        diario.tick(now, !vpnHalted && !posto.aspetta && !(playedOnce && Diario.tail(vodLen, lastTime)), moving, Diario.SPIN)?.let { seen(it) }
         if (diario.justSeen(now)) stallsSeen.add(now)
     }
 
@@ -248,7 +287,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onResume() {
         super.onResume()
-        Pulse.stats = { stats() } // 4.1.29: che cosa si guarda lo dicono [tune] e [watchVod] quando si apre, non più ogni volta che la schermata torna davanti
+        Pulse.stats = { stats() } // 4.1.29: che cosa si guarda lo dice [announceNow] quando si apre, non più ogni volta che la schermata torna davanti
     }
 
     override fun onStart() {
@@ -266,11 +305,12 @@ class VlcActivity : BaseActivity(), Stoppable {
         try { mp.detachViews() } catch (_: Exception) {}
         try { mp.attachViews(video, null, true, false) } catch (_: Exception) {}
         if (live) { if (idsReady && curId > 0L) tune(curId) }
-        else if (!ended && url.isNotEmpty()) { errTries = 0; giveUps = 0; watchVod(); diario.open(mono()); showInfo(); play(url, resumePos()) }
+        else if (!ended && url.isNotEmpty()) { errTries = 0; giveUps = 0; annuncio.nuovo(); diario.open(mono()); showInfo(); askThen { play(url, resumePos()) } }
     }
 
     override fun onKicked() {
         apertura.ferma()
+        posto.basta()
         App.main.removeCallbacks(retryR)
         if (::mp.isInitialized) io.execute { try { mp.stop() } catch (_: Exception) {} }
         Pulse.watch(null)
@@ -280,6 +320,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     /** EngineReg: nessuna schermata dell'app visibile, il motore si ferma */
     override fun stop() {
         apertura.ferma()
+        posto.basta()
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(tick)
         openingAt = 0L; bufferingSince = 0L
@@ -289,6 +330,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     override fun onStop() {
         super.onStop()
         apertura.ferma()
+        posto.basta()
         App.main.removeCallbacks(tick)
         App.main.removeCallbacks(retryR)
         diario.leave(mono(), "uscito")?.let { seen(it) }
@@ -307,6 +349,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onDestroy() {
         super.onDestroy()
+        posto.basta()
         App.main.removeCallbacks(hideInfo)
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(tick)
@@ -440,6 +483,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun tune(id: Long) {
         diario.leave(mono(), "cambiato canale")?.let { seen(it) }; diario.open(mono())
         curId = id
+        posto.basta()
         App.main.removeCallbacks(retryR)
         errTries = 0; giveUps = 0
         vPickAt = mono(); vShown = false; vCapDone = false // 4.1.3: nuovo canale scelto, di nuovo al massimo 8 secondi
@@ -460,18 +504,11 @@ class VlcActivity : BaseActivity(), Stoppable {
                 idx = ids.indexOf(id).coerceAtLeast(0)
                 if (u.isEmpty()) { halt(); vPickAt = 0L; showInfo(); return@ui }
                 annuncio.nuovo()
-                announce(Pulse.Watch("live", "", title, r.s("k"), "", r.s("pl")))
-                play(u, 0)
                 showInfo()
+                url = u
+                askThen { play(u, 0) }
             }
         }
-    }
-
-    private fun watchVod() {
-        info.text = title
-        val pl = intent.getStringExtra("recent")?.let { try { JSONObject(it).optString("pl") } catch (_: Exception) { "" } }.orEmpty()
-        annuncio.nuovo()
-        announce(Pulse.Watch(kind, title, "", vodId, "", pl))
     }
 
     private fun play(value: String, position: Long) {
@@ -498,7 +535,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     /** la VPN «sempre attiva» rigida è caduta durante la visione: il flusso non deve continuare fuori dal tunnel (fail-closed, 3.5.0) */
     private var vpnHalted = false
     private fun checkVpn() {
-        if (vpnHalted || url.isEmpty() || KxVpn.state == "on" || !Vpns.strict()) return
+        if (vpnHalted || posto.aspetta || url.isEmpty() || KxVpn.state == "on" || !Vpns.strict()) return
         vpnHalted = true
         halt()
         showInfo(VpnGate.BLOCKED_MSG, 6_000)
@@ -571,6 +608,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         when (keyCode) {
             KeyEvent.KEYCODE_BACK -> { leave(); return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> {
+                if (posto.aspetta) { posto.ok(); return true } // 4.1.29: davanti a «una sola connessione» OK richiede il posto
                 if (info.visibility == View.VISIBLE) { App.main.removeCallbacks(hideInfo); info.visibility = View.GONE } else showInfo()
                 return true
             }
