@@ -75,7 +75,7 @@ def intero(c,lim,testo='schermo intero'):
     if not CONTRO: b=brutto(); ok(not b,f'{testo} {c}: nessun messaggio di errore',b)
     lista()
 def pannello(dove,l0,quali): # le righe arrivate al pannello finto in questo giro
-    time.sleep(25)
+    time.sleep(45) # arrivano a gruppi, una ventina di secondi dopo
     for c in quali:
         r=righe(l0,c); print(f'   righe {dove} «{c}»:',[(i.get('problem'),i.get('fmt'),i.get('action'),i.get('outcome'),i.get('err')) for i in r])
         if CONTRO: continue
@@ -103,7 +103,9 @@ def rifiuta(dove,c='Hls rifiuta',secondi=60): # il server rifiuta la linea con t
     while v is None and time.time()-t0<secondi: v=round(time.time()-t0,1) if any(frase in x.lower() for x in txt()) else None; time.sleep(1)
     q=chieste(l0,n,t0); print(f'   {dove} «{c}»: «{frase}» dopo {v} s; richieste: {corta(q)}'); ok(v is not None,f'{dove} {c}: esce il messaggio di sempre',v); ok(giri(q)==1,f'{dove} {c}: il TS si prova una volta',giri(q)); shot(dove.replace(' ','-')+'-Hls-rifiuta')
     if dove!='anteprima':
-        time.sleep(25); r=righe(l0,c); print('   righe',[(i.get('problem'),i.get('fmt'),i.get('action'),i.get('outcome'),i.get('err')) for i in r]); ok(len([i for i in r if i.get('outcome')=='non risolto'])==1,f'{dove} {c}: una riga «non risolto»',r)
+        r=[]; fin=time.time()+75 # l'app manda le righe a gruppi, una ventina di secondi dopo: si aspetta che arrivino (giro 52421270476: lette troppo presto)
+        while time.time()<fin and not [i for i in r if i.get('outcome')=='non risolto']: time.sleep(3); r=righe(l0,c)
+        time.sleep(3); r=righe(l0,c); print('   righe',[(i.get('problem'),i.get('fmt'),i.get('action'),i.get('outcome'),i.get('err')) for i in r]); ok(len([i for i in r if i.get('outcome')=='non risolto'])==1,f'{dove} {c}: una riga «non risolto»',r)
     lista()
 radice(); installa('nuova.apk',False); radice(); sh('logcat -c'); LIM=40
 # --- primo giro: anteprima, poi OK
