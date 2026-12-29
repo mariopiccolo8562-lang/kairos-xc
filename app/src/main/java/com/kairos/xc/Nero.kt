@@ -373,8 +373,10 @@ object Ricordo {
     fun isSlow(key: String, sig: String): Boolean = m[key]?.let { it.sig == sig && (it.how == SLOW || it.late) } == true
     fun wasTried(key: String, sig: String): Boolean = m[key]?.let { it.sig == sig && it.how == TRIED } == true
 
-    /** su questa linea ([sig]) l'HLS ha risposto «occupato» o «vietato» anche con il TS chiuso: non era il nostro collegamento */
-    fun refused(sig: String) { no.add(sig) }
+    /** su questa linea ([sig]) l'HLS ha risposto «occupato» o «vietato» anche con il TS chiuso: non era il nostro collegamento. Dove un HLS si è già visto
+     *  ([wasOk]) il «no» riguarda quel canale, o quel momento, e per gli altri non vuol dire niente: prima un canale solo vietato bastava perché su tutta la
+     *  linea un «occupato» non facesse più cambiare, e un canale nero restava nero (visto con la TV simulata) */
+    fun refused(sig: String) { if (sig !in ok) no.add(sig) }
     fun lineNo(sig: String): Boolean = sig in no
     /** l'HLS su questa linea va */
     fun lineOk(sig: String) { no.remove(sig); if (sig.isNotEmpty()) ok.add(sig) }

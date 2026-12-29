@@ -70,6 +70,8 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
      Se quel formato va ma parte piano (4 secondi o più) alla riapertura ha 10 secondi, non 5.
    - Se l'HLS che andava bene non c'è più (404) si dimentica del tutto: la volta dopo il canale è come mai visto, 5 secondi e non 7 (trovato con la
      TV simulata).
+   - Un canale con l'HLS vietato (403) non toglie più il cambio agli altri canali della stessa linea, se lì un HLS si è già visto: il canale nero dopo
+     restava nero (trovato con la TV simulata).
    - Se non va nessuno dei due un cambio solo, poi si riprova come sempre: niente avanti e indietro.
    - La domanda al server si chiude appena non serve più (canale cambiato, uscita, Home, VPN caduta): non tiene occupata la linea (`Domanda.kt`).
    - L'immagine che si vede e poi si ferma resta com'era: domanda a 3 secondi, cambio a 4.
