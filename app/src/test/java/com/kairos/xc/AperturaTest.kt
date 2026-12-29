@@ -1,5 +1,6 @@
 package com.kairos.xc
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,5 +85,16 @@ class AperturaTest {
         val a = Apertura(); val t = a.apre(); assertTrue(a.vale(t))
         a.apre(); assertFalse("davanti a una scritta", a.vale(t))
         val u = a.apre(); a.ferma(); assertFalse("uscito", a.vale(u))
+    }
+
+    /** un canale che non si può aprire non lascia in giro l'indirizzo di quello prima, e lo dice sempre */
+    @Test fun ilCanaleSparito() {
+        val s = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
+        val sp = s.substringAfter("private fun sparito(text: String) {").substringBefore("\n    }")
+        assertTrue(sp.contains("halt()")); assertTrue(sp.contains("url = \"\"")); assertTrue(sp.contains("showInfo(text"))
+        val tune = s.substringAfter("private fun tune(id: Long").substringBefore("\n    }\n")
+        assertEquals("le quattro strade che non aprono", 4, Regex("sparito\\(").findAll(tune).count())
+        assertFalse("niente uscite mute", tune.contains("?: return@bg"))
+        for (f in listOf("VlcActivity", "PlayerActivity")) assertTrue("$f: dopo un aggiornamento delle liste vale la chiave", File("src/main/java/com/kairos/xc/$f.kt").readText().contains("Db.liveOf(id, k"))
     }
 }

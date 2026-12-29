@@ -3276,9 +3276,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val mem = if (variant) seenRow ?: row else null
         // 3.5.2: versione dello stesso canale dopo il passo «server»: resta sul server scelto, non torna su quello principale lento
         val keepOrigin = if (variant && chanOriginId == curId) chanOrigin else ""
+        // 4.1.29: lo stesso canale riaperto dopo un aggiornamento delle liste (tornando da Home, con OK): il numero è cambiato, la chiave no
+        val k0 = if (variant) null else baseRow?.takeIf { it.l("_id") == id }?.s("k")
         // 4.1.24: thread dell'avvio dei canali ([chan]), non quello dell'archivio e delle liste
         chan {
-            val r0 = Db.one("live", id).let { x -> if (base0 == null || mem == null || (x != null && VariantPick.still(x.s("k"), x.s("qkey"), x.s("pl"), seenRow?.s("k"), base0.s("qkey"), base0.s("pl")))) x else mem } ?: run {
+            val r0 = Db.liveOf(id, k0).let { x -> if (base0 == null || mem == null || (x != null && VariantPick.still(x.s("k"), x.s("qkey"), x.s("pl"), seenRow?.s("k"), base0.s("qkey"), base0.s("pl")))) x else mem } ?: run {
                 // le liste sono state aggiornate e questo numero non esiste più: si rilegge l'elenco dei canali
                 // 4.1.27 (ritocchi), qui e nell'uscita qui sotto: il canale scelto non si apre. Dietro la scritta resta quello di prima ([fermoGone])
                 ui { if (my == tuneSeq && !isFinishing) { fermoGone = true; hideSpin(); showMsg("Canale non più disponibile: elenco aggiornato, scegline un altro."); loadIds(); fermoRedo() } }
@@ -3328,6 +3330,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (variant && blocked) return@ui // cambio di versione preparato prima del «no» del pannello: non riapre il canale
                 waitMs = waited
                 if (!variant) {
+                    if (r0.l("_id") != id) { curId = r0.l("_id"); loadIds() }
                     baseRow = r0
                     // «l'app lo dice»: canale scelto a schermo intero, per la «terza volta di fila» ([Fila]): FHD, HD e SD sono lo stesso canale
                     visti.chosen(if (fermo) Fila.key(r0.s("pl"), r0.s("qkey"), r0.s("k")) else "")

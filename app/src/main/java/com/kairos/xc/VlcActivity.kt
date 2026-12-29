@@ -261,8 +261,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         if (live) {
             val requested = curId
             bg {
-                val pls = K.activeIds()
-                val channels = if (inArea) longArrayOf(requested) else Db.liveIds(cat, pls, K.kids, Store.favs("live"), if (cat == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
+                val channels = canali(requested)
                 ui {
                     if (isFinishing) return@ui
                     ids = channels
@@ -274,7 +273,7 @@ class VlcActivity : BaseActivity(), Stoppable {
                         if (!apertura.fermo) tune(startId) // 4.1.29: Home già premuto: lo apre il ritorno (onStart)
                     } else {
                         spin.visibility = View.GONE
-                        showInfo()
+                        showInfo("Canale non più disponibile: elenco aggiornato, scegline un altro.", 60 * 60_000L)
                     }
                 }
             }
@@ -585,6 +584,13 @@ class VlcActivity : BaseActivity(), Stoppable {
         } catch (_: Throwable) {}
     }
 
+    /** l'elenco per cambiare canale (mai sul thread principale) */
+    private fun canali(id: Long): LongArray {
+        if (inArea) return longArrayOf(id)
+        val pls = K.activeIds()
+        return Db.liveIds(cat, pls, K.kids, Store.favs("live"), if (cat == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
+    }
+
     private fun resumePos(): Long = if (live) 0L else lastTime.coerceAtLeast(0L)
 
     /** [ancora] = lo riapre l'app da sola, sullo stesso canale ([riapriNuove]): per il cliente il blocco è sempre quello */
@@ -597,28 +603,41 @@ class VlcActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(retryR)
         errTries = 0; giveUps = 0
         vPickAt = mono(); vShown = false; vCapDone = false // 4.1.3: nuovo canale scelto, di nuovo al massimo 8 secondi
+        val k = row?.takeIf { it.l("_id") == id }?.s("k")
         bg {
-            val r = Db.one("live", id) ?: return@bg
+            // le liste sono state aggiornate e questo numero non esiste più (tornando da Home): il canale si ritrova dalla sua chiave; se non c'è più
+            // lo si dice. Prima restava lo schermo nero, senza una parola
+            val r = Db.liveOf(id, k)
+            val nuovi = if (r?.l("_id") == id) null else canali(id)
+            if (r == null) { ui { if (!isFinishing && !apertura.fermo && id == curId) { nuovi?.let { ids = it; idx = 0 }; sparito("Canale non più disponibile: elenco aggiornato, scegline un altro.") } }; return@bg }
             // un canale per adulti si apre solo dall'Area riservata
-            if ((r.l("adult") > 0) != inArea) { ui { if (!isFinishing && !apertura.fermo && id == curId) { halt(); vPickAt = 0L; showInfo("Canale non più disponibile", 60 * 60_000L) } }; return@bg }
+            if ((r.l("adult") > 0) != inArea) { ui { if (!isFinishing && !apertura.fermo && id == curId) sparito("Canale non più disponibile: scegline un altro.") }; return@bg }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail)
-            if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || apertura.fermo || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; halt(); vPickAt = 0L; showInfo(Unavail.MSG, 60 * 60_000L) }; return@bg }
+            if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || apertura.fermo || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; sparito(Unavail.MSG) }; return@bg }
             if (inArea) Unavail.playing("", "") else Unavail.playing(r.s("k"), r.s("name"))
             val all = Play.liveUrls(r)
             val u = (if (tsFirstId != 0L && id == tsFirstId) all.firstOrNull { !Players.isHls(it) } else null) ?: all.firstOrNull().orEmpty()
             ui {
                 if (isFinishing || apertura.fermo || id != curId) return@ui
+                nuovi?.let { ids = it; curId = r.l("_id") }
                 row = r
                 title = r.s("name")
                 info.text = title
-                idx = ids.indexOf(id).coerceAtLeast(0)
-                if (u.isEmpty()) { halt(); vPickAt = 0L; showInfo(); return@ui }
+                idx = ids.indexOf(curId).coerceAtLeast(0)
+                if (u.isEmpty()) { sparito("Indirizzo del canale non valido."); return@ui }
                 annuncio.nuovo()
                 showInfo()
                 url = u
                 askThen(first = prima) { play(u, 0) }
             }
         }
+    }
+
+    /** il canale scelto non si può aprire: resta la scritta. L'indirizzo di prima si dimentica, se no una riprova (la VPN che torna) riapriva quello */
+    private fun sparito(text: String) {
+        halt()
+        url = ""; vPickAt = 0L; vpnHalted = false
+        showInfo(text, 60 * 60_000L)
     }
 
     private fun play(value: String, position: Long) {

@@ -65,6 +65,9 @@ Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
 - **VLC, con il pannello lento a dire «puoi guardare»** dopo 12 secondi usciva «Canale non disponibile» e il sì arrivato dopo non apriva più
   niente. E quello che VLC dice mentre si sta fermando non si ascolta più: riportava la rotellina sopra la scritta, diceva «sta guardando» a
   chi era già uscito, e un errore del canale di prima faceva riaprire quello nuovo (`VlcActivity.kt`; prove: `AperturaTest`);
+- **liste aggiornate mentre l'app era in sfondo.** Al ritorno il numero del canale è cambiato: VLC restava nero senza una parola, il lettore
+  normale diceva «Canale non più disponibile» o poteva aprirne un altro. Adesso il canale si ritrova dalla sua chiave; se non c'è più lo si dice
+  (`Db.kt`, `VlcActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
