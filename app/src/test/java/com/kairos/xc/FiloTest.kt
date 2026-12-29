@@ -76,7 +76,8 @@ class FiloTest {
 
     @Test fun riaperto_siRicomincia() {
         val a = Finto().via(); a.t.interrupt(); muto(); assertEquals(1, Filo.sgombera()); assertTrue(a.finito.await(2, TimeUnit.SECONDS))
-        a.filo.nuovo(); assertFalse(a.filo.tagliato); assertTrue("un'apertura non riuscita la chiude chi l'ha fatta", a.filo.chiude())
+        a.filo.nuovo(); assertFalse(a.filo.tagliato); assertTrue("un'apertura non riuscita la chiude chi l'ha fatta", a.filo.chiude()); a.filo.chiuso()
+        assertEquals("non resta niente ad aspettare", 0, Filo.sgombera()); assertTrue(ms { Filo.sgombera() } < Filo.ATTESA_MS)
     }
 
     /* ---- chi viene lasciato mentre si riattacca (TV simulata, 29 dicembre 2026) ---- */
