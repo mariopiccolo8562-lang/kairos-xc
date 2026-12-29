@@ -29,6 +29,20 @@ l'anteprima si continua dal TS, o dal conto dei secondi già cominciato. Se nemm
 15 minuti. Il canale scelto dopo riparte dall'HLS, com'è scritto nel pannello. Dal TS all'HLS non cambia niente. Con `x.fermo` su `off` è come
 nella 4.1.24 (`Riapri.kt`, `Players.kt`, `LiveActivity.kt`, `PlayerActivity.kt`; prove: `HlsNoTest`).
 
+Corretti dopo l'ultimo controllo del codice (29 dicembre 2026):
+- secondo OK molto svelto su un canale nuovo: allo schermo intero passava quello che si sapeva dell'HLS del canale di prima;
+- HLS muto e anteprima allargata: i 15 secondi continuano da quelli già passati, non ricominciano;
+- HLS che non c'è e TS rifiutato (linea in uso altrove): adesso esce «Collegamento rifiutato», prima restava la rotellina. Se l'HLS era
+  muto i rifiuti si contano solo dopo 40 secondi, perché può essere lui a tenere ancora la linea;
+- HLS che non c'è e TS con il video nero: partono i rimedi del TS. Una radio che va in TS resta in TS;
+- passaggio al DNS di riserva: il TS si può provare subito, senza la pausa di un minuto del server vecchio;
+- «occupato» già passato: un singhiozzo solo non fa più lasciare un HLS che si vede;
+- con «Come MirkoTeam» senza `x.vero` e tutti e due i formati occupati la scritta esce, dopo 40 secondi;
+- schermata ricreata da Android: niente seconda riga «altro formato» al pannello;
+- anteprima senza profilo e pezzi dell'HLS che non si leggono: si prova il TS invece di fermarsi;
+- «Reimposta PIN» con il cliente dentro l'Area riservata: la schermata si chiude e si rientra con il PIN nuovo. Prima il PIN giusto non
+  apriva più niente.
+
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
 2. **Il cambio da solo resta, dentro la visione, ma prima si chiede, e solo se un'immagine si vede.** Se il canale appena aperto mostra la

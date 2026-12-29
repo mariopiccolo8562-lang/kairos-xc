@@ -138,7 +138,7 @@ class AreaActivity : BaseActivity() {
             return
         }
         if (Updater.blocked(this)) return // aggiornamento obbligatorio: prima l'installazione
-        Area.play(this, h.name) {
+        Area.play(this) {
             val target = if (Play.liveVlc()) VlcActivity::class.java else PlayerActivity::class.java
             startActivity(Intent(this, target).putExtra("kind", "live").putExtra("cat", Db.ALL).putExtra("rowId", h.id).putExtra("byTs", Play.liveByTs()).putExtra(Area.EXTRA, true))
         }

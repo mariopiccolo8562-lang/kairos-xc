@@ -99,12 +99,18 @@ class HlsNo {
     @Volatile var busyAt = 0L
         private set
 
+    /** l'HLS si è aperto dopo l'ultimo «occupato»: quell'attesa è finita, anche se l'immagine non è ancora andata [Modo.GOOD_SEC] secondi */
+    private var up = false
+
     /** canale scelto; [told] e [busyAt] = quello che si sa già dal riquadro dell'anteprima per lo stesso canale ([tell]) */
-    fun open(told: Int = 0, busyAt: Long = 0L) { was = told < 0; n = told.coerceAtLeast(0); this.busyAt = busyAt }
+    fun open(told: Int = 0, busyAt: Long = 0L) { was = told < 0; n = told.coerceAtLeast(0); this.busyAt = busyAt; up = false }
     /** quello che lo schermo intero deve sapere: aperture andate a vuoto, oppure -1 = l'HLS è andato */
     fun tell(): Int = if (was) -1 else n
     /** l'immagine dell'HLS va da [Modo.GOOD_SEC] secondi */
-    fun good() { was = true; n = 0; busyAt = 0L }
+    fun good() { was = true; n = 0; busyAt = 0L; up = false }
+    /** l'HLS si è aperto. I secondi di «occupato» non si azzerano (se torna a dirlo si contano ancora), ma da qui un errore diverso segue la sua
+     *  regola: prima, 15 secondi dopo un «occupato» già passato, bastava un singhiozzo per lasciare un HLS che si vedeva */
+    fun ready() { up = true; close() }
 
     /** l'HLS è partito, o la schermata non lo sta più aprendo: la lista ha di nuovo i suoi tentativi di sempre ([opening]) */
     fun close() { if (opening === this) opening = null }
@@ -112,7 +118,7 @@ class HlsNo {
     /** con questo errore, arrivato a [at], si passa al TS adesso? */
     fun now(code: Int, http: Int, at: Long): Boolean = when {
         was || code >= DECODER -> false
-        busyAt > 0L && at - busyAt >= BUSY_MS -> true
+        busyAt > 0L && at - busyAt >= BUSY_MS && (busy(http) || !up) -> true
         busy(http) -> false
         else -> sure(code, http) || n >= 1
     }
@@ -121,7 +127,7 @@ class HlsNo {
     fun fail(code: Int, http: Int, at: Long): Boolean {
         val go = now(code, http, at); val wait = busy(http)
         n = if (wait || code >= DECODER) 0 else n + 1
-        if (wait && busyAt == 0L) busyAt = at
+        if (wait) { up = false; if (busyAt == 0L) busyAt = at }
         return go
     }
 

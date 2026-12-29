@@ -513,9 +513,11 @@ class LiveActivity : BaseActivity() {
         if (waits) pvSlotN++ else if (!held) pvFails++
         if (refused && !slot) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
         if (pvDownAt == 0L) pvDownAt = now
+        // pezzi dell'HLS che non si leggono: anche senza profilo si fa il secondo tentativo, quello dopo il quale tocca al TS
+        val again = pvTs.isNotEmpty() && !away && !pvNo.was && code in 3000..3999 && pvFmt.backOk(now)
         // il riquadro non insiste per sempre: dopo due minuti senza video si ferma con la sua scritta ([Riapri.previewOver])
         val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn) Fermo.MIN_WAIT_MS else if (held) Fermo.slotWait(++pvSlotN)
-            else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails + (if (waits) pvSlotN else 0), net, now - pvOpenAt, pvRefN, now - pvRefAt, mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }
+            else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails + (if (waits) pvSlotN else 0), net || again, now - pvOpenAt, pvRefN, now - pvRefAt, mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }
         if (wait == Riapri.STOP) {
             pvQuiet()
             try { p.stop() } catch (_: Exception) {}
@@ -551,6 +553,8 @@ class LiveActivity : BaseActivity() {
         Players.previewing = true // niente lavori di fondo (liste, APK) finché il riquadro va
         Players.openStart() // 4.1.24: finché il canale si apre la guida TV non chiede niente al fornitore
         previewK = r.s("k")
+        // quello che si sa dell'HLS è del canale di prima: si azzera subito. Con un secondo OK svelto, prima che questo canale si apra ([playRow]), passava allo schermo intero
+        pvNo.open(); pvFmt.open(); pvWhy = ""; pvTs = ""
         previewName = r.s("name")
         previewLabel = (if (r.l("num") > 0) r.l("num").toString() + " · " else "") + r.s("name")
         val my = ++videoSeq
@@ -612,7 +616,7 @@ class LiveActivity : BaseActivity() {
                             pspin.visibility = if (state == Player.STATE_BUFFERING || pvWait) View.VISIBLE else View.GONE
                             // 4.1.24: il server ha chiuso il flusso: si riapre (prima il riquadro restava sull'ultima immagine)
                             if (state == Player.STATE_ENDED) pvFail(net = true, refused = false, why = "il flusso si è chiuso")
-                            if (state == Player.STATE_READY) pvNo.close() // partito: da qui la lista ha i suoi tentativi di sempre
+                            if (state == Player.STATE_READY) { if (pvAway()) pvNo.close() else pvNo.ready() } // partito: da qui la lista ha i suoi tentativi di sempre
                         }
                         override fun onRenderedFirstFrame() { previewShown = true; Players.openEnd() }
                         override fun onPlayerError(error: PlaybackException) {
@@ -724,7 +728,7 @@ class LiveActivity : BaseActivity() {
         grown = true
         pvQuiet() // 4.1.24: da qui riapre lo schermo intero, non il riquadro
         Players.previewing = false
-        PvLend.lend(PvLend.Loan(p, id, previewPlayId, previewUrl, { previewShown }, pvBytes0) {
+        PvLend.lend(PvLend.Loan(p, id, previewPlayId, previewUrl, { previewShown }, pvBytes0, pvBufAt) {
             // lo schermo intero ha il suo lettore o si è chiuso: quello dell'anteprima si libera (il pannello lo sa già da lì)
             previewId = 0
             previewUrl = ""

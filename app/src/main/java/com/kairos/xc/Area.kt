@@ -39,8 +39,9 @@ object Area {
         }
     }
 
-    /** si apre un titolo dell'area: con l'area già aperta parte subito, altrimenti (chiusa nel frattempo) serve il PIN */
-    fun play(a: Activity, title: String, onOk: () -> Unit) { if (!on()) return; if (open) onOk() else ask(a, title, onOk = onOk) }
+    /** si apre un titolo dell'area. Se nel frattempo l'area si è chiusa («Reimposta PIN» dal pannello) la schermata si chiude e si rientra da
+     *  [enter], che chiede il PIN: chiederlo qui non serviva, perché ad area chiusa il titolo si richiudeva subito */
+    fun play(a: Activity, onOk: () -> Unit) { if (!on()) return; if (open) onOk() else a.finish() }
 
     /** PIN nuovo, scritto due volte */
     fun choose(a: Activity, onDone: () -> Unit) {

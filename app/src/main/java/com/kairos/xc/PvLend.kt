@@ -12,8 +12,8 @@ import androidx.media3.exoplayer.ExoPlayer
  */
 object PvLend {
     /** un lettore in prestito: canale scelto [id], versione che sta andando [playId], indirizzo [url]. 4.1.27: [bytes0] =
-     *  byte già contati ([FilmMeter]) quando l'anteprima si è aperta */
-    class Loan(val player: ExoPlayer, val id: Long, val playId: Long, val url: String, val shown: () -> Boolean, val bytes0: Long, val onEnd: () -> Unit)
+     *  byte già contati ([FilmMeter]) quando l'anteprima si è aperta; [bufAt] = da quando sta caricando (elapsedRealtime, 0 = non sta caricando) */
+    class Loan(val player: ExoPlayer, val id: Long, val playId: Long, val url: String, val shown: () -> Boolean, val bytes0: Long, val bufAt: Long, val onEnd: () -> Unit)
 
     private var loan: Loan? = null
 
