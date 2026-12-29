@@ -421,6 +421,18 @@ class NeroTest {
         assertFalse(Ricordo.lineNo(sigA)); Ricordo.refused(sigA); assertTrue(Ricordo.lineNo(sigA)); Ricordo.lineOk(sigA); assertFalse(Ricordo.lineNo(sigA))
     }
 
+    /** il formato imparato oggi non va: si dimentica sempre. Se il server ha detto che quell'HLS non c'è il canale è come mai visto, con i suoi 5 secondi; se no l'altro
+     *  formato si riprova dopo 7. Trovato con la TV simulata: con un 404 il cambio dopo arrivava a 7,7 secondi */
+    @Test fun formatoImparatoCheNonCePiu() {
+        fun cambia(no: Boolean): Long {
+            Ricordo.clear(); Ricordo.learn("pl:1", sigA, hls = true, home = false); Ricordo.gone("pl:1", sigA, no); assertEquals(0, Ricordo.start("pl:1", sigA, lista))
+            val n = Nero(); n.opened(1_000L)
+            return (1_000L..12_000L step 100L).first { n.tick(it, false, true, if (it < 4_100L) Fermo.NONE else Fermo.YES, true, 2_500, tried = Ricordo.wasTried("pl:1", sigA)) == Nero.GO } - 1_000L
+        }
+        assertEquals(5_000L, cambia(no = true)); assertEquals(7_000L, cambia(no = false))
+        Ricordo.clear(); Ricordo.gone("", sigA, false); assertFalse("Area riservata", Ricordo.wasTried("", sigA))
+    }
+
     /** Area riservata: chiave vuota, e non resta traccia. E la memoria non cresce senza fine */
     @Test fun areaRiservataNienteTracce() {
         Ricordo.learn("", sigA, hls = true, home = false); Ricordo.slow("", sigA); assertEquals(0, Ricordo.start("", sigA, lista)); assertFalse(Ricordo.isSlow("", sigA))
@@ -458,7 +470,8 @@ class NeroTest {
         // si impara solo se il primo ha avuto la sua occasione, e la risposta si legge con [Nero.read]
         has(pa, "if (nero.fair) Ricordo.learn("); has(la, "if (pvNero.fair) Ricordo.learn("); has(pa, "late = nero.late)"); has(la, "late = pvNero.late)"); has(pa, "nero.shown(now)"); has(la, "pvNero.shown(now)"); has(pa, "Nero.read(said, http, Ricordo.wasOk(neroSig))"); has(la, "Nero.read(a, http, Ricordo.wasOk(pvFirma))")
         // «già buono nell'anteprima» arriva allo schermo intero; il formato imparato e rifiutato si aspetta; il passaggio si scrive prima di chiudere la domanda
-        has(pa, "if (kept) neroKept(pvWhy) else if (pass) fermoPassed(pvWhy)"); has(pa, "if (mine && !waitMine && (shut || go || noHls)) { neroRestart("); has(la, "if (daCapo) pvRestart(line = shut)")
+        has(pa, "if (kept) neroKept(pvWhy) else if (pass) fermoPassed(pvWhy)"); has(pa, "if (mine && !waitMine && (shut || go || noHls)) { neroRestart("); has(la, "if (daCapo) pvRestart(line = shut, no = Players.isHls(previewUrl) && Nero.sureNo(code, http))")
+        has(pa, "refused = refused, no = fmt == \"hls\" && Nero.sureNo(code, http)); return }"); has(pa, "if (line) mioVia = true else Ricordo.gone(fermoKey(), neroSig, no)"); has(la, "if (line) pvMemVia = true else Ricordo.gone(previewK, pvFirma, no)")
         val g = la.substring(la.indexOf("private fun growFull(")); assertTrue("prima il passaggio, poi si chiude", g.indexOf("Nero.pass(") in 0 until g.indexOf("pvQuiet()"))
         // senza profilo: a 5 secondi si è già cambiato, a 6 non si rifà. Ma su un canale che andava il cambio di sempre resta
         has(pa, "else if ((pickShown || !nero.used) && !(fermoAnswer == Fermo.NO && neroSure)")

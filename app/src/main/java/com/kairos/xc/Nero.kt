@@ -358,6 +358,10 @@ object Ricordo {
     fun tried(key: String, sig: String) { if (key.isNotEmpty() && m[key]?.let { it.sig == sig && it.how == SLOW } != true) { m.remove(key); put(key, V(sig, TRIED)) } }
     private fun put(key: String, v: V) { m[key] = v; while (m.size > MAX) m.remove(m.keys.first()) }
     fun forget(key: String) { m.remove(key) }
+    /** si era partiti dal formato imparato e oggi non va: si dimentica. [no] = era un HLS e il server ha detto chiaramente che non c'è: è di nuovo un canale mai
+     *  visto, con i suoi 5 secondi, perché prima di passare all'HLS glielo si chiede comunque. Negli altri casi l'altro formato si riprova dopo
+     *  [Nero.DOUBT_MS]. Prima erano 7 secondi sempre (visto con la TV simulata: 11 secondi di nero al posto di 7) */
+    fun gone(key: String, sig: String, no: Boolean) { forget(key); if (!no) tried(key, sig) }
     fun clear() { m.clear(); no.clear(); ok.clear() }
 
     /** da quale indirizzo si parte: 0 = il primo, come sempre. [hls] = i formati degli indirizzi del canale, in ordine */

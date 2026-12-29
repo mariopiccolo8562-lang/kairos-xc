@@ -440,6 +440,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         for (r in arrayOf(retryR, slotR, giveUpR, lineaR)) App.main.removeCallbacks(r)
         askBasta()
         try { p.stop() } catch (_: Exception) {}
+        Filo.presto()
         standDown()
         Players.openEnd()
         showMsg(Occupata.TESTO)
@@ -1809,7 +1810,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val noHls = kind == "error" && !waitMine && hlsHome() && hlsNo.fail(code, http, now) && neroBack(now)
         val slot = hold && !noHls
         // il formato imparato oggi non va, o il server insiste a rifiutarlo: si riparte dal primo indirizzo, come un canale appena scelto
-        if (mine && !waitMine && (shut || go || noHls)) { neroRestart(kind, why, line = shut, refused = refused); return }
+        if (mine && !waitMine && (shut || go || noHls)) { neroRestart(kind, why, line = shut, refused = refused, no = fmt == "hls" && Nero.sureNo(code, http)); return }
         // 4.1.26 ([Fermo]): il rimedio in prova che non è servito si toglie subito ([fermoFailed]); [broke] = si era a metà della scala, tocca al
         // gradino dopo. [left] = si è lasciato l'altro formato; [turn] = quello di partenza va peggio del formato lasciato, si torna a quello
         val quick = away && nero.quick
@@ -1924,6 +1925,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val rebuild = !builtRight()
         if (fermo && !rebuild) pv.setKeepContentOnPlayerReset(true)
         if (rebuild) rebuildPlayer() else try { player?.stop() } catch (_: Exception) {}
+        Filo.presto()
         if (vero && Vero.note(if (held) fermoSlotN + 1 else modeFails)) notice(Vero.NOTE, 4_500) // riga piccola, senza OK: il cliente sa che l'app sta riprovando
         App.main.removeCallbacks(retryR)
         // dopo un'immagine ferma mai prima di [Fermo.MIN_WAIT_MS]; un gradino della scala riparte presto, il resto con le attese del profilo,
@@ -2039,12 +2041,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /**
      * 4.1.29: si era partiti dal formato imparato e oggi non va: si riparte dal primo indirizzo, quello del pannello, come un canale appena scelto: di
      * nuovo la domanda a 3 secondi e il cambio a 5. [line] = il server lo rifiuta di continuo: può essere la linea, e l'appunto resta finché il primo
-     * indirizzo non fa vedere il canale. Se no era il formato: si dimentica, e l'altro si richiede dopo 7 secondi ([Ricordo.tried])
+     * indirizzo non fa vedere il canale. Se no era il formato: si dimentica, e l'altro si richiede dopo 7 secondi ([Ricordo.tried]), o dopo i soliti 5
+     * se era un HLS e il server ha detto che non c'è ([no], [Ricordo.gone])
      */
-    private fun neroRestart(kind: String, why: String, line: Boolean, refused: Boolean) {
+    private fun neroRestart(kind: String, why: String, line: Boolean, refused: Boolean, no: Boolean) {
         val now = mono()
         event(kind, "riaperto con l'altro formato (${Modo.label(mode)})", "applicato", why)
-        if (line) mioVia = true else { Ricordo.forget(fermoKey()); Ricordo.tried(fermoKey(), neroSig) }
+        if (line) mioVia = true else Ricordo.gone(fermoKey(), neroSig, no)
         askBasta(); fermoUndo(); fermoLadder()
         urlIdx = 0; fermoStartIdx = 0; imparato = -1; mioAt = 0L
         nero.open(); neroSure = false; hlsNo.open(); fermoFmt.open(); fermoAnswer = Fermo.NONE; fermoNoHls = false; fermoDead = false; fermoSlotN = 0
@@ -2056,6 +2059,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         visti.trouble(now, kind != "error"); diario.reopened(why)
         showSpin()
         if (!builtRight()) rebuildPlayer() else try { player?.stop() } catch (_: Exception) {}
+        Filo.presto()
         App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, Fermo.MIN_WAIT_MS)
     }
 
@@ -2122,6 +2126,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // il collegamento di prima si chiude prima di aprire l'altro: con un solo collegamento il server deve vederlo chiuso
         for (r in arrayOf(retryR, slotR)) App.main.removeCallbacks(r)
         try { player?.stop() } catch (_: Exception) {}
+        Filo.presto()
         showSpin()
         App.main.postDelayed(retryR, Fermo.MIN_WAIT_MS)
     }
@@ -2696,6 +2701,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         hideSpin()
         App.main.removeCallbacks(retryR)
         try { p.stop() } catch (_: Exception) {}
+        Filo.presto()
         standDown() // 4.1.29: davanti alla scritta nessuno sta guardando
         App.main.removeCallbacks(giveUpR)
         if (GiveUp.more(giveUps)) {
@@ -3147,6 +3153,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         for (r in arrayOf(retryR, slotR, giveUpR)) App.main.removeCallbacks(r) // 4.1.29: anche [slotR]: il canale ripartiva dietro la scritta, e al pannello arrivava due volte
         askBasta()
         try { p.stop() } catch (_: Exception) {}
+        Filo.presto()
         standDown() // 4.1.29: davanti alla scritta nessuno sta guardando
         Players.openEnd()
         showMsg(text)

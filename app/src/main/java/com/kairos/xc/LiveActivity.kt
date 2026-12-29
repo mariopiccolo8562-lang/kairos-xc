@@ -635,8 +635,8 @@ class LiveActivity : BaseActivity() {
     }
     /** 4.1.29: si era partiti dal formato imparato e oggi non va: si riparte dal primo indirizzo, come un canale appena scelto (PlayerActivity.neroRestart).
      *  L'altro resta possibile: prima, se il primo era nero come sempre, il riquadro non ne usciva più */
-    private fun pvRestart(line: Boolean) {
-        if (line) pvMemVia = true else { Ricordo.forget(previewK); Ricordo.tried(previewK, pvFirma) }
+    private fun pvRestart(line: Boolean, no: Boolean) {
+        if (line) pvMemVia = true else Ricordo.gone(previewK, pvFirma, no)
         val was = previewUrl
         pvAskBasta(); pvMem = false; pvMemAt = 0L; pvWhy = ""
         pvGo(pvTs); pvHome = previewUrl; pvTs = was
@@ -668,6 +668,7 @@ class LiveActivity : BaseActivity() {
     private fun pvEnd(p: Player) {
         pvQuiet()
         try { p.stop() } catch (_: Exception) {}
+        Filo.presto()
         if (previewId != 0L) Pulse.zitta(this)
         pvSay = null
         Limite.forget() // il posto è libero per un'altra TV, come quando si arrende lo schermo intero
@@ -743,7 +744,8 @@ class LiveActivity : BaseActivity() {
         }
         pvWait = true
         try { p.stop() } catch (_: Exception) {} // il collegamento di prima si chiude prima di riaprire
-        if (daCapo) pvRestart(line = shut)
+        Filo.presto()
+        if (daCapo) pvRestart(line = shut, no = Players.isHls(previewUrl) && Nero.sureNo(code, http))
         else if (turn) { pvAskBasta(); pvWhy = why; pvGo(pvTs); pvFmt.arrive(now); pvNero.swap(now, fast = true, busy = busy && !refused, no = Nero.sureNo(code, http)) }
         pspin.visibility = View.VISIBLE
         App.main.removeCallbacks(pvRetryR)

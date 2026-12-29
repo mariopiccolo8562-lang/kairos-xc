@@ -58,6 +58,17 @@ class Filo(private val taglia: () -> Unit) {
     companion object {
         const val MUTO_MS = 100L
         const val ATTESA_MS = 250L
+        /** quando si guarda, dopo aver fermato il lettore ([presto]): il filo che legge ci mette un attimo a essere interrotto, su una TV lenta di più */
+        private val PRESTO_MS = longArrayOf(150, 450)
+
+        /**
+         * Il lettore è stato appena fermato: il canale si riapre fra poco, si passa all'altro formato o ci si arrende. Se il server taceva il collegamento
+         * si chiude adesso. Prima lo chiudeva l'apertura dopo, nello stesso momento in cui chiedeva il canale: su una linea da un solo collegamento il
+         * server lo trovava ancora aperto e rispondeva «occupato», e si perdeva più di un secondo (visto con la TV simulata: canale nero, cambio a 5
+         * secondi, immagine a 7,7 al posto di 6,5). Davanti a una scritta, poi, la linea restava presa fino a 8 secondi. Thread principale
+         */
+        fun presto() { for (ms in PRESTO_MS) App.main.postDelayed({ bg { try { sgombera() } catch (_: InterruptedException) {} } }, ms) }
+
         private val aperti: MutableSet<Filo> = Collections.newSetFromMap(ConcurrentHashMap())
 
         /** l'errore [e] vuol dire «questo filo è stato lasciato»? Le librerie di rete lo dicono in modi diversi, spesso dentro un altro errore. Un
