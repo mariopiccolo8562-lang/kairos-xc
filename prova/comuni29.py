@@ -35,6 +35,8 @@ def insieme(l0): # quanti collegamenti nello stesso momento. Un decimo di second
         fine=next((y[0] for y in c[i+1:] if y[3]<x[3]),None)
         if x[3]<=1 or fine is None or fine-x[0]>0.1: r.append(x[3])
     return max(r)
+def ricerca_wifi(da,a): # la TV simulata, mentre cerca le reti Wi-Fi, non fa passare più niente (da 5 a 11 secondi, misurati). Quando è finita una ricerca fra [da] e [a]? Lo dice Android
+    v=[float(x) for x in re.findall(r'^ *(\d+\.\d+).*WifiNative: Scan result ready',sh('logcat -d -v epoch'),re.M)]; return [round(x-da,1) for x in v if da-2<=x<=a+2]
 def fino(f,lim,passo=0.4): # aspetta che [f] dia qualcosa, al massimo [lim] secondi
     t=time.time()
     while True:
@@ -45,8 +47,9 @@ def sidora(): return next((e['sid'] for e in reversed(ev29()) if e['vis'] is not
 def sidi(l0): return list(dict.fromkeys(e['sid'] for e in ev29(l0) if e['vis'] is not False and e['sid']))
 def davanti(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity|mResumedActivity"')
 def muove(t0,lim,z=ZONA): # secondi da [t0] a quando il video si muove e continua: tre coppie di foto di fila (999 = mai). Vale anche per VLC
-    s=0; da=None
-    while time.time()-t0<lim:
+    s=0; da=None; inizio=time.time(); fine=max(t0+lim,inizio+15) # adb rimasto appeso un minuto (Android 7.1 simulato): il tempo era già finito e non si guardava niente
+    if inizio-t0>lim-15: print(f'   (si comincia a guardare {inizio-t0:.0f} s dopo, adb era appeso: i secondi di questa misura non valgono, conta solo se si muove)')
+    while time.time()<fine:
         a=time.time()-t0
         if simuove(z):
             s+=1; da=a if da is None else da

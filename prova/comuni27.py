@@ -67,10 +67,11 @@ def pezzi(l0,n): return [float(t) for t in re.findall(rf'^PEZZO {n} \d+ (\S+)',l
 # (la striscia a destra: la rotellina dell'app gira al centro e non deve sembrare un video che va)
 ZONA=(0.62,0.12,0.95,0.62)
 def foto(z=ZONA):
-    d=adb('exec-out','screencap')
-    if len(d)<16: return None
-    w,h=struct.unpack('<II',d[:8]); o=len(d)-w*h*4
-    if o not in (12,16): return None
+    for prova in range(4): # con Android 7.1 il comando a volte torna vuoto, o a metà: una foto che manca non è un'immagine ferma, si rifà
+        d=adb('exec-out','screencap'); w,h=struct.unpack('<II',d[:8]) if len(d)>=16 else (0,0); o=len(d)-w*h*4
+        if w and o in (12,16): break
+        time.sleep(0.2)
+    else: return None
     r=[]
     for j in range(27):
         yy=z[1]+(z[3]-z[1])*(j+.5)/27
