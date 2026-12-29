@@ -1,19 +1,22 @@
-# SETTIMO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice c87b288: senza profilo non si cambia più alla cieca a 6 secondi, e con due formati morti la scritta è sempre
-# «Canale non disponibile». Le due correzioni valgono solo senza profilo: tutti i gruppi di quel lato, più «nero5» con «Come MaxPlayer» (macchina lenta nei due giri prima) e una prova
-# per ogni famiglia sull'app definitiva
-prove
-nero5due-30-nop
-nero5due-30-no
-nero5casi-30-nop
-nero5casi-30-no
-nero5ante-30-nop
+# OTTAVO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice 26e73dc. Dopo il giro 52555599271 è cambiato solo il lettore senza profilo: il canale non si lascia nell'istante in cui
+# compare, e non si apre due volte. Tutti i gruppi di quel lato, quelli di sempre (molti girano senza profilo) e il confronto dei casi difficili con l'app di prima
 nero5-30-nop
+nero5casi-30-nop
+nero5casi-30-nop-p10
+nero5ante-30-nop
+nero5due-30-nop
 nero5-30-no
-nero5-30-mxp
-nero5-30-mt
-modi
+nero5casi-30-no
+nero5due-30-no
+prove
+lento
+nuove
+area
+filmi
+blocchi
+cadute
 vero
+modi
+sopra24
 fermo
-segnale4-30-mt
-uscita-30-mt
-posto-30
+segnale5-30-mt
