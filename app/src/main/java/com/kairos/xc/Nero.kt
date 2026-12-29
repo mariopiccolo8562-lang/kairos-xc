@@ -161,6 +161,8 @@ class Nero {
     private var asks = 0
     private var askAt = 0L
     private var seen = false
+    /** quando si è vista la prima immagine */
+    private var seenAt = 0L
     private var swapAt = 0L
     private var openAt = 0L
     private var refs = 0
@@ -170,7 +172,7 @@ class Nero {
     fun open(t: Told? = null) {
         at = t?.at ?: 0L; used = t?.used ?: false; quick = t?.quick ?: false; swapped = t?.swapped ?: false; line = t?.line ?: false
         fair = t?.fair ?: false; kept = t?.kept ?: false; gone = t?.gone ?: false; late = t?.late ?: false; told = t != null; restAt = 0L; first = 0L; shut = false; lineAt = 0L
-        failed = false; asks = t?.asks ?: 0; askAt = 0L; seen = false; swapAt = t?.t ?: 0L; openAt = 0L; refs = 0; hurry = t?.quick ?: false; goodAt = 0L; flowClear()
+        failed = false; asks = t?.asks ?: 0; askAt = 0L; seen = false; seenAt = 0L; swapAt = t?.t ?: 0L; openAt = 0L; refs = 0; hurry = t?.quick ?: false; goodAt = 0L; flowClear()
     }
     /** quello che lo schermo intero deve sapere. Una domanda ancora senza risposta si rifà lì: la risposta arriverebbe qui. Se nell'anteprima
      *  un'immagine si era vista il nero non c'è: se lo schermo intero riapre il canale i secondi cominciano da lì */
@@ -191,7 +193,7 @@ class Nero {
     /** internet assente, VPN caduta: finché dura non si conta */
     fun shift(now: Long) { if (at > 0L) at = now }
     /** si è vista un'immagine (o è una radio): da qui valgono le regole di sempre */
-    fun shown(now: Long = 0L) { if (!seen && swapped && openAt > 0L && now - openAt >= LATE_MS) late = true; seen = true }
+    fun shown(now: Long = 0L) { if (!seen && swapped && openAt > 0L && now - openAt >= LATE_MS) late = true; if (!seen) seenAt = now; seen = true }
     /** secondi di nero fin qui, in millesimi */
     fun ms(now: Long): Long = if (at == 0L || seen) 0L else now - at
 
@@ -319,11 +321,14 @@ class Nero {
     fun holds(now: Long): Boolean = swapped && !seen && (now - maxOf(swapAt, openAt) < HOLD_MS || flowing(now))
 
     /**
-     * Senza profilo: la regola vecchia, che a 6 secondi ([StartCap.OTHER_MS]) passa all'altro formato senza sapere se c'è, deve aspettare? Sì finché decide
-     * questa ([LAST_MS]; [ms] = da quando il cliente ha scelto il canale) e finché i dati del primo formato arrivano. Prima un TS che partiva da solo a 7
-     * secondi si lasciava a 6 per un HLS che alla domanda non aveva risposto, e usciva «Canale non disponibile»
+     * Senza profilo ci sono due regole più vecchie, che cambiano formato senza guardare se c'è e se i dati arrivano: a 6 secondi ([StartCap.OTHER_MS]) e a
+     * 10 ([StartGuard]). Partendo dal TS devono aspettare? [ms] = da quando si conta; [yes] = si sa che l'altro formato c'è.
+     *  - ancora nero: sì finché decide questa ([LAST_MS]), e poi finché i dati arrivano, se non si sa di un altro formato buono. Prima un TS che partiva
+     *    da solo a 7 secondi si lasciava a 6 per un HLS che non aveva risposto, e usciva «Canale non disponibile»;
+     *  - l'immagine è appena comparsa: [MORE_MS] per mettersi in moto. I secondi di quelle regole si contano dall'apertura, e il canale si lasciava
+     *    nell'istante in cui si vedeva
      */
-    fun waits(now: Long, ms: Long): Boolean = at > 0L && !used && !seen && (ms < LAST_MS || flowing(now))
+    fun waits(now: Long, ms: Long, yes: Boolean): Boolean = at > 0L && !used && (if (seen) now - seenAt < MORE_MS else ms < LAST_MS || (!yes && flowing(now)))
 
     private var goodAt = 0L
     /** senza profilo non c'è un conto della visione buona: [ok] = il canale va e si vede. true quando va da [Modo.GOOD_SEC] secondi di fila */
