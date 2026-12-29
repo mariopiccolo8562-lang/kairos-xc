@@ -167,7 +167,7 @@ jobs:
           echo '{}' > rc.json; echo '{}' > regole.json; CASI=${{ matrix.p }} nohup node prova/finto.mjs > srv.log 2>&1 &
           sleep 2
       - name: Prova
-        env: { CONTRO: "${{ matrix.contro }}", APP: "${{ matrix.app }}" }
+        env: { CONTRO: "${{ matrix.contro }}", CONFRONTO: "${{ matrix.app }}" }
         run: |
           set +e; python3 -u prova/${{ matrix.p }}.py 2>&1 | tee esito.log; s=${PIPESTATUS[0]}; set -e
           if [ -z "$CONTRO" ]; then exit $s; fi

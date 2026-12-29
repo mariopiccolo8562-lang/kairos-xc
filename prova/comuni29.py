@@ -2,7 +2,7 @@
 # ogni richiesta con l'ora (finto.mjs: BATT = battito, CHIEDE = «posso guardare?», LEGGE = lettura dello stato), il fornitore finto ogni
 # collegamento aperto e chiuso (guidati.mjs: COLLEGATI): tutti e due girano su questa macchina, con lo stesso orologio di questa prova.
 exec(open('prova/comuni27.py').read())
-Q=os.environ.get('PROFILO','') or 'mt'; CONTRO=os.environ.get('CONTRO',''); V24=os.environ.get('APP','')=='v24' # la 4.1.24 salta le parti che non ha; la 4.1.29 di prima («p1c») le fa tutte
+Q=os.environ.get('PROFILO','') or 'mt'; CONTRO=os.environ.get('CONTRO',''); V24=os.environ.get('CONFRONTO','')=='v24' # la 4.1.24 salta le parti che non ha; la 4.1.29 di prima («p1c») le fa tutte
 LIMITE='Limite raggiunto: è ammessa una sola connessione. Esci dall\'altro dispositivo e riprova.' # parola per parola quella del pannello (worker.js, limiteTx)
 N={'Canale Vivo':50,'Canale Secondo':501,'Canale Tardi':502,'Canale Pieno':503}
 VIVI={n:{'ts':'vivo','hls':'ok'} for n in N.values()}
