@@ -5,7 +5,7 @@ name: Banco 4.1.29 (TV simulata)
 # controprova, la 4.1.27 di prima della seconda revisione (231229b), quella della seconda revisione (8dbd58b) e quella di prima de «l'app lo
 # dice» (e090155); e per le controprove del passo 4 de «l'app lo dice» quelle di a5f214f («pa5») e di 5fded4f («p5f»), e per quella del passo 5 quella di 9d071f2 («p9d»); tutte puntate al pannello finto.
 # I gruppi di questo giro li dice prova/giro27.txt («tutti», oppure i nomi): l'elenco intero è in prova/gruppi27.py.
-#  - i gruppi nuovi (lenti, lentitv, ritorno2, ante2, zapping, aggiorna, corte, lentidue, zapfermi, dietro, segnale, segnaleoff, segnale4, segnale5) nel lavoro «tv»;
+#  - i gruppi della 4.1.29 (uscita, posto, piena, vlcrete, interviene, tvspenta) e quelli della 4.1.27 (lenti, lentitv, ritorno2, ante2, zapping, aggiorna, corte, lentidue, zapfermi, dietro, segnale, segnaleoff, segnale4, segnale5) nel lavoro «tv»;
 #  - i dieci gruppi di sempre (quelli di build.yml) nel lavoro «sempre», con gli stessi comandi di build.yml e la stessa app «nuova»: così
 #    tutto il banco parte da qui, con una sola spinta sul ramo.
 on:
@@ -24,6 +24,7 @@ jobs:
       vecchi: ${{ steps.s.outputs.vecchi }}
       ha_vecchi: ${{ steps.s.outputs.ha_vecchi }}
       app: ${{ steps.s.outputs.app }}
+      prove: ${{ steps.s.outputs.prove }}
     steps:
       - uses: actions/checkout@v4
       - id: s
@@ -91,6 +92,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: env.SALTA != '1'
         with: { name: "app-${{ matrix.n }}", path: "${{ runner.temp }}/fuori/*.apk" }
+
+  # le prove del codice (JVM), le stesse che build.yml lancia a ogni invio, con il conto scritto per classe: servono a vedere che ci sono
+  # davvero anche DirectDohTest, HlsFlaggedTest e XmltvTest (sul computer del titolare non si potevano lanciare). Partono con la riga «prove» in giro27.txt
+  prove:
+    needs: scelta
+    if: ${{ needs.scelta.outputs.prove == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: Prove
+        env: { KAIROS_SERVER_URL: "https://pannello.example", XC_APP_ID: com.kairos.xc.locale, VERSION_NAME: 4.1.29, VERSION_CODE: '40129' }
+        run: |
+          export FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME"; bash .github/scripts/ffmpeg.sh
+          set +e; gradle testReleaseUnitTest --no-daemon --stacktrace; s=$?; set -e
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          tot = [0, 0, 0]; visti = {}
+          for f in glob.glob('app/build/test-results/testReleaseUnitTest/*.xml'):
+              a = E.parse(f).getroot().attrib; v = [int(a['tests']), int(a['failures']) + int(a['errors']), int(a['skipped'])]
+              tot = [x + y for x, y in zip(tot, v)]; visti[a['name'].split('.')[-1]] = v
+          print(f'PROVE: {len(visti)} classi, {tot[0]} prove, {tot[1]} fallite, {tot[2]} saltate')
+          for n in ('DirectDohTest', 'HlsFlaggedTest', 'XmltvTest', 'SessioneTest', 'AperturaTest', 'AnnuncioTest', 'AttesaTest', 'OccupataTest', 'InterventoTest', 'TvSpentaTest'):
+              print('PROVE', n, 'prove, fallite, saltate:', visti.get(n, 'NON LANCIATA'))
+          P
+          exit $s
 
   tv:
     needs: [scelta, apk]

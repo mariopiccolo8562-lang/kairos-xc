@@ -1,4 +1,4 @@
-import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs'; import { guidata } from './guidati.mjs';
+import http from 'node:http'; import { execSync } from 'node:child_process'; import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs'; import { createHash as impronta } from 'node:crypto'; import { guidata, filmata } from './guidati.mjs';
 const reg = JSON.parse(readFileSync(new URL('./reg.json', import.meta.url)));
 reg.settings = { brand: 'Prova' }; reg.messages = []; reg.updMode = 'block';
 const base = { 'o.ua': 'Prova', sdns: 'off', bgupd: 'off', force: 'off', privacy: 'skip', 'o.engLive': 'exo', 'o.liveFmt': 'ts', 'o.lockAdult': 'no' };
@@ -10,7 +10,15 @@ const num = (v) => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m
 const blocco = (b) => { if (!existsSync('lock.json')) return null; let o = {}; try { o = JSON.parse(readFileSync('lock.json', 'utf8')); } catch {} if (!o.v) return { v: '9.9.9' };
   if (num(b.ver) >= num(o.v) || (o.attesa && battito.w && Date.now() - battito.t < 90e3)) return null; return { v: o.v, pl: [] }; };
 const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'utf8')); return o.v && num(b.ver) < num(o.v) ? o : null; } catch { return null; } };
-const ver = () => Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
+// banco 4.1.29 (uscita, posto, piena, vlcrete, interviene, tvspenta): il pannello finto scrive ogni richiesta con l'ora, in righe che si leggono
+// da sole: BATT (battito; con vis:false è il saluto dell'uscita), CHIEDE («posso guardare?») e LEGGE (lettura dello stato), con «sid» e «sq»
+// dell'app. Mai il codice della TV né il segreto. Con pannello.json la prova decide che cosa risponde: { "no": "scritta" } = il posto è occupato
+// (stessa risposta del pannello vero: 200, ok:false, error), { "errore": 503 } = il pannello non ce la fa. Senza il file dice sempre sì
+const G29 = /^(uscita|posto|piena|vlcrete|interviene|tvspenta)$/.test(process.env.CASI || '');
+const pann = () => { try { return JSON.parse(readFileSync('pannello.json', 'utf8')); } catch { return {}; } };
+const conta29 = (p, B, o) => { const che = p.endsWith('/heartbeat') ? 'BATT' : p.endsWith('/stream') ? 'CHIEDE' : p.endsWith('/register') ? 'LEGGE' : ''; if (!G29 || !che) return;
+  console.log(che, (Date.now() / 1000).toFixed(3), JSON.stringify({ sid: B.sid ?? '', sq: B.sq ?? 0, vis: B.vis ?? null, state: B.state ?? '', screen: B.screen ?? '', ch: B.ch || B.title || '', stuck: B.stats?.stuck ?? 0, rcv: B.rcv ?? '', ...o })); };
+const ver = () => G29 ? impronta('sha1').update(JSON.stringify(rc())).digest('hex').slice(0, 12) : Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
 // solo «aggiorna»: il pannello finto controlla il segreto della TV come quello vero (register e /api/player/rekey di worker.js): il primo che
 // arriva si lega, uno diverso trova «locked», il cambio si fa una volta sola. Se l'app perde quello che ha cifrato, qui la TV resta fuori.
 // «ricollega» = il pulsante «Ricollega» del pannello (serve quando la prova disinstalla l'app). Nel registro mai i segreti, solo l'esito
@@ -34,8 +42,11 @@ const segnale = (B) => { if (!/^(segnale|zapfermi)/.test(process.env.CASI || '')
   const f = { t, state: String(B.state || 'idle'), ch: String(B.ch || B.title || ''), ...(st ? { stalls_h: Math.round(+(st.stallsH !== undefined ? st.stallsH : st.stalls10) || 0), stalls_vis: st.stallsVis !== undefined ? Math.round(+st.stallsVis || 0) : -1 } : {}) };
   const sd = stallDelta(presenza, f, t); if (sd) console.log('REGISTRO', (t / 1000).toFixed(1), 'visto=' + sd.seen, 'n=' + sd.n, JSON.stringify((presenza.state !== 'idle' && presenza.ch ? presenza : f).ch));
   presenza = { ...(presenza || {}), ...f }; };
-http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"(secret|newSecret)":"[^"]*",?/g, '').slice(0, 9000)); const g = guardia(p, b); if (g) { s.writeHead(g.c, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify(g.o)); } s.writeHead(200, { 'Content-Type': 'application/json' });
-  let B = {}; try { B = JSON.parse(b); } catch {} if (p.endsWith('/heartbeat')) segnale(B); if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
+http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"(secret|newSecret)":"[^"]*",?/g, '').slice(0, 9000)); const g = guardia(p, b); if (g) { s.writeHead(g.c, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify(g.o)); }
+  let B = {}; try { B = JSON.parse(b); } catch {} const pn = G29 ? pann() : {}; conta29(p, B, pn.errore ? { esito: pn.errore } : p.endsWith('/stream') ? { esito: pn.no ? 'no' : 'si' } : {});
+  if (pn.errore) { s.writeHead(pn.errore, { 'Content-Type': 'application/json' }); return s.end('{}'); }
+  s.writeHead(200, { 'Content-Type': 'application/json' }); if (G29 && p.endsWith('/stream')) return s.end(JSON.stringify(pn.no ? { ok: false, error: pn.no, max: 1, busy: 1 } : { ok: true, max: 1 }));
+  if (p.endsWith('/heartbeat')) segnale(B); if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');
   if (p.endsWith('/register')) return s.end(JSON.stringify({ ...reg, ...(ob ? { updMode: 'auto' } : {}), rc: rc(), rcv: ver(), ...(lk ? { status: 'maintenance', maintMsg: 'Aggiornamento obbligatorio', updLock: { version: lk.v }, updMode: 'auto', ...(lk.pl ? { playlists: [] } : {}) } : {}) }));
   if (p.endsWith('/heartbeat')) { const o = { ok: true, mt: lk ? 1 : 0, rc: JSON.stringify(rc()), rcv: ver(), ...(ob ? { um: 'auto', upd: ob.t || 1 } : {}) }; if (existsSync('cmd.json')) o.cmds = JSON.parse(readFileSync('cmd.json')); return s.end(JSON.stringify(o)); }
@@ -87,21 +98,23 @@ G27.segnale5 = [[50, 'Canale Vivo', '1'], [301, 'Cinque rifiuta', '1'], [302, 'C
   [321, 'Cinque legge', '1'], [322, 'Cinque occupato', '1'], [323, 'Cinque guasto', '1'], [324, 'Cinque buono dieci', '1']];
 // giro del 29 dicembre, «Formato HLS» acceso e l'HLS che non si apre (scena hlsno.py)
 G27.hlsno = [[50, 'Canale Vivo', '1'], [401, 'Hls manca', '1'], [402, 'Hls vieta', '1'], [403, 'Hls muto', '1'], [404, 'Hls buono', '1'], [405, 'Hls occupato', '1'], [406, 'Hls svelto', '1'], [407, 'Hls spento', '1'], [408, 'Hls rifiuta', '1'], [409, 'Hls pieno', '1'], [410, 'Hls assente', '1']];
+// giro del 29 dicembre, XC 4.1.29: uscita, posto occupato, linea piena, VLC, impostazioni durante la visione, TV spenta (stessi canali per tutti)
+if (G29) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], [501, 'Canale Secondo', '1'], [502, 'Canale Tardi', '1'], [503, 'Canale Pieno', '1']];
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
-const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
+const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
 http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), J = (o) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(o)); };
   if (existsSync('spento.txt') && u.pathname.endsWith('.php')) { console.log('SPENTO', a || ''); s.writeHead(503); return s.end(); }
   if (u.pathname.endsWith('player_api.php')) { if (!a) return J({ user_info: { auth: 1, status: 'Active', exp_date: '4070908800', active_cons: '0', max_connections: '1' }, server_info: {} });
     const C = { get_live_categories: 'live', get_vod_categories: 'vod', get_series_categories: 'series' }[a]; if (C) return J(cats[C].map(([i, n]) => ({ category_id: i, category_name: n })));
     if (a === 'get_live_streams') return J(L.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c })));
-    if (a === 'get_vod_streams') return J(V.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c, container_extension: 'mp4', added: String(i), stream_icon: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
+    if (a === 'get_vod_streams') return J(V.map(([i, n, c, e]) => ({ num: i, stream_id: i, name: n, category_id: c, container_extension: e || 'mp4', added: String(i), stream_icon: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
     if (a === 'get_series') return J(S.map(([i, n, c]) => ({ series_id: i, name: n, category_id: c, cover: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
     if (a === 'get_series_info') return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String(900 + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
     if (a === 'get_short_epg' && existsSync('lenta.txt')) { console.log('GUIDA lenta'); return setTimeout(() => J({ epg_listings: [] }), 20000); } // ingresso del fornitore lento, come nelle partite
     return J({ info: {} }); }
   if (u.pathname.startsWith('/loc/')) { console.log('FOTO', u.pathname, q.headers['user-agent']); s.writeHead(200, { 'Content-Type': 'image/png' }); return s.end(readFileSync('loc.png')); }
-  if (guidata(q, s, u)) return;
+  if (guidata(q, s, u) || (G29 && filmata(q, s, u))) return;
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   // gruppo «fermo»: l'HLS di «Canale Due» va (lista e pezzi veri); quello degli altri canali no
   if (process.env.CASI === 'fermo' && /\/2\.m3u8$/.test(u.pathname)) { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); return s.end(readFileSync('h.m3u8')); }

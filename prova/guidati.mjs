@@ -16,6 +16,7 @@
 //       canale parte davvero e poi l'immagine si ferma, ancora ai «primi fotogrammi» dell'app; dato come «rottotv», con il peso di una TV)
 //       «vafermo» (14 secondi di video buono e poi fermo con l'audio che continua, come «poifermo» ma subito: a ogni apertura il canale
 //       va, e dopo un quarto di minuto l'immagine si ferma)
+//       banco 4.1.29: finché c'è il file «tace-<canale>» il server non manda più niente su quel canale, tenendo aperti i collegamenti
 //  hls: ok (lista in diretta che va avanti), corto / lungo (lista che non va più avanti: 8 o 12 secondi di video e poi fermo), muto, un numero,
 //       «piano7» (la lista c'è subito e ogni pezzo comincia ad arrivare, ma il resto del pezzo solo 7 secondi dopo la prima richiesta della
 //       lista: a chi chiede «c'è l'HLS?» il server dice di sì, e poi l'HLS è lento a partire), «vuoto» (lo stesso, ma il resto non arriva mai)
@@ -44,7 +45,7 @@ function flusso(f) {
 }
 const volta = {}; // canale e regola → aperture già date
 const scelta = (k, v, g) => { if (!Array.isArray(v)) return String(v); const c = g + k + JSON.stringify(v), n = volta[c] = (volta[c] || 0) + 1; return String(v[Math.min(n, v.length) - 1]); };
-let aperti = 0; const ultima = {}, inizio = {};
+let aperti = 0, conta = 0; /* conta: ogni collegamento ha il suo numero (#), così si sa quale si chiude */ const ultima = {}, inizio = {};
 const comeHls = {}, inizioHls = {}; // per canale: com'è l'HLS dell'ultima lista data, e quando è stata chiesta la prima lista di questa apertura
 const PEZZI = 225; // vivo.ts tagliato a pezzi da 4 secondi
 const VUOTI = (() => { const p = Buffer.alloc(188, 0xff); p[0] = 0x47; p[1] = 0x1f; p[2] = 0xff; p[3] = 0x10; return Buffer.concat(Array(690).fill(p)); })(); // 690 pacchetti TS vuoti (PID 0x1FFF), circa 130 kB: con il flusso fanno poco più di 2 Mbit/s
@@ -81,15 +82,15 @@ export function guidata(q, s, u) {
   }
   const come = scelta(nome, R[ch].ts ?? 'vivo', R.giro); console.log('APRE', nome, sec(), come);
   if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
-  aperti++; console.log('COLLEGATI', aperti, '+' + nome, sec());
-  s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec()); });
+  const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, sec(), num);
+  s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec(), num); });
   s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.flushHeaders();
   if (come === 'muto') return true;
   const tardi = /^tardi(\d+)$/.exec(come), chiude = /^chiude(\d+)$/.exec(come);
   const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : come === 'poifermo' ? 'poifermo.ts' : come === 'mossofermo' ? 'mossofermo.ts' : come === 'vafermo' ? 'vafermo.ts' : 'vivo.ts');
   const vivo = come === 'vivo' || come.startsWith('intoppo') || !!tardi || !!chiude, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
   const parte = tardi ? ora + 1000 * +tardi[1] : 0; // «tardi»: ogni collegamento tace fino a qui
-  const tace = () => (prima && Date.now() >= prima && Date.now() < prima + 27000) || Date.now() < parte;
+  const zitto = () => existsSync('tace-' + ch), tace = () => zitto() || (prima && Date.now() >= prima && Date.now() < prima + 27000) || Date.now() < parte;
   let k = vivo ? Math.floor((ora - T0) / 500) % (at.length - 700) : 0;
   const pesa = come === 'rottotv' || come === 'mossofermo'; // dopo ogni mezzo secondo di flusso, 130 kB di pacchetti vuoti: il lettore li butta, ma per l'app sono dati arrivati
   const manda = (n) => { const fine = Math.min(k + n, at.length - 1); if (fine > k && !pesa) s.write(d.subarray(at[k], at[fine])); if (pesa) for (let j = k; j < fine; j++) { s.write(d.subarray(at[j], at[j + 1])); s.write(VUOTI); } k = fine; };
@@ -100,4 +101,16 @@ export function guidata(q, s, u) {
   let dato = !tardi; if (!tace()) manda(subito);
   const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (!tace()) { manda(dato ? 1 : subito); dato = true; } }, 500);
   s.on('close', () => clearInterval(it)); return true;
+}
+
+/** banco 4.1.29: i film. Come i canali, ogni collegamento si scrive quando si apre e quando si chiude (COLLEGATI), e il server li manda un po'
+ *  alla volta: 3 MB subito e poi 300 kB al secondo, così finché si guarda il collegamento resta aperto. Il film «wmv» è in un formato che il
+ *  lettore normale non apre e VLC sì (strano.wmv di file27.sh). true = richiesta servita qui */
+export function filmata(q, s, u) {
+  const m = /\/movie\/.*\/(\d+)\.(mp4|wmv)$/.exec(u.pathname); if (!m) return false;
+  const nome = m[1] + '.' + m[2], d = readFileSync(m[2] === 'wmv' ? 'strano.wmv' : 'v.mp4'), r = /bytes=(\d+)-/.exec(q.headers.range || ''); let o = r ? Math.min(+r[1], d.length) : 0;
+  console.log('APRE', nome, sec(), 'film'); const num = '#' + ++conta; aperti++; console.log('COLLEGATI', aperti, '+' + nome, sec(), num); s.on('close', () => { aperti--; console.log('COLLEGATI', aperti, '-' + nome, sec(), num); });
+  s.writeHead(r ? 206 : 200, { 'Content-Type': m[2] === 'wmv' ? 'video/x-ms-wmv' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - o, ...(r ? { 'Content-Range': `bytes ${o}-${d.length - 1}/${d.length}` } : {}) });
+  const manda = (n) => { s.write(d.subarray(o, Math.min(o + n, d.length))); o += n; }; manda(3e6);
+  const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (o >= d.length) { clearInterval(it); return s.end(); } manda(75e3); }, 250); s.on('close', () => clearInterval(it)); return true;
 }

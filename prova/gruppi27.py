@@ -5,6 +5,17 @@
 import json,os,sys
 def nome(g): return '-'.join(str(g[k]) for k in ('p','api','profilo','app') if g.get(k))
 NUOVI=[
+ # giro del 29 dicembre, XC 4.1.29 (che cosa controlla ognuno è scritto in cima al suo file): l'uscita (anche con VLC e sugli Android delle
+ # chiavette più vecchie), una sola connessione, il fornitore che dice «linea già in uso», VLC, le impostazioni durante la visione, la TV
+ # spenta. Controprove con la 4.1.24, dove quei difetti c'erano tutti
+ dict(p='uscita',api=30,profilo='mt'),dict(p='uscita',api=30,profilo='vlc'),dict(p='uscita',api=28,profilo='mt'),dict(p='uscita',api=25,profilo='mt'),
+ dict(p='posto',api=30),dict(p='piena',api=30,profilo='mt'),dict(p='piena',api=30,profilo='mxp'),dict(p='piena',api=30,profilo='no'),
+ dict(p='vlcrete',api=30),dict(p='interviene',api=30,profilo='mt'),dict(p='interviene',api=30,profilo='vlc'),dict(p='tvspenta',api=30),dict(p='tvspenta',api=28),
+ dict(p='uscita',api=30,profilo='mt',app='v24',contro='rete tolta per 4 secondi: il saluto arriva lo stesso'),
+ dict(p='posto',api=30,app='v24',contro='anteprima: la scritta resta dopo 50 secondi'),
+ dict(p='piena',api=30,profilo='mt',app='v24',contro='schermo intero: esce la scritta giusta'),
+ dict(p='vlcrete',api=30,app='v24',contro='VLC, internet tolto prima di aprire: mai'),
+ dict(p='interviene',api=30,profilo='mt',app='v24',contro='schermo intero, canale fermo: riaperto una volta con le impostazioni nuove'),
  dict(p='lenti',api=30,profilo='mt'),dict(p='lenti',api=30,profilo='mxp'),dict(p='lentitv',api=30,profilo='mt'),dict(p='lentitv',api=30,profilo='mxp'),
  dict(p='ritorno2',api=30,profilo='mt'),dict(p='ritorno2',api=30,profilo='mxp'),dict(p='ante2',api=30),dict(p='zapping',api=30),
  dict(p='aggiorna',api=30),dict(p='aggiorna',api=28),dict(p='aggiorna',api=25),dict(p='aggiorna',api=22),
@@ -51,10 +62,12 @@ if __name__=='__main__':
     tutti=[nome(g) for g in NUOVI]+[g['p'] for g in VECCHI]
     if sys.argv[1:]==['nomi']: print('\n'.join(tutti)); sys.exit(0)
     sel=[l.strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'giro27.txt')) if l.strip() and not l.lstrip().startswith('#')]
+    prove='prove' in sel; sel=[x for x in sel if x!='prove'] # «prove» = le prove del codice (JVM), nel lavoro «prove» di banco27.yml
     ignoti=[x for x in sel if x!='tutti' and x not in tutti]
-    if ignoti or not sel: sys.exit('giro27.txt: nomi che non conosco (o file vuoto): '+', '.join(ignoti))
+    if ignoti or not (sel or prove): sys.exit('giro27.txt: nomi che non conosco (o file vuoto): '+', '.join(ignoti))
     nu=[{**g,'nome':nome(g)} for g in NUOVI if 'tutti' in sel or nome(g) in sel]; ve=[{**g,'nome':g['p']} for g in VECCHI if 'tutti' in sel or g['p'] in sel]
     vuoto=[{'p':'niente','nome':'niente'}]
     print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
     print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
+    print('prove='+('1' if prove else ''))
     print('app='+' '.join(sorted({g['app'] for g in nu if g.get('app')}))) # le app in più che servono a questo giro (v24, prima, p8d, p09, pa5, p5f, p9d)
