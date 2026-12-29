@@ -34,11 +34,18 @@ def dalog(a,pref=''): # aperture dalla riga [a] in poi: (nome, quando, come)
 def nap(): return len(re.findall(r'^APRE ',log(),re.M))
 def aperti(): # collegamenti TS aperti adesso verso il server finto
     v=re.findall(r'^COLLEGATI (\d+)',log(),re.M); return int(v[-1]) if v else 0
+def sudisco(): # i dati dell'app sul disco. Il comando ogni tanto torna vuoto, senza nemmeno un errore: si rilegge
+    for _ in range(5):
+        t=sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+        if '<map' in t: break
+        time.sleep(1)
+    return t.replace('&quot;','"')
 def memoria(): # i rimedi ricordati per canale, com'è scritto sul disco dell'app
-    t=sh(f'cat /data/data/{P}/shared_prefs/*.xml').replace('&quot;','"'); return ' '.join(x for x in re.findall(r'name="fermo\w*">([^<]*)<',t))
+    t=sudisco(); return ' '.join(x for x in re.findall(r'name="fermo\w*">([^<]*)<',t))
 # dalla 4.1.27 sul disco restano solo gli appunti di che cosa NON serve («no-hls» per tre giorni, «busy-hls» per uno): niente ricordi di che
 # cosa è servito l'altra volta (il titolare: «Togli la memoria»)
-def _fermo(): return re.findall(r'name="(fermo\w*)">([^<]*)<',sh(f'cat /data/data/{P}/shared_prefs/*.xml').replace('&quot;','"'))
+def _fermo(): # se i dati non si sono letti si dice: un «nessun ricordo» trovato in una lettura vuota non vale niente
+    t=sudisco(); return re.findall(r'name="(fermo\w*)">([^<]*)<',t) if '<map' in t else [('dati dell\'app non letti',t[:80])]
 def appunti(): # {numero del canale: appunto}
     r={}
     for nome,v in _fermo():
