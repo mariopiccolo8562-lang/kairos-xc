@@ -17,8 +17,9 @@ RC={**O['mxp' if Q=='mxp' else 'mt'],'x.vero':'on','o.liveFmt':'hls'} # la scort
 N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407,'Hls rifiuta':408}
 R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'}}
 # secondi, visti dal server, fra la prima richiesta dell'HLS e la prima del TS: 404 subito; 403 al secondo rifiuto di fila (il primo ha i tentativi
-# di sempre del lettore, tre secondi, e la pausa del profilo, fino a due); muto 15 secondi, come a schermo intero da sempre
-CAMBIO={'Hls manca':2.5,'Hls vieta':8,'Hls svelto':8,'Hls muto':17.5}
+# di sempre del lettore, tre secondi, e la pausa del profilo, fino a due); muto 15 secondi, come a schermo intero da sempre, più la pausa del
+# profilo (con «Come MaxPlayer» due secondi: giro 52417411295, 18,0 secondi con il limite sbagliato di 17,5 scritto qui)
+CAMBIO={'Hls manca':2.5,'Hls vieta':8,'Hls svelto':8,'Hls muto':19.5 if Q=='mxp' else 17.5}
 VOLTO={'Hls manca':('error','HTTP 404'),'Hls vieta':('error','HTTP 403'),'Hls svelto':('error','HTTP 403'),'Hls muto':('stall','non parte in 15 s')}
 MIS={}
 def chieste(l0,n,t0): # le richieste per il canale [n] dal punto [l0] del registro: (formato, secondi dal tocco, risposta)
@@ -56,11 +57,11 @@ def giudica(dove,c,t,q,l0,t0):
     if c=='Hls muto' and dopo:
         ch=[float(x)-t0 for x in re.findall(rf'^MUTOCHIUSO {n}\.m3u8 (\S+)',log()[l0:],re.M)]; ok(ch and min(ch)<=dopo[0][1]+0.1,f'{dove} {c}: l\'HLS muto è chiuso prima di aprire il TS',(ch,dopo[0][1]))
     ok(k<=1,f'{dove} {c}: un collegamento alla volta',k)
-def anteprima(c,lim,svelto=False):
+def anteprima(c,lim,svelto=False,testo='anteprima'):
     n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p)
     if svelto: time.sleep(1.2); tocca(p); t=partenza2(t0,lim)
     else: t=partenza2(t0,lim,Z)
-    q=chieste(l0,n,t0); dove='due OK svelti' if svelto else 'anteprima'; segna(dove,c,t,q); giudica(dove,c,t,q,l0,t0); shot(dove.replace(' ','-')+'-'+c.replace(' ','-'))
+    q=chieste(l0,n,t0); dove='due OK svelti' if svelto else testo; segna(dove,c,t,q); giudica(dove,c,t,q,l0,t0); shot(dove.replace(' ','-')+'-'+c.replace(' ','-'))
     if svelto: ok(CONTRO or 'Player' in cur(),f'{dove} {c}: schermo intero',cur()); time.sleep(12); lista(); return
     l1=len(log()); t1=tocca(p)
     if t>=999: # nero nel riquadro: a schermo intero?
@@ -69,9 +70,9 @@ def anteprima(c,lim,svelto=False):
     print(f'   allargata «{c}»: {w}, in movimento {k}, aperture nuove {ap}')
     if not CONTRO: ok('Player' in w,f'allargata {c}: schermo intero',w); ok(not ap,f'allargata {c}: si continua con lo stesso collegamento',ap); ok(sum(k)>=5,f'allargata {c}: l\'immagine continua',k); ok(insieme(l1)<=1,f'allargata {c}: un collegamento alla volta',insieme(l1))
     time.sleep(12); lista() # dieci secondi buoni: la riga «risolto»
-def intero(c,lim):
-    n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); t=partenza2(t0,lim); q=chieste(l0,n,t0); segna('schermo intero',c,t,q); giudica('schermo intero',c,t,q,l0,t0); time.sleep(12)
-    if not CONTRO: b=brutto(); ok(not b,f'schermo intero {c}: nessun messaggio di errore',b)
+def intero(c,lim,testo='schermo intero'):
+    n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); t=partenza2(t0,lim); q=chieste(l0,n,t0); segna(testo,c,t,q); giudica(testo,c,t,q,l0,t0); time.sleep(12)
+    if not CONTRO: b=brutto(); ok(not b,f'{testo} {c}: nessun messaggio di errore',b)
     lista()
 def pannello(dove,l0,quali): # le righe arrivate al pannello finto in questo giro
     time.sleep(25)
@@ -92,6 +93,11 @@ def spento(dove,c,secondi):
     if dove=='anteprima':
         l1=len(log()); t1=tocca(p); time.sleep(40); q=chieste(l1,n,t1); print(f'   dal riquadro spento allo schermo intero, 40 s: {corta(q)}'); ok(giri(q)<=2,f'allargata {c}: niente avanti e indietro',giri(q)); ok('Player' in cur(),f'allargata {c}: schermo intero',cur())
     lista()
+def dopo_spento(dove): # si esce da un canale spento, dove l'app ha appena lasciato anche il TS, e si apre «Hls vieta»: i suoi due 403 valgono lo stesso. Nel
+    # giro 52417540802 un canale così aspettava 30 secondi sull'HLS: per 40 secondi un 403 valeva come «linea ancora occupata»
+    l0=len(log()); p=trova('Hls spento'); t0=tocca(p); time.sleep(10); lista(); q=chieste(l0,407,t0); print(f'   {dove}, canale spento prima: {corta(q)}'); ok(giri(q)==1,f'{dove}: sul canale spento il TS è stato provato e lasciato',giri(q))
+    if dove=='anteprima': anteprima('Hls vieta',LIM,testo='anteprima dopo un canale spento')
+    else: intero('Hls vieta',LIM,testo='schermo intero dopo un canale spento')
 def rifiuta(dove,c='Hls rifiuta',secondi=60): # il server rifiuta la linea con tutti e due i formati: ci si ferma con il messaggio, come sempre
     n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); v=None; frase='anteprima non disponibile' if dove=='anteprima' else 'collegamento rifiutato'
     while v is None and time.time()-t0<secondi: v=round(time.time()-t0,1) if any(frase in x.lower() for x in txt()) else None; time.sleep(1)
@@ -107,13 +113,13 @@ g0=len(log()); GIRO=['Canale Vivo','Hls manca','Hls vieta','Hls muto','Hls buono
 regole(R,'anteprima 2')
 for c in GIRO: anteprima(c,LIM)
 anteprima('Hls svelto',LIM,svelto=True); pannello('anteprima',g0,GIRO+['Hls svelto'])
-if not CONTRO: spento('anteprima','Hls spento',75); rifiuta('anteprima')
+if not CONTRO: spento('anteprima','Hls spento',75); rifiuta('anteprima'); dopo_spento('anteprima')
 # --- secondo giro: subito schermo intero
 regole(R,'intero'); start({**RC,'preview':'off'}); g1=len(log())
 for c in GIRO: intero(c,LIM)
 pannello('schermo intero',g1,GIRO)
 if not CONTRO:
-    spento('schermo intero','Hls spento',75); rifiuta('schermo intero')
+    spento('schermo intero','Hls spento',75); rifiuta('schermo intero'); dopo_spento('schermo intero')
     # --- con «x.fermo» spenta è come nella 4.1.24: si resta sull'HLS
     for dove,pv in (('anteprima','click'),('schermo intero','off')):
         start({**RC,'preview':pv,'x.fermo':'off'}); p=trova('Hls manca'); l0=len(log()); t0=tocca(p); time.sleep(20); q=chieste(l0,401,t0); print(f'   x.fermo spenta, {dove}: {corta(q)}'); ok(q and not [x for x in q if x[0]=='ts'],f'x.fermo spenta, {dove}: mai il TS, come nella 4.1.24',corta(q)); lista()

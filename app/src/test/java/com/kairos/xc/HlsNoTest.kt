@@ -103,10 +103,13 @@ class HlsNoTest {
         // tutto sotto «x.fermo»: spenta, l'anteprima non sa nemmeno che il TS c'è, e lo schermo intero non guarda la regola
         has(la, "val ts = if (Fermo.now() && Players.isHls(url)) all.firstOrNull { !Players.isHls(it) } ?: \"\" else \"\"")
         has(la, "HlsNo.opening = if (pvTs.isNotEmpty() && !pvAway() && pvFmt.backOk(pvOpenAt)) pvNo else null")
-        has(la, "val turn = pvTs.isNotEmpty() && !away && !slot && !none && (if (mute) !pvNo.was else pvNo.fail(code, http)) && pvFmt.backOk(now)")
+        has(la, "val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http)) && pvFmt.backOk(now)")
         has(pa, "private fun hlsHome(): Boolean = live && fermo && urlIdx == 0 && fermoStartIdx == 0 && fermoOther() >= 0 && !fermoOtherHls() && \"hls\" !in fermoPlayed")
-        has(pa, "val noHls = kind == \"error\" && !slot && hlsHome() && hlsNo.fail(code, http) && fermoFmt.backOk(now)")
+        has(pa, "val noHls = kind == \"error\" && hlsHome() && hlsNo.fail(code, http) && fermoFmt.backOk(now)")
         has(pa, "HlsNo.opening = if (hlsHome() && fermoFmt.backOk(startAt)) hlsNo else null")
+        // il secondo 403 di fila vale anche nei 40 secondi dopo un altro cambio di formato ([Fermo.slotHold]): si guarda prima
+        has(pa, "val slot = fermo && !away && !early && !same && !noHls && ("); has(la, "val slot = busy && !away && !turn && ")
+        assertTrue(pa.indexOf("        val noHls = ") in 0 until pa.indexOf("        val slot = fermo && ")); assertTrue(la.indexOf("        val turn = ") in 0 until la.indexOf("        val slot = busy && "))
         // un collegamento alla volta: nel riquadro il lettore si ferma prima di mettere l'altro indirizzo
         assertTrue(la.indexOf("try { p.stop() } catch (_: Exception) {} // il collegamento di prima si chiude prima di riaprire") in 0 until la.indexOf("if (turn) { pvWhy = why; pvGo(pvTs); pvFmt.arrive(now) }"))
         // allargando si dice allo schermo intero quello che si sa, nelle due strade
