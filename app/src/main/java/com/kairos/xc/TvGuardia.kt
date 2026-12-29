@@ -90,7 +90,9 @@ object TvGuardia {
 
     private fun passo(r: TvSpenta) {
         val era = r.credibile
-        val che = r.passo(mono(), App.viewing(), cuffie(), aperte().any { it.soloAudio() })
+        // addormentandosi la schermata può restare in pausa senza chiudersi: davanti non risulta niente ([App.viewing]), ma il canale va
+        val visione = App.viewing() || Pulse.watching != null
+        val che = r.passo(mono(), visione, cuffie(), aperte().any { it.soloAudio() })
         if (era && !r.credibile) Store.tvHdmiNo = true
         when (che) {
             TvSpenta.FERMA -> {

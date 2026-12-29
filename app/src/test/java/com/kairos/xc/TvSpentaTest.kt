@@ -137,6 +137,7 @@ class TvSpentaTest {
         for (n in listOf("PlayerActivity", "VlcActivity", "LiveActivity")) assertTrue(n, src(n).contains("override fun onTv(spenta: Boolean)"))
         assertTrue(src("App").contains("TvGuardia.foreground(true)")); assertTrue(src("App").contains("TvGuardia.foreground(false); Pulse.foreground(false)"))
         assertTrue(src("Pulse").contains("if (era && !left) gone()"))
+        assertTrue("anche a schermata in pausa", src("TvGuardia").contains("App.viewing() || Pulse.watching != null"))
         // un segnale non sicuro scrive la riga e basta: niente [BaseActivity.onTv], niente «vado via»
         val dubbio = src("TvGuardia").lines().single { it.trim().startsWith("TvSpenta.DUBBIO ->") }
         assertTrue(dubbio.contains("riga(TvSpenta.RIGA_DUBBIO, r.perche(), Pulse.watching)")); assertFalse(dubbio.contains("onTv")); assertFalse(dubbio.contains("Pulse.tv"))
