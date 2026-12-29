@@ -9,7 +9,7 @@
 exec(open('prova/comuni29.py').read())
 AUTO='(Riprovo da solo · OK per riprovare subito)'
 def scritta(): # la scritta a schermo, intera
-    return next((q for q in txt() if LIMITE in q),None)
+    return next((q.replace('&#10;','\n') for q in txt() if LIMITE in q),None) # nella fotografia della schermata l'a capo è scritto «&#10;»
 def silenzio(nome,l0,n,da,a): # fra [da] e [a] nessuna richiesta al fornitore per nessun canale
     r=[(k,round(t-da,1)) for k in N.values() for t in tocchi(l0,k) if da<t<=a]; ok(not r,f'{nome}: nessuna richiesta al fornitore',r)
 def giro(dove,rc,W):
