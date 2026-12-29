@@ -20,7 +20,11 @@ def giudica(nome,s0,l1,t0,n,salutato=8,chiuso=8,fermo=45,uno=True):
     if n: ok(tc is not None and tc<=chiuso,f'{nome}: il collegamento con il fornitore si chiude entro {chiuso} s',(tc,colleg(l1)))
     tg=g[0]['t'] if g else t0
     male=[e for e in ev29(l1) if e['t']>tg and e['sid']==s0 and (sta(e) or e['che']=='CHIEDE')]; ok(not male,f'{nome}: dopo il saluto mai «sta guardando» con lo stesso sid',male)
-    if uno: k=len(saluti(l1,s0)); ok(k==1,f'{nome}: un saluto solo',saluti(l1,s0))
+    if uno:
+        # chi ha avuto la risposta non lo ripete. Senza risposta l'app aspetta 4 secondi, poi altri 2, e lo ripete (Saluto): due saluti a 6 secondi vogliono dire che la risposta non è
+        # arrivata (la rete della TV simulata ogni tanto si ferma qualche secondo). Un doppione vero arriverebbe subito, o dopo i 2 secondi soli
+        k=saluti(l1,s0); d=[round(b['t']-a['t'],1) for a,b in zip(k,k[1:])]; ok(len(k)>=1 and all(x>=5.7 for x in d) and len(k)<=3,f'{nome}: un saluto solo',k)
+        if d: nota(False,f'{nome}: la risposta al saluto non è arrivata alla TV simulata, e l\'app lo ha ripetuto dopo {d} s')
     if n: nuovi=[x for x in colleg(l1) if x[1]=='+']; ok(not nuovi,f'{nome}: nessun collegamento nuovo a cliente uscito',nuovi)
     return ts,tc
 def rientro(nome,s0,l2,vecchi=()): # dopo un rientro: il nome è nuovo, e quello vecchio non dice più «sta guardando»

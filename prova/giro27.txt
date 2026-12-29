@@ -1,3 +1,6 @@
-# aggiorna-25: sulla TV simulata con Android 7.1 la lettura dei dati dell'app vecchia è tornata vuota una volta; adesso si rilegge
-aggiorna-25
-sopra24
+# uscita, tutta con la sua controprova: se la risposta al saluto non arriva l'app lo ripete, ed è giusto così; la scena non lo sapeva
+uscita-30-vlc
+uscita-30-mt
+uscita-28-mt
+uscita-25-mt
+uscita-30-mt-v24
