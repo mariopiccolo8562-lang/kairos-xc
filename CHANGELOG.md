@@ -79,7 +79,8 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
      formato usciva invece «Riprovo da solo tra poco», con altri tre giri a vuoto (trovato con la TV simulata; `Nero.ends`).
      E un canale che parte da solo a 7 secondi non si lascia più a 6 per un altro formato che non ha risposto, né nell'istante in cui compare la prima
      immagine: finiva in «Canale non disponibile» (`Nero.waits`). Se i dati stanno arrivando si aspetta anche lì, ma non oltre gli 8 secondi quando si
-     sa che l'altro formato c'è. Con la linea occupata, cambiando formato, il canale non si apre più due volte di seguito.
+     sa che l'altro formato c'è (otto precisi: si guardava una volta al secondo, e diventavano nove). Un'immagine comparsa tardi ha fino a quattro
+     secondi per partire, se i dati arrivano. Con la linea occupata, cambiando formato, il canale non si apre più due volte di seguito.
    - La domanda al server si chiude appena non serve più (canale cambiato, uscita, Home, VPN caduta): non tiene occupata la linea (`Domanda.kt`).
    - L'immagine che si vede e poi si ferma resta com'era: domanda a 3 secondi, cambio a 4.
 

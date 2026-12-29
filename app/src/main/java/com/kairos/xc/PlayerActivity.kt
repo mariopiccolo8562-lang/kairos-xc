@@ -1540,7 +1540,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var neroSlow = false
     private var neroFast = false
     private var neroIdx = -1
-    private val neroR = Runnable { neroTick() }
+    private val neroR = Runnable { if (!neroTick() && mode == Modo.OFF) checkCap() }
     /** 4.1.29 ([Ricordo]): la firma di questo canale, e la posizione dell'indirizzo da cui si è partiti perché l'ultima volta andava quello (-1 = si
      *  è partiti dal primo, come sempre) */
     private var neroSig = ""
@@ -2083,6 +2083,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (chanShown || modeShown || (ready && hasVideoTrack() == false)) {
             nero.shown(now)
             if (chanShown && fmt == "hls") Ricordo.lineOk(neroSig)
+            if (mode == Modo.OFF && !firstReady) nero.feed(now, p.totalBufferedDuration, FilmMeter.bytes.get()) // [Nero.waits]: comparsa tardi, i dati arrivano?
             if (mode == Modo.OFF && nero.good(now, p.isPlaying)) neroGood()
             return false
         }
@@ -2108,7 +2109,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             Nero.ASK -> { fermoAnswer = Fermo.NONE; fermoAsk(black = true) }
             Nero.GO -> { neroGo(now, hls, dark); return true }
         }
-        nero.next(now, hls).takeIf { it > 0L }?.let { App.main.postDelayed(neroR, it) }
+        val last = if (mode == Modo.OFF && pickAt > 0L) nero.last(now - maxOf(pickAt, capFrom)) else 0L
+        arrayOf(nero.next(now, hls), last).filter { it > 0L }.minOrNull()?.let { App.main.postDelayed(neroR, it) }
         return false
     }
 
