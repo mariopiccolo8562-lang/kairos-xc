@@ -4,14 +4,15 @@
 #  scena 1  TS che accetta e non manda niente, HLS buono: immagine entro 9 s (7,5; prima 27-29)
 #  scena 2  HLS scelto dal pannello che non risponde, TS buono: entro 9 s (7,5; prima 17-19)
 #  scena 3  HLS scelto che dà 404, TS buono: subito, entro 5 s (2,8)
-#  scena 4  TS nero su una linea da un collegamento solo, HLS buono: entro 11 s (7,5-8,8), mai due insieme, mai «Collegamento rifiutato»
+#  scena 4  TS nero su una linea da un collegamento solo, HLS buono: entro 9 s (7,5), mai due insieme, il TS si chiude prima di
+#           chiedere l'HLS e il server non dice mai «occupato», mai «Collegamento rifiutato»
 #  scena 4 bis  lo stesso, e il server conta il collegamento chiuso per altri 3 secondi (10,1-11,1): si misura, non fa fallire
 #  scena 5  TS lento con i dati che arrivano, immagine a 6-7 s: un collegamento solo, NON si ricomincia da capo. È l'errore della 3.5.0
 #  scena 5 bis  lo stesso con la prima immagine già a schermo e ferma
 #  scena 5 ter  dati che arrivano ma immagine a 14 s: si aspettano due secondi in più e poi si cambia, entro 11,5 s (9,5)
-#  scena 6  TS che tace e parte da solo a 8 s, HLS buono: si cambia lo stesso e non si torna indietro quando il TS si sveglia (7,5)
-#  scena 6 bis  lo stesso con l'HLS che non c'è: il TS non si tocca (8-9)
-#  scena 6 ter  lo stesso con l'HLS che non risponde: finché il server non dice che l'HLS c'è il TS non si tocca (8-9; con la prima stesura della
+#  scena 6  TS che tace e parte da solo a 7 s, HLS buono: si cambia lo stesso e non si torna indietro quando il TS si sveglia (7,5)
+#  scena 6 bis  lo stesso con l'HLS che non c'è: il TS non si tocca (7-8)
+#  scena 6 ter  lo stesso con l'HLS che non risponde: finché il server non dice che l'HLS c'è il TS non si tocca (7-8; con la prima stesura della
 #           regola erano 22, e la scena ne accettava 30)
 #  scena 8  ritorno sul canale dopo averne visto un altro: subito dal formato buono, entro 5 s (1,7). Se quello poi non va si dimentica. Chiusa
 #           e riaperta l'app si riparte da quello normale, e sul disco non c'è niente
@@ -24,7 +25,7 @@ prepara(); h={'o.liveFmt':'hls'}
 avvia5(prof5(preview='off')); g0=len(log())
 fai('canale buono, TS','Canale Vivo',lambda D,k:subito(D,k,'ts',8))
 fai('scena 1, TS nero e HLS buono','Nero uno',lambda D,k:cambia(D,k,'ts','hls',9))
-fai('scena 4, TS nero su linea da un collegamento, HLS buono','Nero quattro',lambda D,k:cambia(D,k,'ts','hls',11))
+fai('scena 4, TS nero su linea da un collegamento, HLS buono','Nero quattro',lambda D,k:cambia(D,k,'ts','hls',9)+libera(D,k))
 fai('scena 4 bis, il server conta il TS chiuso per altri 3 s','Nero coda',lambda D,k:cambia(D,k,'ts','hls',13,apre=9),severo=False)
 # senza profilo c'è una regola più vecchia (StartCap, dalla 4.0.8): a 6 secondi senza immagine si prova l'altro formato senza guardare i dati. Lì la
 # scena 5 si misura e basta: si vede se la regola nuova l'ha cambiata, ma il titolare per quel lettore non l'ha chiesto
@@ -32,9 +33,9 @@ PR=Q!='no'
 fai('scena 5, TS lento con i dati che arrivano','Nero grosso',lambda D,k:resta(D,k,8.5,5.5),severo=PR)
 fai('scena 5 bis, TS lento con la prima immagine ferma','Nero goccia',lambda D,k:resta(D,k,8.5,5 if PR else 3),severo=PR)
 fai('scena 5 ter, dati che arrivano e immagine a 14 s','Nero lungo',lambda D,k:cambia(D,k,'ts','hls',11.5,lascia=(6.5 if PR else 5.4,8.8),apre=10.2))
-fai('scena 6, TS che parte da solo a 8 s, HLS buono','Nero tardi',lambda D,k:cambia(D,k,'ts','hls',9))
-fai('scena 6 bis, TS che parte da solo a 8 s, HLS che manca','Nero solo',lambda D,k:resta(D,k,11,7.5,domanda=True))
-fai('scena 6 ter, TS che parte da solo a 8 s, HLS muto','Nero doppio',lambda D,k:resta(D,k,11,7.5,domanda=True))
+fai('scena 6, TS che parte da solo a 7 s, HLS buono','Nero tardi',lambda D,k:cambia(D,k,'ts','hls',9))
+fai('scena 6 bis, TS che parte da solo a 7 s, HLS che manca','Nero solo',lambda D,k:resta(D,k,10,6.5,domanda=True))
+fai('scena 6 ter, TS che parte da solo a 7 s, HLS muto','Nero doppio',lambda D,k:resta(D,k,10,6.5,domanda=True))
 # scena 8: si guarda più di dieci secondi (da lì l'app sa che quel formato va), poi un altro canale, poi si torna
 fai('scena 8, prima volta','Nero ritorna',lambda D,k:cambia(D,k,'ts','hls',9),tieni=15)
 fai('scena 8, un altro canale in mezzo','Canale Vivo',lambda D,k:subito(D,k,'ts',8))

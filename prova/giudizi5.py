@@ -56,11 +56,12 @@ def corta5(S): # la storia in poche parole: «ts muto 0.1; domanda 3.2 ok; chius
     L,D=tappe(S); r=[(q['da'],f"{q['f']} {q['da']} {q['come']}"+(f" ({q['pezzi']} pezzi)" if q['f']=='hls' else '')+(f" chiuso {q['fine']}" if q['fine'] is not None else '')) for q in L]+[(q['t'],f"domanda {q['t']} {q['come']}") for q in D]
     r=[x for _,x in sorted(r)]; return '; '.join(r[:14])+(f'; … in tutto {len(r)}' if len(r)>14 else '') or 'nessuna richiesta'
 NOMI={'ts':'TS','hls':'HLS'}
-# D = una visione: t = secondi dal tasto OK all'immagine che si muove (999 = mai), S = storia, msg = messaggi di errore visti, w = è nel
+# D = una visione: t = secondi dal tasto OK all'immagine che si muove (999 = mai), prima = quando lo schermo smette di essere nero, S = storia, msg = messaggi di errore visti, w = è nel
 # lettore giusto, tol = secondi in più se le foto sono state rade, s e k = quante volte si muove ancora dopo, su quante
 def comuni(D,k,lim):
     t=D['t']; r=[Voce(f'{k}: il canale si vede',t<999,corta5(D['S']))]
     if t<999: r+=[Voce(f'{k}: immagine entro {lim} s dal tasto OK',t<=lim+D.get('tol',0),(t,corta5(D['S'])),tempo=True),Voce(f'{k}: poi l\'immagine continua',D['s']>=min(D['k']-1,D['k']*0.75),(D['s'],D['k']))]
+    if D.get('prima') is not None: r.append(Voce(f'{k}: schermo nero per al massimo {lim-1:g} s',D['prima']<=lim-1+D.get('tol',0),(D['prima'],corta5(D['S'])),tempo=True))
     r+=[Voce(f'{k}: con il canale che va nessun messaggio a schermo',not D['msg'],D['msg']),Voce(f'{k}: resta dove il cliente l\'ha aperto',D['w'],D.get('dove',''))]
     r.append(Voce(f'{k}: mai due collegamenti insieme',insieme5(D['S'])<=1 and all(q['pezzi']<=1 for q in tappe(D['S'])[1]),corta5(D['S']))); return r
 def cambia(D,k,da,a,lim,lascia=LASCIA,apre=APRE_ALTRO,aperture=1): # si parte da [da], che resta nero, e si passa ad [a], che va. [lascia] None = si cambia subito (il server ha detto di no)
@@ -86,6 +87,10 @@ def cambia(D,k,da,a,lim,lascia=LASCIA,apre=APRE_ALTRO,aperture=1): # si parte da
         if Q: r.append(Voce(f'{k}: la domanda parte verso i 3 s',DOMANDA[0]<=round(Q[0]['t']-base,1)<=DOMANDA[1],(round(Q[0]['t']-base,1),st),tempo=True))
     if da=='hls': r.append(Voce(f'{k}: il TS non si apre prima del cambio, nemmeno per provare',not Q,st))
     return r
+def libera(D,k): # linea da un collegamento solo: quando si chiede l'altro formato il primo è già chiuso da un po', e il server non dice mai «occupato»
+    L,_=tappe(D['S']); st=corta5(D['S']); p=next((i for i,q in enumerate(L) if q['f']=='hls'),0); f=L[p-1]['fine'] if p else None
+    return [Voce(f'{k}: il TS è già chiuso da almeno 0,2 s quando si chiede l\'HLS',f is not None and f<=L[p]['da']-0.2,st),
+            Voce(f'{k}: dopo il cambio mai «linea occupata»',p>0 and not [e for e in D['S'] if e['che']=='lista' and e['come']=='458' and e['t']>=L[p]['da']],st)]
 def resta(D,k,lim,minimo,domanda=None): # il TS lento sta per partire: non si tocca. [minimo] = prima di così il video non poteva andare (la scena è vera)
     L,Q=tappe(D['S']); r=comuni(D,k,lim); st=corta5(D['S']); ts=[q for q in L if q['f']=='ts']
     r+=[Voce(f'{k}: un solo collegamento, il TS non riparte da capo',len(ts)==1 and ts[0]['fine'] is None,st),Voce(f'{k}: non si passa all\'HLS',not [q for q in L if q['f']=='hls'],st)]
@@ -105,8 +110,9 @@ def uscita(S,k,tH,durata): # Home a [tH] secondi, con lo schermo ancora nero: da
             Voce(f'{k}: il collegamento si chiude entro 5 s da Home',all(q in chiusi and chiusi[q]<=tH+5 for q in aperti),(aperti,chiusi))]
 def fitti(c,finestra=20): return max([len([y for y in c if x<=y<x+finestra]) for x in c] or [0]) # al massimo quanti cambi in [finestra] secondi
 def morti(N,V,k,conta,scritta,margine=8): # tutti e due i formati morti. N = app nuova, V = quella di prima dei 5 secondi: {S, scr: quando esce la scritta che ferma il canale (None = mai), durata}
-    L,_=tappe(N['S']); c=cambi(L); ric=lambda x:len([e for e in x['S'] if e['che'] in ('ts','lista')]); n,v=ric(N),ric(V); st=corta5(N['S'])
-    r=[Voce(f'{k}: l\'app ci prova (ci sono richieste)',n>0,st),Voce(f'{k}: niente rimbalzi, al massimo 2 cambi di formato in 20 s',fitti(c)<=2,(c[:12],st)),Voce(f'{k}: mai due collegamenti insieme',insieme5(N['S'])<=1,st),
+    # con due 404 l'app di prima ne faceva già 3 in 12 secondi, e poi usciva la scritta (giro 52522544491): quella nuova non ne deve fare di più
+    L,_=tappe(N['S']); c=cambi(L); fv=fitti(cambi(tappe(V['S'])[0])); ric=lambda x:len([e for e in x['S'] if e['che'] in ('ts','lista')]); n,v=ric(N),ric(V); st=corta5(N['S'])
+    r=[Voce(f'{k}: l\'app ci prova (ci sono richieste)',n>0,st),Voce(f'{k}: niente rimbalzi, al massimo {max(2,fv)} cambi di formato in 20 s',fitti(c)<=max(2,fv),(c[:12],st)),Voce(f'{k}: mai due collegamenti insieme',insieme5(N['S'])<=1,st),
        Voce(f'{k}: al massimo 4 cambi di formato ogni 2 minuti',len(c)<=4*max(1,N['durata']/120),(len(c),c[:12]))]
     if conta: r.append(Voce(f'{k}: richieste come prima ({v} in {V["durata"]:.0f} s con l\'app di prima, al massimo un terzo in più)',n<=v*1.34+4,(n,v)))
     if scritta:

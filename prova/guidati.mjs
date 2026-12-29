@@ -16,7 +16,8 @@
 //       canale parte davvero e poi l'immagine si ferma, ancora ai «primi fotogrammi» dell'app; dato come «rottotv», con il peso di una TV)
 //       «vafermo» (14 secondi di video buono e poi fermo con l'audio che continua, come «poifermo» ma subito: a ogni apertura il canale
 //       va, e dopo un quarto di minuto l'immagine si ferma)
-//       «filo» (diretta a tempo di orologio dal primo istante, senza nessun anticipo: chi vuole 5 o 8 secondi di scorta li aspetta tutti),
+//       «filo» (diretta a tempo di orologio dal primo istante, senza nessun anticipo: chi vuole 5 o 8 secondi di scorta li aspetta tutti; «filo2» =
+//       lo stesso dopo due secondi di silenzio),
 //       «goccia6» (per 6 secondi il video arriva cinque volte più piano di come si guarda, la prima immagine c'è e resta ferma; poi sei secondi
 //       tutti insieme e a velocità vera), «grosso6» (la prima immagine è pesante e ci mette 6 secondi ad arrivare tutta: schermo nero, ma i
 //       dati arrivano di continuo; poi come «goccia»). Tutti e due ricominciano da capo a ogni collegamento, come farebbe un server lento
@@ -121,6 +122,7 @@ export function guidata(q, s, u) {
     const manda = () => {
       if (s.destroyed) return clearInterval(it); if (existsSync('tace-' + ch)) return;
       const x = (Date.now() - ora) / 1000; let fine;
+      if (x < n && lento[1] === 'filo') return; // «filo2»: due secondi di silenzio, poi a tempo di orologio
       if (x < n) { if (prima) { fine = Math.floor((prima * x) / n / 188) * 188; s.write(VUOTI.subarray(0, 188 * 48)); } else fine = fin(t.at, 0.4 * x); } // «grosso»: con i pacchetti vuoti (9 kB ogni decimo) fanno quasi 1 Mbit/s, il peso di una TV leggera
       else fine = Math.max(prima, fin(t.at, k0 + 2 * (scorta + x - n)));
       if (fine > dato) { s.write(t.d.subarray(dato, fine)); dato = fine; }
