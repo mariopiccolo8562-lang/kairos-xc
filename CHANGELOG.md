@@ -70,6 +70,10 @@ Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
   (`Db.kt`, `VlcActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
 - **canale cambiato dentro VLC che poi non va:** si tornava al canale di partenza con la scritta «non risponde». Adesso il lettore normale apre
   quello scelto dal cliente (`VlcActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
+- **lettore normale, una sola apertura.** Home e rientro dopo un secondo aprivano il film due volte; una riprova in programma per il canale di
+  prima (rete tornata, VPN, «Riprovo da solo») poteva aprire quello vecchio, o due volte quello nuovo. Con una sola connessione sulla linea era
+  un rifiuto sicuro. E l'attesa del permesso prima di una riprova non conta nei secondi per partire (`PlayerActivity.kt`; prove: `AperturaTest`,
+  `StartCapTest`);
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 

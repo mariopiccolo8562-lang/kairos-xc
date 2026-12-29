@@ -105,4 +105,15 @@ class AperturaTest {
         val p = File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText().substringAfter("resultCode == VlcActivity.RESULT_FAILED").substringBefore("RESULT_RIAPRI")
         assertTrue(p.indexOf("if (altro) {") in 1 until p.indexOf("vlcFailed = true"))
     }
+
+    /** lettore normale: Home e rientro dopo un secondo non aprono il film due volte, e una riprova del canale di prima non apre quello nuovo */
+    @Test fun ilLettoreNormaleApreUnaVolta() {
+        val s = File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        val vod = s.substringAfter("private fun startVod() {").substringBefore("\n    }\n")
+        assertTrue(vod.contains("val my = ++tuneSeq")); assertTrue(vod.contains("my == tuneSeq && player != null")); assertTrue(vod.contains("player == null || isFinishing || my != tuneSeq"))
+        assertTrue("uscendo il numero cambia", s.substringAfter("private fun chiudi() {").substringBefore("\n    }\n").contains("tuneSeq++"))
+        val tune = s.substringAfter("private fun tune(id: Long").substringBefore("        chan {")
+        assertTrue(tune.contains("if (!variant) for (r in arrayOf(netWaitR, giveUpR, vpnRetryR)) App.main.removeCallbacks(r)"))
+        assertTrue(s.substringAfter("private fun retryByHand() {").substringBefore("\n    }\n").contains("arrayOf(giveUpR, netWaitR, slotR, vpnRetryR)"))
+    }
 }

@@ -41,6 +41,7 @@ class StartCapTest {
             val b = s.substringAfter(r).substringBefore("\n    }")
             assertTrue(r, b.indexOf("capAgain(") in 1 until b.lastIndexOf("startUrl()"))
         }
+        assertTrue("l'attesa del permesso prima di una riprova", s.contains("else if (retry) capAgain(other = pickOther)"))
         // tornata la rete dopo un'ora, il canale ha tutti i suoi secondi
         assertEquals("", StartCap.decide(1_000, false, false, 1_000)); assertEquals("stop", StartCap.decide(StartCap.CAP_MS, false, true, StartCap.CAP_MS))
     }

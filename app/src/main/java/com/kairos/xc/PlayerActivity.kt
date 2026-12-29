@@ -3259,6 +3259,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         sameTries = 0
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(slotR)
+        // 4.1.29: una riprova in programma per il canale di prima (rete tornata, VPN, «riprovo da solo») apriva quello vecchio, o due volte quello nuovo
+        if (!variant) for (r in arrayOf(netWaitR, giveUpR, vpnRetryR)) App.main.removeCallbacks(r)
         slotTries = 0
         denyChecked = false
         denyN = 0
@@ -3372,6 +3374,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 hlsBrokenDone = false
                 behindLive = 0
                 if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR); pickAt = mono(); pickShown = false; pickOther = false; frzOther = false }
+                else if (retry) capAgain(other = pickOther) // 4.1.29: l'attesa del permesso e della VPN non è colpa del canale
                 if (!inArea) Store.setLastLive(curId, r0.s("k"))
                 showLiveInfo(baseRow ?: r)
                 blocked = block != null
@@ -3549,16 +3552,18 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val st = kind
         val title = vodTitle
         val sure = vodSure; vodSure = false
+        val my = ++tuneSeq // 4.1.29: Home e rientro dopo un secondo: l'apertura di prima non vale più, il film si apriva due volte
+        App.main.removeCallbacks(vpnRetryR)
         posto.basta()
         if (vodOpen != vodId) lineOver() // un altro film o episodio
         showSpin()
         bg {
             val w0 = mono()
-            if (!Vpns.awaitForced()) { ui { if (!isFinishing) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); standDown(); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
+            if (!Vpns.awaitForced()) { ui { if (!isFinishing && my == tuneSeq && player != null) { hideSpin(); showMsg(VpnGate.BLOCKED_MSG); standDown(); App.main.removeCallbacks(vpnRetryR); App.main.postDelayed(vpnRetryR, 5_000) } }; return@bg }
             val block = if (sure) null else Panel.stream(st, if (inArea) Area.NAME else title)
             val waited = mono() - w0
             ui {
-                if (player == null || isFinishing) return@ui
+                if (player == null || isFinishing || my != tuneSeq) return@ui
                 waitMs = waited
                 blocked = block != null
                 if (block != null) { player?.stop(); hideSpin(); standDown(); waitSeat(block); return@ui }
@@ -3662,7 +3667,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun retryByHand() {
         msg.visibility = View.GONE
         lineOver()
-        App.main.removeCallbacks(giveUpR)
+        for (r in arrayOf(giveUpR, netWaitR, slotR, vpnRetryR)) App.main.removeCallbacks(r) // si riprova adesso: una seconda apertura subito dopo no
         giveUps = 0
         vlcRetry = false
         step = 0; lastKind = ""
