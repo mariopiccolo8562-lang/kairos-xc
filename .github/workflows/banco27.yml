@@ -1,6 +1,6 @@
 name: Banco 4.1.27 (TV simulata)
 
-# SOLO BANCO: gira sul ramo banco-xc-4127, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
+# SOLO BANCO: gira sul ramo banco-xc-hls, non pubblica niente (nessun permesso di scrittura, nessuna release, nessun tag).
 # Compila le app di prova con la stessa chiave: la 4.1.24 ufficiale, la 4.1.26 in prova, quella di questo ramo numerata 4.1.27 e, per una
 # controprova, la 4.1.27 di prima della seconda revisione (231229b), quella della seconda revisione (8dbd58b) e quella di prima de «l'app lo
 # dice» (e090155); e per le controprove del passo 4 de «l'app lo dice» quelle di a5f214f («pa5») e di 5fded4f («p5f»), e per quella del passo 5 quella di 9d071f2 («p9d»); tutte puntate al pannello finto.
@@ -10,7 +10,7 @@ name: Banco 4.1.27 (TV simulata)
 #    tutto il banco parte da qui, con una sola spinta sul ramo.
 on:
   push:
-    branches: [banco-xc-4127]
+    branches: [banco-xc-hls]
 
 permissions: { contents: read, actions: read }
 

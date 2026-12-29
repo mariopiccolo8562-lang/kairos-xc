@@ -40,6 +40,10 @@ NUOVI=[
  # e da lì i blocchi sono blocchi visti. Controprova con l'app di 9d071f2 («p9d»), che riesce solo se si trovano tutte le differenze attese
  dict(p='segnale5',api=30,profilo='mt'),dict(p='segnale5',api=30,profilo='mxp'),
  dict(p='segnale5',api=30,profilo='mt',app='p9d',contro='controprova completa 9d071f2'),
+ # giro del 29 dicembre (il titolare: «già attivato hls e non va»): «Formato HLS» acceso e l'HLS che non si apre, in anteprima e a schermo
+ # intero (hlsno.py). Controprova con la 4.1.24, dove con l'HLS 404 il canale resta nero
+ dict(p='hlsno',api=30,profilo='mt'),dict(p='hlsno',api=30,profilo='mxp'),
+ dict(p='hlsno',api=30,profilo='mt',app='v24',contro='controprova completa 4.1.24'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]

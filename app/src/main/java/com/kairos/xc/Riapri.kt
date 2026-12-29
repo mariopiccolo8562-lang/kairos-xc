@@ -45,3 +45,65 @@ object Riapri {
         else -> Vero.delayMs(mode, fails, sinceOpenMs)
     }
 }
+
+/**
+ * 4.1.27 «Formato HLS» e il canale che in HLS non si apre (29 dicembre 2026; video del titolare: anteprima nera con la rotellina, «già attivato
+ * hls e non va»). Con l'HLS scelto dal pannello o a mano, l'anteprima e lo schermo intero con un profilo riaprivano sempre lo stesso indirizzo:
+ * dove il server l'HLS non lo dà (molti rispondono 404 o 403 se per quella linea non è abilitato) il canale restava nero per sempre, e il TS
+ * dello stesso canale andava. Adesso, se quel canale in HLS non è mai andato, si prova il TS ([now]):
+ *  - il «no» è chiaro ([sure]: 404, 410, una lista rotta o una pagina al suo posto): subito;
+ *  - rifiuto (401, 403), server che non risponde, errore suo (5xx), pezzi che non si leggono: al secondo tentativo di fila. Il primo può
+ *    essere la linea ancora occupata dal canale di prima, o un singhiozzo;
+ *  - linea occupata (429, 458, 509, e 503): mai, si aspetta come sempre. Un errore del decoder non è dell'indirizzo: regole di prima.
+ * L'HLS che si apre e poi tace lo vede il controllo dei secondi (15), nel riquadro come a schermo intero ([Fermo.flip]).
+ * Solo dall'HLS di partenza al TS. Se nemmeno il TS va decide [FermoFmt], come per ogni altro cambio: niente avanti e indietro. Spento con
+ * «x.fermo» = «off». Un oggetto per schermata, azzerato a ogni canale scelto ([open]). Logica pura (HlsNoTest).
+ */
+class HlsNo {
+    companion object {
+        /** l'HLS che si sta aprendo adesso e che, con un «no», lascerebbe il posto al TS; null = nessuno. Lo legge il lettore ([Players]): un «no» che
+         *  basta per cambiare lo dice subito, senza richiedere la lista altre tre volte (tre secondi) */
+        @Volatile var opening: HlsNo? = null
+
+        /** motivo di un'apertura rimasta senza dati per [sec] secondi, con le parole dello schermo intero; [shown] = un'immagine si era vista */
+        fun mute(shown: Boolean, sec: Long): String = (if (shown) STUCK else DARK) + "$sec s"
+        /** nelle righe del pannello è un'attesa («stall»), non un errore («error») */
+        fun kind(why: String): String = if (why.startsWith(DARK) || why.startsWith(STUCK)) "stall" else "error"
+        private const val DARK = "non parte in "
+        private const val STUCK = "fermo da "
+
+        /** il server ha detto chiaramente che quell'HLS non c'è? [code] = errore del lettore, [http] = codice della risposta (0 = nessuna) */
+        fun sure(code: Int, http: Int): Boolean = HlsBroken.isListError(code) || code == NOT_FOUND || (http !in Vero.REFUSED && Fermo.sure(http, page = false))
+        private const val NOT_FOUND = 2005
+        /** da qui in su è il decoder, l'audio o la protezione del video, non l'indirizzo */
+        private const val DECODER = 4000
+        private fun busy(http: Int): Boolean = http in SLOT_BUSY && http !in Vero.REFUSED
+    }
+
+    /** aperture di fila di questo HLS andate a vuoto (non la linea occupata) */
+    @Volatile var n = 0
+        private set
+
+    /** l'HLS di questo canale è andato davvero: da qui un suo errore non fa più cambiare formato, valgono le regole di prima */
+    @Volatile var was = false
+        private set
+
+    /** canale scelto; [told] = quello che si sa già dal riquadro dell'anteprima per lo stesso canale ([tell]) */
+    fun open(told: Int = 0) { was = told < 0; n = told.coerceAtLeast(0) }
+    /** quello che lo schermo intero deve sapere: aperture andate a vuoto, oppure -1 = l'HLS è andato */
+    fun tell(): Int = if (was) -1 else n
+    /** l'immagine dell'HLS va da [Modo.GOOD_SEC] secondi */
+    fun good() { was = true; n = 0 }
+
+    /** l'HLS è partito, o la schermata non lo sta più aprendo: la lista ha di nuovo i suoi tentativi di sempre ([opening]) */
+    fun close() { if (opening === this) opening = null }
+
+    /** con questo errore si passa al TS adesso? */
+    fun now(code: Int, http: Int): Boolean = when {
+        was || busy(http) || code >= DECODER -> false
+        else -> sure(code, http) || n >= 1
+    }
+
+    /** l'HLS ha dato questo errore: si segna. true = si passa al TS */
+    fun fail(code: Int, http: Int): Boolean { val go = now(code, http); n = if (busy(http) || code >= DECODER) 0 else n + 1; return go }
+}

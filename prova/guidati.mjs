@@ -21,6 +21,7 @@
 //       lista: a chi chiede «c'è l'HLS?» il server dice di sì, e poi l'HLS è lento a partire), «vuoto» (lo stesso, ma il resto non arriva mai)
 //       «tieni» (come «vuoto», finché la prova non scrive il file «via-<canale>»: da lì i pezzi arrivano interi, anche quelli già chiesti),
 //       «pagina» (risponde bene, ma al posto della lista manda una pagina), «vuota» (risponde bene e non manda niente: zero byte)
+//       «occupato6» (linea occupata: 458 per 6 secondi dalla prima richiesta di questo «giro», poi è «ok»)
 //  un elenco ["rotto27","vivo"] = una voce per ogni apertura, l'ultima resta; si riparte dalla prima cambiando «giro»
 import { readFileSync, existsSync } from 'node:fs';
 const T0 = Date.now(), sec = () => (Date.now() / 1000).toFixed(1);
@@ -65,10 +66,11 @@ export function guidata(q, s, u) {
   const m = /\/(\d+)(?:\.(ts|m3u8))?$/.exec(u.pathname); if (!m || !R[m[1]]) return false;
   const ch = m[1], hls = m[2] === 'm3u8', nome = ch + (hls ? '.m3u8' : '.ts'), ora = Date.now();
   if (hls) {
-    const come = scelta(nome, R[ch].hls ?? '404', R.giro), segue = ora - (ultima[ch] || 0) < 6000; // la lista si rilegge ogni 4 secondi: non è un'apertura nuova
+    let come = scelta(nome, R[ch].hls ?? '404', R.giro); const occ = /^occupato(\d+)$/.exec(come), segue = ora - (ultima[ch] || 0) < 6000; // la lista si rilegge ogni 4 secondi: non è un'apertura nuova
+    if (occ) come = ora < (inizio[R.giro + nome + come] ||= ora) + 1000 * +occ[1] ? '458' : 'ok';
     console.log(segue ? 'LISTA' : 'APRE', nome, sec(), come);
     if (/^\d+$/.test(come)) { s.writeHead(+come); s.end(); return true; }
-    if (come === 'muto') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); s.flushHeaders(); return true; }
+    if (come === 'muto') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); s.flushHeaders(); s.on('close', () => console.log('MUTOCHIUSO', nome, sec())); return true; }
     if (come === 'pagina') { s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<!DOCTYPE html><html><body><p>Pagina finta al posto della lista</p></body></html>\n'); return true; }
     if (come === 'vuota') { s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': 0 }); s.end(); return true; }
     ultima[ch] = ora; comeHls[ch] = come; if (!segue) inizioHls[ch] = ora;
