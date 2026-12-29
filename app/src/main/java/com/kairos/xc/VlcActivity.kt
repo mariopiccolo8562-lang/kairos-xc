@@ -104,8 +104,10 @@ class VlcActivity : BaseActivity(), Stoppable {
     private var idsReady = false
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kx-vlc").apply { isDaemon = true } }
     private val hideInfo = Runnable { info.visibility = View.GONE }
-    private val retryR = Runnable {
+    private val senzaRete = SenzaRete()
+    private val retryR: Runnable = Runnable {
         if (!isFinishing && !released && !apertura.fermo && url.isNotEmpty()) {
+            if (senzaRete.ancora(Net.type())) { ancoraSenzaRete(); return@Runnable }
             showInfo()
             // 4.1.29: ci si era arresi e il posto è stato lasciato: con un limite sull'abbonamento si richiede il permesso prima di riaprire
             if (annuncio.zitto && Panel.streamLimited()) askThen(first = true) { play(url, resumePos()) } else play(url, resumePos())
@@ -511,6 +513,9 @@ class VlcActivity : BaseActivity(), Stoppable {
         openingAt = 0L; bufferingSince = 0L
         App.main.removeCallbacks(retryR)
         io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
+        // 4.1.29 ([SenzaRete]): manca internet in casa: non si consumano i tentativi e i secondi per partire non corrono, si aspetta la rete.
+        // Si guarda prima di ogni rimedio, come fa il lettore normale
+        if (url.isNotEmpty() && senzaRete.guasto(Net.type())) { diario.error("internet di casa assente"); errTries = 0; vPickAt = 0L; spin.visibility = View.GONE; ancoraSenzaRete(); return }
         // 6 dicembre 2026 (sera), modalità «auto», come PlayerActivity: VLC era sul gemello https (Http.lineUrl) e non è partito.
         // Subito lo stesso indirizzo nell'http del pannello (Http.tryClear, senza ricordare); se parte, a «Playing» Http.clearWorked
         // ricorda «https no» per 6 ore. Una volta sola (durante la prova Http.httpsUsed è falso), solo prima della prima immagine
@@ -569,6 +574,13 @@ class VlcActivity : BaseActivity(), Stoppable {
         giveUps++
         showInfo(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure cambia canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco.", RETRY_MS)
         App.main.postDelayed(retryR, RETRY_MS)
+    }
+
+    /** la scritta resta e si riguarda fra poco se la rete è tornata */
+    private fun ancoraSenzaRete() {
+        showInfo(SenzaRete.TESTO, 60 * 60_000L)
+        App.main.removeCallbacks(retryR)
+        App.main.postDelayed(retryR, SenzaRete.OGNI_MS)
     }
 
     /** evento per il pannello, con gli stessi campi di PlayerActivity.event (motore «vlc») */

@@ -128,4 +128,28 @@ class AperturaTest {
         assertTrue("il riquadro fermo non lascia un timer", tick.contains("previewId != 0L) App.main.postDelayed(this"))
         assertTrue("dopo una riapertura il giro è quello nuovo", tick.indexOf("val my = videoSeq") in 1 until tick.indexOf("pvVpn()"))
     }
+
+    /** VLC senza internet in casa: si aspetta la rete, non si consumano i tentativi del canale (TV simulata, 29 dicembre 2026) */
+    @Test fun vlcSenzaInternetAspettaLaRete() {
+        val r = SenzaRete()
+        assertFalse("la rete c'è: è un guasto del canale, regole di sempre", r.guasto("wifi")); assertFalse(r.aspetta); assertFalse(r.ancora("wifi"))
+        assertFalse("non si sa che rete è: come se ci fosse", r.guasto(""))
+        assertTrue(r.guasto("none")); assertTrue(r.aspetta)
+        repeat(100) { assertTrue("non smette mai da sola", r.ancora("none")) }
+        assertFalse("tornata: si riapre", r.ancora("eth")); assertFalse(r.aspetta)
+        assertFalse("una riprova che non aspettava la rete va avanti come sempre", r.ancora("none"))
+        assertTrue(r.guasto("none")); assertFalse("un guasto dopo, con la rete, non aspetta più", r.guasto("mobile")); assertFalse(r.aspetta)
+    }
+
+    /** e nel lettore: prima di ogni rimedio, con i secondi per partire fermi, i tentativi da capo e senza lasciare il canale */
+    @Test fun vlcSenzaInternetNonDiceCanaleNonDisponibile() {
+        val s = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
+        val fail = s.substringAfter("private fun fail(why: String) {").substringBefore("\n    }\n")
+        val riga = fail.lines().single { it.contains("senzaRete.guasto(Net.type())") }
+        for (q in listOf("errTries = 0", "vPickAt = 0L", "ancoraSenzaRete()", "return }")) assertTrue(q, riga.contains(q))
+        for (q in listOf("Http.tryClear(url)", "errTries++", "exoTried = true", "halt()", "giveUps++")) assertTrue("prima di: $q", fail.indexOf("senzaRete.guasto(") in 1 until fail.indexOf(q))
+        val riprova = s.substringAfter("private val retryR").substringBefore("\n    }\n")
+        assertTrue("finché manca non si apre niente", riprova.indexOf("senzaRete.ancora(Net.type())") in 1 until riprova.indexOf("play(url"))
+        assertTrue("i secondi ripartono quando si apre davvero", s.contains("vPickAt == 0L) vPickAt = openingAt"))
+    }
 }
