@@ -1,10 +1,18 @@
 package com.kairos.xc
 
+import android.net.Uri
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -19,7 +27,7 @@ class FiloTest {
         @Volatile var toccaALui: Boolean? = null
         val filo = Filo { chiusure.incrementAndGet(); chiuso = true }
         val t = Thread {
-            filo.nuovo(); filo.aperto(); if (muto) filo.leggo()
+            filo.nuovo(); if (muto) filo.leggo()
             pronto.countDown()
             val limite = System.nanoTime() + 20_000_000_000L
             while (!chiuso && System.nanoTime() < limite) Thread.yield()
@@ -63,12 +71,72 @@ class FiloTest {
     /** chi sta per aprire è stato lasciato a sua volta (cambi di canale di corsa): non apre */
     @Test fun lasciatoMentreAspetta() {
         val a = Finto(muto = false).via(); a.t.interrupt(); Thread.currentThread().interrupt()
-        try { Filo.sgombera(); org.junit.Assert.fail("doveva smettere") } catch (_: InterruptedException) {} finally { Thread.interrupted(); a.fine() }
+        try { Filo.sgombera(); fail("doveva smettere") } catch (_: InterruptedException) {} finally { Thread.interrupted(); a.fine() }
     }
 
     @Test fun riaperto_siRicomincia() {
         val a = Finto().via(); a.t.interrupt(); muto(); assertEquals(1, Filo.sgombera()); assertTrue(a.finito.await(2, TimeUnit.SECONDS))
         a.filo.nuovo(); assertFalse(a.filo.tagliato); assertTrue("un'apertura non riuscita la chiude chi l'ha fatta", a.filo.chiude())
+    }
+
+    /* ---- chi viene lasciato mentre si riattacca (TV simulata, 29 dicembre 2026) ---- */
+
+    /** la rete finta: [apre] e [legge] fanno quello che farebbe la libreria di Android */
+    private class Rete(val apre: () -> Long = { -1L }, val legge: () -> Int = { 1 }) : DataSource {
+        var chiusure = 0
+        override fun addTransferListener(transferListener: TransferListener) {}
+        override fun open(dataSpec: DataSpec): Long = apre()
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = legge()
+        override fun getUri(): Uri? = null
+        override fun close() { chiusure++ }
+    }
+    /** un indirizzo qualunque: qui non lo guarda nessuno (costruirne uno vero chiede Android) */
+    private val spec: DataSpec by lazy {
+        val u = Class.forName("sun.misc.Unsafe"); val f = u.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        u.getMethod("allocateInstance", Class::class.java).invoke(f.get(null), DataSpec::class.java) as DataSpec
+    }
+    /** come OkHttp dentro Android: se il filo è interrotto cancella il segno e dà un errore, e il lettore lo incarta in uno dei suoi */
+    private fun comeAndroid(): Nothing { assertTrue("il filo era stato interrotto", Thread.interrupted()); throw IOException("Source error", InterruptedIOException("thread interrupted")) }
+    /** l'errore che esce, e se il filo sa ancora di essere stato lasciato */
+    private fun esce(che: () -> Unit): Pair<Exception?, Boolean> { val e = try { che(); null } catch (x: Exception) { x }; return e to Thread.interrupted() }
+
+    @Test fun lasciatoMentreLegge_nonSiRiattacca() {
+        val f = FiloSource(Rete(legge = { comeAndroid() })); f.open(spec); Thread.currentThread().interrupt()
+        val (e, segno) = esce { f.read(ByteArray(4), 0, 4) }; f.close()
+        assertTrue("il riattacco si ferma solo con questo errore: $e", e is InterruptedIOException && e !is SocketTimeoutException); assertTrue("e il segno resta", segno)
+    }
+
+    @Test fun lasciatoMentreApre_smette() {
+        val a = FiloSource(Rete(apre = { Thread.currentThread().interrupt(); comeAndroid() }))
+        val (e, segno) = esce { a.open(spec) }; assertTrue("$e", e is InterruptedIOException); assertTrue(segno)
+        // la risposta arriva quando ormai non la vuole più nessuno: si chiude subito, senza leggere
+        val r = Rete(apre = { Thread.currentThread().interrupt(); -1L }); val b = FiloSource(r)
+        val (e2, segno2) = esce { b.open(spec) }; assertTrue("$e2", e2 is InterruptedIOException); assertTrue(segno2); assertEquals(1, r.chiusure)
+        assertEquals("non resta niente in attesa", 0, Filo.sgombera())
+    }
+
+    /** il server che tace, chiude o rifiuta è un'altra cosa: l'errore passa com'è e il riattacco fa il suo lavoro */
+    @Test fun unErroreVero_passaComE() {
+        for (x in listOf(IOException("Source error", SocketTimeoutException("timeout")), IOException("unexpected end of stream"), SocketTimeoutException("Read timed out"), IOException("x", InterruptedIOException("timeout")))) {
+            val f = FiloSource(Rete(legge = { throw x })); f.open(spec); val (e, segno) = esce { f.read(ByteArray(4), 0, 4) }; f.close()
+            assertTrue("$x diventa $e", e === x); assertFalse("$x", segno)
+            val g = FiloSource(Rete(apre = { throw x })); val (e2, segno2) = esce { g.open(spec) }; assertTrue("$x diventa $e2", e2 === x); assertFalse(segno2)
+        }
+    }
+
+    @Test fun interrotto_iModiDiDirlo() {
+        for (e in listOf(InterruptedIOException("thread interrupted"), InterruptedIOException("interrupted"), InterruptedIOException(), InterruptedException(), IOException("a", IOException("b", InterruptedIOException())))) assertTrue("$e", Filo.interrotto(e))
+        for (e in listOf(null, IOException("interrupted"), InterruptedIOException("timeout"), InterruptedIOException("deadline reached"), SocketTimeoutException(), IOException("a", SocketTimeoutException("timeout")))) assertFalse("$e", Filo.interrotto(e))
+    }
+
+    /** il nuovo aspetta anche chi è stato lasciato mentre si stava ancora collegando */
+    @Test fun lasciatoMentreSiCollega_siAspetta() {
+        val dentro = CountDownLatch(1); val esci = CountDownLatch(1); val r = Rete(apre = { dentro.countDown(); while (!esci.await(20, TimeUnit.SECONDS)) {}; -1L })
+        val finito = CountDownLatch(1); val f = FiloSource(r)
+        val t = Thread { try { f.open(spec) } catch (_: IOException) {} catch (_: InterruptedException) {}; finito.countDown() }.apply { isDaemon = true; start() }
+        assertTrue(dentro.await(5, TimeUnit.SECONDS)); assertTrue("ancora voluto: non si aspetta", ms { Filo.sgombera() } < Filo.ATTESA_MS)
+        t.interrupt(); assertEquals(0, Filo.sgombera()); assertTrue("quando si apre quello nuovo il vecchio se n'è andato", finito.await(1, TimeUnit.SECONDS))
+        assertEquals(0, Filo.sgombera()); esci.countDown()
     }
 
     /** sta sotto tutti i lettori, prima di aprire, e chi si era riattaccato da solo capisce che non deve farlo */
@@ -77,7 +145,7 @@ class FiloTest {
         assertTrue(p.substringAfter("private fun lineNet(").substringBefore("\n    }\n").contains("return FiloSource.Factory(DefaultDataSource.Factory("))
         val f = File("src/main/java/com/kairos/xc/Filo.kt").readText().substringAfter("class FiloSource(")
         assertTrue("prima si chiude, poi si apre", f.indexOf("Filo.sgombera()") in 1 until f.indexOf("real.open(dataSpec)"))
-        assertTrue(f.contains("if (filo.tagliato) throw InterruptedIOException("))
+        assertTrue(f.contains("if (filo.tagliato || Filo.interrotto(e)) throw lasciato()"))
         assertTrue(File("src/main/java/com/kairos/xc/Solid.kt").readText().contains("(e is InterruptedIOException && e !is SocketTimeoutException)"))
         assertTrue("uscendo", File("src/main/java/com/kairos/xc/BaseActivity.kt").readText().substringAfter("override fun onStop() {").substringBefore("\n    }\n").contains("Filo.sgombera()"))
     }
