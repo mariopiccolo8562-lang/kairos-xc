@@ -154,6 +154,8 @@ Corretti dopo la prova sulla TV simulata (29 dicembre 2026):
   quando dice sì segna subito «sta guardando»; il fornitore rifiutava di nuovo e l'app non diceva più niente. Così il cliente davanti alla
   scritta risultava in visione quasi sempre e si teneva il posto. Adesso dopo ogni tentativo andato male il pannello lo sa subito
   (`StreamOnce.kt`, `Limite.kt`, `Panel.kt`, `PlayerActivity.kt`, `VlcActivity.kt`; prove: `StreamOnceTest`).
+   - Senza profilo, se il server vieta l'HLS (due «no» di fila) si torna subito al TS con i suoi secondi interi: prima si richiedeva l'HLS fino a
+     «Canale non disponibile», anche se il TS era solo lento a partire (`PlayerActivity.kt`).
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 

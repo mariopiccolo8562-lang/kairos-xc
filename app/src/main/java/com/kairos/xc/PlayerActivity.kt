@@ -1131,6 +1131,20 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // (linee con una sola connessione): 403/429/458/503/509 prima dell'immagine ⇒ stesso indirizzo dopo 1 - 2 - 3 s,
             // prima di cambiare formato o versione
             // 4.1.23: con un profilo solo quando si è appena scesi di versione: un rifiuto subito dopo non vuol dire versione morta ([Modo.slotMax])
+            // 4.1.29, senza profilo: l'HLS messo in fretta è vietato (due «no» di fila, [Nero.refuse]): si torna subito al TS, che era solo lento, con i suoi
+            // secondi interi. Prima si richiedeva l'HLS fino alla scritta «Canale non disponibile»
+            if (live && mode == Modo.OFF && !firstReady && !pickShown && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && neroHaste() && nero.refuse(mono(), httpCode(error), neroSig)) {
+                val home = fermoOther()
+                if (home >= 0) {
+                    event("error", "riaperto con il formato di partenza", "applicato", name)
+                    urlIdx = home; startAltDone = true; slotTries = 0
+                    for (r in arrayOf(retryR, slotR)) App.main.removeCallbacks(r)
+                    capAgain(other = true)
+                    showSpin()
+                    App.main.postDelayed(retryR, Fermo.MIN_WAIT_MS)
+                    return
+                }
+            }
             if (live && !modeWait && (mode == Modo.OFF || ritorno.trying) && code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !firstReady && (httpCode(error) in SLOT_BUSY || (neroMine() && httpCode(error) in Vero.REFUSED)) && (slotTries < Modo.slotMax(mode, httpCode(error)) || neroMine() || neroHaste())) {
                 slotTries++
                 nero.again() // 4.1.29: linea occupata: non è il formato
