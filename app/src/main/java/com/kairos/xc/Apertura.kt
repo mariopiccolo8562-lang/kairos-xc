@@ -27,3 +27,26 @@ class Apertura {
     /** la schermata è di nuovo davanti: vero se si era fermata (il contenuto va riaperto), falso alla prima apertura */
     @Synchronized fun riparte(): Boolean { val era = fermo; fermo = false; return era }
 }
+
+/**
+ * 4.1.29: VLC senza internet in casa, trovato con la TV simulata. Il canale non ha colpa, ma VLC consumava i suoi tentativi; se la rete tornava
+ * durante la pausa di 30 secondi, i secondi per partire intanto scadevano: usciva «Canale non disponibile», la riprova si fermava e al pannello
+ * arrivava un errore del canale. Adesso fa come il lettore normale: lo dice, non conta niente, guarda ogni [OGNI_MS] se la rete è tornata e
+ * riapre da solo. Logica pura (AperturaTest); [net] è quello che dice [Net.type].
+ */
+class SenzaRete {
+    var aspetta = false
+        private set
+
+    /** il lettore si è fermato: è perché manca la rete? */
+    fun guasto(net: String): Boolean { aspetta = net == NIENTE; return aspetta }
+
+    /** è ora di riprovare: vero = la rete manca ancora, si guarda di nuovo fra poco */
+    fun ancora(net: String): Boolean { if (aspetta && net == NIENTE) return true; aspetta = false; return false }
+
+    companion object {
+        private const val NIENTE = "none"
+        const val OGNI_MS = 3_000L
+        const val TESTO = "Connessione assente.\nLa visione riprende da sola appena torna la rete."
+    }
+}

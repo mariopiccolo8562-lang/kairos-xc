@@ -193,6 +193,8 @@ abstract class BaseActivity : Activity() {
         stopped = true
         // si è appena aperto il lettore sopra questa schermata
         if (!App.isPlayer(this) && App.isPlayer(App.top)) releaseForPlayer()
+        // 4.1.29 ([Filo]): si esce mentre il server tace: il collegamento si chiude adesso, non dopo gli 8 secondi di ascolto
+        App.main.postDelayed({ bg { try { Filo.sgombera() } catch (_: InterruptedException) {} } }, 700)
     }
 
     /** sopra c'è il lettore: sfondi e locandine di questa schermata via dalla memoria (il buffer video ha spazio) */

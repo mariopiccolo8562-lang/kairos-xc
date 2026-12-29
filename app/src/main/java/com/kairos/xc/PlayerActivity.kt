@@ -1098,7 +1098,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // rete assente (Wi-Fi caduto): non si consumano i rimedi, si aspetta che torni
             if (code in 2000..2999 && Net.type() == "none") {
                 hideSpin()
-                showMsg("Connessione assente.\nLa visione riprende da sola appena torna la rete.")
+                showMsg(SenzaRete.TESTO)
                 App.main.removeCallbacks(netWaitR)
                 App.main.postDelayed(netWaitR, 3_000)
                 return

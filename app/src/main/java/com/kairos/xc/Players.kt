@@ -224,7 +224,8 @@ object Players {
         // spento, tutto come prima (DefaultHttpDataSource)
         // 4.0.3: senza il DNS cifrato del pannello, la strada di sempre; il DNS cifrato solo per il server che l'operatore blocca (SmartDns)
         val doh = DirectDoh.factory(Remote.streamUa(), 8_000L, readMs.toLong(), !httpsOnly)
-        return DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(if (DnsInApp.on) doh else SmartSource.Factory(http, doh), resolver))
+        // 4.1.29 ([Filo]): un collegamento alla volta: prima si chiude quello già lasciato, poi si apre
+        return FiloSource.Factory(DefaultDataSource.Factory(ctx, ResolvingDataSource.Factory(if (DnsInApp.on) doh else SmartSource.Factory(http, doh), resolver)))
     }
 
     /**
