@@ -1,14 +1,9 @@
-# NONO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice 4c44f51. Dopo il giro 52563955764 è cambiato solo il lettore senza profilo: un'immagine comparsa tardi ha il tempo di
-# partire, e la decisione degli 8 secondi è puntuale. Si rifà quel lato, i gruppi di sempre che passano di lì, e «vero» con la scena corretta (il primo canale su una TV appena accesa può
-# fare la domanda dei 3 secondi: l'altro formato non si apre lo stesso)
-nero5-30-nop
+# DECIMO GIRO dei «cinque secondi di nero»: solo il ritorno al TS con l'HLS vietato, senza profilo, e i gruppi che ci passano vicino
 nero5casi-30-nop
-nero5ante-30-nop
-nero5due-30-nop
-nero5-30-no
 nero5casi-30-no
-prove
+nero5casi-30-mt
+nero5-30-nop
+nero5due-30-nop
 vero
 modi
-lento
 cadute
