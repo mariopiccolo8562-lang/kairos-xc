@@ -1,4 +1,6 @@
-# secondo giro della 4.1.29: le prove del codice, i gruppi nuovi con le loro controprove, e i gruppi senza controprova rimasti fuori dal primo
+# terzo giro della 4.1.29, con il codice di 078968b (VLC aspetta la rete, un collegamento alla volta): è cambiata la strada verso il fornitore, che sta
+# sotto a ogni canale, quindi si rifà tutto: le prove del codice, i dieci gruppi di sempre, tutti i gruppi senza controprova, e le due
+# controprove delle scene cambiate (interviene, piena)
 prove
 uscita-30-mt
 uscita-30-vlc
@@ -13,15 +15,15 @@ interviene-30-mt
 interviene-30-vlc
 tvspenta-30
 tvspenta-28
-uscita-30-mt-v24
-posto-30-v24
-piena-30-mt-v24
-vlcrete-30-v24
-interviene-30-mt-v24
 lenti-30-mt
 lenti-30-mxp
 lentitv-30-mt
 lentitv-30-mxp
+ritorno2-30-mt
+ritorno2-30-mxp
+ante2-30
+zapping-30
+aggiorna-30
 aggiorna-28
 aggiorna-25
 aggiorna-22
@@ -31,10 +33,27 @@ lentidue-30-mt
 lentidue-30-mxp
 zapfermi-30-mt
 zapfermi-30-mxp
+zapfermi-30-mxn
+dietro-30-mt
 dietro-30-mxp
 segnale-30-mt
 segnale-30-mxp
 segnaleoff-30-mt
 segnale4-30-mt
 segnale4-30-mxp
+segnale5-30-mt
 segnale5-30-mxp
+hlsno-30-mt
+hlsno-30-mxp
+lento
+nuove
+area
+filmi
+blocchi
+cadute
+vero
+modi
+sopra24
+fermo
+interviene-30-mt-v24
+piena-30-mt-v24
