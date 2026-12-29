@@ -498,14 +498,14 @@ class LiveActivity : BaseActivity() {
         // il TS non va nemmeno lui: si torna all'HLS, e al TS non prima di un minuto ([FermoFmt]). Se è un rifiuto il conto dei rifiuti continua
         val left = away && pvFmt.fail(now, pvSec, busy, Fermo.busyMs(http), passing = !mute && net && !busy && (http == 0 || http >= 500))
         if (left) { pvFmt.leave(now, pvSec); pvWhy = ""; pvGo(pvHome); if (!refused) FermoFmt.hlsAt = now }
-        // 4.1.27: tornati dallo schermo intero dove l'app era passata all'HLS: la linea può risultare ancora in uso. Si aspetta, con delle
-        // pause, senza contare il tentativo né il rifiuto (come a schermo intero, [Fermo.slotHold])
-        val slot = busy && !away && Modo.now() != Modo.OFF && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
-        // sul TS appena messo «occupato» può essere ancora l'apertura di prima: si aspetta con le pause di quel caso, come a schermo intero
-        val held = slot || (busy && away && !left)
         // l'HLS di partenza non è mai andato e non si apre: tocca al TS. Con la rete di casa assente no: lì il formato non c'entra
         val none = code in 2000..2999 && Net.type() == "none"
-        val turn = pvTs.isNotEmpty() && !away && !slot && !none && (if (mute) !pvNo.was else pvNo.fail(code, http)) && pvFmt.backOk(now)
+        val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http)) && pvFmt.backOk(now)
+        // 4.1.27: tornati dallo schermo intero dove l'app era passata all'HLS: la linea può risultare ancora in uso. Si aspetta, con delle
+        // pause, senza contare il tentativo né il rifiuto (come a schermo intero, [Fermo.slotHold])
+        val slot = busy && !away && !turn && Modo.now() != Modo.OFF && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
+        // sul TS appena messo «occupato» può essere ancora l'apertura di prima: si aspetta con le pause di quel caso, come a schermo intero
+        val held = slot || (busy && away && !left)
         if (!held) pvFails++
         if (refused && !slot) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
         if (pvDownAt == 0L) pvDownAt = now

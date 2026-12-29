@@ -1592,9 +1592,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val moved = fermoMoveSec >= FermoFmt.MOVE_SEC
         val early = (fermoEarly && kind == "freeze") || (cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES); fermoEarly = false
         if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite(Fermo.note(hls = true, proven = false))
-        val slot = fermo && !away && !early && !same && (cut || (busy && Fermo.slotHold(now, FermoFmt.hlsAt)))
-        // 4.1.27 ([HlsNo]): l'HLS di partenza, che su questo canale non è mai andato, non si apre: si passa al TS?
-        val noHls = kind == "error" && !slot && hlsHome() && hlsNo.fail(code, http) && fermoFmt.backOk(now)
+        // 4.1.27 ([HlsNo]): l'HLS di partenza, che su questo canale non è mai andato, non si apre: si passa al TS? Si guarda prima di [slot]: un
+        // secondo 403 di fila basta anche se l'app ha appena lasciato un altro formato, magari sul canale di prima. Se no si aspettava fino a
+        // 40 secondi un canale che in TS va; e se la linea è occupata davvero lo dice anche il TS, e lì si aspetta
+        val noHls = kind == "error" && hlsHome() && hlsNo.fail(code, http) && fermoFmt.backOk(now)
+        val slot = fermo && !away && !early && !same && !noHls && (cut || (busy && Fermo.slotHold(now, FermoFmt.hlsAt)))
         // 4.1.26 ([Fermo]): il rimedio in prova che non è servito si toglie subito ([fermoFailed]); [broke] = si era a metà della scala, tocca al
         // gradino dopo. [left] = si è lasciato l'altro formato; [turn] = quello di partenza va peggio del formato lasciato, si torna a quello
         val broke = fermo && fermoFailed(kind, net, busy, http)
