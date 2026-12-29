@@ -527,7 +527,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             else hint.text = "▲ ▼ cambia canale   ·   numeri: vai al canale   ·   INDIETRO: lista canali"
             cat = intent.getStringExtra("cat") ?: Db.ALL
             curId = intent.getLongExtra("rowId", 0)
-            pvId = curId; pvWhy = intent.getStringExtra("hlsWhy") ?: ""; pvN = intent.getIntExtra("hlsN", 0)
+            pvId = curId; pvWhy = intent.getStringExtra("hlsWhy") ?: ""; pvN = intent.getIntExtra("hlsN", 0); pvBusyAt = intent.getLongExtra("hlsBusy", 0L)
             badge.text = "LIVE"
         } else {
             prev.setImageResource(R.drawable.ic_rew)
@@ -1356,13 +1356,14 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      * 4.1.27 ([HlsNo]): il canale parte in HLS e l'HLS non si apre. [hlsNo] conta le aperture a vuoto; [fermoNoHls] = lo si è lasciato per
      * questo (dal TS i rifiuti del server continuano lo stesso conto: se rifiuta anche lì è la linea); [fermoDead] = il TS poi ha fatto vedere
      * il canale, ed è diventato lui l'indirizzo di partenza ([fermoStay]). Dall'anteprima: perché lì l'HLS si è lasciato ("" = non è successo),
-     * che cosa si sa dell'HLS ([HlsNo.tell]) e su quale canale (0 = già usato)
+     * che cosa si sa dell'HLS ([HlsNo.tell], [HlsNo.busyAt]) e su quale canale (0 = già usato)
      */
     private val hlsNo = HlsNo()
     private var fermoNoHls = false
     private var fermoDead = false
     private var pvWhy = ""
     private var pvN = 0
+    private var pvBusyAt = 0L
     private var pvId = 0L
     /** il video dell'indirizzo di partenza, com'era l'ultima volta che il lettore lo ha letto in questo canale scelto (righe e formato; 0 e null =
      *  mai visto): serve alla scala quando torna dall'altro formato, che può non aver mostrato nessun video ([fermoSoftOk]) */
@@ -1592,11 +1593,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val moved = fermoMoveSec >= FermoFmt.MOVE_SEC
         val early = (fermoEarly && kind == "freeze") || (cut && !moved && !modePlayed && fermoFmt.left == 0 && fermoAnswer == Fermo.YES); fermoEarly = false
         if (Fermo.cutNote(cut, fermoAnswer, fermoNoted)) fermoWrite(Fermo.note(hls = true, proven = false))
-        // 4.1.27 ([HlsNo]): l'HLS di partenza, che su questo canale non è mai andato, non si apre: si passa al TS? Si guarda prima di [slot]: un
-        // secondo 403 di fila basta anche se l'app ha appena lasciato un altro formato, magari sul canale di prima. Se no si aspettava fino a
-        // 40 secondi un canale che in TS va; e se la linea è occupata davvero lo dice anche il TS, e lì si aspetta
-        val noHls = kind == "error" && hlsHome() && hlsNo.fail(code, http) && fermoFmt.backOk(now)
-        val slot = fermo && !away && !early && !same && !noHls && (cut || (busy && Fermo.slotHold(now, FermoFmt.hlsAt)))
+        val hold = fermo && !away && !early && !same && (cut || (busy && Fermo.slotHold(now, FermoFmt.hlsAt)))
+        // 4.1.27 ([HlsNo]): l'HLS di partenza, che su questo canale non è mai andato, non si apre: si passa al TS? Si guarda prima di
+        // aspettare la linea ([hold]): un secondo 403 di fila, o 15 secondi di «occupato», bastano anche se l'app ha appena lasciato un altro
+        // formato, magari sul canale di prima. Se no si aspettava fino a 40 secondi un canale che in TS va; e se la linea è occupata davvero
+        // lo dice anche il TS, e lì si aspetta
+        val noHls = kind == "error" && hlsHome() && hlsNo.fail(code, http, now) && fermoFmt.backOk(now)
+        val slot = hold && !noHls
         // 4.1.26 ([Fermo]): il rimedio in prova che non è servito si toglie subito ([fermoFailed]); [broke] = si era a metà della scala, tocca al
         // gradino dopo. [left] = si è lasciato l'altro formato; [turn] = quello di partenza va peggio del formato lasciato, si torna a quello
         val broke = fermo && fermoFailed(kind, net, busy, http)
@@ -1682,6 +1685,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             (turn || noHls || (!refused && !busy && !(fermoDead && fermoOtherHls()) && fermoFmt.backOk(now) && Fermo.flip(fmt in fermoPlayed, kind == "stall", net, modeFails, fermoCalm())))) {
             // (29 dicembre) e per l'HLS di partenza che non si apre basta meno ([HlsNo]): un 404 è un errore di rete, e da lì non si usciva mai
             val dark = hlsHome() && !fermoHomeSeen
+            // le attese della linea occupata non sono tentativi falliti: il TS comincia con le pause e le righe che ha dopo un 403
+            if (noHls && fermoFmt.left == 0) modeFails = minOf(modeFails, 2)
             fermoLadder()
             fermoGo("")
             if (turn) fermoTry = "" // ci si era già stati: niente riga «risolto» un'altra volta
@@ -1707,7 +1712,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // 4.1.27: mentre la linea risulta occupata non si bussa ogni secondo: sempre le stesse pause, con i due profili
         val pause = if (!fermo) wait else if (held) Fermo.slotWait(++fermoSlotN)
             else Fermo.waitMs(wait, kind == "freeze", (rung != null || rested || left || turn) && Fermo.stepFast(modeShown, urls.size), shown && (!net || (!vero && !modePlayed)), modeDry, early || (noHls && urlIdx != was))
-        App.main.postDelayed(retryR, pause)
+        // mentre l'HLS di partenza dice «occupato» la pausa non va oltre i suoi 15 secondi ([HlsNo.pause])
+        val waits = kind == "error" && !noHls && !held && urlIdx == was && hlsHome() && fermoFmt.backOk(now) && hlsNo.waits(code, now)
+        App.main.postDelayed(retryR, if (waits) hlsNo.pause(pause, now) else pause)
     }
 
     /* ---------------- 4.1.26 «Immagine ferma: rimedi veri» ([Fermo]) ---------------- */
@@ -3140,7 +3147,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 val dead = ts > 0 && variant && fermoDead
                 if (pass) urlIdx = 0 else if (dead) urlIdx = ts
                 fermoOpen(variant)
-                if (pass) fermoPassed(pvWhy) else if (dead) { fermoDead = true; fermoAnswer = Fermo.NO } else if (!variant && pvId > 0L) hlsNo.open(pvN)
+                if (pass) fermoPassed(pvWhy) else if (dead) { fermoDead = true; fermoAnswer = Fermo.NO } else if (!variant && pvId > 0L) hlsNo.open(pvN, pvBusyAt)
                 if (!variant) pvId = 0L
                 // classe effettiva ricalcolata a ogni avvio di canale: se è cambiata il lettore si ricrea. Mai in un cambio di
                 // versione dello stesso canale (qualità ridotta o di nuovo piena): rifare il decoder sulla stessa superficie

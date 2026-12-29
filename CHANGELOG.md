@@ -13,6 +13,22 @@ scritto «28 dicembre sera» è una correzione fatta dopo il quarto controllo e 
 scritto «quinto controllo» o «sesto controllo» è una correzione del 28 dicembre, fatta dopo altri due controlli: riguarda solo i conti
 del punto 15 e il nome degli appunti.
 
+**Area riservata: il PIN una volta sola** (il titolare, 29 dicembre 2026: «il pin sia inserito una sola volta per accedere all'area
+dedicata»). Si mette per entrare; dentro canali, film ed episodi si aprono subito. Uscendo dall'area, o quando l'app va in sfondo, l'area si
+richiude e la volta dopo il PIN si rimette. «Cambia PIN» chiede sempre quello attuale. Nel resto dell'app i contenuti per adulti continuano a
+non comparire (`Area.kt`, `AreaActivity.kt`, `DetailActivity.kt`).
+
+**«Formato HLS» acceso e canale nero** (il titolare, 29 dicembre 2026, con il video di un'anteprima nera: «già attivato hls e non va»). Dove il
+server l'HLS non lo dà, l'anteprima e lo schermo intero con un profilo richiedevano sempre lo stesso HLS, e il canale restava nero anche se in
+TS andava. Adesso, se quel canale in HLS non è mai andato, l'app passa da sola al TS: subito se il server dice che non c'è (404, 410, lista
+rotta), al secondo rifiuto di fila (401, 403) o se il server non risponde, dopo 15 secondi se si apre e resta muto. Se la linea risulta
+occupata (429, 458, 503, 509) si aspetta, perché di solito è il canale di prima; ma se dopo 15 secondi dalla prima risposta non è ancora
+passata si prova il TS anche lì: c'è chi risponde «occupato» solo all'HLS, e il canale restava nero per sempre. Quelle attese non contano come
+errori e l'anteprima non si ferma prima; vale anche se gli «occupato» sono mischiati ad altri errori. Un collegamento alla volta; allargando
+l'anteprima si continua dal TS, o dal conto dei secondi già cominciato. Se nemmeno il TS va si torna all'HLS e il TS si riprova dopo 1, 4, 9,
+15 minuti. Il canale scelto dopo riparte dall'HLS, com'è scritto nel pannello. Dal TS all'HLS non cambia niente. Con `x.fermo` su `off` è come
+nella 4.1.24 (`Riapri.kt`, `Players.kt`, `LiveActivity.kt`, `PlayerActivity.kt`; prove: `HlsNoTest`).
+
 1. **Ogni canale si apre sempre dall'indirizzo normale**: quello del profilo, o il «Formato» scelto dal pannello. Lo stesso dall'anteprima: il
    video che va si allarga e basta, senza una seconda apertura.
 2. **Il cambio da solo resta, dentro la visione, ma prima si chiede, e solo se un'immagine si vede.** Se il canale appena aperto mostra la
@@ -341,6 +357,9 @@ del punto 15 e il nome degli appunti.
       un HLS buono ma lento (più di 7 secondi dal cambio), o da una linea occupata per un po'. Da lì i blocchi di quel canale sono
       contati visti, anche quando poi l'HLS riprovato li cura, finché quell'HLS non va per dieci secondi o passa un giorno. È il
       conto della 4.1.24.
+      I dieci secondi contano solo quando l'app mette quell'HLS in una visita dopo: quelli della visita che ha scritto l'appunto non lo
+      tolgono. E con un HLS sempre lento l'appunto, una volta tolto, torna alla visita seguente: nello stesso giorno lo stesso canale
+      può risultare una volta visto e una volta curato. Il conto sbaglia solo dalla parte sicura.
     - **Un HLS morto che risponde con un errore che può passare** (502, silenzio, collegamento caduto): finché l'app non l'ha provato lei
       una volta, chi passa per pochi secondi lascia blocchi «a metà». Con la 4.1.24 erano visti.
 

@@ -54,10 +54,13 @@ object Riapri {
  *  - il «no» è chiaro ([sure]: 404, 410, una lista rotta o una pagina al suo posto): subito;
  *  - rifiuto (401, 403), server che non risponde, errore suo (5xx), pezzi che non si leggono: al secondo tentativo di fila. Il primo può
  *    essere la linea ancora occupata dal canale di prima, o un singhiozzo;
- *  - linea occupata (429, 458, 509, e 503): mai, si aspetta come sempre. Un errore del decoder non è dell'indirizzo: regole di prima.
+ *  - linea occupata (429, 458, 509, e 503): si aspetta, di solito è il canale di prima. Ma se dopo [BUSY_MS] dalla prima risposta non è ancora
+ *    passata si prova il TS: c'è chi risponde così solo all'HLS, e il canale restava nero per sempre. Un «occupato» in mezzo agli altri errori
+ *    fa ripartire il loro conto, non quei secondi: anche da 503 e 502 alternati si esce;
+ *  - un errore del decoder non è dell'indirizzo: regole di prima.
  * L'HLS che si apre e poi tace lo vede il controllo dei secondi (15), nel riquadro come a schermo intero ([Fermo.flip]).
  * Solo dall'HLS di partenza al TS. Se nemmeno il TS va decide [FermoFmt], come per ogni altro cambio: niente avanti e indietro. Spento con
- * «x.fermo» = «off». Un oggetto per schermata, azzerato a ogni canale scelto ([open]). Logica pura (HlsNoTest).
+ * «x.fermo» = «off». Un oggetto per schermata, azzerato a ogni canale scelto ([open]). Logica pura, il tempo lo dà chi chiama (HlsNoTest).
  */
 class HlsNo {
     companion object {
@@ -78,6 +81,10 @@ class HlsNo {
         /** da qui in su è il decoder, l'audio o la protezione del video, non l'indirizzo */
         private const val DECODER = 4000
         private fun busy(http: Int): Boolean = http in SLOT_BUSY && http !in Vero.REFUSED
+        /** da quanto l'HLS deve dire «occupato» prima di provare il TS: un collegamento appena chiuso di solito si libera prima */
+        const val BUSY_MS = FermoFmt.HOME_BUSY_MS
+        /** mentre si aspetta, la pausa dove prima ci si fermava con la scritta */
+        const val STOP_MS = 5_000L
     }
 
     /** aperture di fila di questo HLS andate a vuoto (non la linea occupata) */
@@ -88,22 +95,38 @@ class HlsNo {
     @Volatile var was = false
         private set
 
-    /** canale scelto; [told] = quello che si sa già dal riquadro dell'anteprima per lo stesso canale ([tell]) */
-    fun open(told: Int = 0) { was = told < 0; n = told.coerceAtLeast(0) }
+    /** quando l'HLS di questo canale ha detto «occupato» la prima volta; 0 = mai */
+    @Volatile var busyAt = 0L
+        private set
+
+    /** canale scelto; [told] e [busyAt] = quello che si sa già dal riquadro dell'anteprima per lo stesso canale ([tell]) */
+    fun open(told: Int = 0, busyAt: Long = 0L) { was = told < 0; n = told.coerceAtLeast(0); this.busyAt = busyAt }
     /** quello che lo schermo intero deve sapere: aperture andate a vuoto, oppure -1 = l'HLS è andato */
     fun tell(): Int = if (was) -1 else n
     /** l'immagine dell'HLS va da [Modo.GOOD_SEC] secondi */
-    fun good() { was = true; n = 0 }
+    fun good() { was = true; n = 0; busyAt = 0L }
 
     /** l'HLS è partito, o la schermata non lo sta più aprendo: la lista ha di nuovo i suoi tentativi di sempre ([opening]) */
     fun close() { if (opening === this) opening = null }
 
-    /** con questo errore si passa al TS adesso? */
-    fun now(code: Int, http: Int): Boolean = when {
-        was || busy(http) || code >= DECODER -> false
+    /** con questo errore, arrivato a [at], si passa al TS adesso? */
+    fun now(code: Int, http: Int, at: Long): Boolean = when {
+        was || code >= DECODER -> false
+        busyAt > 0L && at - busyAt >= BUSY_MS -> true
+        busy(http) -> false
         else -> sure(code, http) || n >= 1
     }
 
     /** l'HLS ha dato questo errore: si segna. true = si passa al TS */
-    fun fail(code: Int, http: Int): Boolean { val go = now(code, http); n = if (busy(http) || code >= DECODER) 0 else n + 1; return go }
+    fun fail(code: Int, http: Int, at: Long): Boolean {
+        val go = now(code, http, at); val wait = busy(http)
+        n = if (wait || code >= DECODER) 0 else n + 1
+        if (wait && busyAt == 0L) busyAt = at
+        return go
+    }
+
+    /** si sta aspettando che la linea si liberi, e i [BUSY_MS] non sono ancora passati? Non è un tentativo fallito: non deve fermare niente */
+    fun waits(code: Int, at: Long): Boolean = !was && code < DECODER && busyAt > 0L && at - busyAt < BUSY_MS
+    /** la pausa mentre si aspetta: quella di sempre ([wait]), ma non oltre i [BUSY_MS]; e dove ci si sarebbe fermati ([Riapri.STOP]) si riprova */
+    fun pause(wait: Long, at: Long): Long = minOf(if (wait == Riapri.STOP) STOP_MS else wait, (busyAt + BUSY_MS - at).coerceAtLeast(Fermo.MIN_WAIT_MS))
 }

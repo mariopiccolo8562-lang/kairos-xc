@@ -2,7 +2,7 @@
 # va»). Il pannello finto ha «Formato HLS» acceso; ogni canale ha il TS buono (tranne «Hls spento») e un HLS diverso:
 #  «Hls manca» 404, «Hls vieta» 403, «Hls muto» (risponde e poi tace), «Hls buono», «Hls occupato» (458 per 6 secondi, poi buono),
 #  «Hls svelto» 403 ma con due OK di fila (lo schermo intero arriva mentre l'anteprima sta ancora provando), «Hls spento» 404 in tutti e due,
-#  «Hls rifiuta» 403 in tutti e due (non è il formato, è la linea).
+#  «Hls rifiuta» 403 in tutti e due (non è il formato, è la linea), «Hls pieno» 458 per sempre: dopo 15 secondi si passa al TS.
 # Per ognuno: anteprima e poi OK per lo schermo intero (primo giro), poi direttamente a schermo intero (secondo giro, anteprima spenta).
 #  - manca, vieta, muto, svelto: l'app passa da sola al TS, il canale si vede, allargando non si ricomincia dall'HLS, un collegamento alla volta;
 #  - buono e occupato: mai una richiesta del TS;
@@ -14,13 +14,13 @@
 exec(open('prova/comuni27.py').read())
 CONTRO=os.environ.get('CONTRO',''); Q=os.environ.get('PROFILO','mt')
 RC={**O['mxp' if Q=='mxp' else 'mt'],'x.vero':'on','o.liveFmt':'hls'} # la scorta è quella vera del profilo
-N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407,'Hls rifiuta':408}
-R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'}}
+N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407,'Hls rifiuta':408,'Hls pieno':409}
+R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'},409:{'ts':'vivo','hls':'occupato600'}}
 # secondi, visti dal server, fra la prima richiesta dell'HLS e la prima del TS: 404 subito; 403 al secondo rifiuto di fila (il primo ha i tentativi
 # di sempre del lettore, tre secondi, e la pausa del profilo, fino a due); muto 15 secondi, come a schermo intero da sempre, più la pausa del
 # profilo (con «Come MaxPlayer» due secondi: giro 52417411295, 18,0 secondi con il limite sbagliato di 17,5 scritto qui)
-CAMBIO={'Hls manca':2.5,'Hls vieta':8,'Hls svelto':8,'Hls muto':19.5 if Q=='mxp' else 17.5}
-VOLTO={'Hls manca':('error','HTTP 404'),'Hls vieta':('error','HTTP 403'),'Hls svelto':('error','HTTP 403'),'Hls muto':('stall','non parte in 15 s')}
+CAMBIO={'Hls manca':2.5,'Hls vieta':8,'Hls svelto':8,'Hls muto':19.5 if Q=='mxp' else 17.5,'Hls pieno':20.5}
+VOLTO={'Hls manca':('error','HTTP 404'),'Hls vieta':('error','HTTP 403'),'Hls svelto':('error','HTTP 403'),'Hls muto':('stall','non parte in 15 s'),'Hls pieno':('error','HTTP 458')}
 MIS={}
 def chieste(l0,n,t0): # le richieste per il canale [n] dal punto [l0] del registro: (formato, secondi dal tocco, risposta)
     return [(f,round(float(t)-t0,1),c) for f,t,c in re.findall(rf'^(?:APRE|LISTA) {n}\.(ts|m3u8) (\S+) ?(\S*)',log()[l0:],re.M)]
@@ -109,7 +109,7 @@ radice(); installa('nuova.apk',False); radice(); sh('logcat -c'); LIM=40
 # --- primo giro: anteprima, poi OK
 regole(R,'anteprima'); start({**RC,'preview':'click'}); print('   prova: versione',ver(),'; profilo',Q,'; controprova' if CONTRO else '')
 p=trova('Canale Vivo'); tocca(p); time.sleep(6); Z=zona(); ok(Z,'il riquadro dell\'anteprima c\'è',txt()[:20]); print('   riquadro',Z); tap('Hls buono',6) # si cambia riga: poi «Canale Vivo» riparte da capo
-g0=len(log()); GIRO=['Canale Vivo','Hls manca','Hls vieta','Hls muto','Hls buono','Hls occupato']
+g0=len(log()); GIRO=['Canale Vivo','Hls manca','Hls vieta','Hls muto','Hls buono','Hls occupato']+([] if CONTRO else ['Hls pieno'])
 regole(R,'anteprima 2')
 for c in GIRO: anteprima(c,LIM)
 anteprima('Hls svelto',LIM,svelto=True); pannello('anteprima',g0,GIRO+['Hls svelto'])

@@ -416,7 +416,7 @@ class LiveActivity : BaseActivity() {
     private var pvRefAt = 0L
     /** da quando il riquadro non mostra video buono (0 = va): oltre [Riapri.PREVIEW_MAX_MS] si ferma */
     private var pvDownAt = 0L
-    /** 4.1.27: byte contati all'apertura ([PvLend.Loan]); risposte «occupato» aspettate dopo un HLS messo dall'app ([Fermo.slotHold]) */
+    /** 4.1.27: byte contati all'apertura ([PvLend.Loan]); risposte «occupato» aspettate ([Fermo.slotHold], [HlsNo.waits]) */
     private var pvBytes0 = 0L
     private var pvSlotN = 0
     /* 4.1.27 ([HlsNo]): il canale parte in HLS (scelto dal pannello o a mano) e l'HLS non si apre: il riquadro prova il TS dello stesso canale, con
@@ -498,19 +498,24 @@ class LiveActivity : BaseActivity() {
         // il TS non va nemmeno lui: si torna all'HLS, e al TS non prima di un minuto ([FermoFmt]). Se è un rifiuto il conto dei rifiuti continua
         val left = away && pvFmt.fail(now, pvSec, busy, Fermo.busyMs(http), passing = !mute && net && !busy && (http == 0 || http >= 500))
         if (left) { pvFmt.leave(now, pvSec); pvWhy = ""; pvGo(pvHome); if (!refused) FermoFmt.hlsAt = now }
-        // l'HLS di partenza non è mai andato e non si apre: tocca al TS. Con la rete di casa assente no: lì il formato non c'entra
-        val none = code in 2000..2999 && Net.type() == "none"
-        val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http)) && pvFmt.backOk(now)
         // 4.1.27: tornati dallo schermo intero dove l'app era passata all'HLS: la linea può risultare ancora in uso. Si aspetta, con delle
         // pause, senza contare il tentativo né il rifiuto (come a schermo intero, [Fermo.slotHold])
-        val slot = busy && !away && !turn && Modo.now() != Modo.OFF && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
+        val hold = busy && !away && Modo.now() != Modo.OFF && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
+        // l'HLS di partenza non è mai andato e non si apre: tocca al TS. Con la rete di casa assente no: lì il formato non c'entra
+        // Si guarda prima di aspettare la linea ([hold]): il secondo rifiuto di fila, o 15 secondi di «occupato», bastano anche lì
+        val none = code in 2000..2999 && Net.type() == "none"
+        val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now)
+        val slot = hold && !turn
         // sul TS appena messo «occupato» può essere ancora l'apertura di prima: si aspetta con le pause di quel caso, come a schermo intero
         val held = slot || (busy && away && !left)
-        if (!held) pvFails++
+        // prima di quei 15 secondi si aspetta: non è un tentativo fallito, se no il riquadro si fermava con la scritta prima di provare il TS
+        val waits = pvTs.isNotEmpty() && !away && !turn && !held && pvFmt.backOk(now) && pvNo.waits(code, now)
+        if (waits) pvSlotN++ else if (!held) pvFails++
         if (refused && !slot) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
         if (pvDownAt == 0L) pvDownAt = now
         // il riquadro non insiste per sempre: dopo due minuti senza video si ferma con la sua scritta ([Riapri.previewOver])
-        val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn) Fermo.MIN_WAIT_MS else if (held) Fermo.slotWait(++pvSlotN) else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails, net, now - pvOpenAt, pvRefN, now - pvRefAt)
+        val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn) Fermo.MIN_WAIT_MS else if (held) Fermo.slotWait(++pvSlotN)
+            else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails + (if (waits) pvSlotN else 0), net, now - pvOpenAt, pvRefN, now - pvRefAt, mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }
         if (wait == Riapri.STOP) {
             pvQuiet()
             try { p.stop() } catch (_: Exception) {}
@@ -686,7 +691,7 @@ class LiveActivity : BaseActivity() {
            che reggono due video insieme, l'anteprima resta accesa finché lo schermo intero non mostra il primo fotogramma (al massimo
            [HANDOFF_MS]): niente schermo nero né attesa. Sulle chiavette deboli resta «un decoder alla volta» */
         val fromPv = previewId != 0L && previewK == k
-        val hlsWhy = if (fromPv) pvWhy else ""; val hlsN = if (fromPv) pvNo.tell() else 0
+        val hlsWhy = if (fromPv) pvWhy else ""; val hlsN = if (fromPv) pvNo.tell() else 0; val hlsBusy = if (fromPv) pvNo.busyAt else 0L
         val keep = fromPv && target == PlayerActivity::class.java && !App.lite && !App.tiny && !App.max && Line.device() != "D" && PvHandoff.twoVideosOk(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         if (keep) {
             handoff = true
@@ -704,7 +709,7 @@ class LiveActivity : BaseActivity() {
         LiveStart.channel(k)
         lastFullK = k
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("byTs", Play.liveByTs()).putExtra("fromPv", fromPv).putExtra("hlsWhy", hlsWhy).putExtra("hlsN", hlsN), 7)
+        startActivityForResult(Intent(this, target).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("byTs", Play.liveByTs()).putExtra("fromPv", fromPv).putExtra("hlsWhy", hlsWhy).putExtra("hlsN", hlsN).putExtra("hlsBusy", hlsBusy), 7)
     }
 
     /* ---------------- 4.1.14 «un lettore solo» (PvLend) ---------------- */
@@ -731,7 +736,7 @@ class LiveActivity : BaseActivity() {
         LiveStart.channel(k)
         lastFullK = k
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, PlayerOverActivity::class.java).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("fromPv", true).putExtra("hlsWhy", pvWhy).putExtra("hlsN", pvNo.tell()), 7)
+        startActivityForResult(Intent(this, PlayerOverActivity::class.java).putExtra("kind", "live").putExtra("cat", curCat).putExtra("rowId", id).putExtra("fromPv", true).putExtra("hlsWhy", pvWhy).putExtra("hlsN", pvNo.tell()).putExtra("hlsBusy", pvNo.busyAt), 7)
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
         return true
