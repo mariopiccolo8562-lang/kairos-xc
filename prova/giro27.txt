@@ -1,4 +1,3 @@
 # Banco 4.1.27: i lavori di questo giro. «tutti», oppure un nome per riga (python3 prova/gruppi27.py nomi li elenca)
 hlsno-30-mt
 hlsno-30-mxp
-hlsno-30-mt-v24

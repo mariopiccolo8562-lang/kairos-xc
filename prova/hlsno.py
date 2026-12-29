@@ -1,19 +1,21 @@
 # O. «FORMATO HLS» ACCESO E L'HLS CHE NON SI APRE (29 dicembre 2026; il titolare, con il video di un'anteprima nera: «già attivato hls e non
 # va»). Il pannello finto ha «Formato HLS» acceso; ogni canale ha il TS buono (tranne «Hls spento») e un HLS diverso:
 #  «Hls manca» 404, «Hls vieta» 403, «Hls muto» (risponde e poi tace), «Hls buono», «Hls occupato» (458 per 6 secondi, poi buono),
-#  «Hls svelto» 403 ma con due OK di fila (lo schermo intero arriva mentre l'anteprima sta ancora provando), «Hls spento» 404 in tutti e due.
+#  «Hls svelto» 403 ma con due OK di fila (lo schermo intero arriva mentre l'anteprima sta ancora provando), «Hls spento» 404 in tutti e due,
+#  «Hls rifiuta» 403 in tutti e due (non è il formato, è la linea).
 # Per ognuno: anteprima e poi OK per lo schermo intero (primo giro), poi direttamente a schermo intero (secondo giro, anteprima spenta).
 #  - manca, vieta, muto, svelto: l'app passa da sola al TS, il canale si vede, allargando non si ricomincia dall'HLS, un collegamento alla volta;
 #  - buono e occupato: mai una richiesta del TS;
 #  - spento: poche prove del TS, niente avanti e indietro senza fine;
+#  - rifiuta: il TS si prova una volta, poi il messaggio di sempre («Collegamento rifiutato», «Anteprima non disponibile») e la riga «non risolto»;
 #  - le righe per il pannello: il rifiuto dell'HLS si vede («riaperto con l'altro formato», fmt hls, HTTP 404) e poi c'è «risolto»; mai «non risolto».
 #  - con «x.fermo» spenta è come nella 4.1.24: resta sull'HLS.
 # Controprova con la 4.1.24: con «Hls manca» e «Hls vieta» il canale resta nero, in anteprima e a schermo intero, e l'HLS buono si vede.
 exec(open('prova/comuni27.py').read())
 CONTRO=os.environ.get('CONTRO',''); Q=os.environ.get('PROFILO','mt')
 RC={**O['mxp' if Q=='mxp' else 'mt'],'x.vero':'on','o.liveFmt':'hls'} # la scorta è quella vera del profilo
-N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407}
-R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'}}
+N={'Canale Vivo':50,'Hls manca':401,'Hls vieta':402,'Hls muto':403,'Hls buono':404,'Hls occupato':405,'Hls svelto':406,'Hls spento':407,'Hls rifiuta':408}
+R={50:{'ts':'vivo','hls':'ok'},401:{'ts':'vivo','hls':'404'},402:{'ts':'vivo','hls':'403'},403:{'ts':'vivo','hls':'muto'},404:{'ts':'vivo','hls':'ok'},405:{'ts':'vivo','hls':'occupato6'},406:{'ts':'vivo','hls':'403'},407:{'ts':'404','hls':'404'},408:{'ts':'403','hls':'403'}}
 # secondi, visti dal server, fra la prima richiesta dell'HLS e la prima del TS: 404 subito; 403 al secondo rifiuto di fila (il primo ha i tentativi
 # di sempre del lettore, tre secondi, e la pausa del profilo, fino a due); muto 15 secondi, come a schermo intero da sempre
 CAMBIO={'Hls manca':2.5,'Hls vieta':8,'Hls svelto':8,'Hls muto':17.5}
@@ -90,6 +92,13 @@ def spento(dove,c,secondi):
     if dove=='anteprima':
         l1=len(log()); t1=tocca(p); time.sleep(40); q=chieste(l1,n,t1); print(f'   dal riquadro spento allo schermo intero, 40 s: {corta(q)}'); ok(giri(q)<=2,f'allargata {c}: niente avanti e indietro',giri(q)); ok('Player' in cur(),f'allargata {c}: schermo intero',cur())
     lista()
+def rifiuta(dove,c='Hls rifiuta',secondi=60): # il server rifiuta la linea con tutti e due i formati: ci si ferma con il messaggio, come sempre
+    n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p); v=None; frase='anteprima non disponibile' if dove=='anteprima' else 'collegamento rifiutato'
+    while v is None and time.time()-t0<secondi: v=round(time.time()-t0,1) if any(frase in x.lower() for x in txt()) else None; time.sleep(1)
+    q=chieste(l0,n,t0); print(f'   {dove} «{c}»: «{frase}» dopo {v} s; richieste: {corta(q)}'); ok(v is not None,f'{dove} {c}: esce il messaggio di sempre',v); ok(giri(q)==1,f'{dove} {c}: il TS si prova una volta',giri(q)); shot(dove.replace(' ','-')+'-Hls-rifiuta')
+    if dove!='anteprima':
+        time.sleep(25); r=righe(l0,c); print('   righe',[(i.get('problem'),i.get('fmt'),i.get('action'),i.get('outcome'),i.get('err')) for i in r]); ok(len([i for i in r if i.get('outcome')=='non risolto'])==1,f'{dove} {c}: una riga «non risolto»',r)
+    lista()
 radice(); installa('nuova.apk',False); radice(); sh('logcat -c'); LIM=40
 # --- primo giro: anteprima, poi OK
 regole(R,'anteprima'); start({**RC,'preview':'click'}); print('   prova: versione',ver(),'; profilo',Q,'; controprova' if CONTRO else '')
@@ -98,13 +107,13 @@ g0=len(log()); GIRO=['Canale Vivo','Hls manca','Hls vieta','Hls muto','Hls buono
 regole(R,'anteprima 2')
 for c in GIRO: anteprima(c,LIM)
 anteprima('Hls svelto',LIM,svelto=True); pannello('anteprima',g0,GIRO+['Hls svelto'])
-if not CONTRO: spento('anteprima','Hls spento',75)
+if not CONTRO: spento('anteprima','Hls spento',75); rifiuta('anteprima')
 # --- secondo giro: subito schermo intero
 regole(R,'intero'); start({**RC,'preview':'off'}); g1=len(log())
 for c in GIRO: intero(c,LIM)
 pannello('schermo intero',g1,GIRO)
 if not CONTRO:
-    spento('schermo intero','Hls spento',75)
+    spento('schermo intero','Hls spento',75); rifiuta('schermo intero')
     # --- con «x.fermo» spenta è come nella 4.1.24: si resta sull'HLS
     for dove,pv in (('anteprima','click'),('schermo intero','off')):
         start({**RC,'preview':pv,'x.fermo':'off'}); p=trova('Hls manca'); l0=len(log()); t0=tocca(p); time.sleep(20); q=chieste(l0,401,t0); print(f'   x.fermo spenta, {dove}: {corta(q)}'); ok(q and not [x for x in q if x[0]=='ts'],f'x.fermo spenta, {dove}: mai il TS, come nella 4.1.24',corta(q)); lista()

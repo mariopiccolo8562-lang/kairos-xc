@@ -86,7 +86,7 @@ G27.segnale5 = [[50, 'Canale Vivo', '1'], [301, 'Cinque rifiuta', '1'], [302, 'C
   [314, 'Cinque buono sette', '1'], [315, 'Cinque lascia bis', '1'], [316, 'Cinque buono otto', '1'], [317, 'Cinque tardi', '1'], [318, 'Cinque buono nove', '1'], [319, 'Cinque tardi bis', '1'], [320, 'Cinque chiede', '1'],
   [321, 'Cinque legge', '1'], [322, 'Cinque occupato', '1'], [323, 'Cinque guasto', '1'], [324, 'Cinque buono dieci', '1']];
 // giro del 29 dicembre, «Formato HLS» acceso e l'HLS che non si apre (scena hlsno.py)
-G27.hlsno = [[50, 'Canale Vivo', '1'], [401, 'Hls manca', '1'], [402, 'Hls vieta', '1'], [403, 'Hls muto', '1'], [404, 'Hls buono', '1'], [405, 'Hls occupato', '1'], [406, 'Hls svelto', '1'], [407, 'Hls spento', '1']];
+G27.hlsno = [[50, 'Canale Vivo', '1'], [401, 'Hls manca', '1'], [402, 'Hls vieta', '1'], [403, 'Hls muto', '1'], [404, 'Hls buono', '1'], [405, 'Hls occupato', '1'], [406, 'Hls svelto', '1'], [407, 'Hls spento', '1'], [408, 'Hls rifiuta', '1']];
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']];
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
