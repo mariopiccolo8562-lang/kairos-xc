@@ -44,6 +44,9 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
    riprendono dal loro punto, come dopo Home. Riga al pannello: «TV spenta: visione fermata, linea libera» (`TvSpenta.kt`, `TvGuardia.kt`;
    prove: `TvSpentaTest`).
 
+Corretto insieme: quando il nome del server non si trova, la riga che arriva al pannello non lo porta più scritto (`PlayerActivity.kt`; prova:
+`FixLadderTest`).
+
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
 **Immagine ferma: via la memoria dei 14 giorni** (il titolare, 26 dicembre 2026: «Togli la memoria»). La 4.1.26 si ricordava, canale per

@@ -1046,12 +1046,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // lettore (prima solo dalle liste, Http.kt) e il pannello riceve l'evento «dns»
             val dnsHost = if (unknownHost(error)) hostOf(cur) else null
             if (dnsHost != null) {
-                name = "dns · nome non risolto · $dnsHost"
+                name = "dns · nome non risolto" // 4.1.29: senza il nome del server: nei registri non va mai
                 // con «x.vero» le riaperture non finiscono più al quarto tentativo: allo scudo DNS (un thread a ogni avviso) e al
                 // pannello lo si dice per le prime di fila, non a ogni giro per tutto il tempo che il nome non si trova ([Vero.tell])
                 if (!vero || Vero.tell(modeFails)) {
                     try { DnsShield.noteFail(dnsHost) } catch (_: Throwable) {}
-                    event("dns", "nome non risolto", "applicato", dnsHost)
+                    event("dns", "nome non risolto", "applicato", "dns")
                 }
             }
             // 3.5.0: flusso in chiaro (http) rifiutato con «solo https» (Players.build): niente rimedi a vuoto, al cliente la frase chiara
