@@ -1,22 +1,14 @@
-# OTTAVO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice 26e73dc. Dopo il giro 52555599271 è cambiato solo il lettore senza profilo: il canale non si lascia nell'istante in cui
-# compare, e non si apre due volte. Tutti i gruppi di quel lato, quelli di sempre (molti girano senza profilo) e il confronto dei casi difficili con l'app di prima
+# NONO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice 4c44f51. Dopo il giro 52563955764 è cambiato solo il lettore senza profilo: un'immagine comparsa tardi ha il tempo di
+# partire, e la decisione degli 8 secondi è puntuale. Si rifà quel lato, i gruppi di sempre che passano di lì, e «vero» con la scena corretta (il primo canale su una TV appena accesa può
+# fare la domanda dei 3 secondi: l'altro formato non si apre lo stesso)
 nero5-30-nop
 nero5casi-30-nop
-nero5casi-30-nop-p10
 nero5ante-30-nop
 nero5due-30-nop
 nero5-30-no
 nero5casi-30-no
-nero5due-30-no
 prove
-lento
-nuove
-area
-filmi
-blocchi
-cadute
 vero
 modi
-sopra24
-fermo
-segnale5-30-mt
+lento
+cadute

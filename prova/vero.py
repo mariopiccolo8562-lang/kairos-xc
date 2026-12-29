@@ -23,7 +23,7 @@ def giro(tag,rc,vero):
     start(rc); nd=lambda: any('non disponibile' in q.lower() for q in txt())
     # 1. il server chiude il collegamento ogni 12 secondi
     a=len(apre()); entra('Canale Chiude'); ok('Player' in cur(),tag+' chiude: schermo intero',cur()); k=guarda(tag+'-chiude',75); o=[q[0] for q in apre()[a:]]; print('  ',tag,'chiude',k,o)
-    if vero: ok(sum(k)>=len(k)-1,tag+': il server chiude ogni 12 s e non si vede niente',k); ok(not any('m3u8' in q for q in o),tag+': stesso indirizzo, niente altro formato',o); ok(len(o)<=14,tag+': un collegamento alla volta, senza martellare',o)
+    if vero: ok(sum(k)>=len(k)-1,tag+': il server chiude ogni 12 s e non si vede niente',k); ok([i for i,q in enumerate(o) if 'm3u8' in q] in ([],[1]),tag+': stesso indirizzo, niente altro formato (al massimo la domanda dei 3 secondi di nero, 4.1.29, alla prima apertura: è il primo canale su una TV appena accesa)',o); ok(len(o)<=14,tag+': un collegamento alla volta, senza martellare',o)
     else: ok(sum(k[-4:])>=1,tag+': alla fine va',k)
     ok(not nd(),tag+' chiude: nessun messaggio',txt()[:8]); back()
     # 2. il server dice «occupato» per 20 secondi, come a inizio partita
