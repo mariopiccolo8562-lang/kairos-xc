@@ -20,7 +20,7 @@ def morto(c,durata,ferma): # si apre e si guarda lo schermo di continuo per [dur
     testo=log()[l0:]; v=re.findall(rf'^APRE {n}\.\S+ ([\d.]+)',testo,re.M); base=min([t0]+[float(x) for x in v[:1]]); d=dict(S=storia(testo,n,base),scr=scr,riga=riga,durata=round(time.time()-t0,1)); L,_=tappe(d['S'])
     print(f'   «{c}», {d["durata"]} s: {len(chiesti(l0,n))} richieste del TS, {len(liste(l0,n))} della lista HLS, cambi di formato a {cambi(L)[:12]}; scritta {scr}; riga piccola {riga}; {corta5(d["S"])}')
     lista(); time.sleep(2); return d
-CASI5=[('senza x.vero',False,[('muti tutti e due','Nero spento',190,True),('404 tutti e due','Nero assente',60,True)])]+([] if Q=='no' else [('con x.vero',True,[('muti tutti e due','Nero spento',120,False),('404 tutti e due','Nero assente',60,False)])])
+CASI5=[('senza x.vero',False,[('muti tutti e due','Nero spento',190,True),('404 tutti e due','Nero assente',60,True)])]+([] if Q in ('no','nop') else [('con x.vero',True,[('muti tutti e due','Nero spento',120,False),('404 tutti e due','Nero assente',60,False)])])
 X={}
 for app in ('p10','nuova'):
     radice(); installa(app+'.apk',False); radice(); sh('logcat -c'); pannello(); print('   ===',app,'versione',ver(),'; profilo',Q)

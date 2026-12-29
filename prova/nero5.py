@@ -16,7 +16,7 @@
 #           regola erano 22, e la scena ne accettava 30)
 #  scena 8  ritorno sul canale dopo averne visto un altro: subito dal formato buono, entro 5 s (1,7). Se quello poi non va si dimentica. Chiusa
 #           e riaperta l'app si riparte da quello normale, e sul disco non c'è niente
-#  scena 10 è questa stessa prova con PROFILO=mxp («Come MaxPlayer») e PROFILO=no (lettore normale senza profilo)
+#  scena 10 è questa stessa prova con PROFILO=mxp («Come MaxPlayer») PROFILO=no (MirkoTeam senza «x.vero» dal lato TS, lettore normale dal lato HLS) e PROFILO=nop (lettore normale sempre)
 #  scena 12 Home a 4 secondi di nero: da lì non parte più niente
 # Controprove: l'app di prima della regola (p10) deve fallire la scena 1; un'app che non guarda i dati (cieca) deve fallire la scena 5.
 exec(open('prova/comuni5.py').read())
@@ -29,7 +29,7 @@ fai('scena 4, TS nero su linea da un collegamento, HLS buono','Nero quattro',lam
 fai('scena 4 bis, il server conta il TS chiuso per altri 3 s','Nero coda',lambda D,k:cambia(D,k,'ts','hls',13,apre=9),severo=False)
 # senza profilo c'è una regola più vecchia (StartCap, dalla 4.0.8): a 6 secondi senza immagine si prova l'altro formato senza guardare i dati. Lì la
 # scena 5 si misura e basta: si vede se la regola nuova l'ha cambiata, ma il titolare per quel lettore non l'ha chiesto
-PR=Q!='no'
+PR=Q not in ('no','nop')
 fai('scena 5, TS lento con i dati che arrivano','Nero grosso',lambda D,k:resta(D,k,8.5,5.5),severo=PR)
 fai('scena 5 bis, TS lento con la prima immagine ferma','Nero goccia',lambda D,k:resta(D,k,8.5,5 if PR else 3,ferma=None),severo=PR)
 fai('scena 5 ter, dati che arrivano e immagine a 14 s','Nero lungo',lambda D,k:cambia(D,k,'ts','hls',11.5,lascia=(6.5 if PR else 5.4,8.8),apre=10.2))

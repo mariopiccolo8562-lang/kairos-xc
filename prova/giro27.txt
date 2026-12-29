@@ -1,20 +1,7 @@
-# QUARTO GIRO dei «cinque secondi di nero» (29 dicembre 2026), stesso codice del terzo (2014101) e stessa app già compilata. «nero5» con «Come MaxPlayer» nel giro 52539953894 è
-# capitato su una macchina lenta (una foto ogni 3-4 secondi: i tempi non si potevano misurare) e si rifà; «piena» ha il limite giusto per i battiti. In più, sul codice definitivo,
-# i gruppi della regola che erano verdi solo su quello di prima, e le controprove con le misure nuove
-nero5-30-mxp
-piena-30-mt
-piena-30-mxp
-piena-30-no
-nero5due-30-mt
-nero5due-30-mxp
-nero5due-30-no
-nero5ante-30-mxp
-nero5ante-30-no
-nero5scorta-30-mtm
-lentidue-30-mxp
-hlsno-30-mxp
-ritorno2-30-mxp
-nero5-30-mt-p10
-nero5ante-30-mt-p10
-nero5-30-mt-cieca
-nero5scorta-30-mtp-cieca
+# QUINTO GIRO dei «cinque secondi di nero» (29 dicembre 2026), stesso codice (2014101) e stessa app già compilata: il lettore normale, senza nessun profilo, anche dal lato TS. Con
+# «no» l'app riconosceva MirkoTeam dalle altre voci. Il quarto giro (52547404604) va avanti per conto suo
+nero5-30-nop
+nero5ante-30-nop
+nero5casi-30-nop
+nero5due-30-nop
+nero5-30-nop-p10

@@ -6,9 +6,11 @@ Q=os.environ.get('PROFILO','') or 'mt'; CONTRO=os.environ.get('CONTRO',''); V24=
 LIMITE='Limite raggiunto: è ammessa una sola connessione. Esci dall\'altro dispositivo e riprova.' # parola per parola quella del pannello (worker.js, limiteTx)
 N={'Canale Vivo':50,'Canale Secondo':501,'Canale Tardi':502,'Canale Pieno':503}
 VIVI={n:{'ts':'vivo','hls':'ok'} for n in N.values()}
-def prof(q=None,**k): # le impostazioni che il pannello manda alla TV, con la scorta vera del profilo; «no» = lettore normale senza profilo
+def prof(q=None,**k): # le impostazioni che il pannello manda alla TV, con la scorta vera del profilo; «no» = senza il nome del profilo e senza «x.vero». Attenzione: con «Formato TS» l'app
+    # riconosce lo stesso MirkoTeam dalle voci (Modo.of); è il lettore normale solo con «Formato HLS». «nop» = nessuna di quelle voci, il lettore normale sempre
     q=q or Q; b={**O['mxp' if q=='mxp' else 'mt'],'x.vero':'on'}
     if q=='no': b={**O['mt'],'x.mode':'off'}
+    if q=='nop': b={a:v for a,v in O['mt'].items() if a not in ('x.mode','o.engLive','o.adaptQ','o.drainQ','o.simple','o.plain','p.quality','p.buffer','p.start','p.solid')}
     if q=='vlc': b['o.engLive']='vlc'
     return {**b,**k}
 def pannello(**k): # {} = dice sempre sì; no='scritta' = posto occupato; errore=503 = il pannello non ce la fa
@@ -108,4 +110,5 @@ def inrete(): return ' 1 received' in sh('ping -c 1 -W 1 10.0.2.2') # la TV ragg
 MISURE=[]
 def misura29(nome,**k): MISURE.append((nome,k)); print('   MISURA',nome,'·','; '.join(f'{a} {b}' for a,b in k.items()))
 def chiudi29(nome):
+    if Q=='nop': ok(not re.search(r'come (MirkoTeam|MaxPlayer)',log()),'la scena è vera: l\'app non ha riconosciuto nessun profilo')
     print('   MISURE:'); [print('     ',n,'·','; '.join(f'{a} {b}' for a,b in k.items())) for n,k in MISURE]; fine(nome)

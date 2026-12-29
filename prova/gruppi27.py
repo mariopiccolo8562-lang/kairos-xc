@@ -11,6 +11,9 @@ NUOVI=[
  dict(p='nero5',api=30,profilo='mt'),dict(p='nero5',api=30,profilo='mxp'),dict(p='nero5',api=30,profilo='no'),
  dict(p='nero5ante',api=30,profilo='mt'),dict(p='nero5ante',api=30,profilo='mxp'),dict(p='nero5ante',api=30,profilo='no'),
  dict(p='nero5due',api=30,profilo='mt',con='p10'),dict(p='nero5due',api=30,profilo='mxp',con='p10'),dict(p='nero5due',api=30,profilo='no',con='p10'),
+ # «nop» = lettore normale, nessun profilo (con «no» e il TS l'app riconosceva lo stesso MirkoTeam: visto nelle righe del giro 52539953894)
+ dict(p='nero5',api=30,profilo='nop'),dict(p='nero5ante',api=30,profilo='nop'),dict(p='nero5casi',api=30,profilo='nop'),dict(p='nero5due',api=30,profilo='nop',con='p10'),
+ dict(p='nero5',api=30,profilo='nop',app='p10',contro='scena 1, TS nero e HLS buono: al server si chiede una volta sola'),
  dict(p='nero5scorta',api=30,profilo='mtm'),dict(p='nero5scorta',api=30,profilo='mtp'),
  # i casi difficili trovati dalle due revisioni della regola
  dict(p='nero5casi',api=30,profilo='mt'),dict(p='nero5casi',api=30,profilo='mxp'),dict(p='nero5casi',api=30,profilo='no'),

@@ -15,7 +15,7 @@
 # Senza profilo il canale ha 12 secondi in tutto prima della scritta, da sempre: lì le scene 15, 18 e 20 si misurano e basta.
 # Controprova: l'app di prima della regola (p10) deve fallire la scena 13.
 exec(open('prova/comuni5.py').read())
-prepara(); h={'o.liveFmt':'hls'}; PR=Q!='no'
+prepara(); h={'o.liveFmt':'hls'}; PR=Q not in ('no','nop')
 avvia5(prof5(preview='off'))
 fai('scena 14, TS che parte da solo a 7 s, HLS 403','Nero vieta',lambda D,k:resta(D,k,10,6.5,domanda=True))
 fai('scena 13, TS 404 e HLS buono','Nero manca',lambda D,k:cambia(D,k,'ts','hls',5,lascia=None,apre=3.0))
