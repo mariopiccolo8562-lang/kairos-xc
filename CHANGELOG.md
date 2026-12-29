@@ -1,5 +1,49 @@
 # Novità di Kairos XC
 
+## 4.1.29 — prova (29 dicembre 2026): chi esce esce davvero, una sola connessione, il pannello interviene durante la visione
+
+(Il numero 4.1.28 è la 4.1.24 ricompilata, per tornare indietro.) Le regole di «Come MirkoTeam», «Come MaxPlayer» e `x.fermo` restano come
+sono.
+
+Il titolare, 29 dicembre 2026: «controlla che se il cliente esce realmente e correttamente non rimanga ancora in visione e se apre su altro
+dispositivo app gli dica ammessa una sola connessione esci dall'altro dispositivo»; «se il pannello capisce che anche durante la visione il
+cliente ha blocchi rotella che gira o altro può intervenire anche durante la visione».
+
+1. **Il «vado via» non si perde più.** Partiva una volta sola: se il Wi-Fi cadeva in quel momento il cliente risultava in visione per altri
+   minuti. Adesso, senza risposta, si riprova fino a 3 volte in tutto; non tiene sveglia la TV e chi esce non aspetta. Ogni richiesta al
+   pannello porta due campi nuovi, `sid` (un nome a caso per ogni apertura dell'app) e `sq` (un numero che cresce): così una risposta partita
+   prima dell'uscita e arrivata dopo non rimette più la TV in linea. Un pannello che non li conosce li ignora (`Sessione.kt`, `Pulse.kt`,
+   `Panel.kt`; prove: `SessioneTest`).
+2. **VLC: Home mentre il canale si apre, o fra una riprova e l'altra.** Il canale partiva lo stesso di nascosto e teneva occupata la linea;
+   al ritorno restava lo schermo nero. Adesso uscendo non parte più niente e al ritorno il canale, o il film dal suo punto, si riapre
+   (`Apertura.kt`, `VlcActivity.kt`; prove: `AperturaTest`).
+3. **Davanti a una scritta non si «sta guardando».** Quando il lettore si arrende il collegamento col fornitore si chiude e il pannello lo sa
+   subito; se poi l'immagine torna, da sola o con OK, lo si ridice. Dal messaggio dei film è sparito il motivo tecnico (`Annuncio.kt`,
+   `PlayerActivity.kt`, `VlcActivity.kt`; prove: `AnnuncioTest`).
+4. **Una sola connessione ammessa.** Quando il pannello dice di no il cliente legge il testo del pannello e la scritta resta, anche
+   nell'anteprima, dove spariva dopo un attimo. OK richiede il posto subito, e l'app lo richiede da sola ogni 15 secondi finché si libera:
+   chiede solo al pannello, il fornitore non si tocca. Da sola smette dopo 10 minuti senza tasti, poi basta OK: una TV dimenticata non deve
+   portare via il posto a chi guarda. Una domanda senza risposta non è un sì; alla seconda di fila però il canale si apre, perché un pannello
+   spento non deve chiudere fuori nessuno. Adesso chiede il permesso anche VLC, e chi sta già guardando non viene fermato se il pannello non
+   risponde (`Attesa.kt`, `Posto.kt`, `Limite.kt`, `LiveActivity.kt`; prove: `AttesaTest`).
+5. **Linea già in uso (429, 458, 509) che insiste.** Al posto della rotellina senza fine, dopo circa 40 secondi: «Collegamento rifiutato. La
+   linea può essere già in uso su un altro dispositivo: esci da lì e riprova.» Servono almeno tre rifiuti di fila; il 503 non conta, perché è
+   il server, e nemmeno la rete che manca. L'app riprova piano, ogni 15 secondi per 10 minuti, poi con OK. Al pannello arrivano la riga
+   «linea già in uso: scritta al cliente, riprovo piano» e, quando passa, «la linea si è liberata» (`Occupata.kt`; prove: `OccupataTest`).
+6. **Il pannello interviene durante la visione.** Se arrivano impostazioni nuove che contano per il lettore (formato, scorta, qualità, profilo,
+   motore, tolleranza) e proprio in quel momento il canale in diretta è in difficoltà, l'app lo riapre da sola una volta con quelle. Se il
+   canale va non si tocca niente, e valgono dal canale dopo; se si ferma di nuovo entro 2 minuti dal loro arrivo si usano lì. Mai i film, mai
+   più di una volta ogni 2 minuti. Quando un canale entra in difficoltà il battito parte appena si può (uno ogni 15 secondi, come sempre) e
+   dice da quanti secondi è fermo (`stats.stuck`). Riga al pannello: «impostazioni nuove del pannello · riaperto» (`Intervento.kt`,
+   `Diario.kt`, `Play.kt`; prove: `InterventoTest`, `VistiTest`).
+7. **TV spenta con la chiavetta accesa.** Il canale andava avanti per ore. Se Android dice che lo schermo è spento, o che l'HDMI che c'era non
+   c'è più, e resta così per 3 minuti di fila, la visione si ferma, la linea si libera e il pannello lo sa; quando la TV torna il canale
+   riparte da solo. Un buco più corto non ferma niente. Non contano: un dispositivo che non lo segnala, una TV con l'app dentro (lì l'HDMI è
+   quello della soundbar), l'audio nelle cuffie, uno stacco dopo il quale qualcuno usa il telecomando, una radio a schermo spento. Se la TV
+   era accesa il cliente legge «Premi un tasto per riprendere», il canale riparte, e su quel dispositivo l'HDMI non si guarda più. I film
+   riprendono dal loro punto, come dopo Home. Riga al pannello: «TV spenta: visione fermata, linea libera» (`TvSpenta.kt`, `TvGuardia.kt`;
+   prove: `TvSpentaTest`).
+
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
 **Immagine ferma: via la memoria dei 14 giorni** (il titolare, 26 dicembre 2026: «Togli la memoria»). La 4.1.26 si ricordava, canale per
