@@ -19,6 +19,14 @@ const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta)$/.test(proc
 const pann = () => { try { return JSON.parse(readFileSync('pannello.json', 'utf8')); } catch { return {}; } };
 const conta29 = (p, B, o) => { const che = p.endsWith('/heartbeat') ? 'BATT' : p.endsWith('/stream') ? 'CHIEDE' : p.endsWith('/register') ? 'LEGGE' : ''; if (!G29 || !che) return;
   console.log(che, (Date.now() / 1000).toFixed(3), JSON.stringify({ sid: B.sid ?? '', sq: B.sq ?? 0, vis: B.vis ?? null, state: B.state ?? '', screen: B.screen ?? '', ch: B.ch || B.title || '', stuck: B.stats?.stuck ?? 0, rcv: B.rcv ?? '', ...o })); };
+// secondo controllo del 29 dicembre: nel pannello vero (playerStream di worker.js) il sì a «posso guardare?» segna SUBITO la TV «in visione», senza
+// aspettare un battito. Il pannello finto prima lo ignorava, e una TV ferma dietro una scritta sembrava fuori mentre nel pannello vero risultava
+// «sta guardando». PRESENZA = che cosa si vede nel pannello, scritto ogni volta che cambia, con le stesse regole: chi ha già salutato con quel
+// «sid», o una richiesta partita prima dell'ultima arrivata, non conta (tardivo); un saluto di un'apertura vecchia non spegne quella nuova
+let vista = { on: false, sid: '', sq: 0, t: 0 }; const usciti = new Set();
+const presenza29 = (p, B, no) => { const che = p.endsWith('/stream') ? 'CHIEDE' : p.endsWith('/heartbeat') ? 'BATT' : ''; if (!G29 || !che || no) return; const t = Date.now(), via = B.vis === false, sid = B.sid || '', sq = +B.sq || 0;
+  if (sid && !via && (usciti.has(sid) || (sid === vista.sid && sq < vista.sq && t - vista.t < 60e3))) return; if (sid && via && vista.sid && vista.sid !== sid && t - vista.t < 90e3) return; if (sid && via) usciti.add(sid);
+  const on = !via && (che === 'CHIEDE' || (!!B.state && B.state !== 'idle')); if (on !== vista.on) console.log('PRESENZA', (t / 1000).toFixed(3), on ? 'si' : 'no', che); vista = { on, sid, sq, t }; };
 const ver = () => G29 ? impronta('sha1').update(JSON.stringify(rc())).digest('hex').slice(0, 12) : Buffer.from(JSON.stringify(rc())).toString('base64').slice(-12); let sent = 0;
 // solo «aggiorna»: il pannello finto controlla il segreto della TV come quello vero (register e /api/player/rekey di worker.js): il primo che
 // arriva si lega, uno diverso trova «locked», il cambio si fa una volta sola. Se l'app perde quello che ha cifrato, qui la TV resta fuori.
@@ -46,6 +54,7 @@ const segnale = (B) => { if (!/^(segnale|zapfermi)/.test(process.env.CASI || '')
 http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { const p = new URL(q.url, 'http://x').pathname; console.log(p, b.replace(/"(secret|newSecret)":"[^"]*",?/g, '').slice(0, 9000)); const g = guardia(p, b); if (g) { s.writeHead(g.c, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify(g.o)); }
   let B = {}; try { B = JSON.parse(b); } catch {} const pn = G29 ? pann() : {}; conta29(p, B, pn.errore ? { esito: pn.errore } : p.endsWith('/stream') ? { esito: pn.no ? 'no' : 'si' } : {});
   if (pn.errore) { s.writeHead(pn.errore, { 'Content-Type': 'application/json' }); return s.end('{}'); }
+  presenza29(p, B, p.endsWith('/stream') && pn.no);
   s.writeHead(200, { 'Content-Type': 'application/json' }); if (G29 && p.endsWith('/stream')) return s.end(JSON.stringify(pn.no ? { ok: false, error: pn.no, max: 1, busy: 1 } : { ok: true, max: 1 }));
   if (p.endsWith('/heartbeat')) segnale(B); if (p.endsWith('/heartbeat')) battito = { w: !!B.state && B.state !== 'idle' && ['player', 'playerover', 'vlc'].includes(String(B.screen || '').toLowerCase()), t: Date.now() };
   const lk = blocco(B), ob = obbligo(B); if (existsSync('lock.json')) console.log('BLOCCO', p, lk ? lk.v : 'no', B.ver || '', B.state || '', B.screen || '');

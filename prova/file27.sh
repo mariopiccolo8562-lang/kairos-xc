@@ -43,5 +43,5 @@ print('grosso.ts: prima immagine',v[0],'byte, poi al massimo',max(v[1:]))
 if not 80000<v[0]<170000 or max(v[1:])>60000: raise SystemExit('grosso.ts non è come serve: '+str(v[:5]))
 P
 # un film che il lettore normale non apre (formato ASF/WMV) e VLC sì: serve a «vlcrete», il passaggio da un lettore all'altro a film cominciato
-$FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 240 -c:v wmv2 -b:v 700k -g 25 -c:a wmav2 -b:a 96k strano.wmv; ls -la strano.wmv
+$FF -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=440 -t 600 -c:v wmv2 -b:v 700k -g 25 -c:a wmav2 -b:a 96k strano.wmv; ls -la strano.wmv
 ls vs*.ts | wc -l; ls -la vivo.ts lento5.ts lento8.ts pesante5.ts pesante8.ts rotto27.ts rottotv.ts poifermo.ts mossofermo.ts vafermo.ts grosso.ts

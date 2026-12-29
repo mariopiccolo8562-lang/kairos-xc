@@ -53,8 +53,11 @@ object Limite {
         try { pool.execute { run() } } catch (_: Throwable) { allowed() }
     }
 
-    /** 4.1.29: questa TV ha lasciato il posto: il «sì» avuto prima non vale più ([StreamOnce.forget]) */
-    fun forget() { synchronized(this) { left++; once.forget() } }
+    /** 4.1.29: questa TV ha lasciato il posto: il «sì» avuto prima non vale più. Vero = il pannello la crede ancora in visione ([StreamOnce.forget]) */
+    fun forget(): Boolean = synchronized(this) { left++; once.forget() }
+
+    /** 4.1.29: il pannello non ha detto no a un «posso guardare?»: per lui da adesso si sta guardando ([Panel.permesso]) */
+    fun segna() { synchronized(this) { once.segna() } }
 
     /** il pannello ha appena detto no a questa TV: il prossimo canale aspetta la risposta prima di partire ([first]) */
     fun wary(): Boolean = Panel.streamLimited() && synchronized(this) { once.wary(mono()) }

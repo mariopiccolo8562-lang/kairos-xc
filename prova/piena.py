@@ -1,6 +1,9 @@
 # R. IL FORNITORE DICE «LINEA GIÀ IN USO» (458) DI CONTINUO, per due minuti, con tutti e due i formati (4.1.29). A schermo intero e in anteprima:
 #  - nei primi 38 secondi niente scritte di errore (può essere il collegamento di prima; c'è solo la riga piccola «riprovo da solo» di x.vero), poi «Collegamento rifiutato. La linea può essere già in uso…»;
 #  - davanti alla scritta il pannello non vede «sta guardando», e l'app riprova piano, ogni 15 secondi;
+#  - e nemmeno per via delle domande: ogni tentativo comincia con «posso guardare?», e il pannello vero al sì segna subito «sta guardando». Appena
+#    il fornitore rifiuta l'app deve dire che non guarda niente: si misura per quanto tempo, davanti alla scritta, nel pannello risulta in
+#    visione (prima del secondo controllo, a schermo intero, quasi sempre: controprova con l'app di 1cf5e0e, «p1c»);
 #  - tolto il 458 il canale riparte da solo, la scritta va via e il pannello lo vede in visione.
 # Prima della scritta (i primi 40 secondi) che cosa dice il battito si misura e si stampa: è la parte «sta provando ad aprire».
 # Controprova con la 4.1.24, «Come MirkoTeam»: la rotellina non finisce mai e la scritta non esce.
@@ -31,14 +34,16 @@ def giro(dove,rc,W):
     # conta dall'ultimo rifiuto di un tentativo alla domanda di quello dopo. Domanda e richiesta partono insieme, e il server
     # scrive le richieste al decimo di secondo: per questo i tre decimi. Una richiesta arrivata tardi dentro un tentativo (la TV simulata si è fermata 5 secondi) non è una pausa
     dom=[e['t'] for e in ev29(l0,'CHIEDE') if e['t']>tr]; gruppi=[[x for x in dopo if i-0.3<=x<f-0.3] for i,f in zip(dom,dom[1:]+[1e12])]; passi=[round(f-max(g),1) for g,f in zip(gruppi,dom[1:]) if g]
-    ok(dopo and len(gruppi)>=3 and all(gruppi[:-1]) and all(13<=x<=20 for x in passi),f'{dove}: dietro la scritta si riprova piano, ogni 15 secondi',passi); ok(all(len(g)<=4 for g in gruppi) and all(x>=dom[0]-0.3 for x in dopo if x>tr+3),f'{dove}: ogni volta si chiede al pannello, e al fornitore al massimo quattro volte',[len(g) for g in gruppi])
+    ok(dopo and len(gruppi)>=3 and all(gruppi[:-1]) and all(13<=x<=20 for x in passi),f'{dove}: dietro la scritta si riprova piano, ogni 15 secondi',passi); ok(all(len(g)<=4 for g in gruppi) and (not dom or all(x>=dom[0]-0.3 for x in dopo if x>tr+3)),f'{dove}: ogni volta si chiede al pannello, e al fornitore al massimo quattro volte',[len(g) for g in gruppi])
     v=visioni(l0); prima_=[round(e['t']-t0,1) for e in v if e['t']<=tr]; davanti_=[round(e['t']-t0,1) for e in v if e['t']>tr+1]
     print(f'   {dove}: scritta letta dopo {tv} s (ultimo rifiuto a {usc:.1f} s); rifiuti in due minuti {len(r)}, dopo la scritta ogni {passi} s; battiti «sta guardando» prima della scritta {prima_}, dopo {davanti_}; stato dei battiti dopo {[(round(e["t"]-t0,1),e["state"]) for e in ev29(l0,"BATT") if e["t"]>tr]}')
-    ok(not davanti_,f'{dove}: davanti alla scritta il pannello non vede mai «sta guardando»',davanti_); b=fino(lambda:[e for e in ev29(l0,'BATT') if e['t']>tr and e['state']=='idle'],1) or [e for e in ev29(l0,'BATT') if e['t']>t0+35 and e['state']=='idle']; ok(b,f'{dove}: il pannello sa che non si guarda più',ev29(l0,'BATT')[-4:])
+    ok(not davanti_,f'{dove}: davanti alla scritta l\'app non dice mai «sta guardando»',davanti_)
+    iv=invista(tr+1,fine2); q=round(100*sum(d for _,d in iv)/(fine2-tr-1)); print(f'   {dove}: davanti alla scritta, nel pannello risulta in visione {q}% del tempo: {iv}')
+    ok(all(d<=6 for _,d in iv) and q<=35,f'{dove}: davanti alla scritta nel pannello risulta in visione solo i pochi secondi di ogni tentativo',(q,iv)); b=fino(lambda:[e for e in ev29(l0,'BATT') if e['t']>tr and e['state']=='idle'],1) or [e for e in ev29(l0,'BATT') if e['t']>t0+35 and e['state']=='idle']; ok(b,f'{dove}: il pannello sa che non si guarda più',ev29(l0,'BATT')[-4:])
     # --- la linea si libera
     l1=len(log()); regole(VIVI,dove+' libera'); t1=time.time(); a=fino(lambda:colleg(l1,503),25,0.2); ta=round(a[0][0]-t1,1) if a else None; ok(ta is not None and ta<=18,f'{dove}: tolto il 458 il canale riparte da solo',(ta,colleg(l1))); t=muove(t1,60,z); ok(t<999,f'{dove}: e si vede',(cur(),scritte())); ok(not scritta() and not scritte(),f'{dove}: la scritta è andata via',txt()[:12]); b=fino(lambda:visioni(l1),40); tb=round(b[0]['t']-t1,1) if b else None; ok(b,f'{dove}: il pannello lo vede in visione',ev29(l1)[-3:]); time.sleep(22)
     righe=righe29(l0); print('   righe',dove,righe); ok(insieme(l0)<=1,f'{dove}: mai due collegamenti insieme',colleg(l0))
     if not riq: ok(len([x for x in righe if x[0].startswith('linea già in uso')])==1,f'{dove}: una riga «linea già in uso» al pannello',righe); ok(len([x for x in righe if x[0].startswith('la linea si è liberata')])==1,f'{dove}: una riga «la linea si è liberata»',righe)
-    misura29(dove,**{'scritta dopo':tv,'riga piccola «riprovo da solo»':f'da {piccola[0]} a {piccola[-1]}' if piccola else 'mai','«sta guardando» prima della scritta':prima_ or 'mai','«sta guardando» davanti alla scritta':davanti_ or 'mai','tolto il 458, collegamento dopo':ta,'immagine dopo':t,'«sta guardando» dopo':tb}); back(); time.sleep(3)
+    misura29(dove,**{'scritta dopo':tv,'riga piccola «riprovo da solo»':f'da {piccola[0]} a {piccola[-1]}' if piccola else 'mai','«sta guardando» prima della scritta':prima_ or 'mai','«sta guardando» davanti alla scritta':davanti_ or 'mai','in visione nel pannello davanti alla scritta':f'{q}% del tempo, al massimo {max([d for _,d in iv] or [0])} s di fila','tolto il 458, collegamento dopo':ta,'immagine dopo':t,'«sta guardando» dopo':tb}); back(); time.sleep(3)
 prepara(); giro('schermo intero',prof(preview='off'),'Player'); giro('anteprima',prof(preview='click'),'Live')
 chiudi29('piena')
