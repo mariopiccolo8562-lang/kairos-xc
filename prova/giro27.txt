@@ -1,14 +1,3 @@
-# dopo il giro di chiusura: solo le scene che contano i collegamenti (adesso al millesimo di secondo), con le due controprove della misura
-interviene-30-mt
-interviene-30-vlc
-piena-30-mt
-piena-30-mxp
-piena-30-no
-posto-30
-vlcrete-30
-uscita-30-mt
-uscita-30-vlc
-uscita-28-mt
-uscita-25-mt
-interviene-30-mt-v24
-piena-30-mt-v24
+# aggiorna-25: sulla TV simulata con Android 7.1 la lettura dei dati dell'app vecchia è tornata vuota una volta; adesso si rilegge
+aggiorna-25
+sopra24

@@ -7,7 +7,12 @@ def back():
         if 'Player' in cur() or 'Vlc' in cur(): key('KEYCODE_BACK',3)
 def crash(): return P in sh('logcat -d -b crash')
 def ver(): return (re.findall(r'versionName=(\S+)',sh(f'dumpsys package {P}')) or ['?'])[0]
-def prefs(): return sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+def prefs(): # con le TV simulate vecchie ogni tanto il comando torna vuoto, senza nemmeno un errore: si rilegge
+    for _ in range(5):
+        p=sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+        if '<map' in p: return p
+        time.sleep(1)
+    return p
 def entra():
     home(); time.sleep(25); t=[y.upper() for y in txt()]
     if 'DOPO' in t: tap('DOPO',3)

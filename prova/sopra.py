@@ -43,7 +43,12 @@ def goarea():
 def back():
     key('KEYCODE_BACK')
     if 'Player' in cur(): key('KEYCODE_BACK')
-def prefs(): return sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+def prefs(): # con le TV simulate vecchie ogni tanto il comando torna vuoto, senza nemmeno un errore: si rilegge
+    for _ in range(5):
+        p=sh(f'cat /data/data/{P}/shared_prefs/*.xml')
+        if '<map' in p: return p
+        time.sleep(1)
+    return p
 adb('root'); time.sleep(4)
 home(); time.sleep(25); t=txt(); print(cur(),t[:20]); tap('DOPO',3) if 'DOPO' in [x.upper() for x in t] else None
 home(); tap('live',5); tap('XXX Adulti',3); tap('Rosso Adulti Uno',3); tap('Rosso Adulti Uno',20); print('  ',cur()); back(); home()
