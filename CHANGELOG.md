@@ -75,6 +75,8 @@ cliente ha blocchi rotella che gira o altro può intervenire anche durante la vi
    - Immagine vista e poi ferma: resta com'era. Quando il server tace alla domanda e intanto si passa all'HLS dopo 10 secondi, l'appunto «non si sa» si
      scrive come prima (si era perso, trovato con la TV simulata).
    - Se non va nessuno dei due un cambio solo, poi si riprova come sempre: niente avanti e indietro.
+     Senza profilo, se tutti e due i formati non ci sono, la scritta resta «Canale non disponibile» ed esce prima dei 12 secondi: provando subito l'altro
+     formato usciva invece «Riprovo da solo tra poco», con altri tre giri a vuoto (trovato con la TV simulata; `Nero.ends`).
    - La domanda al server si chiude appena non serve più (canale cambiato, uscita, Home, VPN caduta): non tiene occupata la linea (`Domanda.kt`).
    - L'immagine che si vede e poi si ferma resta com'era: domanda a 3 secondi, cambio a 4.
 
