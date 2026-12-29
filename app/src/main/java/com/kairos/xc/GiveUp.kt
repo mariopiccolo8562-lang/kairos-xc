@@ -8,8 +8,8 @@ package com.kairos.xc
  * non risponde, con il messaggio «Riprovo da solo tra poco» che non finiva mai).
  */
 object GiveUp {
-    const val MAX = 3
-    const val DELAY_MS = 30_000L
+    val MAX: Int get() = Regole.i(Reg.GIVE_MAX) // 3
+    val DELAY_MS: Long get() = Regole.l(Reg.GIVE_DELAY) // 30 s
     const val FINAL_LIVE = "Il canale non risponde in questo momento.\nScegli un altro canale, oppure premi OK per riprovare."
     const val FINAL_VOD = "Il contenuto non si apre in questo momento.\nPremi OK per riprovare."
 

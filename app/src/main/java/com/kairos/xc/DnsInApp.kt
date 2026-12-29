@@ -115,6 +115,12 @@ object DohResolver {
         val host = host0.trim().trimEnd('.').lowercase().removePrefix("[").removeSuffix("]")
         if (host.isEmpty()) throw UnknownHostException("nome vuoto")
         if (isIp(host) || host == "localhost") return InetAddress.getAllByName(host).toList()
+        return sure(host) ?: system(host) // DNS su HTTPS irraggiungibile o senza IPv4: come prima della 3.5.3
+    }
+
+    /** 4.1.31: solo quello che dice il DNS cifrato, senza ripiegare su quello normale: null = non si sa. [SmartDns.suspect] confronta i due, e un
+     *  confronto col DNS normale rispetto a sé stesso non direbbe niente */
+    fun sure(host: String): List<InetAddress>? {
         val now = clock()
         memo[host]?.let { if (it.until > now) return it.addrs }
         val a = try { ask(DnsAnswer.queryA(host))?.let { DnsAnswer.parseA(it) } } catch (_: Exception) { null }
@@ -125,7 +131,7 @@ object DohResolver {
             if (memo.size > 500) memo.keys.firstOrNull()?.let { memo.remove(it) }
             return list
         }
-        return system(host) // DNS su HTTPS irraggiungibile o senza IPv4: come prima della 3.5.3
+        return null
     }
 
     fun clear() = memo.clear()
@@ -139,6 +145,9 @@ class LocalDnsProxy(
     private val system: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
     /** il ponte si è fermato da solo (errore imprevisto): chi lo usa torna al collegamento diretto */
     private val onDead: () -> Unit = {},
+    /** 4.1.31: per questo server l'indirizzo del DNS normale è finto ([SmartDns]): lì non si torna, si direbbe «va» parlando con la pagina
+     *  dell'operatore. Se quello vero non risponde lo decide chi ha chiesto */
+    private val noSystem: (String) -> Boolean = { false },
 ) {
     @Volatile private var server: ServerSocket? = null
     private var pool: ExecutorService? = null
@@ -243,6 +252,7 @@ class LocalDnsProxy(
         }
         val cifrato = try { resolve(hp.host) } catch (_: Exception) { emptyList() }
         attempt(cifrato)?.let { return it }
+        if (noSystem(hp.host)) return null
         val normale = try { system(hp.host) } catch (_: Exception) { emptyList() }
         return attempt(normale)
     }

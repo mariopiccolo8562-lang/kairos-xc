@@ -53,9 +53,9 @@ object Modo {
     fun ownBuf(m: Int, setting: String, sec: Int): Boolean = m != OFF && sec <= 0 && setting == "balanced"
 
     fun buf(m: Int, tiny: Boolean): Players.Buf = when {
-        m == MIRKO -> Players.Buf(10_000, 12_000, 2_500, 5_000, if (tiny) 16 else 24, 0)
+        m == MIRKO -> Players.Buf(Regole.i(Reg.MT_MIN), Regole.i(Reg.MT_MAX), Regole.i(Reg.MT_START), Regole.i(Reg.MT_BACK), if (tiny) 16 else 24, 0) // 10, 12, 2,5 e 5 s
         tiny -> Players.Buf(6_000, 18_000, 1_000, 2_500, 16, 0)
-        else -> Players.Buf(8_000, 25_000, 1_500, 3_000, 32, 0)
+        else -> Players.Buf(Regole.i(Reg.MX_MIN), Regole.i(Reg.MX_MAX), Regole.i(Reg.MX_START), Regole.i(Reg.MX_BACK), 32, 0) // 8, 25, 1,5 e 3 s
     }
 
     /** 4.1.20: scorta del lettore dell'anteprima, che al 2° OK diventa lo schermo intero ([PvLend]). Con i secondi scelti dal titolare
@@ -69,13 +69,13 @@ object Modo {
     fun previewStab(b: Players.Buf, sec: Int): Players.Buf = if (sec <= 0) b else Players.Buf(b.min, Steady.maxBufferMs(b.max, sec), b.start, b.rebuffer, b.mb, b.back)
 
     /** attesa prima di riaprire un canale fermo, o che non parte, senza nessun errore */
-    fun waitMs(fmt: String): Long = if (fmt == "hls") 15_000L else 25_000L
+    fun waitMs(fmt: String): Long = if (fmt == "hls") Regole.l(Reg.WAIT_HLS) else Regole.l(Reg.WAIT_TS) // 15 e 25 s
     /** 4.1.20: in TS, a visione partita, il server non manda più NIENTE da così tanto: aspettare non serve, si riapre. Se i dati arrivano
      *  piano si aspetta [waitMs] come prima. In HLS i pezzi arrivano ogni 6-10 secondi: lì vale sempre [waitMs] */
-    const val DEAD_MS = 10_000L
+    val DEAD_MS: Long get() = Regole.l(Reg.WAIT_DEAD) // 10 s
     fun dead(fmt: String, started: Boolean, stuckMs: Long, noDataMs: Long): Boolean = fmt == "ts" && started && stuckMs >= DEAD_MS && noDataMs >= DEAD_MS
     /** immagine ferma con l'audio che va avanti (4.1.26: con [Fermo] ci si accorge dopo [Fermo.SEC] secondi; questi restano se il decoder butta fotogrammi) */
-    const val FREEZE_SEC = 10 // 4.1.20: era 15
+    val FREEZE_SEC: Int get() = Regole.i(Reg.MODO_FREEZE) // 10; 4.1.20: era 15
 
     /** pausa prima di riaprire dopo [fails] tentativi falliti di fila (1 = il primo). Mai zero: una linea con un solo collegamento
      *  deve vedere chiuso quello di prima, e un server che rifiuta non va martellato */

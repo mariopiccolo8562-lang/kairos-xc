@@ -13,9 +13,9 @@ package com.kairos.xc
 object Riapri {
     /** basta: messaggio a schermo intero, «Anteprima non disponibile» nel riquadro */
     const val STOP = -1L
-    const val PLAIN_TRIES = 5
+    val PLAIN_TRIES: Int get() = Regole.i(Reg.PLAIN_TRIES) // 5
     const val PLAIN_START_TRIES = 2
-    const val PLAIN_STEP_MS = 1_500L
+    val PLAIN_STEP_MS: Long get() = Regole.l(Reg.PLAIN_STEP) // 1,5 s
 
     /**
      * Seconda verifica: il riquadro dell'anteprima non insiste per sempre. A schermo intero il cliente guarda e vede che l'app riprova;

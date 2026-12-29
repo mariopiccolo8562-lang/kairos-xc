@@ -3032,11 +3032,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // 4.1.27 «l'app lo dice» ([Visti.tick]): il diario va avanti come sempre; il blocco appena visto (3 secondi) si conta subito, come
         // nella 4.1.24, oppure si tiene da parte se il passaggio all'HLS fatto dall'app è partito o è la prossima cosa ([vistiState], e questo
         // controllo ha contato un secondo fermo). Con «x.fermo» spenta si conta sempre subito
+        if (live) Regole.second(on, false) // 4.1.31: con le regole nuove i blocchi sono di più? ([Regole.Prova]): qui i secondi, sotto i blocchi
         if (fermo && modePlayed) visti.played()
         val s = visti.tick(diario, now, on, moving, how, fermo, fermo && frzTick, vistiState(n), modeFrozen, chanShown,
             (n - fermoN0.coerceAtLeast(0)).coerceAtLeast(0), blocked || kicked, vistiLate())
         s.ep?.let { seen(it, s.row) }
         if (!s.seen) return
+        if (live && Net.type() != "none") Regole.second(false, true)
         /* 4.1.23: il blocco si conta mentre il cliente lo sta vedendo (3 secondi), non quando è finito: così se sono troppi la versione più
            leggera si apre a canale fermo, mai sopra un'immagine ripartita né in pausa, e la riapertura resta dentro lo stesso blocco. La
            rotellina di una discesa appena fatta dall'app non conta */
@@ -3062,6 +3064,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** un blocco visto dal cliente, finito: una riga per il pannello, con quello che serve a capirne la causa. [row] = «l'app lo dice»: il
      *  blocco curato dall'HLS dell'app, o lasciato a metà, lo dice in coda al motivo ([Visti.Row]); null = la riga di sempre */
     private fun seen(e: Diario.Ep, row: Visti.Row? = null) {
+        if (live && e.kind == Diario.START && e.end != "ripartito" && Net.type() != "none") Regole.second(false, true) // 4.1.31: canale che non è partito
         try {
             val f = player?.videoFormat
             val o = JSONObject().put("t", System.currentTimeMillis()).put("problem", "block").put("outcome", e.end).put("action", row?.action ?: e.kind).put("err", row?.err ?: e.why)

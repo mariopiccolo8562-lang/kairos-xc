@@ -44,7 +44,7 @@ class FermoFmt {
         const val HOP_N = 3
         const val HOP_WIN_MS = 60_000L
         /** quanto restava all'indirizzo di partenza prima dei suoi 10 secondi, quando lo si è lasciato dopo [Fermo.FIRST_SEC] */
-        const val LATE_MS = (Modo.FREEZE_SEC - Fermo.FIRST_SEC) * 1000L
+        val LATE_MS: Long get() = (Modo.FREEZE_SEC - Fermo.FIRST_SEC) * 1000L
         /**
          * Quanto ha l'altro formato, messo dopo pochi secondi, per muoversi prima che si dica «è partito piano» ([late]): i secondi che a quello
          * di partenza restavano, più uno (si guarda una volta al secondo). [startMs] = scorta chiesta prima di partire: con «MirkoTeam Medio»
