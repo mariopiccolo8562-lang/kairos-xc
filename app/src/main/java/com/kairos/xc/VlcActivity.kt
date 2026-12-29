@@ -130,8 +130,8 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun announce(w: Pulse.Watch, arreso: Boolean = annuncio.zitto) { annuncio.dice(w, arreso)?.let { Pulse.watch(inArea, it) } }
     /** ci si è arresi e resta una scritta: per il pannello nessuno sta guardando, e il posto è libero per un'altra TV */
     private fun standDown() {
-        Limite.forget()
-        if (annuncio.basta()) Pulse.watch(null)
+        val preso = Limite.forget() // 4.1.29: un sì avuto adesso, per un tentativo dietro la scritta che non è andato
+        if (annuncio.basta()) Pulse.watch(null) else if (preso) Pulse.libera()
     }
     /** 4.1.29: rifiutati dal pannello: la scritta resta, OK richiede subito e l'app da sola ogni 15 secondi ([Posto]) */
     private val posto = Posto({ !isFinishing && !released && !apertura.fermo }) { showInfo(it, 60 * 60_000L) }

@@ -135,6 +135,13 @@ object Pulse {
         if (w == null) Remote.idle() // visione finita: partono i comandi del pannello rimasti in attesa
     }
 
+    /**
+     * 4.1.29: il pannello, quando dice sì a «posso guardare?», segna subito la TV in visione. Un tentativo da solo dietro una scritta (linea già in
+     * uso) lo chiede, il fornitore rifiuta di nuovo, e qui non era partito niente: senza dirlo restava «sta guardando» fino al battito dei
+     * menu, un minuto dopo, e al tentativo seguente da capo
+     */
+    fun libera() { if (watching == null) beat(true) }
+
     fun beat(force: Boolean) {
         if (!on) return // in sfondo vale solo il «vado in sfondo» (fine visione compresa: lo stato è già idle)
         val st = Panel.state ?: return
@@ -213,12 +220,17 @@ object Pulse {
     private fun gone(quit: Boolean = false) {
         val st = Panel.state ?: return
         if (!st.active) return
-        bye(Sessione.ora.sid(), fgSeq, kickAck, KxVpn.state == "on", 0, quit)
+        bye(Sessione.ora.sid(), fgSeq, kickAck, KxVpn.state == "on", 0, quit, SystemClock.elapsedRealtime())
     }
 
-    /** un tentativo del «vado via» (con [quit] tutti); [sid] e [gen] = l'apertura che si sta chiudendo, [tried] = volte già provate */
-    private fun bye(sid: String, gen: Int, ack: Long, vpnOn: Boolean, tried: Int, quit: Boolean) {
+    /** un tentativo del «vado via» (con [quit] i primi tre); [sid] e [gen] = l'apertura che si sta chiudendo, [tried] = volte già provate,
+     *  [da] = quando si è usciti */
+    private fun bye(sid: String, gen: Int, ack: Long, vpnOn: Boolean, tried: Int, quit: Boolean, da: Long) {
+        fun ms() = SystemClock.elapsedRealtime() - da
+        fun dopo(fra: Long, n: Int) { App.main.postDelayed({ if (gen == fgSeq) bye(sid, gen, ack, vpnOn, n, false, da) }, fra) }
         hbPool.execute {
+            if (gen != fgSeq || !Saluto.vale(ms())) return@execute // tornato, oppure la TV ha dormito e il saluto non serve più
+            if (Saluto.aspetta(tried, Net.type())) { dopo(Saluto.RETE_MS, tried); return@execute }
             var n = tried
             var code: Int
             do {
@@ -228,11 +240,11 @@ object Pulse {
                     Panel.heartbeat(null, ack, vpnOn, "", null, vis = false, seg = Sessione.ora.segna(sid), ms = if (quit) Saluto.QUIT_NET_MS else Saluto.NET_MS).first
                 } catch (t: Throwable) { Log.w("KairosXC", "hb", t); 0 }
                 n++
-            } while (quit && Saluto.again(code, n))
+            } while (quit && n < Saluto.TRIES && Saluto.again(code, n))
             // app in sfondo: gli eventi rimasti in coda partono adesso
             if (tried == 0) try { Telemetry.flush() } catch (t: Throwable) { Log.w("KairosXC", "ev", t) }
             // senza niente che tenga sveglia la TV: se dorme, il tentativo parte quando si sveglia
-            if (!quit && Saluto.again(code, n)) { val next = n; App.main.postDelayed({ if (gen == fgSeq) bye(sid, gen, ack, vpnOn, next, false) }, Saluto.waitMs(next)) }
+            if (Saluto.again(code, n, ms())) dopo(Saluto.waitMs(n), n)
         }
     }
 
