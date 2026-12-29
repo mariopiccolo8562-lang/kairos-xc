@@ -1,6 +1,4 @@
-# uscita, tutta con la sua controprova: se la risposta al saluto non arriva l'app lo ripete, ed è giusto così; la scena non lo sapeva
-uscita-30-vlc
-uscita-30-mt
-uscita-28-mt
-uscita-25-mt
-uscita-30-mt-v24
+# lentitv: nel giro di chiusura, in tutti e due i profili, la stessa apertura ha perso 5 secondi mentre la TV simulata cercava le reti Wi-Fi (rifatta,
+# è andata in 8 secondi). Si riguarda una volta per essere sicuri che non sia l'app
+lentitv-30-mt
+lentitv-30-mxp
