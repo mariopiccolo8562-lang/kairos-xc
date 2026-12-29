@@ -1,0 +1,49 @@
+package com.kairos.xc
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** 4.1.29: VLC, Home durante l'apertura o la riprova: non parte niente di nascosto, e al ritorno il canale si riapre */
+class AperturaTest {
+    @Test fun homeDuranteLApertura() {
+        val t = Apertura()
+        val a = t.apre()
+        assertTrue(t.vale(a))
+        t.ferma() // Home mentre si aspetta la VPN o l'archivio
+        assertFalse("quello che arriva dopo non apre niente", t.vale(a))
+        assertFalse("nemmeno una riprova cominciata a schermata ferma", t.vale(t.apre()))
+    }
+
+    @Test fun alRitornoSiRiapreUnaVolta() {
+        val t = Apertura()
+        assertFalse("prima apertura: ci pensa chi apre la schermata", t.riparte())
+        val a = t.apre(); t.ferma()
+        assertTrue("era ferma: si riapre", t.riparte())
+        assertFalse("l'apertura di prima di Home non vale nemmeno adesso", t.vale(a))
+        assertTrue(t.vale(t.apre()))
+        assertFalse("già ripartita", t.riparte())
+    }
+
+    @Test fun canaleNuovoAnnullaQuelloPrima() {
+        val t = Apertura()
+        val a = t.apre(); val b = t.apre()
+        assertFalse(t.vale(a)); assertTrue(t.vale(b)); assertTrue(t.vale(t.ora()))
+    }
+
+    /** fermarsi due volte (la schermata e poi tutti i motori) non cambia niente */
+    @Test fun fermarsiDueVolte() {
+        val t = Apertura(); t.apre(); t.ferma(); t.ferma()
+        assertTrue(t.riparte()); assertTrue(t.vale(t.apre()))
+    }
+
+    /** nella schermata VLC il controllo sta subito prima di collegarsi, dentro la coda del lettore: dopo c'è solo «fermati» */
+    @Test fun ilControlloEDavantiAlCollegamento() {
+        val s = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
+        val play = s.indexOf("mp.play()"); assertTrue(play > 0)
+        val chk = s.lastIndexOf("apertura.vale(t)", play); val run = s.lastIndexOf("io.execute", play)
+        assertTrue("il controllo è nella stessa coda di «play»", chk > run && run > 0)
+        assertTrue("un solo punto apre il canale", s.indexOf("mp.play()", play + 1) < 0)
+    }
+}

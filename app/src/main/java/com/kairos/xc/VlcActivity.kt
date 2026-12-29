@@ -25,6 +25,8 @@ import org.videolan.libvlc.util.VLCVideoLayout
  *  - dopo 3 fallimenti: se si è arrivati da ExoPlayer si torna lì (RESULT_FAILED, PlayerActivity riprova ogni 30 s), altrimenti
  *    «Riprovo tra poco» con un nuovo tentativo ogni 30 s (al massimo 3, GiveUp; 3.5.2), poi il messaggio chiaro;
  *  - schermo acceso (keepScreenOn), motore fermato con l'app in sfondo (EngineReg), eventi al pannello (Telemetry) come da ExoPlayer.
+ * 4.1.29 — Home o standby ([Apertura]): durante l'apertura o la riprova non parte più niente di nascosto (la linea si libera), e al ritorno il
+ * canale o il film si riapre (prima: schermo nero).
  */
 class VlcActivity : BaseActivity(), Stoppable {
     companion object {
@@ -84,9 +86,13 @@ class VlcActivity : BaseActivity(), Stoppable {
     private val stallsSeen = ArrayList<Long>()
     private var errors = 0
     @Volatile private var released = false
+    /** 4.1.29: schermata ferma = nessuna apertura; quelle cominciate prima non valgono più */
+    private val apertura = Apertura()
+    /** l'elenco dei canali è pronto (al ritorno da Home si riapre da qui, altrimenti ci pensa onCreate) */
+    private var idsReady = false
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kx-vlc").apply { isDaemon = true } }
     private val hideInfo = Runnable { info.visibility = View.GONE }
-    private val retryR = Runnable { if (!isFinishing && !released && url.isNotEmpty()) { showInfo(); play(url, resumePos()) } }
+    private val retryR = Runnable { if (!isFinishing && !released && !apertura.fermo && url.isNotEmpty()) { showInfo(); play(url, resumePos()) } }
     private val tick = object : Runnable {
         override fun run() {
             checkVpn() // 3.5.0: VPN rigida caduta a visione partita → stop e riprova (prima il flusso continuava fuori dal tunnel)
@@ -175,10 +181,12 @@ class VlcActivity : BaseActivity(), Stoppable {
                 ui {
                     if (isFinishing) return@ui
                     ids = channels
+                    idsReady = true
                     val startId = ids.firstOrNull { it == requested } ?: ids.firstOrNull() ?: 0L
                     if (startId > 0) {
                         idx = ids.indexOf(startId)
-                        tune(startId)
+                        curId = startId
+                        if (!apertura.fermo) tune(startId) // 4.1.29: Home già premuto: lo apre il ritorno (onStart)
                     } else {
                         spin.visibility = View.GONE
                         showInfo()
@@ -232,9 +240,20 @@ class VlcActivity : BaseActivity(), Stoppable {
         for (a in App.alive.toList()) if (a !== this && a is BaseActivity && a.stopped) a.releaseForPlayer()
         App.main.removeCallbacks(tick)
         App.main.postDelayed(tick, 1_000)
+        if (apertura.riparte()) reopen()
+    }
+
+    /** 4.1.29: tornati dopo Home o standby. Il motore è fermo e la finestra del video è stata tolta da Android: si riattacca e si riapre */
+    private fun reopen() {
+        if (isFinishing || released || !::mp.isInitialized) return
+        try { mp.detachViews() } catch (_: Exception) {}
+        try { mp.attachViews(video, null, true, false) } catch (_: Exception) {}
+        if (live) { if (idsReady && curId > 0L) tune(curId) }
+        else if (!ended && url.isNotEmpty()) { errTries = 0; giveUps = 0; watchVod(); diario.open(mono()); showInfo(); play(url, resumePos()) }
     }
 
     override fun onKicked() {
+        apertura.ferma()
         App.main.removeCallbacks(retryR)
         if (::mp.isInitialized) io.execute { try { mp.stop() } catch (_: Exception) {} }
         Pulse.watch(null)
@@ -243,6 +262,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     /** EngineReg: nessuna schermata dell'app visibile, il motore si ferma */
     override fun stop() {
+        apertura.ferma()
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(tick)
         openingAt = 0L; bufferingSince = 0L
@@ -251,10 +271,16 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onStop() {
         super.onStop()
+        apertura.ferma()
         App.main.removeCallbacks(tick)
         App.main.removeCallbacks(retryR)
         diario.leave(mono(), "uscito")?.let { seen(it) }
-        if (!live && !inArea && vodId.isNotEmpty()) Store.setPosition(vodId, mp.time.coerceAtLeast(0L), mp.length.coerceAtLeast(0L))
+        if (!live && !inArea && vodId.isNotEmpty()) {
+            // 4.1.29: uscendo mentre il film si sta ancora aprendo il lettore dice 0 e il punto salvato si perdeva: vale l'ultimo visto
+            val at = mp.time; if (at > 0L) lastTime = at
+            if (ended) Store.setPosition(vodId, 0L) // finito: come prima, niente punto da cui riprendere
+            else if (lastTime > 0L) Store.setPosition(vodId, lastTime, mp.length.coerceAtLeast(vodLen).coerceAtLeast(0L))
+        }
         Pulse.stats = null
         Pulse.watch(null)
         Img.playerOff()
@@ -314,7 +340,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     @Volatile private var vlcNoProxy = false
 
     private fun fail(why: String) {
-        if (isFinishing || released) return
+        if (isFinishing || released || apertura.fermo) return // 4.1.29: a schermata ferma un errore non riapre niente
         if (vCapDone) return // 4.1.3: «Canale non disponibile» già a video: un errore che arriva dopo lo stop non riapre niente
         errors++
         diario.reopened(why)
@@ -405,14 +431,14 @@ class VlcActivity : BaseActivity(), Stoppable {
         bg {
             val r = Db.one("live", id) ?: return@bg
             // un canale per adulti si apre solo dall'Area riservata
-            if ((r.l("adult") > 0) != inArea) { ui { if (!isFinishing && id == curId) { spin.visibility = View.GONE; showInfo("Canale non più disponibile", 60 * 60_000L) } }; return@bg }
+            if ((r.l("adult") > 0) != inArea) { ui { if (!isFinishing && !apertura.fermo && id == curId) { spin.visibility = View.GONE; showInfo("Canale non più disponibile", 60 * 60_000L) } }; return@bg }
             // 4.0.6: canale che ha fatto piantare l'app su questa TV da meno di 30 minuti → «Canale non disponibile» (Unavail)
-            if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; spin.visibility = View.GONE; showInfo(Unavail.MSG, 60 * 60_000L) }; return@bg }
+            if (Unavail.isBad(r.s("k"))) { ui { if (isFinishing || apertura.fermo || id != curId) return@ui; row = r; title = r.s("name"); info.text = title; spin.visibility = View.GONE; showInfo(Unavail.MSG, 60 * 60_000L) }; return@bg }
             if (inArea) Unavail.playing("", "") else Unavail.playing(r.s("k"), r.s("name"))
             val all = Play.liveUrls(r)
             val u = (if (tsFirstId != 0L && id == tsFirstId) all.firstOrNull { !Players.isHls(it) } else null) ?: all.firstOrNull().orEmpty()
             ui {
-                if (isFinishing || id != curId) return@ui
+                if (isFinishing || apertura.fermo || id != curId) return@ui
                 row = r
                 title = r.s("name")
                 info.text = title
@@ -432,7 +458,8 @@ class VlcActivity : BaseActivity(), Stoppable {
     }
 
     private fun play(value: String, position: Long) {
-        if (isFinishing) return
+        if (isFinishing || apertura.fermo) return
+        val t = apertura.apre()
         if (value.isEmpty()) { spin.visibility = View.GONE; showInfo("Indirizzo non valido"); return }
         // 3.5.0: VLC fa la rete da sé (il sistema non lo ferma): la politica la applica il codice, deciso qui per questo indirizzo.
         // «Solo https» (dal pannello): niente http, con la stessa frase chiara del lettore normale (l'indirizzo di solito è già
@@ -446,8 +473,8 @@ class VlcActivity : BaseActivity(), Stoppable {
         // (che fa la rete da sé), messaggio e nuovo tentativo tra 5 s; la VPN intanto si riaccende da sola (Vpns.restart). L'attesa
         // (fino a 8 s) sta su un thread di lavoro, poi si torna qui sul principale
         bg {
-            if (!Vpns.awaitForced()) { ui { if (!isFinishing && !released && url == value) { spin.visibility = View.GONE; showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, 5_000) } }; return@bg }
-            ui { if (!isFinishing && !released && url == value) open(Http.lineUrl(value), position) }
+            if (!Vpns.awaitForced()) { ui { if (!isFinishing && !released && apertura.vale(t) && url == value) { spin.visibility = View.GONE; showInfo(VpnGate.BLOCKED_MSG, 6_000); App.main.removeCallbacks(retryR); App.main.postDelayed(retryR, 5_000) } }; return@bg }
+            ui { if (!isFinishing && !released && apertura.vale(t) && url == value) open(Http.lineUrl(value), position, t) }
         }
     }
 
@@ -464,7 +491,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     }
 
     /** apre davvero [value] in libVLC, dopo i controlli di [play] (chiaro, VPN) */
-    private fun open(value: String, position: Long) {
+    private fun open(value: String, position: Long, t: Int) {
         WifiWatch.openPlayer() // 4.0.0: Wi-Fi debole → scorta 8 s (Remote.startSec)
         // se checkVpn era scattato durante l'attesa della VPN (e la VPN è poi tornata), il suo nuovo tentativo non serve più:
         // si apre adesso e il controllo riparte da zero
@@ -475,7 +502,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         playedOnce = false
         ended = false; vodLen = 0L
         io.execute {
-            if (released) return@execute
+            if (released || !apertura.vale(t)) return@execute // 4.1.29: Home premuto intanto: niente collegamento di nascosto
             try {
                 val media = Media(lib, Uri.parse(value))
                 media.setHWDecoderEnabled(Remote.player("o.hw", "auto") != "off", false)
