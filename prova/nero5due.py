@@ -14,7 +14,7 @@ def morto(c,durata,ferma): # si apre e si guarda lo schermo di continuo per [dur
     while time.time()-t0<durata:
         a=time.time()-t0; t=txt()
         if scr is None and brutto(t): scr=round(a,1); print(f'   «{c}»: a {scr} s {brutto(t)}')
-        if riga is None and any('non risponde' in q.lower() for q in t): riga=round(a,1)
+        if riga is None and any('non risponde' in q.lower() for q in t): riga=round(a,1); print(f'   «{c}»: a {riga} s {[q for q in t if "non risponde" in q.lower()]}')
         if ferma and scr is not None: break
         time.sleep(0.3)
     testo=log()[l0:]; v=re.findall(rf'^APRE {n}\.\S+ ([\d.]+)',testo,re.M); base=min([t0]+[float(x) for x in v[:1]]); d=dict(S=storia(testo,n,base),scr=scr,riga=riga,durata=round(time.time()-t0,1)); L,_=tappe(d['S'])

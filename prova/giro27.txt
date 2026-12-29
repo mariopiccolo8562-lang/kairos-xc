@@ -1,7 +1,9 @@
-# QUINTO GIRO dei «cinque secondi di nero» (29 dicembre 2026), stesso codice (2014101) e stessa app già compilata: il lettore normale, senza nessun profilo, anche dal lato TS. Con
-# «no» l'app riconosceva MirkoTeam dalle altre voci. Il quarto giro (52547404604) va avanti per conto suo
-nero5-30-nop
-nero5ante-30-nop
-nero5casi-30-nop
+# SESTO GIRO dei «cinque secondi di nero» (29 dicembre 2026), codice 49dfd15: senza profilo, se mancano tutti e due i formati, la scritta resta «Canale non disponibile» (nel giro
+# 52547719607 usciva «Riprovo da solo tra poco», e quella vera arrivava molto dopo). La correzione vale solo senza profilo: qui i gruppi di quel lato
 nero5due-30-nop
-nero5-30-nop-p10
+nero5due-30-no
+nero5casi-30-nop
+nero5casi-30-no
+nero5-30-nop
+nero5-30-no
+modi
