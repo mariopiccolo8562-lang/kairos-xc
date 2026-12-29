@@ -1,7 +1,5 @@
-# uscita (il risveglio mentre la TV simulata cerca le reti Wi-Fi) e aggiorna sulle TV simulate più vecchie (le foto che tornano vuote si rifanno)
-uscita-30-mt
-uscita-30-vlc
-uscita-28-mt
+# uscita-25: al risveglio il collegamento con la TV simulata è rimasto appeso un minuto e la scena non ha guardato niente; le altre tre usano la stessa misura (comuni29.muove)
 uscita-25-mt
-aggiorna-25
-aggiorna-22
+posto-30
+vlcrete-30
+tvspenta-30
