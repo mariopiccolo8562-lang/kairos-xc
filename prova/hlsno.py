@@ -38,10 +38,10 @@ def righe(l0,titolo):
         try: r+=[i for i in json.loads(x.split(' ',1)[1]).get('items',[]) if i.get('title')==titolo]
         except Exception: pass
     return r
-def zona():
+def zona(): # dentro il riquadro, a destra e sotto: al centro gira la rotellina (nel giro 52413389164 la prova la prendeva per un video che va), in alto c'è la scritta
     b=next((a[2] for a in nodes() if a[1]=='pvideo'),None) or next((a[2] for a in nodes() if a[1]=='pbox'),None); d=adb('exec-out','screencap'); w,h=struct.unpack('<II',d[:8])
     if not b: return None
-    x=(b[2]-b[0])*0.2; y=(b[3]-b[1])*0.2; return ((b[0]+x)/w,(b[1]+y)/h,(b[2]-x)/w,(b[3]-y)/h)
+    x=b[2]-b[0]; y=b[3]-b[1]; return ((b[0]+x*.64)/w,(b[1]+y*.32)/h,(b[0]+x*.95)/w,(b[1]+y*.88)/h)
 def segna(dove,c,t,q): MIS[(dove,c)]=(t,cambio(q)); print(f'   {dove} «{c}»: immagine dopo {t if t<999 else "MAI"} s; dall\'HLS al TS {cambio(q)} s; richieste: {corta(q)}')
 def giudica(dove,c,t,q,l0,t0):
     if CONTRO: return
@@ -49,7 +49,7 @@ def giudica(dove,c,t,q,l0,t0):
     ok(t<999,f'{dove} {c}: il canale si vede',corta(q))
     if c in CAMBIO:
         ok(cambio(q) is not None and cambio(q)<=CAMBIO[c],f'{dove} {c}: dall\'HLS al TS entro {CAMBIO[c]} s',cambio(q))
-        if dopo: ok(t-dopo[0][1]<=10,f'{dove} {c}: l\'immagine entro 10 s dalla richiesta del TS',(t,dopo[0][1])); ok(not [x for x in q if x[0]=='m3u8' and x[1]>dopo[0][1]],f'{dove} {c}: dal TS non si torna all\'HLS',corta(q))
+        if dopo: ok(t>=dopo[0][1]-0.5,f'{dove} {c}: la misura è vera (nessuna immagine prima del TS)',(t,dopo[0][1])); ok(t-dopo[0][1]<=10,f'{dove} {c}: l\'immagine entro 10 s dalla richiesta del TS',(t,dopo[0][1])); ok(not [x for x in q if x[0]=='m3u8' and x[1]>dopo[0][1]],f'{dove} {c}: dal TS non si torna all\'HLS',corta(q))
     else: ok(not dopo,f'{dove} {c}: il TS non si chiede mai',corta(q))
     if c=='Hls muto' and dopo:
         ch=[float(x)-t0 for x in re.findall(rf'^MUTOCHIUSO {n}\.m3u8 (\S+)',log()[l0:],re.M)]; ok(ch and min(ch)<=dopo[0][1]+0.1,f'{dove} {c}: l\'HLS muto è chiuso prima di aprire il TS',(ch,dopo[0][1]))
@@ -58,7 +58,7 @@ def anteprima(c,lim,svelto=False):
     n=N[c]; p=trova(c); l0=len(log()); t0=tocca(p)
     if svelto: time.sleep(1.2); tocca(p); t=partenza2(t0,lim)
     else: t=partenza2(t0,lim,Z)
-    q=chieste(l0,n,t0); dove='due OK svelti' if svelto else 'anteprima'; segna(dove,c,t,q); giudica(dove,c,t,q,l0,t0)
+    q=chieste(l0,n,t0); dove='due OK svelti' if svelto else 'anteprima'; segna(dove,c,t,q); giudica(dove,c,t,q,l0,t0); shot(dove.replace(' ','-')+'-'+c.replace(' ','-'))
     if svelto: ok(CONTRO or 'Player' in cur(),f'{dove} {c}: schermo intero',cur()); time.sleep(12); lista(); return
     l1=len(log()); t1=tocca(p)
     if t>=999: # nero nel riquadro: a schermo intero?
