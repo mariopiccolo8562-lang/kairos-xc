@@ -68,6 +68,8 @@ Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
 - **liste aggiornate mentre l'app era in sfondo.** Al ritorno il numero del canale è cambiato: VLC restava nero senza una parola, il lettore
   normale diceva «Canale non più disponibile» o poteva aprirne un altro. Adesso il canale si ritrova dalla sua chiave; se non c'è più lo si dice
   (`Db.kt`, `VlcActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
+- **canale cambiato dentro VLC che poi non va:** si tornava al canale di partenza con la scritta «non risponde». Adesso il lettore normale apre
+  quello scelto dal cliente (`VlcActivity.kt`, `PlayerActivity.kt`; prove: `AperturaTest`);
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 

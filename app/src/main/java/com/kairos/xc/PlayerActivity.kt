@@ -747,8 +747,18 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             vlcHandoff = false
             // 6 dicembre 2026: VLC ha fallito 3 volte e torna qui: si resta su ExoPlayer con «Riprovo tra poco» (vedi onStart)
             if (resultCode == VlcActivity.RESULT_FAILED) {
+                // 4.1.29: in VLC il cliente era passato a un altro canale: è quello che non va in VLC, e qui non è mai stato provato. Si apre lui; prima
+                // si tornava al canale di partenza, con la scritta «non risponde» per un canale che nessuno aveva chiesto
+                val ch = data?.getLongExtra("ch", 0L) ?: 0L
+                val altro = live && ch > 0L && ch != curId
+                if (altro) vlcKey = "live:${data?.getStringExtra("chPl").orEmpty()}:$ch"
                 VlcBack.failed(vlcKey, mono()) // per 3 minuti niente rimando a VLC, poi sì (VlcBack)
-                event("error", "VLC non parte: torno a ExoPlayer", "applicato", data?.getStringExtra("err") ?: "vlc") // 4.1.20: si continua, non è «non risolto»
+                if (!altro) event("error", "VLC non parte: torno a ExoPlayer", "applicato", data?.getStringExtra("err") ?: "vlc") // 4.1.20: si continua, non è «non risolto» (per l'altro canale la riga l'ha già scritta VLC)
+                if (altro) {
+                    curId = ch; lineaVlc = false
+                    if (player != null) tune(ch) else if (!stopped) startPlayback() // a schermata ferma ci pensa onStart
+                    return
+                }
                 if (player != null) {
                     // 3.5.2: schermata ricreata mentre VLC era aperto (poca memoria): onStart ha già riaperto il contenuto. Nessun
                     // segno «VLC fallito» da usare dopo (un ritorno successivo mostrava «non risponde» senza aprire niente):

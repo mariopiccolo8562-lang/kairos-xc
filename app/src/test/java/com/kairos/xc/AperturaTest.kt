@@ -97,4 +97,12 @@ class AperturaTest {
         assertFalse("niente uscite mute", tune.contains("?: return@bg"))
         for (f in listOf("VlcActivity", "PlayerActivity")) assertTrue("$f: dopo un aggiornamento delle liste vale la chiave", File("src/main/java/com/kairos/xc/$f.kt").readText().contains("Db.liveOf(id, k"))
     }
+
+    /** VLC torna al lettore normale dicendo quale canale non va: è quello che si apre, non quello di partenza */
+    @Test fun ilRitornoDaVlcDiceIlCanale() {
+        val v = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
+        assertEquals("tutti e due i ritorni", 2, Regex("setResult\\(RESULT_FAILED, fallito\\(").findAll(v).count()); assertEquals(2, Regex("setResult\\(RESULT_FAILED").findAll(v).count())
+        val p = File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText().substringAfter("resultCode == VlcActivity.RESULT_FAILED").substringBefore("RESULT_RIAPRI")
+        assertTrue(p.indexOf("if (altro) {") in 1 until p.indexOf("vlcFailed = true"))
+    }
 }

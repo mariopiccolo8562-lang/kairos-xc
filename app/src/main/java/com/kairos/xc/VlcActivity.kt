@@ -469,7 +469,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     /** 4.1.3: il canale non mostra un'immagine entro 8 secondi: ci si ferma con il messaggio, niente altri tentativi da soli */
     private fun vCapStop() {
-        if (lineaId != 0L && lineaId == curId) { setResult(RESULT_FAILED, Intent().putExtra("err", "linea già in uso")); finish(); return } // 4.1.29 ([Occupata])
+        if (lineaId != 0L && lineaId == curId) { setResult(RESULT_FAILED, fallito("linea già in uso")); finish(); return } // 4.1.29 ([Occupata])
         vev("stall", "canale non disponibile (non parte in ${StartCap.CAP_MS / 1000} s)", "non risolto", "VLC")
         errTries = 3
         halt() // 4.1.29: davanti alla scritta nessuno sta guardando
@@ -558,7 +558,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         if (fromExo) {
             vev("error", "VLC non parte: torno a ExoPlayer", "applicato", why) // 4.1.20: si continua nel lettore normale
             try { IspProbe.check(url, why, title, if (inArea) "" else if (live) row?.s("k") ?: "" else vodId, if (live) "live" else kind) } catch (_: Throwable) {}
-            setResult(RESULT_FAILED, Intent().putExtra("err", why))
+            setResult(RESULT_FAILED, fallito(why))
             finish()
             return
         }
@@ -735,6 +735,9 @@ class VlcActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(hideInfo)
         App.main.postDelayed(hideInfo, ms)
     }
+
+    /** al lettore normale: perché VLC non ce l'ha fatta, e su quale canale (il cliente può averlo cambiato qui) */
+    private fun fallito(why: String) = Intent().putExtra("err", why).putExtra("ch", if (live) curId else 0L).putExtra("chPl", row?.s("pl") ?: "")
 
     private fun leave() {
         if (live) setResult(RESULT_OK, Intent().putExtra("ch", curId).putExtra("chK", row?.s("k") ?: ""))
