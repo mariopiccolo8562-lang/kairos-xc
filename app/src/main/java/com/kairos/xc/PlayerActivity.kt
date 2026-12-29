@@ -3131,6 +3131,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 pickOther = true
                 val wasUhd = (row?.l("q") ?: 0L) >= 4L; val ukey = (baseRow ?: row)?.s("k").orEmpty()
                 if (switchOther(first = true)) { if (wasUhd) UhdMemo.remember(ukey); event("stall", "altra versione del canale (${StartCap.OTHER_MS / 1000} s)", "applicato", "avvio oltre ${StartCap.OTHER_MS / 1000} s") }
+                // 4.1.29: finché decidono i 5 secondi, o i dati arrivano, l'altro formato non si mette alla cieca: si riguarda fra un secondo ([Nero.waits])
+                else if (neroOn && mode == Modo.OFF && !pickShown && nero.waits(now, now - maxOf(pickAt, capFrom))) pickOther = false
                 // 4.1.29: non se il server ha appena detto che l'altro formato non c'è, o se qui lo si è già provato e non andava ([Ricordo.tried]): il
                 // primo può ancora partire, e così ricominciava da capo. E nemmeno se a 5 secondi lo si è già cambiato: era un giro in più, e due righe
                 // (solo finché non si è visto niente: su un canale che andava e si ferma il cambio di sempre resta)

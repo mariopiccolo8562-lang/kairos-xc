@@ -318,6 +318,13 @@ class Nero {
     /** senza profilo: l'altro formato è appena stato messo e può ancora partire. Non gli si passa sopra con un'altra versione del canale */
     fun holds(now: Long): Boolean = swapped && !seen && (now - maxOf(swapAt, openAt) < HOLD_MS || flowing(now))
 
+    /**
+     * Senza profilo: la regola vecchia, che a 6 secondi ([StartCap.OTHER_MS]) passa all'altro formato senza sapere se c'è, deve aspettare? Sì finché decide
+     * questa ([LAST_MS]; [ms] = da quando il cliente ha scelto il canale) e finché i dati del primo formato arrivano. Prima un TS che partiva da solo a 7
+     * secondi si lasciava a 6 per un HLS che alla domanda non aveva risposto, e usciva «Canale non disponibile»
+     */
+    fun waits(now: Long, ms: Long): Boolean = at > 0L && !used && !seen && (ms < LAST_MS || flowing(now))
+
     private var goodAt = 0L
     /** senza profilo non c'è un conto della visione buona: [ok] = il canale va e si vede. true quando va da [Modo.GOOD_SEC] secondi di fila */
     fun good(now: Long, ok: Boolean): Boolean {

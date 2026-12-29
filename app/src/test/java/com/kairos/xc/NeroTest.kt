@@ -457,6 +457,19 @@ class NeroTest {
         n.open(); n.opened(20_000L); assertFalse("canale nuovo, da capo", n.ends(false))
     }
 
+    /** senza profilo, TS che parte da solo a 7 secondi e HLS che alla domanda non risponde: la regola vecchia dei 6 secondi aspetta */
+    @Test fun senzaProfiloNienteCambioAllaCieca() {
+        val n = Nero(); assertFalse("canale non ancora aperto", n.waits(500L, 500L))
+        n.open(); n.opened(1_000L)
+        assertTrue("a 6 secondi decide ancora questa regola", n.waits(7_000L, 6_000L))
+        assertFalse("a 8 secondi, e non arriva niente: si prova l'altro come sempre", n.waits(9_000L, 8_000L))
+        n.feed(7_500L, 0L, 0L); n.feed(8_500L, 0L, 400_000L)
+        assertTrue("a 8 secondi i dati arrivano: il primo sta per partire", n.waits(9_000L, 8_000L))
+        assertFalse("poi si sono fermati", n.waits(11_500L, 10_500L))
+        n.swap(9_000L, fast = true); assertFalse("cambio già fatto", n.waits(9_100L, 6_000L))
+        n.open(); n.opened(1_000L); n.shown(2_000L); assertFalse("immagine vista: le regole di sempre", n.waits(7_000L, 6_000L))
+    }
+
     @Test fun areaRiservataNienteTracce() {
         Ricordo.learn("", sigA, hls = true, home = false); Ricordo.slow("", sigA); assertEquals(0, Ricordo.start("", sigA, lista)); assertFalse(Ricordo.isSlow("", sigA))
         for (i in 0..Ricordo.MAX) Ricordo.learn("c$i", sigA, hls = true, home = false)
@@ -498,6 +511,7 @@ class NeroTest {
         val g = la.substring(la.indexOf("private fun growFull(")); assertTrue("prima il passaggio, poi si chiude", g.indexOf("Nero.pass(") in 0 until g.indexOf("pvQuiet()"))
         // senza profilo: a 5 secondi si è già cambiato, a 6 non si rifà. Ma su un canale che andava il cambio di sempre resta
         has(pa, "else if ((pickShown || !nero.used) && !(fermoAnswer == Fermo.NO && neroSure)")
+        has(pa, "else if (neroOn && mode == Modo.OFF && !pickShown && nero.waits(now, now - maxOf(pickAt, capFrom))) pickOther = false")
         // senza profilo, provati tutti e due: la scritta che ferma il canale viene prima di «Riprovo da solo»
         val fine = pa.indexOf("nero.ends(pickShown)) { capStop("); assertTrue("la scritta di sempre", fine >= 0 && fine < pa.indexOf("if (GiveUp.more(giveUps)) {\n            showMsg("))
         // la domanda in viaggio si chiude dovunque il canale smette
