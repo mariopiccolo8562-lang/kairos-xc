@@ -83,7 +83,9 @@ jobs:
           VERSION_NAME: ${{ matrix.ver }}
           VERSION_CODE: ${{ matrix.code }}
         run: |
-          export FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME"; bash .github/scripts/ffmpeg.sh
+          export FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME"
+          # il sito da cui si scarica ffmpeg ogni tanto risponde 502: si riprova, invece di buttare via tutto il giro
+          fatto=; for i in 1 2 3 4 5; do if bash .github/scripts/ffmpeg.sh; then fatto=1; break; fi; rm -rf ext/media; sleep $((i * 20)); done; [ -n "$fatto" ]
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/k.jks"; export KS_PATH="$RUNNER_TEMP/k.jks"; mkdir -p "$RUNNER_TEMP/fuori"
           gradle assembleRelease --no-daemon --stacktrace; cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/fuori/${{ matrix.n }}.apk"
           XC_ABI=x86_64 gradle assembleRelease --no-daemon --stacktrace; cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/fuori/${{ matrix.n }}-x.apk"
@@ -109,7 +111,9 @@ jobs:
       - name: Prove
         env: { KAIROS_SERVER_URL: "https://pannello.example", XC_APP_ID: com.kairos.xc.locale, VERSION_NAME: 4.1.29, VERSION_CODE: '40129' }
         run: |
-          export FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME"; bash .github/scripts/ffmpeg.sh
+          export FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME"
+          # il sito da cui si scarica ffmpeg ogni tanto risponde 502: si riprova, invece di buttare via tutto il giro
+          fatto=; for i in 1 2 3 4 5; do if bash .github/scripts/ffmpeg.sh; then fatto=1; break; fi; rm -rf ext/media; sleep $((i * 20)); done; [ -n "$fatto" ]
           set +e; gradle testReleaseUnitTest --no-daemon --stacktrace; s=$?; set -e
           python3 - <<'P'
           import glob, xml.etree.ElementTree as E
@@ -126,7 +130,7 @@ jobs:
   tv:
     needs: [scelta, apk]
     # anche se una delle app in più non si compila: gli altri gruppi girano lo stesso (chi non trova la sua app si ferma subito e lo dice)
-    if: ${{ !cancelled() && needs.scelta.outputs.ha_nuovi == '1' }}
+    if: ${{ !cancelled() && needs.apk.result == 'success' && needs.scelta.outputs.ha_nuovi == '1' }}
     name: "tv ${{ matrix.nome }}"
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -176,7 +180,7 @@ jobs:
   # «nuova» compilata qui sopra (numerata 4.1.29), non una compilazione a parte
   sempre:
     needs: [scelta, apk]
-    if: ${{ !cancelled() && needs.scelta.outputs.ha_vecchi == '1' }}
+    if: ${{ !cancelled() && needs.apk.result == 'success' && needs.scelta.outputs.ha_vecchi == '1' }}
     name: "sempre ${{ matrix.nome }}"
     runs-on: ubuntu-latest
     timeout-minutes: 60

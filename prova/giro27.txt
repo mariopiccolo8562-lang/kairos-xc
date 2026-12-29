@@ -1,6 +1,5 @@
 # giro di chiusura della 4.1.29, con il codice di 1cf5e0e: è cambiato ancora il collegamento verso il fornitore (chi viene lasciato non si riattacca),
 # quindi tutto da capo una volta con il codice definitivo; di controprove solo «piena», che ha una misura nuova
-prove
 uscita-30-mt
 uscita-30-vlc
 uscita-28-mt
