@@ -61,4 +61,28 @@ class AperturaTest {
         assertTrue(s.contains("vPickAt > 0L && !vpnWaiting() && now - vPickAt > StartCap.CAP_MS"))
         assertTrue("senza internet in casa", s.contains("else if (Net.type() == \"none\") vPickAt = 0L"))
     }
+
+    /** l'attesa del permesso del pannello non corre nei secondi per partire, e chi aspetta il posto non viene disturbato da un errore in ritardo */
+    @Test fun lAttesaDelPermesso() {
+        val s = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
+        assertTrue(s.contains("now - vPickAt > StartCap.CAP_MS && !askWaiting()"))
+        val ask = s.substringAfter("private fun askThen(").substringBefore("\n    }")
+        assertTrue(ask.indexOf("askWait = t") in 1 until ask.indexOf("Limite.first("))
+        assertTrue(ask.indexOf("if (askWait == t) askWait = 0") in 1 until ask.indexOf("apertura.vale(t)"))
+        assertTrue(s.substringAfter("private fun fail(why: String) {").substringBefore("\n        errors++").contains("posto.aspetta"))
+    }
+
+    /** VLC continua a parlare mentre si ferma: vale solo quello che dice l'apertura in corso */
+    @Test fun gliEventiInRitardoNonContano() {
+        val s = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
+        val ev = s.substringAfter("mp.setEventListener { e ->").substringBefore("if (live) {\n            val requested")
+        assertFalse("tutti passano dal controllo", Regex("\\bui \\{").containsMatchIn(ev)); assertTrue(Regex("\\bdal \\{").findAll(ev).count() >= 7)
+        val open = s.substringAfter("private fun open(value: String")
+        assertTrue("il numero si segna subito prima di collegarsi", open.indexOf("suona = t") in 1 until open.indexOf("mp.play()"))
+        assertTrue(s.substringAfter("private fun fail(why: String) {").substringBefore("mp.stop()").contains("apertura.apre()"))
+        // la regola: fermato, o già su un'altra apertura, quello che arriva non vale
+        val a = Apertura(); val t = a.apre(); assertTrue(a.vale(t))
+        a.apre(); assertFalse("davanti a una scritta", a.vale(t))
+        val u = a.apre(); a.ferma(); assertFalse("uscito", a.vale(u))
+    }
 }

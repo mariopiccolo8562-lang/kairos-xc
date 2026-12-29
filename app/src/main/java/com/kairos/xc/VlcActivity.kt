@@ -93,6 +93,13 @@ class VlcActivity : BaseActivity(), Stoppable {
     @Volatile private var released = false
     /** 4.1.29: schermata ferma = nessuna apertura; quelle cominciate prima non valgono più */
     private val apertura = Apertura()
+    /**
+     * L'apertura a cui appartiene quello che il lettore sta dicendo. Fermarlo richiede tempo (lo fa [io]) e intanto continuava a parlare: davanti a
+     * una scritta tornava la rotellina, e un «sono partito» in ritardo diceva al pannello «sta guardando» a chi era fermo, o già uscito. Un
+     * errore del canale di prima, poi, faceva riaprire quello nuovo. Adesso chi non è più l'apertura in corso non viene ascoltato ([dal])
+     */
+    @Volatile private var suona = 0
+    private fun dal(che: () -> Unit) { val t = suona; ui { if (!isFinishing && !released && apertura.vale(t)) che() } }
     /** l'elenco dei canali è pronto (al ritorno da Home si riapre da qui, altrimenti ci pensa onCreate) */
     private var idsReady = false
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kx-vlc").apply { isDaemon = true } }
@@ -137,6 +144,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         val key = if (inArea) "" else if (live) row?.s("k").orEmpty() else "vod:$vodId"
         val what = if (live) "live" else kind; val shown = if (inArea) Area.NAME else name
         val t = apertura.apre()
+        openingAt = 0L; bufferingSince = 0L // erano del canale di prima
         fun mine() = !isFinishing && !released && !apertura.fermo && id == curId && name == title
         fun yes() { if (mine()) announceNow() }
         fun no(text: String) {
@@ -145,16 +153,22 @@ class VlcActivity : BaseActivity(), Stoppable {
             vPickAt = 0L
             posto.aspetta(key, what, shown, text) { if (live) tune(curId) else { showInfo(); askThen { play(url, resumePos()) } } }
         }
-        if (first || Limite.wary()) chan {
+        if (first || Limite.wary()) { askWait = t; if (!posto.aspetta) spin.visibility = View.VISIBLE; chan {
             val text = Limite.first(key, what, shown)
             ui {
+                if (askWait == t) askWait = 0
                 if (!apertura.vale(t) || !mine()) return@ui
                 if (text != null) { no(text); return@ui }
                 if (vPickAt > 0L) vPickAt = mono() // i secondi per partire si contano dal sì: l'attesa del pannello non è colpa del canale
                 go(); yes()
             }
-        } else { go(); Limite.ask(key, what, shown, allowed = { yes() }) { no(it) } }
+        } } else { go(); Limite.ask(key, what, shown, allowed = { yes() }) { no(it) } }
     }
+
+    /** l'apertura che sta aspettando il permesso del pannello ([askThen]); 0 = nessuna. L'attesa non è colpa del canale: i secondi per partire non
+     *  corrono, se no con il pannello lento usciva «Canale non disponibile» e il sì che arrivava dopo non apriva più niente */
+    private var askWait = 0
+    private fun askWaiting() = askWait != 0 && apertura.vale(askWait)
 
     /** si dice al pannello che cosa si guarda; se ci si è arresi intanto, quando l'immagine torna */
     private fun announceNow() {
@@ -225,23 +239,23 @@ class VlcActivity : BaseActivity(), Stoppable {
         mp.attachViews(video, null, true, false)
         mp.setEventListener { e ->
             when (e.type) {
-                MediaPlayer.Event.Opening -> ui { spin.visibility = View.VISIBLE }
+                MediaPlayer.Event.Opening -> dal { spin.visibility = View.VISIBLE }
                 MediaPlayer.Event.Buffering -> {
                     val pct = e.buffering
-                    ui {
+                    dal {
                         spin.visibility = if (pct >= 100f) View.GONE else View.VISIBLE
                         if (pct >= 100f) bufferingSince = 0L
                         else if (bufferingSince == 0L && playedOnce) { bufferingSince = mono(); buffers++ }
                     }
                 }
-                MediaPlayer.Event.Playing -> ui { if (!playedOnce) try { Http.clearWorked(url) } catch (_: Throwable) {}; spin.visibility = View.GONE; errTries = 0; giveUps = 0; playedOnce = true; openingAt = 0L; bufferingSince = 0L; annuncio.riparte()?.let { announce(it, arreso = false) } }
+                MediaPlayer.Event.Playing -> dal { if (!playedOnce) try { Http.clearWorked(url) } catch (_: Throwable) {}; spin.visibility = View.GONE; errTries = 0; giveUps = 0; playedOnce = true; openingAt = 0L; bufferingSince = 0L; annuncio.riparte()?.let { announce(it, arreso = false) } }
                 MediaPlayer.Event.TimeChanged -> {
                     val t = e.timeChanged
-                    ui { if (t > 0) lastTime = t; if (mp.isPlaying) { spin.visibility = View.GONE; openingAt = 0L; bufferingSince = 0L } }
+                    dal { if (t > 0) lastTime = t; if (mp.isPlaying) { spin.visibility = View.GONE; openingAt = 0L; bufferingSince = 0L } }
                 }
-                MediaPlayer.Event.Vout -> if (e.voutCount > 0) ui { vShown = true } // 4.1.3: un'immagine vera sullo schermo
-                MediaPlayer.Event.EncounteredError -> ui { fail("errore del lettore") }
-                MediaPlayer.Event.EndReached -> ui { if (live) fail("il flusso si è chiuso") else if (Diario.finished(vodLen, lastTime) && (vodLen > 0L || diario.began)) { ended = true; diario.leave(mono(), "finito")?.let { seen(it) } } }
+                MediaPlayer.Event.Vout -> if (e.voutCount > 0) dal { vShown = true } // 4.1.3: un'immagine vera sullo schermo
+                MediaPlayer.Event.EncounteredError -> dal { fail("errore del lettore") }
+                MediaPlayer.Event.EndReached -> dal { if (live) fail("il flusso si è chiuso") else if (Diario.finished(vodLen, lastTime) && (vodLen > 0L || diario.began)) { ended = true; diario.leave(mono(), "finito")?.let { seen(it) } } }
             }
         }
         if (live) {
@@ -287,7 +301,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         val moving = plays && playedOnce && lastTime != diaT
         diaT = lastTime
         if (!live) try { mp.length.takeIf { it > 0L }?.let { vodLen = it } } catch (_: Throwable) {}
-        diario.tick(now, !vpnHalted && !posto.aspetta && !(playedOnce && Diario.tail(vodLen, lastTime)), moving, Diario.SPIN)?.let { seen(it) }
+        diario.tick(now, !vpnHalted && !posto.aspetta && !askWaiting() && !(playedOnce && Diario.tail(vodLen, lastTime)), moving, Diario.SPIN)?.let { seen(it) }
         if (diario.justSeen(now)) stallsSeen.add(now)
     }
 
@@ -413,7 +427,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun guaioSec(now: Long): Int {
         val arreso = vCapDone || (annuncio.zitto && giveUps > 0)
         if (arreso) { if (arresoDa == 0L) arresoDa = now } else arresoDa = 0L
-        if (!live || isFinishing || released || apertura.fermo || url.isEmpty() || posto.aspetta || vpnHalted || Vpns.gateClosed()) return 0
+        if (!live || isFinishing || released || apertura.fermo || url.isEmpty() || posto.aspetta || askWaiting() || vpnHalted || Vpns.gateClosed()) return 0
         if (arreso) return if (now - arresoDa < Intervento.ARRESO_MS) ((now - arresoDa) / 1000L).toInt() + 1 else 0
         if (annuncio.zitto) return 0
         val ms = maxOf(diario.nowMs(now), diario.avvioMs(now).takeIf { it >= Intervento.AVVIO_MS } ?: 0L)
@@ -471,7 +485,7 @@ class VlcActivity : BaseActivity(), Stoppable {
            aprire e poi riprovava 3 volte (oltre un minuto di schermo fermo). Ora come il lettore normale: senza un'immagine vera entro
            8 secondi dalla scelta del canale, «Canale non disponibile in questo momento. Prova un altro canale». Una radio (in onda e
            senza video) va bene così */
-        if (live && !vShown && !vCapDone && vPickAt > 0L && !vpnWaiting() && now - vPickAt > StartCap.CAP_MS) {
+        if (live && !vShown && !vCapDone && vPickAt > 0L && !vpnWaiting() && now - vPickAt > StartCap.CAP_MS && !askWaiting()) {
             val radio = try { mp.isPlaying && mp.videoTracksCount == 0 } catch (_: Throwable) { false }
             if (radio) vShown = true
             else if (Net.type() == "none") vPickAt = 0L // 4.1.29: manca internet in casa, il canale non ha colpa: si riconta quando si riapre ([open])
@@ -490,13 +504,14 @@ class VlcActivity : BaseActivity(), Stoppable {
     @Volatile private var vlcNoProxy = false
 
     private fun fail(why: String) {
-        if (isFinishing || released || apertura.fermo) return // 4.1.29: a schermata ferma un errore non riapre niente
+        if (isFinishing || released || apertura.fermo || posto.aspetta) return // 4.1.29: a schermata ferma, o mentre si aspetta il posto, un errore non riapre niente
         if (vCapDone) return // 4.1.3: «Canale non disponibile» già a video: un errore che arriva dopo lo stop non riapre niente
         errors++
         diario.reopened(why)
+        apertura.apre() // quello che il lettore dice mentre si ferma non è un secondo guasto
         openingAt = 0L; bufferingSince = 0L
         App.main.removeCallbacks(retryR)
-        io.execute { try { mp.stop() } catch (_: Exception) {} }
+        io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
         // 6 dicembre 2026 (sera), modalità «auto», come PlayerActivity: VLC era sul gemello https (Http.lineUrl) e non è partito.
         // Subito lo stesso indirizzo nell'http del pannello (Http.tryClear, senza ricordare); se parte, a «Playing» Http.clearWorked
         // ricorda «https no» per 6 ore. Una volta sola (durante la prova Http.httpsUsed è falso), solo prima della prima immagine
@@ -681,9 +696,10 @@ class VlcActivity : BaseActivity(), Stoppable {
                 }
                 mp.media = media
                 media.release()
+                suona = t
                 mp.play()
             } catch (_: Exception) {
-                ui { fail("il lettore non si apre") }
+                ui { if (apertura.vale(t)) fail("il lettore non si apre") }
             }
         }
     }

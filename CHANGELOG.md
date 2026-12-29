@@ -62,6 +62,9 @@ Corretti nella revisione, rileggendo tutto da capo (29 dicembre 2026):
 - **dietro «linea già in uso» i tentativi da soli non sono «sta guardando»**, a schermo intero e nel riquadro: ogni 15 secondi il cliente
   tornava in visione davanti alla scritta e si teneva il posto. Il riquadro che si ferma adesso lascia il posto, e prima di riprovare da solo lo
   richiede; la sua scritta dice anche che cosa fa OK (`PlayerActivity.kt`, `LiveActivity.kt`; prove: `AnnuncioTest`);
+- **VLC, con il pannello lento a dire «puoi guardare»** dopo 12 secondi usciva «Canale non disponibile» e il sì arrivato dopo non apriva più
+  niente. E quello che VLC dice mentre si sta fermando non si ascolta più: riportava la rotellina sopra la scritta, diceva «sta guardando» a
+  chi era già uscito, e un errore del canale di prima faceva riaprire quello nuovo (`VlcActivity.kt`; prove: `AperturaTest`);
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
