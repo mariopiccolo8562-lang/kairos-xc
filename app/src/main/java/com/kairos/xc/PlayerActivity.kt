@@ -923,8 +923,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private fun announce(w: Pulse.Watch, arreso: Boolean = gaveUp || occupata.scritta || Vpns.gateClosed()) { annuncio.dice(w, arreso)?.let { Pulse.watch(inArea, it) } }
     /** il lettore si è arreso e resta una scritta: per il pannello nessuno sta guardando, e il posto è libero per un'altra TV */
     private fun standDown() {
-        Limite.forget()
-        if (annuncio.basta()) Pulse.watch(null)
+        val preso = Limite.forget() // 4.1.29: un sì avuto adesso, per un tentativo dietro la scritta che non è andato
+        if (annuncio.basta()) Pulse.watch(null) else if (preso) Pulse.libera()
     }
     /** l'immagine è tornata (da sola o con OK) */
     private fun standUp() { if (live && !limitOk) return; annuncio.riparte()?.let { announce(it, arreso = false) } }

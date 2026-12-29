@@ -444,8 +444,9 @@ object Panel {
                 c == 403 -> j.optString("error").ifEmpty { null }
                 else -> null
             }
+            if (no == null) Limite.segna()
             Permesso(no, no != null || (j != null && c in 200..299))
-        } catch (_: Exception) { Permesso(null, false) } // nel dubbio non si blocca la visione
+        } catch (_: Exception) { Limite.segna(); Permesso(null, false) } // nel dubbio non si blocca la visione (e la domanda può essere arrivata)
     }
 
     /** codice a 6 cifre per collegare un'altra TV a questo abbonamento */

@@ -10,7 +10,8 @@ dispositivo app gli dica ammessa una sola connessione esci dall'altro dispositiv
 cliente ha blocchi rotella che gira o altro può intervenire anche durante la visione».
 
 1. **Il «vado via» non si perde più.** Partiva una volta sola: se il Wi-Fi cadeva in quel momento il cliente risultava in visione per altri
-   minuti. Adesso, senza risposta, si riprova fino a 3 volte in tutto; non tiene sveglia la TV e chi esce non aspetta. Ogni richiesta al
+   minuti. Adesso, senza risposta, si riprova: tre volte in 7 secondi e poi piano per 4 minuti, così arriva appena torna la rete (dopo quel
+   tempo il pannello non conta più la TV da sé); non tiene sveglia la TV e chi esce non aspetta. Ogni richiesta al
    pannello porta due campi nuovi, `sid` (un nome a caso per ogni apertura dell'app) e `sq` (un numero che cresce): così una risposta partita
    prima dell'uscita e arrivata dopo non rimette più la TV in linea. Un pannello che non li conosce li ignora (`Sessione.kt`, `Pulse.kt`,
    `Panel.kt`; prove: `SessioneTest`).
@@ -91,7 +92,14 @@ Corretti dopo la prova sulla TV simulata (29 dicembre 2026):
   `BaseActivity.kt`; prove: `FiloTest`);
 - **un canale lasciato che si ricollegava da solo.** Se si cambiava canale, si usciva o l'app riapriva proprio mentre il canale di prima si stava
   riattaccando a un server caduto, quello non capiva di essere stato lasciato: un secondo dopo riapriva un collegamento per nessuno, che restava
-  lì fino a 8 secondi accanto a quello nuovo. Adesso smette subito. Era così anche nella 4.1.24 (`Filo.kt`; prove: `FiloTest`).
+  lì fino a 8 secondi accanto a quello nuovo. Adesso smette subito. Era così anche nella 4.1.24 (`Filo.kt`; prove: `FiloTest`);
+- **uscita con la rete spenta più a lungo.** Con la rete giù per 40 secondi i tre tentativi del «vado via» finivano prima, e il cliente risultava
+  collegato per altri minuti. Adesso arriva appena la rete torna, fino a 4 minuti dall'uscita (`Saluto` in `Sessione.kt`, `Pulse.kt`; prove:
+  `SessioneTest`);
+- **«linea già in uso», a schermo intero e con un limite di visioni.** Dietro la scritta l'app richiede il posto ogni 15 secondi, e il pannello vero
+  quando dice sì segna subito «sta guardando»; il fornitore rifiutava di nuovo e l'app non diceva più niente. Così il cliente davanti alla
+  scritta risultava in visione quasi sempre e si teneva il posto. Adesso dopo ogni tentativo andato male il pannello lo sa subito
+  (`StreamOnce.kt`, `Limite.kt`, `Panel.kt`, `PlayerActivity.kt`, `VlcActivity.kt`; prove: `StreamOnceTest`).
 
 ## 4.1.27 — prova (26 e 27 dicembre 2026): la 4.1.26 riguardata da capo prima di darla a tutti
 
