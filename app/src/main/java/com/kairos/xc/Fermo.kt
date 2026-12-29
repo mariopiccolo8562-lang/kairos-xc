@@ -8,14 +8,16 @@ package com.kairos.xc
  *     quello che è servito l'altra volta non si ricorda niente (4.1.27; il titolare: «Togli la memoria»);
  *  2. appena aperto, con la prima immagine che si vede ed è ferma ([first]): dopo [ASK_SEC] secondi si chiede al server se l'HLS c'è (la lista e
  *     un pezzo di video), mentre il TS continua. Se c'è, dai [FIRST_SEC] secondi si passa all'HLS; se non c'è, o non risponde, il TS ha i suoi
- *     10 secondi di sempre. Un canale che non ha ancora mostrato niente si sta aprendo: niente domanda, e per i primi 10 secondi i tempi sono
- *     quelli della 4.1.24;
+ *     10 secondi di sempre. Un canale che non ha ancora mostrato niente (schermo NERO) dal 29 dicembre 2026 ha la sua regola, [Nero]: domanda a 3
+ *     secondi, cambio a 5, dal TS all'HLS e dall'HLS al TS. Prima aspettava 10 secondi di TS nero, o 15 di HLS muto: il titolare li ha
+ *     rifiutati tre volte («il cliente non aspetta 10 secondi, cambia prima il canale»). Vale anche senza profilo;
  *  3. dopo i 10 secondi (6 se si ferma di nuovo) la scala ([steps]): una riapertura di controllo, l'altro formato, la lettura del TS semplice
  *     al posto di quella speciale (o il contrario), la decodifica software ([softOk], [healthy]). Una cosa alla volta, e quella che non serve
  *     si toglie. L'altro formato è un posto dove si va e da cui si torna: quando, lo dice [FermoFmt];
  *  4. finiti i rimedi si torna com'era e non si martella il server: per [REST_MS] il canale va avanti con il suo audio, poi si ricomincia;
  *  5. un canale già visto non finisce più in «Canale non disponibile» ([Riapri.next], «shown») e non passa a VLC;
  *  6. il rimedio che ha rimesso in moto l'immagine si dice al pannello, che può proporre «Formato HLS» per tutti.
+ * Il formato che andava bene si ricorda solo finché l'app resta aperta, e solo se quello di partenza era rimasto nero ([Ricordo]).
  * Sul disco resta solo che cosa NON serve: «qui l'altro formato non va», per qualche giorno ([note], [FermoMemo]), scritto appena lo si sa
  * ([noteNow]).
  * Tutto spento con la voce del pannello «x.fermo» = «off»: allora è la 4.1.24, pari pari. Qui solo le regole, senza Android (FermoTest).
@@ -62,8 +64,8 @@ object Fermo {
     /**
      * Il cambio dopo pochi secondi vale solo per un'immagine che si vede ed è ferma: [shown] = il lettore ha mostrato la prima immagine di
      * questa apertura; [frames] = fotogrammi mostrati da quando il lettore ha aperto questo indirizzo (anche nell'anteprima: un'anteprima
-     * che andava già non è un canale appena aperto). Senza la prima immagine (schermo nero) il canale si sta ancora aprendo: può partire
-     * da solo, e ha i 10 secondi e la scala di sempre
+     * che andava già non è un canale appena aperto). Senza la prima immagine (schermo nero) non vale questa regola ma [Nero]: 5 secondi, e di
+     * più se i dati stanno arrivando
      */
     fun first(shown: Boolean, frames: Int): Boolean = shown && atStart(frames)
     /** tempo che ha l'altro formato, provato dopo così pochi secondi, per far vedere qualcosa. [startMs] = scorta chiesta prima di partire: chi ne vuole di

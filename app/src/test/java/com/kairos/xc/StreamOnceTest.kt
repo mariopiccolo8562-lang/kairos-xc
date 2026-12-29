@@ -1,5 +1,6 @@
 package com.kairos.xc
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,27 @@ class StreamOnceTest {
         val s = StreamOnce(); s.ok("pl:101", 1_000); s.forget()
         assertTrue(s.need("pl:101", 1_100)); assertFalse("non è un no: il canale parte subito", s.wary(1_100))
         s.no("pl:101", 2_000); s.forget(); assertTrue("il no resta", s.wary(2_100))
+    }
+
+    /**
+     * 29 dicembre 2026: il «sì» vale solo mentre la visione continua. Prima chi tornava ai menu e riapriva lo stesso canale entro due minuti non
+     * chiedeva più, anche se intanto un'altra TV aveva preso il posto: in due con un abbonamento da uno. Lo stesso giro di [Pulse.zitta]
+     */
+    @Test fun ilSiFinisceConLaVisione() {
+        val s = StreamOnce(); val v = Voce(); val elenco = Any(); val pieno = Any(); val vlc = Any()
+        fun zitta(chi: Any, continua: Boolean = false) { if (v.lascia(chi) && !continua) s.forget() }
+        v.prende(elenco); s.ok("pl:101", 1_000)
+        zitta(elenco, continua = true); assertFalse("anteprima chiusa per aprire lo stesso canale a schermo intero", s.need("pl:101", 1_200))
+        v.prende(pieno); v.prende(vlc); zitta(pieno); assertFalse("passaggio a VLC: si guarda ancora", s.need("pl:101", 9_000))
+        v.prende(pieno); zitta(vlc); assertFalse("e ritorno", s.need("pl:101", 20_000))
+        zitta(pieno); assertTrue("tornato ai menu: si richiede, anche subito", s.need("pl:101", 20_100)); assertFalse("ma il canale parte subito", s.wary(20_100))
+        // l'anteprima che si allarga con lo stesso lettore: lo schermo intero prende la parola prima che l'elenco la lasci
+        s.ok("pl:101", 30_000); v.prende(elenco); v.prende(pieno); zitta(elenco); assertFalse(s.need("pl:101", 30_100))
+        // e le righe vere fanno così
+        fun src(n: String) = java.io.File("src/main/java/com/kairos/xc/$n.kt").readText()
+        assertTrue(src("Pulse").contains("        if (!voce.lascia(chi)) return\n        if (!continua) Limite.forget()\n"))
+        assertEquals("solo l'anteprima che si apre a schermo intero", 1, src("LiveActivity").split("stopVideo(continua = fromPv)").size - 1)
+        for (n in listOf("PlayerActivity", "VlcActivity")) assertFalse(n, src(n).contains("continua = "))
     }
 
     @Test fun areaRiservataSempre() {

@@ -1000,7 +1000,7 @@ class VistiTest {
         assertEquals("in tune() i conti si azzerano in un punto solo", 1, Regex("modePlayed = false").findAll(tune).count())
         // (passo 4) il «no» lascia il suo appunto solo se è sicuro; gli appunti passano tutti da [Fermo.keep]; l'HLS partito piano o lasciato senza prova ha il suo nome
         val ask = body("fermoAsk")
-        assertTrue(ask.contains("        Players.askHls(this, urls[fermoOther()]) { a, sure -> App.main.post {\n")); assertTrue(ask.contains("                if (a != Fermo.YES) fermoWrite(Fermo.asked(a, sure))\n"))
+        assertTrue(ask.contains("        fermoDom = Players.askHls(this, urls[fermoOther()]) { said, sure, http -> App.main.post {\n")); assertTrue(ask.contains("                if (a != Fermo.YES && fermo && (!black || sure)) fermoWrite(Fermo.asked(a, sure))\n"))
         assertTrue(body("fermoWrite").contains("        val n = Fermo.keep(fermoNoted, note)\n        fermoNoted = n; fermoPending = \"\"; FermoMemo.note(fermoKey(), n)"))
         assertTrue(lv.contains("        val note = Fermo.keep(fermoNoted, Fermo.gone(fmt == \"hls\", proven))\n        if (Fermo.noteNow(fermoHomeSeen, otherSeen = !fermoFmt.trial)) fermoWrite(note) else { fermoNoted = note; fermoPending = note }\n"))
         assertTrue("(passo 5) a 4 secondi «non si sa», a 7 «oggi non ce l'ha fatta»", check.contains("            FermoFmt.WRITE -> fermoWrite(Fermo.note(fmt == \"hls\", proven = false)) ") && check.contains("            FermoFmt.STAYS -> fermoWrite(Fermo.late(fmt == \"hls\")) "))
@@ -1008,12 +1008,12 @@ class VistiTest {
         assertEquals("sul disco si scrive in un punto solo", 1, Regex("FermoMemo\\.note\\(").findAll(pa).count())
         // e [Players.askHls] passa i fatti a [Fermo.sureAt], che dice se il «no» è sicuro: a ogni risposta buona, prima di fermarsi, e quando il server rifiuta
         val pl = java.io.File("src/main/java/com/kairos/xc/Players.kt").readText(); val q = pl.substring(pl.indexOf("    fun askHls("), pl.indexOf("\n    }\n", pl.indexOf("    fun askHls(")))
-        assertTrue(q.contains("    fun askHls(ctx: Context, url: String, done: (Int, Boolean) -> Unit) {\n"))
+        assertTrue(q.contains("    fun askHls(ctx: Context, url: String, done: (Int, Boolean, Int) -> Unit): Domanda {\n"))
         assertTrue(q.contains("                    val list = Fermo.listed(String(b, 0, n))\n                    sure = Fermo.sureAt(hop, n, list, 200) "))
         assertTrue(q.contains("                    if (!list) { a = if (hop > 1 && n > 0) Fermo.YES else Fermo.NO; break } "))
-        assertTrue(q.contains("            } catch (e: Throwable) { val h = httpCode(e); a = Fermo.answer(h); sure = Fermo.sureAt(0, 0, false, h) } finally {"))
+        assertTrue(q.contains("            } catch (e: Throwable) { http = httpCode(e); a = Fermo.answer(http); sure = Fermo.sureAt(0, 0, false, http) } finally {"))
         assertEquals("se è sicuro lo dice solo [Fermo.sureAt]", 2, Regex("Fermo\\.sure").findAll(q.substring(q.indexOf("{\n"))).count())
-        assertTrue(q.contains("            done(a, sure)\n")); assertTrue(q.contains("            var a = Fermo.MAYBE; var sure = false; var u = url"))
+        assertTrue(q.contains("            if (!d.basta) done(a, sure, http)\n")); assertTrue(q.contains("            var a = Fermo.MAYBE; var sure = false; var http = 0; var u = url"))
         assertTrue(pa.contains("        diaLeave(if (vlcHandoff) \"passato a VLC\" else \"uscito\")\n"))
         assertEquals("il diario si chiude solo passando da Visti", 0, Regex("diario\\.leave\\(").findAll(pa).count())
     }

@@ -42,6 +42,9 @@ object FermoMemo {
     fun useless(note: String, hls: Boolean): Boolean = note == Fermo.note(hls, proven = true)
     /** e allora, o anche solo se l'ultima prova non è riuscita, niente cambio dopo pochi secondi */
     fun calm(note: String, hls: Boolean): Boolean = useless(note, hls) || note == Fermo.note(hls, proven = false) || denied(note, hls) || slow(note, hls)
+    /** 4.1.29 ([Nero]): l'appunto dice che qui l'HLS non andava, o il server aveva detto che non c'è? Su un canale ancora nero si chiede lo stesso, e si
+     *  cambia solo con un «c'è» detto adesso. «Non si sa» («busy-hls») non basta: lì non aveva provato nessuno */
+    fun doubt(note: String, hls: Boolean): Boolean = useless(note, hls) || denied(note, hls) || slow(note, hls)
     /** (passo 3) alla domanda «c'è l'HLS?» il server ha detto di no ([Fermo.asked]): per il lettore è come «l'ultima prova non è riuscita»
      *  ([calm]); per i blocchi visti vuol dire che lì l'HLS non è una cura in arrivo ([Visti.state]) */
     fun denied(note: String, hls: Boolean): Boolean = hls && note == Fermo.DENIED

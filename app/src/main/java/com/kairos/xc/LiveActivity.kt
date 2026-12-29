@@ -479,9 +479,29 @@ class LiveActivity : BaseActivity() {
     private var pvSlotN = 0
     /* 4.1.27 ([HlsNo]): il canale parte in HLS (scelto dal pannello o a mano) e l'HLS non si apre: il riquadro prova il TS dello stesso canale, con
        o senza profilo. Prima apriva solo il primo indirizzo, e restava nero per due minuti anche dove il TS andava */
-    /** il TS dello stesso canale ("" = si parte già in TS, non c'è, o «x.fermo» è spenta) e l'HLS di partenza */
+    /** l'altro formato dello stesso canale ("" = non c'è, o «x.fermo» è spenta) e l'indirizzo di partenza. 4.1.29: prima solo dall'HLS al TS, adesso
+     *  anche dal TS all'HLS ([Nero]); quello che vale solo per l'HLS di partenza ([HlsNo]) guarda [pvHls] */
     private var pvTs = ""
     private var pvHome = ""
+    private fun pvHls(): Boolean = pvTs.isNotEmpty() && Players.isHls(pvHome)
+    /* 4.1.29 «cinque secondi di nero» ([Nero]), la stessa regola dello schermo intero, con o senza profilo: molti clienti aprono prima qui. I secondi
+       passati qui contano anche dopo il secondo OK ([Nero.tell]). [pvAnswer] = «c'è l'HLS?»; [pvDark] = secondi di audio senza immagine; [pvMove] =
+       secondi di fila con l'immagine che si muove; [pvFirma] e [pvMem] = firma del canale e «si è partiti dal formato che andava bene l'ultima volta» */
+    private val pvNero = Nero()
+    private var pvAnswer = Fermo.NONE
+    private var pvSure = false
+    private var pvAskN = 0
+    private var pvDark = 0
+    private var pvMove = 0
+    private var pvN = -1
+    private var pvFirma = ""
+    private var pvMem = false
+    /** come a schermo intero (PlayerActivity.mioAt e mioVia): da quando il server rifiuta il formato imparato; lo si è lasciato per questo */
+    private var pvMemAt = 0L
+    private var pvMemVia = false
+    /** la domanda «c'è l'HLS?» in viaggio: si chiude appena non serve più ([pvAskBasta]) */
+    private var pvDom: Domanda? = null
+    private var pvNote = ""
     private val pvNo = HlsNo()
     /** resta sul TS o torna all'HLS? La stessa regola dello schermo intero */
     private val pvFmt = FermoFmt()
@@ -511,7 +531,7 @@ class LiveActivity : BaseActivity() {
     /** niente più tentativi né controlli in programma per il riquadro */
     private fun pvQuiet() {
         pvWait = false
-        pvNo.close()
+        pvNo.close(); Subito.close(); pvAskBasta()
         App.main.removeCallbacks(pvRetryR)
         App.main.removeCallbacks(pvTick)
     }
@@ -521,9 +541,13 @@ class LiveActivity : BaseActivity() {
         pvWait = false
         val p = player ?: return
         if (previewId == 0L || grown || handoff || isFinishing || previewUrl.isEmpty()) return
-        pvOpenAt = pvMono(); pvBufAt = 0L; pvSec = 0
+        pvOpenAt = pvMono(); pvBufAt = 0L; pvSec = 0; pvDark = 0; pvMove = 0; pvN = -1
+        pvNero.opened(pvOpenAt)
         pvBytes0 = FilmMeter.bytes.get()
-        HlsNo.opening = if (pvTs.isNotEmpty() && !pvAway() && pvFmt.backOk(pvOpenAt)) pvNo else null
+        HlsNo.opening = if (pvHls() && !pvAway() && pvFmt.backOk(pvOpenAt) && !pvNero.lineWait(pvOpenAt)) pvNo else null
+        val hls = Players.isHls(previewUrl); val dark = Fermo.now() && !pvPlayed
+        Subito.open(hls = dark && hls && ((pvAway() && pvNero.quick) || (pvMem && !pvAway())), ts = dark && !hls && !pvAway() && pvTs.isNotEmpty() && !pvNero.used && pvAnswer != Fermo.NO,
+            line = dark && !hls && pvAway() && pvNero.line)
         Solid.alien = false
         p.setMediaItem(Players.item(previewUrl))
         p.prepare()
@@ -533,7 +557,13 @@ class LiveActivity : BaseActivity() {
     /** una volta al secondo mentre il riquadro va: la visione buona azzera i tentativi; fermo in caricamento senza errore = si riapre */
     private fun pvCheck() {
         val p = player ?: return
-        if (previewId == 0L || grown || handoff || pvWait) return
+        if (previewId == 0L || grown || handoff) return
+        val n = p.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: 0
+        val radio = p.playbackState == Player.STATE_READY && pvVideo(p) == false
+        pvMove = if (p.isPlaying && (radio || (previewShown && n != pvN))) pvMove + 1 else 0; pvN = n
+        pvDark = if (p.isPlaying && !previewShown && !radio) pvDark + 1 else 0
+        if (pvMove >= Modo.GOOD_SEC) pvBuono()
+        if (pvNeroTick() || pvWait) return
         if (p.isPlaying) {
             pvBufAt = 0L; pvSec++
             if (++pvGood >= Modo.GOOD_SEC) {
@@ -546,9 +576,75 @@ class LiveActivity : BaseActivity() {
         if (p.playbackState != Player.STATE_BUFFERING || !p.playWhenReady) { pvBufAt = 0L; return }
         val now = pvMono()
         if (pvBufAt == 0L) pvBufAt = now
-        val max = Modo.waitMs(if (Players.isHls(previewUrl)) "hls" else "ts")
+        val max = Modo.waitMs(if (Players.isHls(previewUrl)) "hls" else "ts").let { if (pvAway()) pvNero.waitMs(now, Players.isHls(previewUrl), 2_500, it) else it }
         if (now - pvBufAt >= max) pvFail(net = true, refused = false, mute = true, why = HlsNo.mute(previewShown, max / 1000))
     }
+
+    /** il flusso ha il video? null = non si sa ancora */
+    private fun pvVideo(p: Player): Boolean? = try { p.currentTracks.groups.let { g -> if (g.isEmpty()) null else g.any { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO } } } catch (_: Throwable) { null }
+
+    /** 4.1.29 ([Nero]): canale ancora nero nel riquadro: a 3 secondi si chiede se l'HLS c'è, a 5 si cambia. true = si sta cambiando */
+    private fun pvNeroTick(): Boolean {
+        val p = player ?: return false
+        if (previewId == 0L || grown || handoff || isFinishing || pvTs.isEmpty()) return false
+        val now = pvMono()
+        val ready = p.playbackState == Player.STATE_READY
+        if (previewShown || (ready && pvVideo(p) == false)) { pvNero.shown(now); if (previewShown && Players.isHls(previewUrl)) Ricordo.lineOk(pvFirma); return false }
+        if (pvLinea.scritta) { pvNero.again(); return false }
+        if (Net.type() == "none" || Vpns.gateClosed()) { pvNero.shift(now); return false }
+        val load = p.playbackState == Player.STATE_BUFFERING
+        if (load || ready) pvNero.feed(now, p.totalBufferedDuration, FilmMeter.bytes.get())
+        // l'altro formato, messo perché era nero, ha l'audio e nemmeno lui l'immagine: si torna a quello di partenza
+        if (pvAway()) { if (!pvWait && pvNero.quick && pvDark >= Fermo.SEC) { pvFail(net = true, refused = false, mute = true, why = "video nero da $pvDark s"); return true }; return false }
+        if (pvFmt.left > 0 || (!load && !ready && !pvWait)) return false
+        val hls = Players.isHls(previewUrl)
+        when (pvNero.tick(now, hls, true, pvAnswer, pvSure, 2_500, if (ready) pvDark else -1, doubt = FermoMemo.doubt(pvNote, true), slow = Ricordo.isSlow(previewK, pvFirma), tried = Ricordo.wasTried(previewK, pvFirma), lineNo = Ricordo.lineNo(pvFirma))) {
+            Nero.ASK -> pvAsk()
+            Nero.GO -> {
+                if (pvWait) { App.main.removeCallbacks(pvRetryR); pvWait = false }
+                pvFail(net = true, refused = false, mute = true, why = Nero.why(pvNero.ms(now), hls, Fermo.plain(null, Line.device())), black = true)
+                return true
+            }
+        }
+        return false
+    }
+
+    /** «c'è anche in HLS?», mentre il TS continua a provare ([Players.askHls]). Vale solo la risposta all'ultima domanda, per il canale di adesso */
+    private fun pvAsk() {
+        val before = FermoFmt.hlsAt; val at = pvMono()
+        pvAnswer = Fermo.ASKING; FermoFmt.hlsAt = at
+        val my = videoSeq; val asked = ++pvAskN
+        pvDom = Players.askHls(this, pvTs) { a, sure, http -> App.main.post {
+            if (Fermo.answerMine(asked, pvAskN, my, videoSeq, pvAnswer)) {
+                pvDom = null
+                if (http >= 400 && FermoFmt.hlsAt == at) FermoFmt.hlsAt = before // rifiutata: nessun collegamento aperto (PlayerActivity.fermoAsk)
+                pvAnswer = Nero.read(a, http, Ricordo.wasOk(pvFirma)); pvSure = sure; pvNeroTick()
+            }
+        } }
+    }
+    private fun pvAskBasta() { pvDom?.close(); pvDom = null; if (pvAnswer == Fermo.ASKING) pvAnswer = Fermo.NONE }
+
+    /** l'immagine va da [Modo.GOOD_SEC] secondi: se è l'altro formato, e quello di partenza non era partito, la prossima volta si comincia da qui
+     *  ([Ricordo]: finché l'app resta aperta). Se invece è partito da solo quello di partenza, dopo che l'altro non era andato, lì è solo lento */
+    private fun pvBuono() {
+        if (!Fermo.now()) return
+        val hls = Players.isHls(previewUrl)
+        if (pvNero.swapped) { if (pvNero.fair) Ricordo.learn(previewK, pvFirma, hls, home = pvPanelHls, late = pvNero.late); pvNero.keep() }
+        else if (pvNero.failed && previewUrl == pvHome) { Ricordo.slow(previewK, pvFirma); pvNero.keep() }
+        else if (pvMemVia && previewUrl == pvHome) { pvMemVia = false; Ricordo.forget(previewK) }
+    }
+    /** 4.1.29: si era partiti dal formato imparato e oggi non va: si riparte dal primo indirizzo, come un canale appena scelto (PlayerActivity.neroRestart).
+     *  L'altro resta possibile: prima, se il primo era nero come sempre, il riquadro non ne usciva più */
+    private fun pvRestart(line: Boolean) {
+        if (line) pvMemVia = true else { Ricordo.forget(previewK); Ricordo.tried(previewK, pvFirma) }
+        val was = previewUrl
+        pvAskBasta(); pvMem = false; pvMemAt = 0L; pvWhy = ""
+        pvGo(pvTs); pvHome = previewUrl; pvTs = was
+        pvNo.open(); pvFmt.open(); pvNero.open(); pvAnswer = Fermo.NONE; pvSure = false
+        if (line) pvFails = maxOf(pvFails, Modo.TRIES - 1)
+    }
+    /** il primo indirizzo del canale, quello del «Formato» del pannello, è un HLS */
+    private var pvPanelHls = false
 
     /* 4.1.29 ([Occupata]): il server dei canali dice «linea già in uso», e insiste: la stessa scritta dello schermo intero, nel riquadro. Si
        riprova piano da soli, con la scritta a video finché il canale non va; OK apre lo schermo intero, come dopo «Anteprima non disponibile» */
@@ -585,39 +681,59 @@ class LiveActivity : BaseActivity() {
 
     /** il flusso del riquadro si è chiuso, ha dato errore o è fermo: si riapre lo stesso indirizzo, oppure «Anteprima non disponibile».
      *  [net] = guaio di rete; [refused] = rifiuto chiaro del server (401, 403); [busy] = occupato o vietato ([SLOT_BUSY]). 4.1.27: [code] e [http] =
-     *  errore del lettore e risposta del server (0 = non c'è); [mute] = aperto e rimasto senza dati; [why] = il motivo, per il pannello */
-    private fun pvFail(net: Boolean, refused: Boolean, busy: Boolean = false, code: Int = 0, http: Int = 0, mute: Boolean = false, why: String = "") {
+     *  errore del lettore e risposta del server (0 = non c'è); [mute] = aperto e rimasto senza dati; [why] = il motivo, per il pannello. 4.1.29:
+     *  [black] = ancora nero dopo 5 secondi, si passa all'altro formato ([Nero]) */
+    private fun pvFail(net: Boolean, refused: Boolean, busy: Boolean = false, code: Int = 0, http: Int = 0, mute: Boolean = false, why: String = "", black: Boolean = false) {
         val p = player ?: return
         if (previewId == 0L || grown || handoff || pvWait || isFinishing) return
         pvGood = 0; pvBufAt = 0L
         val now = pvMono()
-        if (code in 2000..2999 && pvLinea.risposta(http, now)) { pvOccupata(p); return }
+        // (come a schermo intero: non sull'HLS messo in fretta, da lì prima si torna al TS)
+        val full = code in 2000..2999 && pvLinea.risposta(http, now)
+        if (full && !(pvAway() && pvNero.quick && !pvNero.gone && Players.isHls(previewUrl))) { pvOccupata(p); return }
         if (pvLinea.scritta) { seatOff(); pvDice() } // adesso il guaio è un altro
+        else if (mute && pvNero.quick) pvLinea.basta() // collegati, ma senza dati: non è più la linea occupata
+        if (busy || refused) pvNero.again() // 4.1.29: linea occupata o rifiutata: non è il formato, i secondi di nero ripartono
         // 4.1.27 ([HlsNo]): il TS messo al posto dell'HLS ha fatto vedere il canale: da qui è lui l'indirizzo del riquadro, con le regole di sempre
-        if (pvAway() && (previewShown || pvSec >= FermoFmt.SEEN_SEC)) pvTs = ""
+        // (4.1.29: non un HLS messo perché era nero, e nero anche lui: da lì si torna al TS, [Nero])
+        val buio = pvNero.quick && pvDark > 0 && Players.isHls(previewUrl)
+        if (pvAway() && (previewShown || (pvSec >= FermoFmt.SEEN_SEC && !buio))) pvTs = ""
         val away = pvAway()
         // il TS non va nemmeno lui: si torna all'HLS, e al TS non prima di un minuto ([FermoFmt]). Se è un rifiuto il conto dei rifiuti continua
-        val left = away && pvFmt.fail(now, pvSec, busy, Fermo.busyMs(http), passing = !mute && net && !busy && (http == 0 || http >= 500))
-        if (left) { pvFmt.leave(now, pvSec); pvWhy = ""; pvGo(pvHome); if (!refused) FermoFmt.hlsAt = now }
+        // 4.1.29: come a schermo intero (PlayerActivity.fermoFailed): «occupato» anche in TS è la linea; e un HLS messo in fretta si lascia al 2° «vietato»
+        val both = away && busy && ((pvNero.line && !Players.isHls(previewUrl)) || (pvNero.quick && Players.isHls(previewUrl) && pvNero.refuse(now, http, pvFirma)))
+        // [sec] = secondi di canale visto: l'audio senza immagine di un HLS nero non è un canale che va
+        val sec = if (buio) 0 else pvSec
+        val left = away && (both || pvFmt.fail(now, sec, busy, pvNero.busyMs(Players.isHls(previewUrl), Ricordo.wasOk(pvFirma), Fermo.busyMs(http)), passing = !mute && net && !busy && (http == 0 || http >= 500)))
+        if (left && !busy && pvNero.quick && Players.isHls(previewUrl)) Ricordo.tried(previewK, pvFirma) // provato e non va: la prossima volta il primo formato ha qualche secondo in più
+        if (left) { if (pvNero.line && busy) pvFmt.open() else pvFmt.leave(now, sec); pvNero.back(now, busy); pvWhy = ""; pvGo(pvHome); if (!refused) FermoFmt.hlsAt = now }
         // 4.1.27: tornati dallo schermo intero dove l'app era passata all'HLS: la linea può risultare ancora in uso. Si aspetta, con delle
         // pause, senza contare il tentativo né il rifiuto (come a schermo intero, [Fermo.slotHold])
-        val hold = busy && !away && Modo.now() != Modo.OFF && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
+        // (4.1.29: e senza profilo dopo che l'app ha provato l'altro formato, «occupato» anche lui: è la linea, e il riquadro la aspetta)
+        val hold = busy && !away && (Modo.now() != Modo.OFF || pvFmt.left > 0) && Fermo.now() && Fermo.slotHold(now, FermoFmt.hlsAt)
         // l'HLS di partenza non è mai andato e non si apre: tocca al TS. Con la rete di casa assente no: lì il formato non c'entra
-        // Si guarda prima di aspettare la linea ([hold]): il secondo rifiuto di fila, o 15 secondi di «occupato», bastano anche lì
+        // Si guarda prima di aspettare la linea ([hold]): il secondo rifiuto di fila, o 5 secondi di «occupato», bastano anche lì
         val none = code in 2000..2999 && Net.type() == "none"
-        val turn = pvTs.isNotEmpty() && !away && !none && (if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now)
-        val slot = hold && !turn
+        // il formato imparato e il server lo rifiuta: è la linea, si aspetta qui senza contare i tentativi ([Nero.MINE_MS])
+        val shut = pvMem && !away && !none && !previewShown && !pvPlayed && (busy || refused)
+        if (shut && pvMemAt == 0L) pvMemAt = now
+        val waitMine = shut && now - pvMemAt < Nero.MINE_MS
+        // 4.1.29 ([Nero]): dal TS all'HLS quando è nero da 5 secondi, o subito se il server dice che il TS non c'è (404, 410) e l'HLS non l'ha già negato
+        val turn = pvTs.isNotEmpty() && !away && !none && !waitMine && (if (black) true else if (!pvHls()) !mute && !busy && !refused && !previewShown && !pvPlayed && pvAnswer != Fermo.NO && Nero.sureNo(code, http)
+            else if (mute) !pvNo.was else pvNo.fail(code, http, now)) && pvFmt.backOk(now) && (black || !pvNero.lineWait(now))
+        val daCapo = pvMem && !away && !waitMine && (turn || shut) // si riparte dal primo indirizzo ([pvRestart])
+        val slot = (hold || waitMine) && !turn && !daCapo
         // sul TS appena messo «occupato» può essere ancora l'apertura di prima: si aspetta con le pause di quel caso, come a schermo intero
         val held = slot || (busy && away && !left)
-        // prima di quei 15 secondi si aspetta: non è un tentativo fallito, se no il riquadro si fermava con la scritta prima di provare il TS
-        val waits = pvTs.isNotEmpty() && !away && !turn && !held && pvFmt.backOk(now) && pvNo.waits(code, now)
+        // prima di quei 5 secondi si aspetta: non è un tentativo fallito, se no il riquadro si fermava con la scritta prima di provare il TS
+        val waits = pvHls() && !away && !turn && !daCapo && !held && pvFmt.backOk(now) && pvNo.waits(code, now)
         if (waits) pvSlotN++ else if (!held) pvFails++
-        if (refused && !slot) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
+        if (refused && (!slot || waitMine)) { if (pvRefN++ == 0) pvRefAt = now } else pvRefN = 0
         if (pvDownAt == 0L) pvDownAt = now
         // pezzi dell'HLS che non si leggono: anche senza profilo si fa il secondo tentativo, quello dopo il quale tocca al TS
-        val again = pvTs.isNotEmpty() && !away && !pvNo.was && code in 3000..3999 && pvFmt.backOk(now)
+        val again = pvHls() && !away && !pvNo.was && code in 3000..3999 && pvFmt.backOk(now)
         // il riquadro non insiste per sempre: dopo due minuti senza video si ferma con la sua scritta ([Riapri.previewOver])
-        val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn) Fermo.MIN_WAIT_MS else if (held) Fermo.slotWait(++pvSlotN)
+        val wait = if (Riapri.previewOver(now - pvDownAt)) Riapri.STOP else if (turn || daCapo) Fermo.MIN_WAIT_MS else if (held) { ++pvSlotN; pvNero.slotWait(pvSlotN, Fermo.slotWait(pvSlotN), waitMine) }
             else Riapri.next(Modo.now(), Vero.now(), pvPlayed, pvFails + (if (waits) pvSlotN else 0), net || again, now - pvOpenAt, pvRefN, now - pvRefAt, mine = pvFails).let { if (waits) pvNo.pause(it, now) else it }
         if (wait == Riapri.STOP) {
             if (pvLinea.colpa(now)) { pvOccupata(p); return } // 4.1.29
@@ -627,7 +743,8 @@ class LiveActivity : BaseActivity() {
         }
         pvWait = true
         try { p.stop() } catch (_: Exception) {} // il collegamento di prima si chiude prima di riaprire
-        if (turn) { pvWhy = why; pvGo(pvTs); pvFmt.arrive(now) }
+        if (daCapo) pvRestart(line = shut)
+        else if (turn) { pvAskBasta(); pvWhy = why; pvGo(pvTs); pvFmt.arrive(now); pvNero.swap(now, fast = true, busy = busy && !refused, no = Nero.sureNo(code, http)) }
         pspin.visibility = View.VISIBLE
         App.main.removeCallbacks(pvRetryR)
         App.main.postDelayed(pvRetryR, wait)
@@ -652,7 +769,7 @@ class LiveActivity : BaseActivity() {
         Players.openStart() // 4.1.24: finché il canale si apre la guida TV non chiede niente al fornitore
         previewK = r.s("k")
         // quello che si sa dell'HLS è del canale di prima: si azzera subito. Con un secondo OK svelto, prima che questo canale si apra ([playRow]), passava allo schermo intero
-        pvNo.open(); pvFmt.open(); pvWhy = ""; pvTs = ""
+        pvNo.open(); pvFmt.open(); pvWhy = ""; pvTs = ""; pvNero.open(); pvAnswer = Fermo.NONE; pvSure = false; pvAskN++
         previewName = r.s("name")
         previewLabel = (if (r.l("num") > 0) r.l("num").toString() + " · " else "") + r.s("name")
         val my = ++videoSeq
@@ -685,8 +802,8 @@ class LiveActivity : BaseActivity() {
                 else QualityPolicy.previewQ(q0, vs.map { it.q to it.hevc }, chosen, no4k)?.let { q -> vs.firstOrNull { it.q == q && !it.hevc } }
             } catch (_: Exception) { null }
             val all = light?.let { Db.one("live", it.id) }?.let { Play.liveUrls(it) }?.ifEmpty { null } ?: Play.liveUrls(r)
-            val url = all.firstOrNull() ?: full
-            val ts = if (Fermo.now() && Players.isHls(url)) all.firstOrNull { !Players.isHls(it) } ?: "" else "" // 4.1.27 ([HlsNo])
+            val url0 = all.firstOrNull() ?: full
+            val fermo = Fermo.now() // 4.1.27 ([HlsNo]), 4.1.29 ([Nero])
             // VPN «sempre attiva»: anche l'anteprima passa dalla VPN. 3.5.0: senza VPN niente anteprima (si riaccende da sola)
             if (!Vpns.awaitForced()) { ui { if (my == videoSeq) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; seatOff(); idleHint(); Ui.toast(VpnGate.BLOCKED_MSG) } }; return@chan }
             if (my != videoSeq) return@chan // nel frattempo si è passati a un altro canale
@@ -698,6 +815,11 @@ class LiveActivity : BaseActivity() {
             val block = if (first) Limite.first(k, "live", r.s("name")) else null
             ui {
                 if (isFinishing || my != videoSeq || previewK != k) return@ui
+                // 4.1.29 ([Ricordo]): se l'ultima volta, con l'app ancora aperta, il canale era partito solo con l'altro formato si comincia da lì
+                pvPanelHls = Players.isHls(url0); pvFirma = Ricordo.sig(Remote.liveFmt(), url0)
+                val buono = if (fermo && all.isNotEmpty()) Ricordo.start(k, pvFirma, all.map { Players.isHls(it) }) else 0
+                val url = all.getOrNull(buono) ?: url0
+                val ts = if (fermo) all.firstOrNull { Players.isHls(it) != Players.isHls(url) } ?: "" else ""
                 if (block != null) { previewId = 0; Players.previewing = false; Players.openEnd(); pspin.visibility = View.GONE; waitSeat(r, block); return@ui }
                 // 4.1.23: il pannello ha cambiato la scorta: il lettore del riquadro si rifà (al 2° OK è lui lo schermo intero)
                 if (player != null && pvSig != Players.bufSig()) releaseVideo()
@@ -717,7 +839,7 @@ class LiveActivity : BaseActivity() {
                             pspin.visibility = if (state == Player.STATE_BUFFERING || pvWait) View.VISIBLE else View.GONE
                             // 4.1.24: il server ha chiuso il flusso: si riapre (prima il riquadro restava sull'ultima immagine)
                             if (state == Player.STATE_ENDED) pvFail(net = true, refused = false, why = "il flusso si è chiuso")
-                            if (state == Player.STATE_READY) { if (pvAway()) pvNo.close() else pvNo.ready() } // partito: da qui la lista ha i suoi tentativi di sempre
+                            if (state == Player.STATE_READY) { if (pvAway()) pvNo.close() else pvNo.ready(); Subito.close() } // partito: da qui la lista ha i suoi tentativi di sempre
                         }
                         override fun onRenderedFirstFrame() { previewShown = true; Players.openEnd() }
                         override fun onPlayerError(error: PlaybackException) {
@@ -735,9 +857,11 @@ class LiveActivity : BaseActivity() {
                 pview?.visibility = View.VISIBLE
                 previewUrl = url; previewShown = false
                 Solid.liveTs = if ((Remote.solid() || chosen) && PvLend.on() && !Players.isHls(url)) url else ""; Solid.joins = 0 // prima di aprire: la tolleranza vale già dall'anteprima
-                previewPlayId = if (url == full) id else light?.id ?: id
+                previewPlayId = if (url0 == full) id else light?.id ?: id
                 pvFails = 0; pvPlayed = false; pvGood = 0; pvRefN = 0; pvDownAt = 0L; pvSlotN = 0
                 pvHome = url; pvTs = ts; pvNo.open(); pvFmt.open(); pvWhy = ""
+                pvMem = buono > 0; pvMemAt = 0L; pvMemVia = false; pvNero.open(); pvAnswer = Fermo.NONE; pvSure = false
+                pvNote = if (fermo && Modo.now() != Modo.OFF) FermoMemo.of(k) else "" // gli appunti ci sono solo con un profilo
                 App.main.removeCallbacks(pvRetryR)
                 pvOpen()
                 App.main.removeCallbacks(pvTick)
@@ -756,11 +880,12 @@ class LiveActivity : BaseActivity() {
         }
     }
 
-    private fun stopVideo() {
+    /** [continua] = lo stesso canale si apre subito a schermo intero: il permesso del pannello resta ([Pulse.zitta]) */
+    private fun stopVideo(continua: Boolean = false) {
         videoSeq++
         seatOff()
         pvQuiet()
-        if (previewId != 0L) Pulse.zitta(this)
+        if (previewId != 0L) Pulse.zitta(this, continua)
         pvSay = null
         previewId = 0
         previewUrl = ""
@@ -799,6 +924,7 @@ class LiveActivity : BaseActivity() {
            che reggono due video insieme, l'anteprima resta accesa finché lo schermo intero non mostra il primo fotogramma (al massimo
            [HANDOFF_MS]): niente schermo nero né attesa. Sulle chiavette deboli resta «un decoder alla volta» */
         val fromPv = previewId != 0L && previewK == k
+        if (fromPv && pvFirma.isNotEmpty()) pvNero.tell(id, pvMono(), pvAnswer, pvSure).let { Nero.pass(it) } // 4.1.29: i secondi di nero passati qui contano
         val hlsWhy = if (fromPv) pvWhy else ""; val hlsN = if (fromPv) pvNo.tell() else 0; val hlsBusy = if (fromPv) pvNo.busyAt else 0L
         val keep = fromPv && target == PlayerActivity::class.java && !App.lite && !App.tiny && !App.max && Line.device() != "D" && PvHandoff.twoVideosOk(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         if (keep) {
@@ -810,7 +936,7 @@ class LiveActivity : BaseActivity() {
             Players.onFullReady = { App.main.post { handoffEnd() } }
             App.main.removeCallbacks(handoffR); App.main.postDelayed(handoffR, HANDOFF_MS)
         } else {
-            stopVideo()
+            stopVideo(continua = fromPv)
             releaseVideo() // un solo decoder alla volta: l'anteprima si chiude prima dello schermo intero
         }
         Store.setLastLive(id, k)
@@ -830,6 +956,7 @@ class LiveActivity : BaseActivity() {
         if (!PvLend.ok(PvLend.on(), previewId != 0L && previewK == k, Remote.engine("live"), previewUrl, p.playbackState)) return false
         videoSeq++
         grown = true
+        Nero.pass(pvNero.tell(id, pvMono(), pvAnswer, pvSure)) // 4.1.29: i secondi di nero passati qui contano (prima di [pvQuiet], che chiude la domanda in viaggio)
         pvQuiet() // 4.1.24: da qui riapre lo schermo intero, non il riquadro
         Players.previewing = false
         PvLend.lend(PvLend.Loan(p, id, previewPlayId, previewUrl, { previewShown }, pvBytes0, pvBufAt) {
@@ -912,6 +1039,7 @@ class LiveActivity : BaseActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 7) {
+            Pulse.zitta(this) // 29 dicembre: lo schermo intero non è mai partito: nessuno guarda, e il permesso del pannello finisce qui
             lendEnd()
             val k = data?.getStringExtra("chK").orEmpty()
             if (k.isNotEmpty()) { lastFullK = k; restoreK = k; LiveStart.channel(k) }
