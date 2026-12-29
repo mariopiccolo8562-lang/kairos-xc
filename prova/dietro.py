@@ -79,12 +79,14 @@ def scena(nome,giro,RC=RC): # tutta la scena con l'app installata adesso; i seco
     print(f'   {nome}: dopo, si muove {r["dopo"][0]} volte su {r["dopo"][1]}; scritta ancora a video: {r["scritta_dopo"]}; messaggi di errore {r["brutti"]}; canale dopo: {r["poi"]}')
     print(f'   {nome}: righe al pannello {r["righe"]}')
     return r
-def scena2(nome,giro,RC=RC): # se la regola del pannello non è arrivata in tempo la scena non ha misurato niente, con qualunque versione: si rifà UNA
-    # volta da capo (giro 52401365117: con la 4.1.24 la regola, che di solito è sul disco dopo 43-47 secondi, è arrivata dopo i 78). Quello che
-    # si pretende non cambia: se la scritta non esce nemmeno la seconda volta resta rosso
+def scena2(nome,giro,RC=RC): # se la regola del pannello non risulta applicata la scena della riapertura non ha misurato niente: si rifà UNA volta da
+    # capo. ATTENZIONE, non è il banco: è un difetto dell'app, già nella 4.1.24 (giri 52401365117 e 52411841576). La regola viene CONSEGNATA
+    # (riga «CONSEGNA» del pannello finto, 46 secondi dopo il tocco) e l'app la salva, ma ogni tanto non ricontrolla le liste fino al battito
+    # dopo: Remote.rc() scrive «cacheRaw» prima di «cache», e un altro filo che passa in mezzo legge ancora le impostazioni di prima. Finché
+    # non è corretto qui resta una NOTA, da riportare. Quello che si pretende non cambia: due volte di seguito resta rosso
     r=scena(nome,giro,RC)
     if r['t']>=20 or r['scritta'] or r['regola'] is not None: return r
-    nota(False,f'{nome}: la regola del pannello non è arrivata in tempo, qui non si è misurato niente: la scena si rifà una volta',{k:r[k] for k in ('regola','testi','chiesto','ap')}); start(RC); fin=time.time()+60
+    nota(False,f'{nome}: l\'app non ha applicato la regola del pannello in 78 secondi (difetto dell\'app, anche nella 4.1.24: vedi scena2), qui non si è misurato niente: la scena si rifà una volta',{k:r[k] for k in ('regola','testi','chiesto','ap')}); start(RC); fin=time.time()+60
     while time.time()<fin and PAROLA in regola(): time.sleep(3) # la regola di prima, arrivata tardi, dev'essere tolta
     return scena(nome,giro+'b',RC)
 def va(x): return x[1]>0 and x[0]>=min(x[1]-1,x[1]*0.75) # si muove in quasi tutte le coppie di foto
