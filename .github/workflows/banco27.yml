@@ -14,7 +14,7 @@ name: Banco cinque secondi (TV simulata)
 #    tutto il banco parte da qui, con una sola spinta sul ramo.
 on:
   push:
-    branches: [banco-xc-5s]
+    branches: [banco-xc-fine]
 
 permissions: { contents: read, actions: read }
 
