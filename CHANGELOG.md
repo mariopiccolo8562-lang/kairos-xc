@@ -1,6 +1,6 @@
 # Novità di Kairos XC
 
-## 4.1.31 — prova (30 dicembre 2026): l'operatore che dà un indirizzo finto si aggira da soli, e tempi e soglie si cambiano dal pannello
+## 4.1.31 — per tutti (preparata il 30 dicembre 2026, stesso codice della prova): l'operatore che dà un indirizzo finto si aggira da soli, e tempi e soglie si cambiano dal pannello
 
 (Il numero 4.1.30 è la 4.1.24 ricompilata, per tornare indietro.) Il titolare: «sfuggire ai blocchi e segnalarmeli subito»; «devi trovare il
 modo di modificare le app senza fare sempre gli aggiornamenti»; «non commettere errori con la 31». «Come MirkoTeam», «Come MaxPlayer» e tutti i
