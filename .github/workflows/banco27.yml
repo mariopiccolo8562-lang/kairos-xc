@@ -46,6 +46,7 @@ jobs:
         include:
           - { n: nuova, ver: 4.1.31, code: 40131, ref: '' }
           - { n: p29, ver: 4.1.29, code: 40129, ref: 996d0ce }
+          - { n: r29, ver: 4.1.33, code: 40133, ref: 996d0ce }
           - { n: v26, ver: 4.1.26, code: 40126, ref: 34362f3 }
           - { n: v24, ver: 4.1.24, code: 40124, ref: v4.1.24 }
           - { n: prima, ver: 4.1.27, code: 40127, ref: 231229b }
@@ -64,7 +65,7 @@ jobs:
       - name: Serve compilare?
         run: |
           if grep -q '^${{ matrix.n }} ' prova/run27.txt 2>/dev/null; then echo SALTA=1 >> "$GITHUB_ENV"; else echo SALTA= >> "$GITHUB_ENV"; fi
-          case "${{ matrix.n }}" in prima|p8d|p09|pa5|p5f|p9d|p10|p1c|p29|cieca) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
+          case "${{ matrix.n }}" in prima|p8d|p09|pa5|p5f|p9d|p10|p1c|p29|r29|cieca) echo " ${{ needs.scelta.outputs.app }} " | grep -q " ${{ matrix.n }} " || echo SALTA=1 >> "$GITHUB_ENV";; esac
           [ -z "${{ matrix.ref }}" ] || git checkout -q ${{ matrix.ref }}
           # «nuova» e «cieca» sono questo ramo: la regola dei cinque secondi ci deve essere, se no il banco proverebbe l'app di prima credendola nuova
           N=app/src/main/java/com/kairos/xc/Nero.kt; [ -n "${{ matrix.ref }}" ] || grep -q '^class Nero ' $N || { echo "::error::manca $N: in questo ramo non è stato unito claude/xc-5-secondi"; exit 1; }
@@ -157,7 +158,7 @@ jobs:
       - name: App, file finti e TV simulata
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d|p10|p1c|p29|cieca) APP="$APP ${{ matrix.app }}";; esac; APP="$APP ${{ matrix.con }}" # «con»: un'app in più da avere accanto alla nuova, senza metterla al suo posto
+          APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d|p10|p1c|p29|r29|cieca) APP="$APP ${{ matrix.app }}";; esac; APP="$APP ${{ matrix.con }}" # «con»: un'app in più da avere accanto alla nuova, senza metterla al suo posto
           for n in $APP; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
           X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.31 > nuova.txt; ls -la *.apk
@@ -223,7 +224,7 @@ jobs:
           echo no | avdmanager create avd -f -n tv -k "system-images;android-30;google_apis;x86_64" -d pixel -p "$ANDROID_AVD_HOME/tv.avd"
           (emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &)
           for i in $(seq 1 200); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 15
-          echo '{}' > rc.json; C=${{ matrix.p }}; case $C in cadute|filmi) C=opzioni;; rapido) C=livelli;; ritorno|fine) C=blocchi;; nuove) C=modi;; esac; (CASI=$C node prova/finto.mjs > srv.log 2>&1 &); mv kairos-xc.apk nuova.apk; D="${{ matrix.da }}"; if [ -n "$D" ]; then gh run download "$(sed -n "s/^$D //p" prova/run27.txt)" -n "app-$D" -D old; mkdir -p old/x; mv "old/$D.apk" old/x/kairos-xc.apk; else gh run download "$(cat prova/vecchia.txt)" -p "kairos-xc-apk-*" -D old; fi; adb install -r old/*/kairos-xc.apk
+          echo '{}' > rc.json; C=${{ matrix.p }}; case $C in cadute|filmi) C=opzioni;; rapido) C=livelli;; ritorno|fine) C=blocchi;; nuove) C=modi;; esac; (CASI=$C node prova/finto.mjs > srv.log 2>&1 &); mv kairos-xc.apk nuova.apk; A="${{ matrix.a }}"; if [ -n "$A" ]; then gh run download "$GITHUB_RUN_ID" -n "app-$A" -D su; mv "su/$A.apk" nuova.apk; fi; D="${{ matrix.da }}"; if [ -n "$D" ]; then gh run download "$(sed -n "s/^$D //p" prova/run27.txt)" -n "app-$D" -D old; mkdir -p old/x; mv "old/$D.apk" old/x/kairos-xc.apk; else gh run download "$(cat prova/vecchia.txt)" -p "kairos-xc-apk-*" -D old; fi; adb install -r old/*/kairos-xc.apk
           if [ "${{ matrix.p }}" = sopra24 ]; then echo "{}" > rc.json; rm -f cmd.json; else adb uninstall com.kairos.xc.locale; echo "{}" > rc.json; rm -f cmd.json; : > srv.log; adb install nuova.apk; fi; python3 -u prova/${{ matrix.p }}.py
       - uses: actions/upload-artifact@v4
         if: always()

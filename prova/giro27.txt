@@ -1,3 +1,2 @@
-# ottavo giro: la 31 installata sopra la 4.1.24 e la 4.1.29, con dentro preferiti e cronologia
-sopra24-v24
-sopra24-p29
+# nono giro: dalla 31 si torna alla 29 (numero 4.1.33) e niente si perde
+sopra24-nuova
