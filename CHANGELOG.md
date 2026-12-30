@@ -11,6 +11,8 @@ tempi restano quelli della 4.1.29, finché il pannello non ne manda altri.
    canale non partivano. Adesso, **solo dopo un'apertura andata male**, l'app chiede l'indirizzo anche al DNS cifrato: se è diverso riapre lì, e
    se lì si apre quel server passa da quella strada per sei ore. Due indirizzi diversi da soli non bastano (certi server ne hanno tanti), e se
    nemmeno l'altro va si torna alla strada di sempre. Vale per liste, guida, canali, film e VLC; chi vede bene non fa nessuna domanda in più.
+   VLC fa la rete da sé: se un canale non parte, l'app fa una domanda piccola allo stesso server (non un canale: il posto sulla linea non si
+   occupa), e se è l'operatore riapre VLC dall'altra strada. Prima quella strada VLC non la prendeva: si passava come opzione che non legge.
    Una risposta del server vero (linea scaduta, occupata, sbagliata) non è mai scambiata per la pagina dell'operatore (`SmartDns.kt`, `Http.kt`,
    `DnsInApp.kt`; prove: `IndirizzoFintoTest`).
 2. **Il pannello lo sa.** Riga «indirizzo finto aggirato», problema `info`, esito «risolto», con che cosa c'era all'indirizzo finto. Mai il nome
@@ -21,9 +23,10 @@ tempi restano quelli della 4.1.29, finché il pannello non ne manda altri.
    `reg`: `{"v": 3, "r": {"nero.go": 6000}}`. L'app non si fida: ogni numero ha un minimo e un massimo, e insieme devono stare in piedi; se uno
    solo è sbagliato si rifiuta tutto. Mentre si guarda non cambia niente: valgono appena si esce dal canale. Versione 0 = i numeri dell'app
    (`Regole.kt`; prove: `RegoleTest`).
-4. **Se una regola nuova peggiora le cose si torna indietro da soli.** Due avvii di seguito non riusciti entro un giorno, oppure, dopo almeno
-   mezz'ora di visione, più del doppio dei blocchi di prima: si rimettono le regole di prima e quella versione su quella TV non torna più. Nel
-   battito (`cfg._rg`) l'app dice che versione usa e quali ha rifiutato, con il motivo.
+4. **Se il cliente vede peggio decide il pannello.** Il titolare: «non mi piace che dopo due blocchi passa alla 29, trova altra soluzione». Se dopo
+   almeno mezz'ora di visione i blocchi sono più del doppio di prima, l'app non torna indietro: lo dice al pannello («3|3:blocchi»), che prova un
+   rimedio alla volta e lo scrive. Da sola l'app torna alle regole di prima solo se non arriva ad aprirsi per due volte di seguito, perché se no il
+   cliente resta fuori («0|3:avvio»). La versione dell'app resta sempre quella. Lo stato è nel battito (`cfg._rg`).
 
 ## 4.1.29 — prova (29 dicembre 2026): cinque secondi di nero, chi esce esce davvero, una sola connessione, il pannello interviene durante la visione
 

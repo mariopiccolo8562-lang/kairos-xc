@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
  * con l'indirizzo finto non compariva mai e la XC restava a girare, mentre MirkoTeam e MaxPlayer andavano.
  *
  * Adesso: un piccolo ponte locale (solo su 127.0.0.1, dentro l'app) a cui passano tutti i collegamenti dell'app
- * (HttpURLConnection: liste, player_api, guida, lettore ExoPlayer, immagini di Glide, aggiornamenti). VLC resta com'era.
+ * (HttpURLConnection: liste, player_api, guida, lettore ExoPlayer, immagini di Glide, aggiornamenti). VLC legge lo stesso proxy.
  * Il ponte chiede l'indirizzo del server a 1.1.1.1 / 8.8.8.8 / 9.9.9.9 con DNS su HTTPS e si collega lì. L'operatore non vede
  * più il nome e non può cambiarne l'indirizzo. Nessun permesso di Android, nessuna finestra, vale per tutti.
  * - https: il ponte apre solo il tunnel (CONNECT); cifratura e certificati restano tra l'app e il server, come prima.
@@ -331,7 +331,7 @@ object DnsInApp {
     val on: Boolean get() = port > 0
 
     /** proxy per HttpURLConnection (lettore ExoPlayer, liste, guida, immagini); [skip] = nomi che non passano dal ponte (il
-     *  pannello). VLC NON passa dal ponte (3.5.4): resta com'era, finché non è provato su una TV */
+     *  pannello). VLC legge lo stesso proxy di sistema, quindi ci passa anche lui */
     @Synchronized fun start(skip: List<String>): Boolean {
         return try {
             val p = proxy ?: LocalDnsProxy(onDead = { stop() }).also { proxy = it }
