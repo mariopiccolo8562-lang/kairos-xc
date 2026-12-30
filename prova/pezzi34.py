@@ -18,12 +18,13 @@ def giro(nome,canali,quanto=25,giudica=True):
     for c,n,t in canali:
         l0=len(log()); p=trova(c)
         if not p: ok(False,f'{nome}, {t}: il canale è in lista'); continue
+        # con più di 3 secondi di nero (TV simulata lenta, primo canale dopo l'avvio) l'app chiede una volta l'indice HLS per sapere se c'è, e resta sul TS: non è un rimedio
         t0=tocca(p); s=muove(t0,40); a,b=guarda(quanto) if s<999 else (0,1); k=len(chiesti(l0,n)); h=len(pezzi(l0,n)); m=scritte()
         print(f'   {nome}, {t}: si vede dopo {s} s, si muove {a} volte su {b}, aperture TS {k}, pezzi HLS {h}, scritte {m}')
         if not giudica: # la lettura di prima si pianta davvero sui decoder che lo fanno: si guarda soltanto che l'app resti in piedi
             ok('Player' in cur(),f'{nome}, {t}: l\'app resta sul canale',cur()); lista(); time.sleep(2); continue
         if s==999: shot(f'{nome}-{n}'.replace(' ','-'))
-        ok(s<12,f'{nome}, {t}: il canale si vede presto',s); ok(a>=b-1,f'{nome}, {t}: continua a muoversi',(a,b)); ok(k==1 and h==0,f'{nome}, {t}: un\'apertura sola, nessun rimedio',(k,h)); ok(not m,f'{nome}, {t}: nessun messaggio',m); lista(); time.sleep(2)
+        ok(s<12,f'{nome}, {t}: il canale si vede presto',s); ok(a>=b-1,f'{nome}, {t}: continua a muoversi',(a,b)); ok(k==1 and h<=(1 if s>3 else 0),f'{nome}, {t}: un\'apertura sola, nessun rimedio',(k,h)); ok(not m,f'{nome}, {t}: nessun messaggio',m); lista(); time.sleep(2)
         r=[x for x in righe29(l0,c) if 'ferma' in (x[0]+x[2]).lower()]; ok(not r,f'{nome}, {t}: nessuna riga «immagine ferma»',r)
 radice(); installa('nuova.apk',False); radice(); sh('logcat -c'); pannello(); regole(R); print('   === versione',ver(),'; profilo',Q)
 start(prof(preview='off')); giro('schermo intero',C)

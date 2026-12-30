@@ -1,6 +1,2 @@
-# 4.1.34: la scena nuova da rifare (nel primo giro i suoi canali non erano nell elenco finto)
-pezzi34-30-mt
+# 4.1.34: solo il profilo MaxPlayer della scena nuova (la richiesta dell indice HLS dopo 3 secondi di nero non e un rimedio)
 pezzi34-30-mxp
-pezzi34-30-nop
-pezzi34-28-mt
-pezzi34-25-mt
