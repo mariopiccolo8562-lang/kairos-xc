@@ -13,8 +13,10 @@ import org.json.JSONObject
  *
  * Quando valgono: mai mentre si guarda, nemmeno nel riquadro. Senza regole i valori sono quelli della 4.1.29, uno per uno (RegoleTest).
  *
- * Ritorno da sola ([Prova]): se con le regole nuove l'app non arriva ad aprirsi due volte di seguito, o i blocchi visti dal cliente sono molti di più
- * di prima, si rimettono quelle di prima e quella versione su questa TV non torna più. Al pannello si dice quale e perché.
+ * Ritorno da sola: solo se con le regole nuove l'app non arriva ad aprirsi due volte di seguito. Allora si rimettono quelle di prima (se no il cliente
+ * resta fuori), quella versione su questa TV non torna più, e al pannello si dice quale. Se invece i blocchi visti dal cliente sono molti di più di
+ * prima ([Prova]) la TV NON torna indietro: lo dice al pannello, che prova un rimedio alla volta (il titolare, 30 dicembre 2026: «non mi piace che
+ * dopo due blocchi passa alla 29, trova altra soluzione»).
  *
  * Logica pura, senza Android: quello che si salva passa da [Regole.Casa].
  */
@@ -49,7 +51,7 @@ object Regole {
         var next: String
         /** da quando valgono (ms dell'orologio) */
         var at: Long
-        /** versioni che qui sono andate male, con il motivo: «3:avvio,5:blocchi» */
+        /** versioni che qui sono andate male, con il motivo: «3:avvio,5:non valida». «7:blocchi» = in uso, ma i blocchi sono di più: lo si è detto al pannello */
         var bad: String
         /** conti della visione: secondi guardati e blocchi visti, con le regole in uso e con quelle di prima: «sec,blocchi,sec,blocchi» */
         var count: String
@@ -91,7 +93,10 @@ object Regole {
 
     private fun json(s: String): JSONObject? = if (s.isEmpty()) null else try { JSONObject(s) } catch (_: Exception) { null }
     private fun verOf(s: String): Int = json(s)?.optInt("v", 0) ?: 0
-    fun isBad(c: Casa, v: Int): Boolean = c.bad.split(',').any { it.substringBefore(':') == "$v" }
+    /** rifiutata da questa TV: non torna più. «blocchi» non è un rifiuto: decide il pannello */
+    fun isBad(c: Casa, v: Int): Boolean = c.bad.split(',').any { it.substringBefore(':') == "$v" && !it.endsWith(":$WORSE") }
+    private const val WORSE = "blocchi"
+    private fun note(c: Casa, v: Int, why: String) { c.bad = (c.bad.split(',').filter { it.isNotEmpty() && it.substringBefore(':') != "$v" } + "$v:$why").takeLast(20).joinToString(",") }
 
     /** all'avvio, prima di tutto il resto. [n] = avvii di seguito non arrivati in fondo, più questo ([App]). Vero = quelle nuove non andavano, si è
      *  tornati a quelle di prima */
@@ -143,18 +148,18 @@ object Regole {
         val k = Prova.parse(c.count); c.count = Prova.text(longArrayOf(0, 0, k[2], k[3]))
         use = json(p)?.let { read(it) } ?: base; ver = verOf(p)
     }
-    private fun reject(c: Casa, v: Int, why: String) { if (v > 0 && !isBad(c, v)) c.bad = (c.bad.split(',').filter { it.isNotEmpty() } + "$v:$why").takeLast(20).joinToString(",") }
+    private fun reject(c: Casa, v: Int, why: String) { if (v > 0 && !isBad(c, v)) note(c, v, why) }
 
-    /** [sec] secondi di diretta guardati e [stalls] blocchi visti in più. Vero = le regole nuove andavano peggio e si è tornati indietro
-     *  ([judge] = si può: non si sta guardando) */
+    /** [sec] secondi di diretta guardati e [stalls] blocchi visti in più. Vero = con le regole nuove va peggio: i numeri restano, e da adesso il
+     *  pannello lo sa ([tell]), una volta per versione ([judge] = si può: non si sta guardando) */
     @Synchronized fun viewed(sec: Long, stalls: Long, now: Long, judge: Boolean = true): Boolean {
         val c = casa ?: return false
         val k = Prova.parse(c.count)
         k[0] += sec.coerceAtLeast(0); k[1] += stalls.coerceAtLeast(0)
         if (k[0] > Prova.FULL_SEC) { k[0] /= 2; k[1] /= 2 } // contano di più gli ultimi giorni
         c.count = Prova.text(k)
-        if (!judge || ver == 0 || now - c.at !in 0..Prova.WATCH_MS || !Prova.worse(k)) return false
-        back(c, "blocchi", now)
+        if (!judge || ver == 0 || now - c.at !in 0..Prova.WATCH_MS || !Prova.worse(k) || "$ver:$WORSE" in c.bad.split(',')) return false
+        note(c, ver, WORSE)
         return true
     }
 
@@ -172,7 +177,7 @@ object Regole {
     /** per il battito: versione in uso, e le ultime rifiutate con il motivo */
     fun tell(): String = ("$ver" + (casa?.bad?.split(',')?.filter { it.isNotEmpty() }?.takeLast(3)?.joinToString(",")?.let { if (it.isEmpty()) "" else "|$it" } ?: "")).take(60)
 
-    /** quando le regole nuove si dicono «peggio di prima» */
+    /** quando le regole nuove si dicono «peggio di prima»: due avvii non riusciti (si torna indietro), o più blocchi (lo si dice al pannello) */
     object Prova {
         /** avvii di seguito non riusciti, entro il primo giorno. Uno solo non basta: basta staccare la chiavetta appena aperta l'app */
         const val STARTS = 2

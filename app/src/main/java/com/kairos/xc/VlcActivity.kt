@@ -36,6 +36,8 @@ class VlcActivity : BaseActivity(), Stoppable {
         const val RESULT_RIAPRI = android.app.Activity.RESULT_FIRST_USER + 8
         const val BUFFERING_MAX_MS = 12_000L
         const val OPENING_MAX_MS = 20_000L
+        /** VLC non ha ancora aperto niente: si guarda se è l'operatore che blocca il server (4.1.31) */
+        const val LOOK_MS = 3_000L
         const val RETRY_MS = 30_000L
     }
 
@@ -400,6 +402,7 @@ class VlcActivity : BaseActivity(), Stoppable {
             if (ended) Store.setPosition(vodId, 0L) // finito: come prima, niente punto da cui riprendere
             else if (lastTime > 0L) Store.setPosition(vodId, lastTime, mp.length.coerceAtLeast(vodLen).coerceAtLeast(0L))
         }
+        VlcPonte.togli(this)
         Pulse.zitta(this)
         Img.playerOff()
         io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
@@ -413,6 +416,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         App.main.removeCallbacks(retryR)
         App.main.removeCallbacks(tick)
         EngineReg.remove(this)
+        VlcPonte.togli(this)
         released = true
         try { mp.setEventListener(null) } catch (_: Exception) {}
         try { mp.detachViews() } catch (_: Exception) {}
@@ -480,6 +484,21 @@ class VlcActivity : BaseActivity(), Stoppable {
         showInfo(Unavail.MSG, 60 * 60_000L)
     }
 
+    private fun guardaIntanto() {
+        val u = url; guardato = u
+        val t = suona
+        bg {
+            val nuova = try { IspProbe.look(u) } catch (_: Throwable) { false }
+            if (nuova) ui {
+                if (isFinishing || released || !apertura.vale(t) || url != u || vShown || vCapDone) return@ui
+                vev("error", "riaperto lo stesso indirizzo", "applicato", "apertura oltre ${LOOK_MS / 1000} s")
+                apertura.apre()
+                io.execute { try { if (!released) mp.stop() } catch (_: Exception) {} }
+                play(u, resumePos())
+            }
+        }
+    }
+
     /** caricamento di oltre 12 s a visione partita, o apertura di oltre 20 s: come un errore, si riapre lo stesso indirizzo */
     private fun checkTimers() {
         if (isFinishing || released || url.isEmpty()) return
@@ -495,6 +514,9 @@ class VlcActivity : BaseActivity(), Stoppable {
             else { vCapDone = true; vCapStop(); return }
         }
         if (bufferingSince > 0L && playedOnce && now - bufferingSince > BUFFERING_MAX_MS) { bufferingSince = 0L; fail("caricamento di oltre ${BUFFERING_MAX_MS / 1000} s"); return }
+        // 4.1.31: tre secondi senza niente: può essere un indirizzo dell'operatore che non risponde. Si guarda intanto che VLC aspetta: se non è quello, VLC
+        // continua come prima ([StartCap] vale sempre)
+        if (openingAt > 0L && !playedOnce && !vShown && guardato != url && now - openingAt > LOOK_MS) guardaIntanto()
         if (openingAt > 0L && !playedOnce && now - openingAt > OPENING_MAX_MS) { openingAt = 0L; fail("apertura oltre ${OPENING_MAX_MS / 1000} s") }
     }
 
@@ -528,7 +550,34 @@ class VlcActivity : BaseActivity(), Stoppable {
             App.main.postDelayed(retryR, 300)
             return
         }
-        if (!playedOnce && vlcProxied && !vlcNoProxy && url.isNotEmpty()) {
+        // 4.1.31: nessuna immagine: è l'operatore che blocca quel server? Lo si guarda una volta per canale, poi si riapre ([strada])
+        if (!vShown && url.isNotEmpty() && guardato != url) { strada(why) { rimedi(why) }; return }
+        rimedi(why)
+    }
+
+    /** 4.1.31: l'indirizzo per cui si è già guardato se l'operatore blocca il server ([IspProbe.look]) */
+    private var guardato = ""
+    /** la strada verso il server è cambiata (operatore aggirato, o indirizzo «vero» che non risponde più) → si riapre subito; se no [altrimenti] */
+    private fun strada(why: String, altrimenti: () -> Unit) {
+        val u = url; guardato = u
+        val t = apertura.apre()
+        spin.visibility = View.VISIBLE
+        bg {
+            val nuova = try { IspProbe.look(u) } catch (_: Throwable) { false }
+            ui {
+                if (isFinishing || released || !apertura.vale(t) || url != u) return@ui
+                if (!nuova) { altrimenti(); return@ui }
+                vlcNoProxy = false
+                vev("error", "riaperto lo stesso indirizzo", "applicato", why)
+                play(u, resumePos())
+            }
+        }
+    }
+
+    /** il canale non è partito, e la strada è quella giusta: i rimedi di sempre, uno alla volta */
+    private fun rimedi(why: String) {
+        // server bloccato dall'operatore: senza il ponte si tornerebbe alla sua pagina
+        if (!playedOnce && vlcProxied && !vlcNoProxy && url.isNotEmpty() && !SmartDns.faked(hostOf(url))) {
             vlcNoProxy = true
             vev("error", "VLC senza il ponte del DNS cifrato", "applicato", why)
             spin.visibility = View.VISIBLE
@@ -616,7 +665,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         posto.basta()
         App.main.removeCallbacks(retryR)
         errTries = 0; giveUps = 0
-        vPickAt = mono(); vShown = false; vCapDone = false // 4.1.3: nuovo canale scelto, di nuovo al massimo 8 secondi
+        guardato = ""; vPickAt = mono(); vShown = false; vCapDone = false // 4.1.3: nuovo canale scelto, di nuovo al massimo 8 secondi
         val k = row?.takeIf { it.l("_id") == id }?.s("k")
         bg {
             // le liste sono state aggiornate e questo numero non esiste più (tornando da Home): il canale si ritrova dalla sua chiave; se non c'è più
@@ -662,7 +711,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         // «Solo https» (dal pannello): niente http, con la stessa frase chiara del lettore normale (l'indirizzo di solito è già
         // passato a https da NetPolicy.fix). «auto»: si apre il gemello https se il server lo ha valido (Http.lineUrl, in [open])
         if (NetPolicy.isClear(value) && NetPolicy.httpsOnly) { halt(); showInfo(NetPolicy.CLEAR_MSG); return }
-        if (value != url) { errTries = 0; giveUps = 0 }
+        if (value != url) { errTries = 0; giveUps = 0; vlcNoProxy = false } // 4.1.31: «senza il ponte» vale per quel canale, non per tutti quelli dopo
         url = value
         spin.visibility = View.VISIBLE
         vpnHalted = false
@@ -722,11 +771,11 @@ class VlcActivity : BaseActivity(), Stoppable {
                 // 9 dicembre 2026: anche VLC chiede gli indirizzi dei server al DNS cifrato (ponte DnsInApp). Se il canale non parte così,
                 // fail() lo riapre subito SENZA ponte (vlcNoProxy): mai peggio di prima
                 vlcProxied = false
-                if (!vlcNoProxy) DnsInApp.port.takeIf { it > 0 }?.let { media.addOption(":http-proxy=127.0.0.1:$it"); vlcProxied = true }
-                // 4.0.3 «DNS cifrato solo se serve» (SmartDns): server bloccato dall'operatore → solo questo canale passa dal ponte locale
-                if (!vlcProxied && !vlcNoProxy && !DnsInApp.on && SmartDns.needsDoh(try { android.net.Uri.parse(value).host } catch (_: Throwable) { null })) {
-                    SmartDns.proxyPort().takeIf { it > 0 }?.let { media.addOption(":http-proxy=127.0.0.1:$it"); vlcProxied = true }
-                }
+                if (!vlcNoProxy) DnsInApp.port.takeIf { it > 0 }?.let { media.addOption(":http-proxy=http://127.0.0.1:$it"); vlcProxied = true }
+                // 4.0.3 «DNS cifrato solo se serve» (SmartDns): server bloccato dall'operatore → solo questo canale passa dal ponte locale.
+                // 4.1.31: l'opzione da sola VLC non la legge: la strada gliela dà [VlcPonte]
+                val ponte = if (!vlcProxied && !vlcNoProxy && !DnsInApp.on && SmartDns.needsDoh(hostOf(value))) SmartDns.proxyPort() else 0
+                if (ponte > 0) { media.addOption(":http-proxy=http://127.0.0.1:$ponte"); VlcPonte.metti(this, ponte, DnsShield.skipHosts()); vlcProxied = true } else VlcPonte.togli(this)
                 mp.media = media
                 media.release()
                 suona = t
@@ -736,6 +785,8 @@ class VlcActivity : BaseActivity(), Stoppable {
             }
         }
     }
+
+    private fun hostOf(u: String): String? = try { Uri.parse(u).host } catch (_: Throwable) { null }
 
     private fun zap(delta: Int) {
         if (!live || inArea || ids.isEmpty()) return

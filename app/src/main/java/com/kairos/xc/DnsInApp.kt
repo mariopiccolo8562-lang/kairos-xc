@@ -335,23 +335,45 @@ object DnsInApp {
     @Synchronized fun start(skip: List<String>): Boolean {
         return try {
             val p = proxy ?: LocalDnsProxy(onDead = { stop() }).also { proxy = it }
-            val port = p.start()
-            System.setProperty("http.proxyHost", "127.0.0.1"); System.setProperty("http.proxyPort", port.toString())
-            System.setProperty("https.proxyHost", "127.0.0.1"); System.setProperty("https.proxyPort", port.toString())
-            // Android legge «http.nonProxyHosts» per l'http e «https.nonProxyHosts» per l'https: servono tutti e due
-            val np = nonProxy(skip)
-            System.setProperty("http.nonProxyHosts", np); System.setProperty("https.nonProxyHosts", np)
+            metti(p.start(), skip)
             true
         } catch (_: Throwable) { stop(); false }
     }
 
     @Synchronized fun stop() {
-        for (k in listOf("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort", "http.nonProxyHosts", "https.nonProxyHosts")) System.clearProperty(k)
+        togli()
         proxy?.stop(); proxy = null
         DohResolver.clear()
     }
 
+    internal fun metti(port: Int, skip: List<String>) {
+        System.setProperty("http.proxyHost", "127.0.0.1"); System.setProperty("http.proxyPort", port.toString())
+        System.setProperty("https.proxyHost", "127.0.0.1"); System.setProperty("https.proxyPort", port.toString())
+        // Android legge «http.nonProxyHosts» per l'http e «https.nonProxyHosts» per l'https: servono tutti e due
+        val np = nonProxy(skip)
+        System.setProperty("http.nonProxyHosts", np); System.setProperty("https.nonProxyHosts", np)
+    }
+    internal fun togli() { for (k in listOf("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort", "http.nonProxyHosts", "https.nonProxyHosts")) System.clearProperty(k) }
+
     /** «localhost|127.*|pannello|*.pannello» (formato di http.nonProxyHosts) */
     fun nonProxy(skip: List<String>): String =
         (listOf("localhost", "127.*", "[::1]") + skip.filter { it.isNotBlank() }.flatMap { listOf(it, "*.$it") }).distinct().joinToString("|")
+}
+
+/**
+ * 4.1.31: il ponte di [SmartDns] per VLC, finché VLC guarda un server che l'operatore blocca. La strada si passava a VLC come opzione del canale
+ * («:http-proxy»), ma il suo modulo http non la legge: su Android chiede solo il proxy di sistema dell'app («http.proxyHost»), e il canale andava lo stesso
+ * dalla pagina dell'operatore (TV simulata, 30 dicembre 2026). Qui si mette quello, e si toglie appena VLC cambia server o si chiude. Intanto il resto
+ * dell'app passa dal ponte come con il DNS cifrato acceso dal pannello (se il DNS cifrato non risponde usa quello normale); il pannello Kairos mai.
+ * [chi] = la schermata: una vecchia che si chiude in ritardo non toglie il ponte a quella nuova. Con [DnsInApp] acceso ci pensa già lui
+ */
+object VlcPonte {
+    private var mio: Any? = null
+    private var porta = ""
+    @Synchronized fun metti(chi: Any, port: Int, skip: List<String>) { if (DnsInApp.on || port <= 0) return; DnsInApp.metti(port, skip); mio = chi; porta = port.toString() }
+    @Synchronized fun togli(chi: Any) {
+        if (mio !== chi) return
+        if (!DnsInApp.on && System.getProperty("http.proxyPort") == porta) DnsInApp.togli() // acceso nel frattempo dal pannello: è suo
+        mio = null; porta = ""
+    }
 }

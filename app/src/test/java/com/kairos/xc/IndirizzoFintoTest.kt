@@ -189,4 +189,16 @@ class IndirizzoFintoTest {
         operatore["tv.esempio"] = listOf("203.0.113.10"); assertFalse("l'operatore è tornato a dire il vero", IspProbe.stillFake("tv.esempio", SmartDns.PAGE, o, giu))
         assertTrue("nome che l'operatore non trova", IspProbe.stillFake("ok.esempio", IspWhy.DNS, o, su))
     }
+
+    /** VLC non dice perché un canale non parte: si guarda con una domanda piccola allo stesso server ([IspProbe.look]) */
+    @Test fun vlc_siGuardaLoStessoServer() {
+        val chieste = ArrayList<String>(); val u = "http://tv.esempio:8080/live/u/p/1.ts"; var t = 5_000_000L
+        fun guarda(url: String = u, f: () -> Unit = {}) = IspProbe.look(url, t) { chieste.add(it); f() }
+        assertFalse("il server risponde: la strada non cambia", guarda()); assertEquals("mai il canale: il posto sulla linea non si occupa", listOf("http://tv.esempio:8080/"), chieste)
+        assertFalse("ogni due minuti al massimo", guarda { SmartDns.mark("tv.esempio") }); assertEquals(1, chieste.size)
+        t += IspProbe.LOOK_EVERY_MS; assertTrue("l'operatore lo blocca: si riapre dall'altra strada", guarda { SmartDns.mark("tv.esempio") }); assertTrue(SmartDns.needsDoh("tv.esempio"))
+        t += IspProbe.LOOK_EVERY_MS; assertFalse("anche un errore: resta com'è", guarda { throw IOException("x") })
+        t += IspProbe.LOOK_EVERY_MS; assertTrue("all'indirizzo vero non c'è più nessuno: si torna a quello di sempre", guarda { SmartDns.wrong("tv.esempio") }); assertFalse(SmartDns.needsDoh("tv.esempio"))
+        val n = chieste.size; assertFalse(guarda("rtsp://tv.esempio/1")); assertFalse(guarda("")); assertEquals(n, chieste.size)
+    }
 }
