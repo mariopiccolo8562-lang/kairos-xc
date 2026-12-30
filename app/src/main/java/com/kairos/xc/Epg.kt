@@ -52,16 +52,10 @@ object Epg {
        Due guide pubbliche italiane in formato XMLTV. Servono solo ai canali rimasti SENZA programmi dopo le guide del
        fornitore (si riconoscono dal nome del canale); la seconda si scarica solo se la prima non risponde. Parte anche quando
        la guida del fornitore non si scarica. Dal pannello: voce «Guida TV di riserva» («epg2»), accesa di serie. */
-    private val BACKUP_GUIDES = listOf(
-        "https://epgshare01.online/epgshare01/epg_ripper_IT1.xml.gz",
-        // 6 dicembre 2026 (sera): di nuovo com'era (http). In «auto» Http.open prova prima il gemello https e lo usa se è valido;
-        // con «Solo https» NetPolicy.fix (in backupUrls) la porta a https
-        "http://www.epgitalia.tv/gzip",
-    )
     private fun backupUrls(): List<String> =
         // saltata solo con «Leggerissima»: la lettura è a flusso, con un tetto di programmi, e si ferma da sola quando Android
         // chiede memoria (con «!App.lite» molte Fire Stick sarebbero rimaste senza)
-        if (!App.max && Remote.player("epg2", "on") != "off") BACKUP_GUIDES.map { NetPolicy.fix(it) } else emptyList()
+        if (!App.max && Remote.player("epg2", "on") != "off") Riserva.GUIDE.map { NetPolicy.fix(it) } else emptyList()
 
     private var backupQueued = false
     private var backupTries = 0
@@ -733,4 +727,16 @@ object Epg {
             prefetchAt = 0L
         }
     }
+}
+
+/** le due guide pubbliche di riserva ([Epg]). [e] = [url] è di una di queste: non è il server della linea ([Http], indirizzo finto dell'operatore) */
+object Riserva {
+    val GUIDE = listOf(
+        "https://epgshare01.online/epgshare01/epg_ripper_IT1.xml.gz",
+        // 6 dicembre 2026 (sera): di nuovo com'era (http). In «auto» Http.open prova prima il gemello https e lo usa se è valido;
+        // con «Solo https» NetPolicy.fix (in backupUrls) la porta a https
+        "http://www.epgitalia.tv/gzip",
+    )
+    fun e(url: String): Boolean = host(url).let { h -> GUIDE.any { host(it) == h } }
+    private fun host(u: String) = u.substringAfter("://").substringBefore('/').lowercase()
 }

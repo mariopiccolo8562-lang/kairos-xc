@@ -183,8 +183,9 @@ object Http {
         val agent = ua ?: Remote.streamUa()
         // 4.1.31: indirizzo finto dell'operatore (vedi [SmartDns.suspect]). Solo liste, guida e film: mai il pannello e gli aggiornamenti
         // [prova] = si sta solo guardando se il server ha anche l'https, e molti non ce l'hanno: che non risponda lì non dice niente dell'operatore,
-        // e chi vede bene non deve fare domande in più (TV simulata, 30 dicembre 2026). La richiesta vera, in http, viene subito dopo
-        val line = body == null && clearOk && agent != UA_PANEL && !prova
+        // e chi vede bene non deve fare domande in più (TV simulata, 30 dicembre 2026). La richiesta vera, in http, viene subito dopo.
+        // Anche le guide pubbliche di riserva restano fuori: non sono il server della linea, e quella che risponde «404» con una pagina faceva partire la domanda
+        val line = body == null && clearOk && agent != UA_PANEL && !prova && !Riserva.e(url)
         val way = TrueWay(URL(url)) { h -> IspProbe.lineHost(h) }
         while (true) {
             // 4.0.3 «DNS cifrato solo se serve» (SmartDns): senza il DNS cifrato del pannello, solo il server che l'operatore blocca passa

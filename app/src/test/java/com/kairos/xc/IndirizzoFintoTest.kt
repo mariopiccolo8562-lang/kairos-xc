@@ -201,4 +201,10 @@ class IndirizzoFintoTest {
         t += IspProbe.LOOK_EVERY_MS; assertTrue("all'indirizzo vero non c'è più nessuno: si torna a quello di sempre", guarda { SmartDns.wrong("tv.esempio") }); assertFalse(SmartDns.needsDoh("tv.esempio"))
         val n = chieste.size; assertFalse(guarda("rtsp://tv.esempio/1")); assertFalse(guarda("")); assertEquals(n, chieste.size)
     }
+
+    /** chi vede bene non fa domande in più: le guide pubbliche di riserva non sono il server della linea */
+    @Test fun guidaDiRiserva_nonFaPartireLaDomanda() {
+        for (u in listOf("http://www.epgitalia.tv/gzip", "https://www.epgitalia.tv/gzip", "https://epgshare01.online/epgshare01/epg_ripper_IT1.xml.gz")) assertTrue(u, Riserva.e(u))
+        for (u in listOf("http://tv.esempio:8080/xmltv.php?username=u&password=p", "http://tv.esempio/lista?x=http://www.epgitalia.tv/", "", "x")) assertFalse(u, Riserva.e(u))
+    }
 }
