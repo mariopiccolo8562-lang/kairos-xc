@@ -83,14 +83,17 @@ NUOVI=[
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
+# 30 dicembre: la 31 sopra le versioni che i clienti hanno davvero (sopra24 da solo parte ancora dalla 4.1.19). «da» = app di prima, dai giri di run27.txt
+VECCHI+=[dict(p='sopra24',da='v24'),dict(p='sopra24',da='p29')]
+def nomev(g): return g['p']+('-'+g['da'] if g.get('da') else '')
 if __name__=='__main__':
-    tutti=[nome(g) for g in NUOVI]+[g['p'] for g in VECCHI]
+    tutti=[nome(g) for g in NUOVI]+[nomev(g) for g in VECCHI]
     if sys.argv[1:]==['nomi']: print('\n'.join(tutti)); sys.exit(0)
     sel=[l.strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'giro27.txt')) if l.strip() and not l.lstrip().startswith('#')]
     prove='prove' in sel; sel=[x for x in sel if x!='prove'] # «prove» = le prove del codice (JVM), nel lavoro «prove» di banco27.yml
     ignoti=[x for x in sel if x!='tutti' and x not in tutti]
     if ignoti or not (sel or prove): sys.exit('giro27.txt: nomi che non conosco (o file vuoto): '+', '.join(ignoti))
-    nu=[{**g,'nome':nome(g)} for g in NUOVI if 'tutti' in sel or nome(g) in sel]; ve=[{**g,'nome':g['p']} for g in VECCHI if 'tutti' in sel or g['p'] in sel]
+    nu=[{**g,'nome':nome(g)} for g in NUOVI if 'tutti' in sel or nome(g) in sel]; ve=[{**g,'nome':nomev(g)} for g in VECCHI if 'tutti' in sel or nomev(g) in sel]
     vuoto=[{'p':'niente','nome':'niente'}]
     print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
     print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
