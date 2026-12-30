@@ -1,5 +1,10 @@
 # Novità di Kairos XC
 
+## 4.1.36 — per tutti (30 dicembre 2026), stesso codice della prova 4.1.34
+
+(I numeri 4.1.35 e 4.1.37 sono versioni per tornare indietro.) Il titolare: «Pubblica tutto pannello e tutte le applicazioni, per tutti i clienti
+in modo obbligatorio».
+
 ## 4.1.34 — prova (30 dicembre 2026): l'immagine che si ferma con l'audio che va, corretta alla causa
 
 (I numeri 4.1.32 e 4.1.33 sono versioni per tornare indietro.) Il titolare: «trova la causa, sistema tutto una volta per sempre»; «sistema anche
