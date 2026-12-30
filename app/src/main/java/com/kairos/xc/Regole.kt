@@ -36,7 +36,9 @@ enum class Reg(val id: String, val def: Long, val min: Long, val max: Long) {
     MT_MIN("mt.min", 10_000, 4_000, 20_000), MT_MAX("mt.max", 12_000, 6_000, 30_000), MT_START("mt.start", 2_500, 500, 6_000), MT_BACK("mt.back", 5_000, 1_000, 10_000),
     MX_MIN("mx.min", 8_000, 4_000, 20_000), MX_MAX("mx.max", 25_000, 8_000, 40_000), MX_START("mx.start", 1_500, 500, 6_000), MX_BACK("mx.back", 3_000, 1_000, 10_000),
     /* indirizzo finto dell'operatore ([SmartDns]): 0 = come la 4.1.29; quanto si aspetta il DNS cifrato */
-    DNS_FAKE("dns.fake", 1, 0, 1), DNS_WAIT("dns.wait", 2_500, 1_000, 6_000);
+    DNS_FAKE("dns.fake", 1, 0, 1), DNS_WAIT("dns.wait", 2_500, 1_000, 6_000),
+    /* 4.1.34, lettura dei canali TS ([TsReaders]): 1 = un pacchetto per immagine, il separatore dove manca lo mette l'app; 0 = come la 4.1.31 */
+    TS_SEP("ts.sep", 1, 0, 1);
 
     companion object { private val byId = values().associateBy { it.id }; fun of(id: String): Reg? = byId[id] }
 }

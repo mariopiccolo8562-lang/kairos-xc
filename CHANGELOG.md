@@ -1,5 +1,18 @@
 # Novità di Kairos XC
 
+## 4.1.34 — prova (30 dicembre 2026): l'immagine che si ferma con l'audio che va, corretta alla causa
+
+(I numeri 4.1.32 e 4.1.33 sono versioni per tornare indietro.) Il titolare: «trova la causa, sistema tutto una volta per sempre»; «sistema anche
+XC». Contiene tutta la 4.1.31. «Come MirkoTeam», «Come MaxPlayer» e tutti i tempi restano come sono.
+
+1. **I canali TS si leggono un'immagine alla volta.** L'app chiedeva a ExoPlayer di cercare da solo dove comincia ogni immagine
+   (`FLAG_DETECT_ACCESS_UNITS`): serve ai pochi canali senza il separatore fra le immagini, ma spezza ogni immagine in più pacchetti, e certi
+   decoder si piantano dopo pochi secondi mentre l'audio va avanti. Adesso si legge nel modo normale, e il separatore dove manca lo mette
+   l'app. I canali che ce l'hanno non cambiano di un byte. Fino alla 4.1.31 il rimedio partiva dopo, a immagine già ferma
+   (`TsRead.kt`, `Players.kt`; prove: `TsReadTest`).
+2. **Sulle chiavette da 1 GB** quell'opzione non c'era già più dalla 3.6.2; adesso anche lì il separatore, dove manca, lo mette l'app.
+3. **Il pannello la può spegnere** senza un'app nuova: regola `ts.sep` a 0 = lettura della 4.1.31 (`Regole.kt`).
+
 ## 4.1.31 — per tutti (preparata il 30 dicembre 2026, stesso codice della prova): l'operatore che dà un indirizzo finto si aggira da soli, e tempi e soglie si cambiano dal pannello
 
 (Il numero 4.1.30 è la 4.1.24 ricompilata, per tornare indietro.) Il titolare: «sfuggire ai blocchi e segnalarmeli subito»; «devi trovare il

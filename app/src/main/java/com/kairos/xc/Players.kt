@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 
 /** ExoPlayer configurato per IPTV su dispositivi anche vecchi (Kairos Adaptive v1: tutto dipende dalla classe effettiva) */
@@ -303,9 +304,13 @@ object Players {
         // l'immagine ferma con l'audio. Sugli altri dispositivi resta come prima (alcuni canali ne hanno bisogno per partire)
         // 4.1.26: per un canale la lettura la può decidere [plainTs]: semplice = senza le due opzioni, speciale = con.
         // Senza [plainTs] è la riga di prima: opzioni su tutti i dispositivi tranne le chiavette da 1 GB ([Fermo.plain])
-        val extractors = DefaultExtractorsFactory()
-        if (!Fermo.plain(plainTs, Line.device())) extractors
-            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+        // 4.1.34: la ricerca dei confini non si chiede più a ExoPlayer, che spezzava ogni immagine in più pacchetti e certi decoder si piantavano con
+        // l'audio che va: il separatore dove manca lo mette l'app ([KxExtractors]). Fra «speciale» e «semplice» resta solo la partenza da un
+        // fotogramma non completo. Con la regola «ts.sep» a 0 torna tutto com'era fino alla 4.1.31
+        val plain = Fermo.plain(plainTs, Line.device())
+        val extractors: ExtractorsFactory = if (Regole.i(Reg.TS_SEP) != 0) KxExtractors(!plain) else DefaultExtractorsFactory().apply {
+            if (!plain) setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+        }
         fun net(ms: Int) = lineNet(ctx, httpsOnly, ms)
         val dsf = if (stitch) StitchSource.Factory(net(readMs), net(againReadMs(solid, readMs)), vero) else net(readMs)
         val sources = DefaultMediaSourceFactory(dsf, extractors)
