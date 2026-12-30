@@ -1,6 +1,4 @@
-# sesto giro: la scena dell'operatore e il metro dei due collegamenti, corretti; stessa app del quinto
+# settimo giro: solo la scena dell'operatore, con il sito degli aggiornamenti finto a un indirizzo normale
 finto31-30-mt
 finto31-30-mxp
 finto31-30-nop
-nero5due-30-mxp
-nero5due-30-mt

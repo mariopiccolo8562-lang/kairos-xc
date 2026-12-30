@@ -10,8 +10,9 @@ exec(open('prova/comuni29.py').read())
 NOME='203-0-113-10.sslip.io'; VERO='203.0.113.10'; FINTI={'pagina':'203.0.113.66','rifiuta':'203.0.113.67','tace':'203.0.113.68'}
 AGGIRATO='indirizzo finto aggirato'; V29=bool(CONTRO)
 # download.example = il sito degli aggiornamenti del pannello finto. Quello vero esiste; qui, se il DNS non lo trovasse, l'app lo cercherebbe anche nel DNS
-# cifrato (è la regola di sempre, dalla 4.0.3) e la domanda si conterebbe come fatta per la linea (giro 52668204795, che scrive chi la fa)
-def dns(a): json.dump({NOME:a,'download.example':'10.0.2.2'},open('dns.tmp','w')); os.replace('dns.tmp','dns.json')
+# cifrato (è la regola di sempre, dalla 4.0.3) e la domanda si conterebbe come fatta per la linea (giro 52668204795, che scrive chi la fa). Non un indirizzo di casa come 10.0.2.2: per l'app
+# è «bloccato» anche quello (SmartDns.blocked)
+def dns(a): json.dump({NOME:a,'download.example':FINTI['rifiuta']},open('dns.tmp','w')); os.replace('dns.tmp','dns.json')
 def ipt(r): return sh('iptables -w '+r+' 2>&1')
 def cifrate(): # quanti collegamenti ha chiesto l'app ai tre DNS cifrati da quando è partita la prova
     return sum(int(x) for x in re.findall(r'^\s*(\d+)\s+\d+\s+(?:RETURN|ACCEPT|)\s*tcp.*(?:1\.1\.1\.1|8\.8\.8\.8|9\.9\.9\.9)',sh('iptables -w -nvxL DOH'),re.M))
