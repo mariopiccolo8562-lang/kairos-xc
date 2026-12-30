@@ -148,7 +148,7 @@ object DnsShield {
     }
 
     /** nomi che non passano dal ponte locale: il pannello (quello in uso e quelli compilati nell'app) */
-    private fun skipHosts(): List<String> {
+    internal fun skipHosts(): List<String> {
         val cur = try { java.net.URI(Panel.base).host ?: "" } catch (_: Exception) { "" }
         return (PanelHosts.parse(BuildConfig.PANEL_HOSTS) + cur.lowercase()).filter { it.isNotEmpty() }.distinct()
     }

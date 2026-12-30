@@ -118,6 +118,29 @@ object IspProbe {
     }
     private fun hostOf(origin: String): String = try { java.net.URI(origin).host.orEmpty() } catch (_: Exception) { "" }
 
+    /** ogni quanto, al massimo, si guarda lo stesso server ([look]) */
+    const val LOOK_EVERY_MS = 2 * 60_000L
+    private const val LOOK_NET_MS = 3_000
+    private val looked = ConcurrentHashMap<String, Long>()
+    /**
+     * VLC fa la rete da sé e non dice perché un canale non parte. Quando non va, una domanda piccola allo stesso server dalla strada delle liste
+     * ([Http] e [TrueWay]) dice se l'operatore lo blocca: lì si riconosce, si prova l'indirizzo vero e lo si dice al pannello. Non è un canale: il posto
+     * sulla linea non si occupa. Vero = la strada per quel server è cambiata, e vale la pena riaprire. Non dal filo della schermata
+     */
+    fun look(url: String, now: Long = System.currentTimeMillis(), ask: (String) -> Unit = { Http.text(it, connectMs = LOOK_NET_MS, readMs = LOOK_NET_MS) }): Boolean {
+        val origin = originOf(url); val host = hostOf(origin)
+        if (host.isEmpty() || Regole.l(Reg.DNS_FAKE) == 0L || Vpns.gateClosed() || now - (looked[host] ?: 0L) in 0 until LOOK_EVERY_MS) return false
+        looked[host] = now; if (looked.size > 100) looked.clear()
+        val era = SmartDns.faked(host)
+        try { ask(apiOf(origin)) } catch (_: Throwable) {}
+        return SmartDns.faked(host) != era
+    }
+    /** la richiesta più piccola che quel server conosce: la linea, se è di una lista con utente e password; se no la pagina iniziale */
+    private fun apiOf(origin: String): String {
+        val x = try { K.active().firstOrNull { p -> Portals.cands(p).any { originOf(it) == origin } }?.xt } catch (_: Throwable) { null } ?: return "$origin/"
+        return "$origin/player_api.php?username=${Playlist.enc(x.second)}&password=${Playlist.enc(x.third)}"
+    }
+
     /** l'azione scritta al pannello quando l'app ha aggirato un indirizzo finto */
     const val BYPASS = "indirizzo finto aggirato"
     private val told = ConcurrentHashMap<String, Long>()

@@ -60,11 +60,15 @@ class RegoleTest {
         Regole.arrive(set(5, "nero.go" to 6000), false, t); Regole.start(c, 3, t + Regole.Prova.NEW_MS + 1); assertEquals("dopo un giorno non è colpa loro", 5, Regole.ver)
         Regole.start(c, 3, t - 5_000); assertEquals("orologio della TV indietro: non si sa", 5, Regole.ver)
     }
-    @Test fun blocchiMoltiDiPiù_siTornaIndietro() {
+    @Test fun blocchiMoltiDiPiù_loDiceAlPannello_eNonTornaDaSola() {
         assertFalse(Regole.viewed(7_200, 2, t)) // prima: 1 all'ora
         Regole.arrive(set(3, "nero.go" to 4000), false, t)
         assertFalse("mezz'ora ancora no", Regole.viewed(1_700, 6, t + 1)); assertFalse("si sta guardando", Regole.viewed(200, 1, t + 2, judge = false)); assertEquals(3, Regole.ver)
-        assertTrue(Regole.viewed(1, 0, t + 3)); assertEquals(0, Regole.ver); assertEquals(5_000L, Nero.GO_MS); assertEquals("0|3:blocchi", Regole.tell()); assertEquals("il metro di prima resta", "0,0,7200,2", c.count)
+        assertTrue(Regole.viewed(1, 0, t + 3)); assertEquals("i numeri restano: decide il pannello", 3, Regole.ver); assertEquals(4_000L, Nero.GO_MS); assertEquals("3|3:blocchi", Regole.tell())
+        assertFalse("detto una volta", Regole.viewed(1_800, 20, t + 4)); assertEquals("3|3:blocchi", Regole.tell()); Regole.start(c, 1, t + 5); assertEquals("anche dopo un riavvio", 3, Regole.ver)
+        Regole.arrive(set(0), false, t + 6); assertEquals("il pannello le toglie", 5_000L, Nero.GO_MS); assertEquals("0|3:blocchi", Regole.tell()); assertEquals("il metro nuovo: quello che si è visto con la 3", "0,0,3701,27", c.count)
+        Regole.arrive(set(3, "nero.go" to 4000), false, t + 7); assertEquals("non è un rifiuto: se il pannello le rimanda valgono", 3, Regole.ver)
+        assertTrue("non si apre: qui sì che torna indietro", Regole.start(c, 3, t + 8)); assertEquals(0, Regole.ver); assertEquals("0|3:avvio", Regole.tell()); Regole.arrive(set(3, "nero.go" to 4000), false, t + 9); assertEquals(0, Regole.ver)
     }
     @Test fun blocchiComePrima_restano() {
         val W = Regole.Prova; fun k(vararg a: Long) = a

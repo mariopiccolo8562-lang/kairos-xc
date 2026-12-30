@@ -144,7 +144,9 @@ class AperturaTest {
     /** e nel lettore: prima di ogni rimedio, con i secondi per partire fermi, i tentativi da capo e senza lasciare il canale */
     @Test fun vlcSenzaInternetNonDiceCanaleNonDisponibile() {
         val s = File("src/main/java/com/kairos/xc/VlcActivity.kt").readText()
-        val fail = s.substringAfter("private fun fail(why: String) {").substringBefore("\n    }\n")
+        fun corpo(di: String) = s.substringAfter(di).substringBefore("\n    }\n")
+        val primo = corpo("private fun fail(why: String) {"); assertTrue("4.1.31: poi si guarda la strada, e solo dopo i rimedi di sempre", primo.indexOf("senzaRete.guasto(") in 1 until primo.indexOf("strada(why)"))
+        val fail = primo + corpo("private fun rimedi(why: String) {")
         val riga = fail.lines().single { it.contains("senzaRete.guasto(Net.type())") }
         for (q in listOf("errTries = 0", "vPickAt = 0L", "ancoraSenzaRete()", "return }")) assertTrue(q, riga.contains(q))
         for (q in listOf("Http.tryClear(url)", "errTries++", "exoTried = true", "halt()", "giveUps++")) assertTrue("prima di: $q", fail.indexOf("senzaRete.guasto(") in 1 until fail.indexOf(q))

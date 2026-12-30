@@ -140,7 +140,7 @@ object Http {
                     // 3.5.2 (terza rifinitura): alla prima prova la lettura è corta (NetPolicy.firstReadMs): una 443 muta non tiene
                     // più ferme le liste 90-120 s
                     t0 = android.os.SystemClock.elapsedRealtime()
-                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, probeRead, ua, clearOk, seen)
+                    c = connect(NetPolicy.upgrade(url), method, null, if (first) minOf(connectMs, PROBE_CONNECT_MS) else connectMs, probeRead, ua, clearOk, seen, prova = first)
                     if (NetPolicy.lineAnswer(url, c.responseCode, c.contentType)) {
                         if (!first) return c
                         book.put(url, true)
@@ -178,11 +178,13 @@ object Http {
         return connect(url, method, body, connectMs, readMs, ua, clearOk, seen)
     }
 
-    private fun connect(url: String, method: String, body: String?, connectMs: Int, readMs: Int, ua: String?, clearOk: Boolean, seen: ((HttpURLConnection) -> Unit)? = null): HttpURLConnection {
+    private fun connect(url: String, method: String, body: String?, connectMs: Int, readMs: Int, ua: String?, clearOk: Boolean, seen: ((HttpURLConnection) -> Unit)? = null, prova: Boolean = false): HttpURLConnection {
         var direct = false // 9 dicembre 2026: secondo tentativo senza il ponte del DNS cifrato (DnsInApp)
         val agent = ua ?: Remote.streamUa()
         // 4.1.31: indirizzo finto dell'operatore (vedi [SmartDns.suspect]). Solo liste, guida e film: mai il pannello e gli aggiornamenti
-        val line = body == null && clearOk && agent != UA_PANEL
+        // [prova] = si sta solo guardando se il server ha anche l'https, e molti non ce l'hanno: che non risponda lì non dice niente dell'operatore,
+        // e chi vede bene non deve fare domande in più (TV simulata, 30 dicembre 2026). La richiesta vera, in http, viene subito dopo
+        val line = body == null && clearOk && agent != UA_PANEL && !prova
         val way = TrueWay(URL(url)) { h -> IspProbe.lineHost(h) }
         while (true) {
             // 4.0.3 «DNS cifrato solo se serve» (SmartDns): senza il DNS cifrato del pannello, solo il server che l'operatore blocca passa

@@ -198,4 +198,20 @@ class DnsInAppTest {
         Thread.sleep(300)
         assertTrue("stop() voluto: nessun avviso", !avvisato)
     }
+
+    /** 4.1.31: VLC legge solo il proxy di sistema dell'app: c'è finché guarda un server bloccato, e il pannello ne resta fuori */
+    @Test fun ponteDiVlc() {
+        fun p(): String? = System.getProperty("http.proxyPort")
+        val a = Any(); val b = Any()
+        try {
+            VlcPonte.metti(a, 0, listOf("pannello.esempio")); assertEquals("ponte non disponibile", null, p())
+            VlcPonte.metti(a, 5001, listOf("pannello.esempio")); assertEquals("5001", p()); assertEquals("127.0.0.1", System.getProperty("http.proxyHost")); assertEquals("5001", System.getProperty("https.proxyPort"))
+            assertTrue(System.getProperty("http.nonProxyHosts").orEmpty().split('|').containsAll(listOf("pannello.esempio", "*.pannello.esempio", "127.*"))); assertTrue(System.getProperty("https.nonProxyHosts").orEmpty().contains("pannello.esempio"))
+            VlcPonte.metti(b, 5002, emptyList()); VlcPonte.togli(a); assertEquals("la schermata vecchia che si chiude in ritardo non toglie quello nuovo", "5002", p())
+            VlcPonte.togli(b); assertEquals(null, p()); assertEquals(null, System.getProperty("http.nonProxyHosts")); assertEquals(null, System.getProperty("https.proxyHost"))
+            VlcPonte.metti(b, 5003, emptyList()); assertTrue(DnsInApp.start(emptyList())); val suo = p(); VlcPonte.togli(b); assertEquals("acceso dal pannello nel frattempo: è suo", suo, p())
+            VlcPonte.metti(a, 5004, emptyList()); assertEquals("con il DNS cifrato del pannello ci pensa lui", suo, p())
+        } finally { DnsInApp.stop(); VlcPonte.togli(a); VlcPonte.togli(b); DnsInApp.togli() }
+        assertEquals(null, p())
+    }
 }
