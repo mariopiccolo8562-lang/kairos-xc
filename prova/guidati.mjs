@@ -130,8 +130,8 @@ export function guidata(q, s, u) {
     const it = setInterval(manda, 100); manda(); s.on('close', () => clearInterval(it)); return true;
   }
   const tardi = /^tardi(\d+)$/.exec(come), chiude = /^chiude(\d+)$/.exec(come);
-  const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : come === 'poifermo' ? 'poifermo.ts' : come === 'mossofermo' ? 'mossofermo.ts' : come === 'vafermo' ? 'vafermo.ts' : 'vivo.ts');
-  const vivo = come === 'vivo' || come.startsWith('intoppo') || !!tardi || !!chiude, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
+  const { d, at } = flusso(/^(lento|pesante)[58]$/.test(come) ? come + '.ts' : come === 'rotto27' || come === 'carica' ? 'rotto27.ts' : come === 'rottotv' ? 'rottotv.ts' : come === 'poifermo' ? 'poifermo.ts' : come === 'mossofermo' ? 'mossofermo.ts' : come === 'vafermo' ? 'vafermo.ts' : /^vivo(no|sei|seino)$/.test(come) ? come + '.ts' : 'vivo.ts'); // vivono, vivosei, vivoseino: pezzi34.py
+  const vivo = /^vivo(no|sei|seino)?$/.test(come) || come.startsWith('intoppo') || !!tardi || !!chiude, chiave = R.giro + nome + come, prima = come.startsWith('intoppo') ? (inizio[chiave] ||= ora) + 1000 * +come.slice(7) : 0;
   const parte = tardi ? ora + 1000 * +tardi[1] : 0; // «tardi»: ogni collegamento tace fino a qui
   const zitto = () => existsSync('tace-' + ch), tace = () => zitto() || (prima && Date.now() >= prima && Date.now() < prima + 27000) || Date.now() < parte;
   let k = vivo ? Math.floor((ora - T0) / 500) % (at.length - 700) : 0;

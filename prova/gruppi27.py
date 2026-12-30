@@ -79,12 +79,14 @@ NUOVI=[
  dict(p='hlsno',api=30,profilo='mt',app='v24',contro='controprova completa 4.1.24'),
  # giro del 30 dicembre, XC 4.1.31: l'operatore che dà un indirizzo finto (finto31.py), le regole dal pannello (regole31.py), quanto pesa (peso31.py)
  dict(p='finto31',api=30,profilo='mt'),dict(p='finto31',api=30,profilo='mxp'),dict(p='finto31',api=30,profilo='nop'),dict(p='finto31',api=30,profilo='mt',app='p29',contro='pagina: la lista si carica'),
+ # 4.1.34: i canali TS letti un'immagine alla volta (pezzi34.py), anche sugli Android delle chiavette più vecchie
+ dict(p='pezzi34',api=30,profilo='mt'),dict(p='pezzi34',api=30,profilo='mxp'),dict(p='pezzi34',api=30,profilo='nop'),dict(p='pezzi34',api=28,profilo='mt'),dict(p='pezzi34',api=25,profilo='mt'),
  dict(p='regole31',api=30,profilo='mt'),dict(p='regole31',api=30,profilo='mxp'),dict(p='peso31',api=30,profilo='mt',con='p29'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
 # 30 dicembre: la 31 sopra le versioni che i clienti hanno davvero (sopra24 da solo parte ancora dalla 4.1.19). «da» = app di prima, dai giri di run27.txt
-VECCHI+=[dict(p='sopra24',da='v24'),dict(p='sopra24',da='p29'),dict(p='sopra24',da='nuova',a='r29')] # l'ultima: dalla 31 si torna alla 29 (numero 4.1.33)
+VECCHI+=[dict(p='sopra24',da='v24'),dict(p='sopra24',da='p29'),dict(p='sopra24',da='p31'),dict(p='sopra24',da='nuova',a='r29')] # l'ultima: dalla 34 si torna alla 29 (numero 4.1.35)
 def nomev(g): return g['p']+('-'+g['da'] if g.get('da') else '')
 if __name__=='__main__':
     tutti=[nome(g) for g in NUOVI]+[nomev(g) for g in VECCHI]
@@ -98,4 +100,4 @@ if __name__=='__main__':
     print('nuovi='+json.dumps({'include':nu or vuoto})); print('ha_nuovi='+('1' if nu else ''))
     print('vecchi='+json.dumps({'include':ve or vuoto})); print('ha_vecchi='+('1' if ve else ''))
     print('prove='+('1' if prove else ''))
-    print('app='+' '.join(sorted({g[k] for g in nu+ve for k in ('app','con','a') if g.get(k)}))) # le app in più che servono a questo giro (v24, prima, p8d, p09, pa5, p5f, p9d, p10, cieca)
+    print('app='+' '.join(sorted({g[k] for g in nu+ve for k in ('app','con','a','da') if g.get(k)}))) # le app in più che servono a questo giro (v24, prima, p8d, p09, pa5, p5f, p9d, p10, cieca)

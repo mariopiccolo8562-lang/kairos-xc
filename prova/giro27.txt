@@ -1,2 +1,3 @@
-# nono giro: dalla 31 si torna alla 29 (numero 4.1.33) e niente si perde
-sopra24-nuova
+# 4.1.34: tutto il banco, più le prove del codice
+tutti
+prove
