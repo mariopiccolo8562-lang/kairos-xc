@@ -99,6 +99,8 @@ gi=lambda n,passo,*r:[x for i in range(n) for x in (('ts',i*2*passo+0.1,(i*2+1)*
 S7=lambda *r,scr=None,d=120:dict(S=reg(*r),scr=scr,durata=d)
 prima7=S7(('ts',0.1,25,'muto'),('ts',26,51,'muto'),('ts',52,77,'muto'),('ts',78,None,'muto')); nuova7=S7(('ts',0.1,6.6,'muto'),('m',3.1,6.6),('m',7.4,12.4),('ts',13.2,38,'muto'),('ts',39,64,'muto'),('ts',65,90,'muto'),('ts',91,None,'muto'))
 prova('scena 7 giusta',morti(nuova7,prima7,'k',conta=True,scritta=False))
+mille=[dict(che='+',t=0.0),dict(che='+',t=10.5),dict(che='-',t=10.5),dict(che='-',t=20.5)]; mezzo=[dict(che='+',t=0.0),dict(che='+',t=10.5),dict(che='-',t=11.0),dict(che='-',t=20.5)]
+assert insieme5(mille)==1 and insieme5(mezzo)==2,'due collegamenti: la chiusura vista un attimo dopo non conta, mezzo secondo sì'
 prova('scena 7, rimbalza ogni 5 secondi',morti(S7(*gi(10,5.0)),prima7,'k',conta=True,scritta=False),'niente rimbalzi')
 prova('scena 7, troppe richieste',morti(S7(*[('ts!',i,'404') for i in range(1,60)]),prima7,'k',conta=True,scritta=False),'richieste come prima')
 prova('scena 7, scritta prima di prima',morti({**nuova7,'scr':55},{**prima7,'scr':125},'k',conta=False,scritta=True))

@@ -48,9 +48,12 @@ def tappe(S): # (aperture del lettore in ordine, domande). Una lista chiesta men
             if h: h['fine']=e['t']
     return L,D
 def cambi(L): return [b['da'] for a,b in zip(L,L[1:]) if a['f']!=b['f']] # quando si passa da un formato all'altro
-def insieme5(S): # quanti TS aperti nello stesso momento
+def insieme5(S): # quanti TS aperti nello stesso momento. Fino a un decimo di secondo non è una sovrapposizione: è il server che si accorge dopo di una
+    # chiusura già arrivata (giro 52660011690: 3 millesimi di secondo). La stessa regola di insieme() in comuni29.py
     k=m=0
-    for e in S: k+=(e['che']=='+')-(e['che']=='-'); m=max(m,k)
+    for i,e in enumerate(S):
+        k+=(e['che']=='+')-(e['che']=='-')
+        if e['che']=='+' and (k<=1 or not any(x['che']=='-' and x['t']-e['t']<=0.11 for x in S[i+1:])): m=max(m,k)
     return m
 def corta5(S): # la storia in poche parole: «ts muto 0.1; domanda 3.2 ok; chiuso 5.1; hls 5.9 ok (4 pezzi)»
     L,D=tappe(S); r=[(q['da'],f"{q['f']} {q['da']} {q['come']}"+(f" ({q['pezzi']} pezzi)" if q['f']=='hls' else '')+(f" chiuso {q['fine']}" if q['fine'] is not None else '')) for q in L]+[(q['t'],f"domanda {q['t']} {q['come']}") for q in D]
