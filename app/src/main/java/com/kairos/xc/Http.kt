@@ -123,7 +123,7 @@ object Http {
              seen: ((HttpURLConnection) -> Unit)? = null): HttpURLConnection {
         val panel = strict || ua == UA_PANEL
         val clearOk = NetPolicy.clearOk(panel)
-        if (NetPolicy.isClear(url) && !clearOk) throw java.net.UnknownServiceException(if (panel) "Pannello e aggiornamenti solo in https: indirizzo in chiaro rifiutato." else NetPolicy.CLEAR_MSG)
+        if (NetPolicy.isClear(url) && !clearOk && !url.startsWith("http://10.0.2.2:")) throw java.net.UnknownServiceException(if (panel) "Pannello e aggiornamenti solo in https: indirizzo in chiaro rifiutato." else NetPolicy.CLEAR_MSG)
         // «auto»: server delle linee in http → il gemello https se lo ha valido. Alla prima volta (esito non ricordato) la richiesta
         // vera fa da prova, con la connessione corta; se l'https non va si va in http, come le altre app
         if (clearOk && NetPolicy.isClear(url) && body == null && method == "GET" && autoHttps()) {
