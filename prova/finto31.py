@@ -26,7 +26,7 @@ def pulita_app(q=None,**k): # come appena installata: niente in memoria, niente 
 def carica(nome,lim=60): # secondi dal primo sguardo alla lista a quando ci sono i canali
     home(); time.sleep(6); t=[y.upper() for y in txt()]; tap('DOPO',3) if 'DOPO' in t else None; t0=time.time(); tap('live',2)
     r=fino(lambda:any(a[0]=='Canale Vivo' and a[1]=='name' for a in nodes()),lim,1); t=round(time.time()-t0,1); print(f'   {nome}: la lista {"c\'è dopo "+str(t)+" s" if r else "NON si carica in "+str(lim)+" s"}; a schermo {txt()[:12]}'); return t if r else 999
-sp.Popen('node prova/operatore.mjs > op.log 2>&1',shell=True); time.sleep(2); regole(VIVI); radice(); dns(VERO); strade()
+OP=sp.Popen(['node','prova/operatore.mjs'],stdout=open('op.log','w'),stderr=sp.STDOUT,stdin=sp.DEVNULL); import atexit; atexit.register(OP.kill); time.sleep(2); regole(VIVI); radice(); dns(VERO); strade()
 TV=sh('ping -c 1 -W 2 '+NOME); ok(VERO in TV,'la TV simulata chiede al DNS finto',TV[:200])
 if CONTRO: installa('nuova.apk',False); radice(); pannello(); dns(FINTI['pagina']); pulita_app(preview='off'); t=carica('pagina, app di prima',45); ok(t<999,'pagina: la lista si carica',t); fine('finto31')
 installa('nuova.apk',False); radice(); sh('logcat -c'); pannello(); print('   === versione',ver(),'; profilo',Q)
@@ -55,7 +55,12 @@ ok(v<=12,'blocco acceso mentre si guarda: il canale dopo si vede entro 12 second
 # --- 5. un film e VLC
 key('KEYCODE_BACK',3); home(); tap('film',6); l0=len(log())
 if tap('Azione Pura',5,True): tap('guarda',6,True) or key('KEYCODE_DPAD_CENTER',6); a=fino(lambda:[x for x in re.findall(r'^APRE (101\S*)',log()[l0:],re.M)],30); ok(a,'film: arriva al server vero',(cur(),txt()[:12]))
-back(); json.dump(prof('vlc',preview='off'),open('rc.json','w')); sh('am force-stop '+P); time.sleep(2); carica('VLC'); p=trova('Canale Vivo'); t0=tocca(p); v=muove(t0,60); ok(v<999,'VLC: il canale si vede',(v,cur(),scritte())); print('   VLC: si vede dopo',v,cur()); lista()
+back(); json.dump(prof('vlc',preview='off'),open('rc.json','w')); sh('am force-stop '+P); time.sleep(2); carica('VLC'); p=trova('Canale Vivo'); t0=tocca(p); v=muove(t0,60); ok(v<=12,'VLC: il canale si vede entro 12 secondi',(v,cur(),scritte())); print('   VLC: si vede dopo',v,cur()); lista(); p=trova('Canale Secondo'); t0=tocca(p); v=muove(t0,60); ok(v<=12,'VLC: anche il canale dopo',(v,scritte())); lista()
+# il blocco si accende con la lista già caricata e VLC trova per primo l'indirizzo finto: se ne accorge da solo, e il pannello lo sa
+for come in ('pagina','rifiuta','tace'):
+    dns(VERO); pulita_app('vlc',preview='off'); carica(f'VLC, {come}'); c0=cifrate(); l0=len(log()); p=trova('Canale Vivo'); t0=tocca(p); v=muove(t0,60); ok(v<=12,f'VLC, {come}: prima del blocco il canale si vede',v); lista(); ok(cifrate()==c0 and not righef(l0),f'VLC, {come}: prima del blocco nessuna domanda in più',(c0,cifrate(),righef(l0)))
+    dns(FINTI[come]); time.sleep(3); p=trova('Canale Secondo'); t0=tocca(p); v=muove(t0,60); ok(v<=20,f'VLC, {come}: blocco acceso, il canale si vede entro 20 secondi',(v,scritte())); r=fino(lambda:righef(l0),40); ok(r,f'VLC, {come}: il pannello lo sa',righe29(l0)[-4:]); misura29(f'VLC, operatore «{come}»',**{'canale dopo':v}); lista()
+dns(VERO); json.dump(prof('vlc',preview='off'),open('rc.json','w')); time.sleep(3); p=trova('Canale Vivo'); t0=tocca(p); v=muove(t0,60); ok(v<=12,'VLC: tolto il blocco il canale si vede',(v,scritte())); lista()
 # --- 6. bloccato anche l'indirizzo vero: niente da fare, ma non si dice «aggirato», e quando torna si riparte
 dns(FINTI['pagina']); ipt(f'-t nat -D OUTPUT -d {VERO} -p tcp --dport 8808 -j DNAT --to-destination 10.0.2.2:8808'); ipt(f'-I OUTPUT -d {VERO} -j DROP'); json.dump(prof(preview='off'),open('rc.json','w')); sh('am force-stop '+P); time.sleep(2); l0=len(log())
 carica('bloccati tutti e due',20); p=trova('Canale Vivo',1); tocca(p) if p else None; time.sleep(75); print('   a schermo:',txt()[:12],'; righe:',righe29(l0)[-6:]); ok(not righef(l0),'bloccati tutti e due: mai la riga «aggirato»',righef(l0)); lista(); time.sleep(15); print('   righe dopo:',righe29(l0)[-6:])

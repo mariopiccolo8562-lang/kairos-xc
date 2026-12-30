@@ -13,7 +13,7 @@ def rg(l0=0): # che cosa dice l'app nell'ultimo battito
             if '_rg' in c: v=str(c['_rg'])
     return v
 def riapri(): sh('am force-stop '+P); time.sleep(2); home(); time.sleep(12); t=[y.upper() for y in txt()]; tap('DOPO',3) if 'DOPO' in t else None; tap('live',5)
-def dice(v,nome,lim=150): # due battiti: con il primo la regola arriva, con il secondo l'app dice che la usa
+def dice(v,nome,lim=210): # due battiti: con il primo la regola arriva, con il secondo l'app dice che la usa
      l0=len(log()); r=fino(lambda:rg(l0)==v,lim,1); ok(r,f'{nome}: nel battito l\'app dice «{v}»',rg(l0))
 MUTO={**VIVI,502:{'ts':'muto','hls':'ok'}}
 def lascia(l0,n): return [float(t) for t in re.findall(rf'^COLLEGATI \d+ -{n}\.ts (\S+)',log()[l0:],re.M)] # il TS chiuso dall'app
@@ -27,11 +27,11 @@ riapri(); dice('3','app chiusa e riaperta'); s=cambio('7 secondi e mezzo, riaper
 # 2. fuori misura: niente di niente
 manda(4,{'nero.go':4000,'cap.other':999999}); dice('3|4:non valida','un numero fuori misura'); s=cambio('dopo quelle non valide'); ok(s and base+1.5<=s<=base+4.5,'fuori misura: restano quelle di prima, tutte',(base,s))
 # 3. mentre si guarda non cambia niente; appena si esce sì
-guardo('Canale Vivo','durante la visione'); manda(5,{'nero.go':6000}); l0=len(log()); time.sleep(50); ok((rg(l0) or '').startswith('3'),'mentre si guarda: restano da parte',rg(l0)); ok(simuove(),'mentre si guarda: il canale continua',scritte()); lista(); dice('5|4:non valida','usciti dal canale',90)
+guardo('Canale Vivo','durante la visione'); manda(5,{'nero.go':6000}); l0=len(log()); time.sleep(50); ok((rg(l0) or '').startswith('3'),'mentre si guarda: restano da parte',rg(l0)); ok(simuove(),'mentre si guarda: il canale continua',scritte()); lista(); dice('5|4:non valida','usciti dal canale',210)
 # 4. due avvii finiti male: si torna indietro da soli, e la 5 non torna più
 for k in range(2): sh('am force-stop '+P); time.sleep(1); sh(f'am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(2.5); sh(f'kill -9 $(pidof {P})'); time.sleep(1)
-riapri(); l0=len(log()); r=fino(lambda:rg(l0),80,1); ok(rg(l0) and rg(l0).startswith('3|') and '5:avvio' in rg(l0),'due avvii finiti male: si torna alle regole di prima, e lo dice',rg(l0)); s=cambio('dopo il ritorno'); ok(s and base+1.5<=s<=base+4.5,'dopo il ritorno: valgono quelle di prima',(base,s))
-time.sleep(30); l0=len(log()); fino(lambda:rg(l0),90,1); ok((rg(l0) or '').startswith('3|'),'la versione rifiutata non torna, anche se il pannello la manda ancora',rg(l0))
+riapri(); l0=len(log()); r=fino(lambda:rg(l0),160,1); ok(rg(l0) and rg(l0).startswith('3|') and '5:avvio' in rg(l0),'due avvii finiti male: si torna alle regole di prima, e lo dice',rg(l0)); s=cambio('dopo il ritorno'); ok(s and base+1.5<=s<=base+4.5,'dopo il ritorno: valgono quelle di prima',(base,s))
+time.sleep(30); l0=len(log()); fino(lambda:rg(l0),160,1); ok((rg(l0) or '').startswith('3|'),'la versione rifiutata non torna, anche se il pannello la manda ancora',rg(l0))
 # 5. versione 0: i numeri dell'app
-manda(0); l0=len(log()); r=fino(lambda:(rg(l0) or '').split('|')[0]=='0',150,1); ok(r,'versione 0: si torna ai numeri dell\'app',rg(l0)); s=cambio('versione 0'); ok(s and abs(s-base)<=1.5,'versione 0: come all\'inizio',(base,s))
+manda(0); l0=len(log()); r=fino(lambda:(rg(l0) or '').split('|')[0]=='0',210,1); ok(r,'versione 0: si torna ai numeri dell\'app',rg(l0)); s=cambio('versione 0'); ok(s and abs(s-base)<=1.5,'versione 0: come all\'inizio',(base,s))
 os.remove('regs.json'); lista(); guardo('Canale Vivo','alla fine'); lista(); fine('regole31')

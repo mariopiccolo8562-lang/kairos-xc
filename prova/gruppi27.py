@@ -30,7 +30,7 @@ NUOVI=[
  dict(p='uscita',api=30,profilo='mt'),dict(p='uscita',api=30,profilo='vlc'),dict(p='uscita',api=28,profilo='mt'),dict(p='uscita',api=25,profilo='mt'),
  dict(p='posto',api=30),dict(p='piena',api=30,profilo='mt'),dict(p='piena',api=30,profilo='mxp'),dict(p='piena',api=30,profilo='no'),
  dict(p='vlcrete',api=30),dict(p='interviene',api=30,profilo='mt'),dict(p='interviene',api=30,profilo='vlc'),dict(p='tvspenta',api=30),dict(p='tvspenta',api=28),
- dict(p='uscita',api=30,profilo='mt',app='v24',contro='rete tolta per 4 secondi: il saluto arriva lo stesso'),
+ dict(p='uscita',api=30,profilo='mt',app='v24',contro='Home: al rientro un sid nuovo'),
  dict(p='posto',api=30,app='v24',contro='anteprima: la scritta resta dopo 50 secondi'),
  dict(p='piena',api=30,profilo='mt',app='v24',contro='schermo intero: esce la scritta giusta'),
  dict(p='vlcrete',api=30,app='v24',contro='VLC, internet tolto prima di aprire: mai'),

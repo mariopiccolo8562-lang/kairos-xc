@@ -79,14 +79,18 @@ def scena(nome,giro,RC=RC): # tutta la scena con l'app installata adesso; i seco
     print(f'   {nome}: dopo, si muove {r["dopo"][0]} volte su {r["dopo"][1]}; scritta ancora a video: {r["scritta_dopo"]}; messaggi di errore {r["brutti"]}; canale dopo: {r["poi"]}')
     print(f'   {nome}: righe al pannello {r["righe"]}')
     return r
+def scena2(nome,giro,app,RC=RC): # il battito durante la visione passa ogni 40 secondi: se cade male la regola non arriva prima di «avanti», e la scena non misura niente. Si rifà una volta
+    r=scena(nome,giro,RC)
+    if r['regola'] is None and not r['scritta'] and r['t']<20: print(f'   {nome}: la regola non è arrivata in tempo: si rifà una volta da capo'); installa(app,False); radice(); start(RC); r=scena(nome,giro+'2',RC)
+    return r
 def va(x): return x[1]>0 and x[0]>=min(x[1]-1,x[1]*0.75) # si muove in quasi tutte le coppie di foto
 radice()
 # 1. la 4.1.24 di oggi: il metro. Se qui la scena non riesce (niente scritta, immagine che non si ferma, canale non riaperto) non misura niente
-installa('v24.apk',False); start(RC); print('   metro: versione',ver()); m=scena('4.1.24','m')
+installa('v24.apk',False); start(RC); print('   metro: versione',ver()); m=scena2('4.1.24','m','v24.apk')
 ok(m['scritta'],'metro: con la 4.1.24 esce la scritta «Canale non più disponibile»',m['testi']); ok(bool(m['ferma']),'metro: l\'immagine del canale di prima si ferma davvero',m['ferma'])
 ok(m['riapre'] is not None,'metro: la 4.1.24 riapre da sola il canale di prima fermo dietro la scritta (se no qui non si misura niente)',m['ap'])
 # 2. la versione nuova, installata da zero
-installa('nuova.apk',False); radice(); sh('logcat -c'); start(RC); print('   prova: versione',ver()); r=scena('nuova','n'); c=A[0]
+installa('nuova.apk',False); radice(); sh('logcat -c'); start(RC); print('   prova: versione',ver()); r=scena2('nuova','n','nuova.apk'); c=A[0]
 ok(r['scritta'],'scelto il canale che non si può più aprire: esce la scritta «Canale non più disponibile»',r['testi'])
 ok(not r['chiesto'],'il canale che non si può aprire non si chiede al server',r['chiesto'])
 if va(m['sotto']): ok(va(r['sotto']),f'sotto la scritta «{c}» continua ad andare, come nella 4.1.24',(r['sotto'],m['sotto']))
@@ -107,7 +111,7 @@ ok(not ricordi(),'sul disco nessun ricordo di che cosa è servito',ricordi()); p
 # 3. la stessa versione con «x.fermo» spenta dal pannello: lì deve restare tutto com'era nella 4.1.24, anche questa riapertura
 # (nella controprova non serve: con «x.fermo» spenta anche la 4.1.27 di 8dbd58b riapriva)
 if not os.environ.get('CONTRO'):
-    SPENTA={**RC,'x.fermo':'off'}; installa('nuova.apk',False); radice(); start(SPENTA); print('   prova con «x.fermo» spenta: versione',ver()); f=scena('spenta','s',SPENTA)
+    SPENTA={**RC,'x.fermo':'off'}; installa('nuova.apk',False); radice(); start(SPENTA); print('   prova con «x.fermo» spenta: versione',ver()); f=scena2('spenta','s','nuova.apk',SPENTA)
     ok(f['scritta'],'«x.fermo» spenta: esce la scritta «Canale non più disponibile»',f['testi']); ok(bool(f['ferma']),f'«x.fermo» spenta: l\'immagine di «{c}» si ferma davvero',f['ferma'])
     if m['riapre'] is not None and m['scritta'] and f['scritta'] and f['ferma']:
         ok(f['riapre'] is not None and f['riapre']<=m['riapre']+8,f'«x.fermo» spenta: «{c}» sotto la scritta si riapre da solo come nella 4.1.24 (lì {m["riapre"]} s dopo che si è fermato)',(f['riapre'],f['ap'],f['righe']))

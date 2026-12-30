@@ -9,7 +9,8 @@
 #  7. (lettore normale) Home con l'anteprima nel riquadro; e prima di Indietro, Home mentre il server tace.
 # I secondi partono da quando parte il comando: dentro c'è anche il tempo che Android ci mette a premere il tasto (mezzo secondo e più).
 # E si guarda anche che cosa risulta nel pannello (righe PRESENZA): dal saluto in poi la TV non deve più comparire in visione.
-# Controprova con la 4.1.24: il saluto parte una volta sola, e con la rete tolta per 4 secondi si perde.
+# Controprova con la 4.1.24: non ha il «sid», e al rientro il pannello non distingue la visione nuova da quella di prima. (Con la rete tolta per 4
+# secondi il saluto lì si perde solo a volte: il battito dopo può arrivare lo stesso.)
 exec(open('prova/comuni29.py').read())
 W='Vlc' if Q=='vlc' else 'Player'
 def premi(k): return lambda: sh('input keyevent '+k)
@@ -82,7 +83,8 @@ def senza(nome,comando,entro):
     print(f'   {nome}: comando finito dopo {t1-t0:.1f} s; saluti arrivati {[(round(e["t"]-t0,1),e["sq"]) for e in saluti(l1,s0)]}; ultimo «sq» prima {q0}; collegamenti {[(round(x[0]-t0,1),x[1]+x[2]) for x in colleg(l1)]}')
     tent=g[0]['sq']-q0 if g else None
     ok(ts is not None and ts<=entro,f'{nome}: il saluto arriva lo stesso, entro {entro} s',(ts,ev29(l1)[:5]))
-    time.sleep(35); k=saluti(l1,s0); ok(len(k)<=1 or all(b['t']-a['t']>=5.7 for a,b in zip(k,k[1:])) and len(k)<=2,f'{nome}: arrivato, non si ripete',[(round(e['t']-t0,1),e['sq']) for e in k]); iv=invista(g[0]['t']+0.2,time.time()) if g else ['mai salutato']; ok(not iv,f'{nome}: dal saluto in poi nel pannello non risulta più in visione',iv); male=[e for e in ev29(l1) if e['sid']==s0 and e['t']>(g[0]['t'] if g else t0) and (sta(e) or e['che']=='CHIEDE')]; ok(not male,f'{nome}: dopo mai «sta guardando» con lo stesso sid',male)
+    time.sleep(35); k=saluti(l1,s0); ok(len(k)<=1 or all(b['t']-a['t']>=1.7 for a,b in zip(k,k[1:])) and len(k)<=2,f'{nome}: arrivato, non si ripete',[(round(e['t']-t0,1),e['sq']) for e in k]); iv=invista(g[0]['t']+0.2,time.time()) if g else ['mai salutato']; ok(not iv,f'{nome}: dal saluto in poi nel pannello non risulta più in visione',iv); male=[e for e in ev29(l1) if e['sid']==s0 and e['t']>(g[0]['t'] if g else t0) and (sta(e) or e['che']=='CHIEDE')]; ok(not male,f'{nome}: dopo mai «sta guardando» con lo stesso sid',male)
+    # la rete torna mentre l'app sta provando: se la richiesta arriva ma la risposta no, l'app la ripete dopo 2 secondi (Saluto). Al massimo una volta in più
     c=chiusura(num); misura29(nome,saluto=ts if ts is not None else 'MAI',chiusura=round(c-t0,1) if c else 'non vista (la rete mancava)',**{'numeri «sq» usati per il saluto':tent}); fino(inrete,60,2); l2=len(log()); icona(); rientro(nome,s0,l2); lista29()
 IPT='iptables -{} OUTPUT -d 10.0.2.2 -j {}'
 def taglio(come,s): return IPT.format('I',come)+'; input keyevent KEYCODE_HOME; sleep '+str(s)+'; '+IPT.format('D',come)

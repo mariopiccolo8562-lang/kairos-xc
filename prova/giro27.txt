@@ -1,4 +1,19 @@
-# terzo giro: le regole dal pannello, dopo la correzione degli avvii non riusciti
+# quarto giro: l'app corretta (VLC con l'operatore che blocca, i blocchi li decide il pannello) e le scene che erano rosse
 prove
+finto31-30-mt
+finto31-30-mxp
+finto31-30-nop
+finto31-30-mt-p29
 regole31-30-mt
 regole31-30-mxp
+peso31-30-mt
+uscita-30-vlc
+uscita-30-mt-v24
+vlcrete-30
+interviene-30-vlc
+dietro-30-mt
+dietro-30-mxp
+dietro-30-mt-p8d
+nero5-30-no
+nero5ante-30-no
+nero5casi-30-nop
