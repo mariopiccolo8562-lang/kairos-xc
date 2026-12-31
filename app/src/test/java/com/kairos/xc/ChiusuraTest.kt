@@ -30,6 +30,8 @@ class ChiusuraTest {
         assertFalse("segnale 9: non si sa, non si inventa", m(A.REASON_SIGNALED, 9)!!.contains("("))
         for (r in listOf(A.REASON_EXIT_SELF, A.REASON_USER_REQUESTED, A.REASON_USER_STOPPED, A.REASON_PERMISSION_CHANGE)) assertNull(m(r))
         assertEquals("", Chiusura.motivo(null))
+        assertNull("il cliente ha dato il permesso", Chiusura.motivo(Chiusura.Uscita(A.REASON_OTHER, 0, 0L, 1, "REQUEST_INSTALL_PACKAGES changed.")))
+        assertEquals("chiusa dal sistema, motivo 13: too much cpu", Chiusura.motivo(Chiusura.Uscita(A.REASON_OTHER, 0, 0L, 1, "too much cpu 10.0.0.1")))
         assertEquals("crash", Chiusura.tipo(m(A.REASON_CRASH_NATIVE, 11)!!)); assertEquals("killed", Chiusura.tipo(m(A.REASON_LOW_MEMORY)!!)); assertEquals("killed", Chiusura.tipo(""))
     }
 

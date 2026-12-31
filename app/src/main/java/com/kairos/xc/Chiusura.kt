@@ -31,7 +31,7 @@ object Chiusura {
     class Vita(val t: Long, val pid: Int, val davanti: Boolean, val acceso: Boolean, val boot: Int, val bootAt: Long, val ver: Int,
         val libera: Long, val totale: Long, val riserva: Boolean, val k: String, val titolo: String, val minuti: Long)
     /** come lo dice Android (11 e dopo) */
-    class Uscita(val motivo: Int, val stato: Int, val t: Long, val pid: Int)
+    class Uscita(val motivo: Int, val stato: Int, val t: Long, val pid: Int, val detto: String = "")
 
     /* ---------------- logica pura (ChiusuraTest) ---------------- */
     /** era in uso, e nessuno ha spento il dispositivo o installato un aggiornamento? */
@@ -56,7 +56,9 @@ object Chiusura {
         ApplicationExitInfo.REASON_SIGNALED -> "chiusa dal sistema, segnale ${u.stato}"
         ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED,
         ApplicationExitInfo.REASON_PERMISSION_CHANGE, ApplicationExitInfo.REASON_DEPENDENCY_DIED -> null
-        else -> "chiusa dal sistema, motivo ${u.motivo}"
+        // dando il permesso degli aggiornamenti Android chiude l'app da solo («REQUEST_INSTALL_PACKAGES changed»): è il cliente, non un guasto
+        else -> if (u.detto.contains("REQUEST_INSTALL_PACKAGES")) null
+            else "chiusa dal sistema, motivo ${u.motivo}" + u.detto.replace(Regex("[^A-Za-z ]+"), " ").trim().take(24).let { if (it.isEmpty()) "" else ": $it" }
     }
 
     /** caduta dell'app o chiusa da fuori? Per il pannello due «killed» sono memoria che manca, e metterebbe la modalità leggera: una caduta non lo è */
@@ -83,6 +85,8 @@ object Chiusura {
     private lateinit var p: SharedPreferences
     @Volatile private var pronta = false
     @Volatile private var davanti = false
+    /** in diretta il nome è quello del canale (il titolo è il programma, e cambia mentre si guarda); per film e serie il titolo */
+    private fun nome(w: Pulse.Watch?): String = w?.ch?.ifEmpty { null } ?: w?.title ?: ""
     private var vista = "" // che cosa si guarda e da quando
     private var vistaDa = 0L
 
@@ -108,7 +112,7 @@ object Chiusura {
         Thread.setDefaultUncaughtExceptionHandler { th, e ->
             try {
                 val w = Pulse.watching
-                segna(riga(System.currentTimeMillis(), "crash", errore(e), w?.state ?: "", w?.title ?: ""))
+                segna(riga(System.currentTimeMillis(), "crash", errore(e), w?.state ?: "", nome(w)))
                 voluta()
             } catch (_: Throwable) {}
             prima?.uncaughtException(th, e)
@@ -117,7 +121,7 @@ object Chiusura {
 
     @androidx.annotation.RequiresApi(30)
     private fun uscite(c: Context): List<Uscita> = try {
-        (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getHistoricalProcessExitReasons(c.packageName, 0, 10).map { Uscita(it.reason, it.status, it.timestamp, it.pid) }
+        (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getHistoricalProcessExitReasons(c.packageName, 0, 10).map { Uscita(it.reason, it.status, it.timestamp, it.pid, it.description ?: "") }
     } catch (_: Throwable) { emptyList() }
 
     private val giro = object : Runnable {
@@ -136,14 +140,14 @@ object Chiusura {
         try {
             val c = App.I
             val w = Pulse.watching
-            val chiave = if (w == null) "" else "${w.state}|${w.chId}|${w.title}"
+            val chiave = if (w == null) "" else "${w.state}|${w.chId}|${nome(w)}"
             if (chiave != vista) { vista = chiave; vistaDa = SystemClock.elapsedRealtime() }
             val m = ActivityManager.MemoryInfo()
             (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(m)
             val acceso = try { (c.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive } catch (_: Throwable) { true }
             p.edit().putBoolean("viva", true).putLong("t", System.currentTimeMillis()).putInt("pid", android.os.Process.myPid()).putBoolean("davanti", davanti).putBoolean("acceso", acceso)
                 .putInt("boot", boot(c)).putLong("bootAt", bootAt()).putInt("ver", BuildConfig.VERSION_CODE).putLong("libera", m.availMem shr 20).putLong("totale", m.totalMem shr 20)
-                .putBoolean("riserva", m.lowMemory || App.memTight).putString("k", w?.state ?: "").putString("titolo", w?.title ?: "")
+                .putBoolean("riserva", m.lowMemory || App.memTight).putString("k", w?.state ?: "").putString("titolo", nome(w))
                 .putLong("minuti", if (w == null) 0L else (SystemClock.elapsedRealtime() - vistaDa) / 60_000L).apply()
         } catch (_: Throwable) {}
     }
