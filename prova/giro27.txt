@@ -1,4 +1,6 @@
-# visione lunga: la 4.1.38 e la 4.1.36, settanta minuti
+# visione lunga: settanta minuti, la 4.1.38 (anche con poca memoria e con i collegamenti che cadono) e la 4.1.36
 lunga38-30-mt
-lunga38-25-mt
-lunga38-30-mt-p36
+lunga38-30-mtc
+lunga38-28-mt
+lunga38-25-mtc
+lunga38-30-mtc-p36

@@ -87,7 +87,7 @@ NUOVI=[
  dict(p='film38',api=30),dict(p='film38',api=25),dict(p='film38',api=30,app='p36',contro='film rifiutato: parte da solo'),
  dict(p='regole31',api=30,profilo='mt'),dict(p='regole31',api=30,profilo='mxp'),dict(p='peso31',api=30,profilo='mt',con='p29'),
  # 4.1.38: settanta minuti di fila sullo stesso canale (lunga38.py), accanto la stessa prova con la 4.1.36
- dict(p='lunga38',api=30,profilo='mt'),dict(p='lunga38',api=25,profilo='mt'),dict(p='lunga38',api=30,profilo='mt',app='p36'),
+ dict(p='lunga38',api=30,profilo='mt'),dict(p='lunga38',api=30,profilo='mtc'),dict(p='lunga38',api=28,profilo='mt',mem=1536),dict(p='lunga38',api=25,profilo='mtc',mem=1024),dict(p='lunga38',api=30,profilo='mtc',app='p36'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]

@@ -10,8 +10,12 @@ def pid(): return sh('pidof '+P).split()
 def perche(): # che cosa ha scritto Android
     print('   --- exit-info'); print(sh('dumpsys activity exit-info '+P)[:2500]); print('   --- guasti'); print(sh('logcat -d -b crash')[-3500:])
     print('   --- registro'); print('\n'.join(x for x in sh('logcat -d').splitlines() if re.search(r'lowmemorykiller|am_kill|am_proc_died|Process .*died|Force finishing|OutOfMemory|FATAL|has died',x))[-3000:])
+# «mtc» = il fornitore chiude il collegamento ogni 40 secondi: in settanta minuti l'app lo riapre un centinaio di volte, e se a ogni riapertura resta indietro qualcosa si vede
+if Q=='mtc': VIVI={**VIVI,50:{'ts':'chiude40','hls':'ok'}}
 radice(); pannello(); regole(VIVI); sh('settings put system screen_off_timeout 2147483647; svc power stayon true'); installa('nuova.apk',False); radice(); start(prof(preview='off')); l0=len(log())
-p=trova('Canale Vivo'); t0=tocca(p); ok(muove(t0,60)<999,'il canale parte'); time.sleep(20)
+p=trova('Canale Vivo')
+if not p: shot('lista'); print('ERRORE il canale non è in lista'); sys.exit(1)
+t0=tocca(p); ok(muove(t0,60)<999,'il canale parte'); time.sleep(20)
 P0=pid(); W0=cur(); M=[mem()]; ok(bool(P0) and 'Player' in W0,'app nel lettore',(P0,W0)); print(f'   {ver()} processo {P0} schermata {W0} memoria {M[0]}')
 via=None; fermi=0; prove=0; giro=0
 while time.time()-t0<MIN*60 and not via:

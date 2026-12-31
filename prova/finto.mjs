@@ -18,7 +18,7 @@ const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'u
 // dell'app. Mai il codice della TV né il segreto. Con pannello.json la prova decide che cosa risponde: { "no": "scritta" } = il posto è occupato
 // (stessa risposta del pannello vero: 200, ok:false, error), { "errore": 503 } = il pannello non ce la fa. Senza il file dice sempre sì
 const N5 = /^nero5/.test(process.env.CASI || ''); // giro del 29 dicembre sera, «cinque secondi di nero»: stessi registri della 4.1.29, canali suoi
-const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta|finto31|regole31|peso31|pezzi34)$/.test(process.env.CASI || '');
+const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta|finto31|regole31|peso31|pezzi34|lunga38)$/.test(process.env.CASI || '');
 const pann = () => { try { return JSON.parse(readFileSync('pannello.json', 'utf8')); } catch { return {}; } };
 const conta29 = (p, B, o) => { const che = p.endsWith('/heartbeat') ? 'BATT' : p.endsWith('/stream') ? 'CHIEDE' : p.endsWith('/register') ? 'LEGGE' : ''; if (!G29 || !che) return;
   console.log(che, (Date.now() / 1000).toFixed(3), JSON.stringify({ sid: B.sid ?? '', sq: B.sq ?? 0, vis: B.vis ?? null, state: B.state ?? '', screen: B.screen ?? '', ch: B.ch || B.title || '', stuck: B.stats?.stuck ?? 0, rcv: B.rcv ?? '', ...o })); };
@@ -120,6 +120,8 @@ if (process.env.CASI === 'ridotta') { cats.live = [['1', 'SPORT FHD'], ['2', 'CI
   G27.ridotta = [[611, 'Sport Uno FHD', '1'], [612, 'Sport Due FHD', '1'], [613, 'Cinema Uno HD', '2'], [614, 'Cinema Uno FHD', '2'], [615, 'Cinema Uno +1 HD', '2'], [616, 'Sport Uno', '3'], [617, 'Sport Tre', '3'], [618, 'Sport Uno HD', '4'], [619, 'Sport Due 4K', '4'],
     [620, 'Evento', '5'], [621, 'Evento', '5'], [622, 'Evento', '5'], [623, 'Evento', '5'], [624, 'Sport Uno +1', '6']]; }
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
+// lunga38: una lista grande come quelle vere (seimila canali, ognuno in tre qualità), per la memoria della «lista ridotta»
+if (process.env.CASI === 'lunga38') for (let i = 0; i < 6000; i++) L.push([2000 + i, 'Rete ' + (1 + Math.floor(i / 3)) + ['', ' HD', ' FHD'][i % 3], i % 2 ? '1' : '3']);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
 // 31 dicembre, XC 4.1.38 «film e serie si riparano da soli» (film38.py): 131, 136 e 922 = il server dice sempre «no» (453); 134 = «no» (403) nei primi

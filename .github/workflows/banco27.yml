@@ -179,7 +179,7 @@ jobs:
           for k in 1 2 3 4; do sdkmanager "emulator" "platform-tools" "$IMG" > sdk.txt 2>&1 && [ -x "$ANDROID_HOME/emulator/emulator" ] && break; tail -3 sdk.txt; [ "$k" = 4 ] && exit 1; sleep $((k*20)); done; rm -f sdk.txt
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n tv -k "$IMG" -d pixel -c 512M -p "$ANDROID_AVD_HOME/tv.avd"; echo disk.dataPartition.size=4G >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
-          nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory 3072 > emu.log 2>&1 &
+          nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -cores 4 -memory ${{ matrix.mem || 3072 }} > emu.log 2>&1 &
           for i in $(seq 1 200); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 15; adb shell getprop ro.build.version.release
           echo '{}' > rc.json; echo '{}' > regole.json; CASI=${{ matrix.p }} nohup node prova/finto.mjs > srv.log 2>&1 &
           sleep 2
