@@ -30,6 +30,7 @@ class ChiusuraTest {
         assertFalse("segnale 9: non si sa, non si inventa", m(A.REASON_SIGNALED, 9)!!.contains("("))
         for (r in listOf(A.REASON_EXIT_SELF, A.REASON_USER_REQUESTED, A.REASON_USER_STOPPED, A.REASON_PERMISSION_CHANGE)) assertNull(m(r))
         assertEquals("", Chiusura.motivo(null))
+        assertEquals("crash", Chiusura.tipo(m(A.REASON_CRASH_NATIVE, 11)!!)); assertEquals("killed", Chiusura.tipo(m(A.REASON_LOW_MEMORY)!!)); assertEquals("killed", Chiusura.tipo(""))
     }
 
     @Test fun testo() {
