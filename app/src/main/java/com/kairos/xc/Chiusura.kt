@@ -59,6 +59,9 @@ object Chiusura {
         else -> "chiusa dal sistema, motivo ${u.motivo}"
     }
 
+    /** caduta dell'app o chiusa da fuori? Per il pannello due «killed» sono memoria che manca, e metterebbe la modalità leggera: una caduta non lo è */
+    fun tipo(motivo: String): String = if (motivo.contains("(crash)")) "crash" else "killed"
+
     /** la riga per il pannello (al massimo 120 caratteri): prima il motivo, che non si deve mai tagliare */
     fun testo(v: Vita, motivo: String): String = listOf(motivo,
         "memoria libera: " + (if (v.libera >= 0) "${v.libera} MB" else "?") + (if (v.totale > 0) " su ${v.totale}" else "") + (if (v.riserva) " (sistema in riserva)" else ""),
@@ -96,7 +99,7 @@ object Chiusura {
                     p.getInt("ver", 0), p.getLong("libera", -1L), p.getLong("totale", 0L), p.getBoolean("riserva", false), p.getString("k", "") ?: "", p.getString("titolo", "") ?: "", p.getLong("minuti", 0L))
                 if (strana(v, boot(c), bootAt(), BuildConfig.VERSION_CODE)) {
                     val u = if (Build.VERSION.SDK_INT >= 30) sua(v, uscite(c)) else null
-                    motivo(u)?.let { segna(riga(u?.t ?: v.t, "killed", testo(v, it), v.k, v.titolo)) }
+                    motivo(u)?.let { segna(riga(u?.t ?: v.t, tipo(it), testo(v, it), v.k, v.titolo)) }
                 }
                 p.edit().putBoolean("viva", false).commit()
             }
