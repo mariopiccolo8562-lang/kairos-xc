@@ -19,6 +19,20 @@ import java.text.Normalizer
 object Unite {
     fun now(): Boolean = Remote.player("x.unisci", "on") != "off"
 
+    /* ---- la copia nascosta fa da riserva ---- */
+    /** si passa a un'altra copia? [fails] = tentativi falliti di fila sul canale mai partito, [http] = risposta del server (0 = nessuna).
+     *  «Non c'è» (404, 410) è una risposta sicura e basta una volta; per il resto due, il primo può essere un singhiozzo */
+    fun due(fails: Int, http: Int): Boolean = fails >= if (http == 404 || http == 410) 1 else 2
+    /** finite le copie, dopo quanto si rifà il giro */
+    const val REST_MS = 60_000L
+    /** per quanto ci si ricorda che di quel canale andava un'altra copia (solo con l'app aperta) */
+    const val KEEP_MS = 30 * 60_000L
+    private class Good(val k: String, val at: Long)
+    private val good = object : LinkedHashMap<String, Good>(16, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Good>?): Boolean = size > 50 }
+    @Synchronized fun works(k: String, copy: String, now: Long) { if (k.isNotEmpty() && copy.isNotEmpty()) { if (k == copy) good.remove(k) else good[k] = Good(copy, now) } }
+    @Synchronized fun known(k: String, now: Long): String = good[k]?.takeIf { now - it.at in 0..KEEP_MS }?.k.orEmpty()
+    @Synchronized fun forget(k: String) { good.remove(k) }
+
     // i numeri da soli («1080», «720») no: possono essere il numero di un canale
     private val DROP = hashSetOf("4k", "uhd", "2160p", "fhd", "1080p", "1080i", "hd", "720p", "sd", "576p", "576i", "480p",
         "hevc", "h265", "x265", "h264", "x264", "avc", "50fps", "60fps", "hdr", "hdr10", "backup", "riserva")

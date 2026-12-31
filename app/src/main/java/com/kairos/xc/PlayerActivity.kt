@@ -1067,6 +1067,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         override fun onRenderedFirstFrame() {
             chanShown = true
             if (live) modeShown = true // 4.1.26: da qui il canale «si è visto»
+            // 4.1.38, lista ridotta: è partita un'altra copia: la prossima volta si comincia da quella
+            if (live && mode != Modo.OFF && Unite.now()) { val h = baseRow; val r = row; val me = r?.l("_id") ?: 0L
+                if (h != null && r != null && h.l("_id") == curId && (me == curId || me == copyFrom || curId in badVariants)) Unite.works(h.s("k"), r.s("k"), mono()) }
             fermoFirstImage()
             Players.openEnd() // 4.1.24: canale aperto, la guida TV può chiedere al fornitore
             if (ttff < 0 && startAt > 0) ttff = mono() - startAt
@@ -1978,6 +1981,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             if (turn) fermoTry = "" // ci si era già stati: niente riga «risolto» un'altra volta
             if (dark) { fermoNoHls = true; if (kind == "stall") fermoMuteAt = now }
         }
+        // 4.1.38, lista ridotta: le altre copie di questo canale il cliente non le vede, quindi non può sceglierle lui. Se quella scelta non è mai
+        // partita ci si passa da soli, quando l'altro formato non ha più niente da dire ([Unite.due]). Linea rifiutata o occupata e canale già visto: come prima
+        if (rung == null && !rested && !held && !turn && !go && !busy && !refused && urlIdx == was && !modePlayed && !modeShown && kind != "freeze" && Unite.now() &&
+            !(hlsHome() && fermoOther() >= 0 && fermoFmt.left == 0) && Unite.due(modeFails, http) && modeCopy(kind, why)) return
         // al pannello le prime riaperture di fila, non una riga ogni due secondi (4.1.26: i gradini della scala solo nel primo giro, con le prove)
         if (rung != null) { if (!fermoRowsDone) event(kind, Fermo.label(fermoTry) + " (${Modo.label(mode)})", "applicato", cause) }
         else if (!(goneRow && !ladder) && !rested && (if (held) fermoSlotN == 0 else modeFails <= 3)) event(kind, (if (urlIdx != was) "riaperto con l'altro formato" else "riaperto lo stesso canale") + " (${Modo.label(mode)})", "applicato", cause)
@@ -2457,6 +2464,34 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         fermoNoTold = false; fermoGoneRow = false
         visti.opened() // «l'app lo dice»: quello che era ancora in sospeso si conta come sempre
         if (fermoCure == Fermo.SOFT) fermoTry = Fermo.SOFT
+    }
+
+    /** 4.1.38: fino a quando non si cercano altre copie (erano finite tutte), e la copia ricordata da cui si è partiti */
+    private var copyRest = 0L
+    private var copyFrom = 0L
+    /**
+     * 4.1.38, lista ridotta: la copia scelta non parte, si apre un'altra copia dello stesso canale. Finite tutte si torna a quella scelta e si
+     * riprova come sempre; un altro giro delle copie dopo [Unite.REST_MS]
+     */
+    private fun modeCopy(kind: String, why: String): Boolean {
+        val now = mono()
+        if (!live || blocked || kicked || gaveUp || isFinishing || Net.type() == "none" || now < copyRest) return false
+        val r = row ?: return false
+        val home = baseRow ?: return false
+        if (home.l("_id") != curId) return false
+        val cur = r.l("_id")
+        badVariants.add(cur)
+        val back = copyFrom == cur // la copia che andava prima adesso non va: per prima cosa quella scelta
+        if (back) { copyFrom = 0L; Unite.forget(home.s("k")) }
+        val next = if (back) curId else VariantPick.firstTry(variants.map { VariantPick.V(it.id, it.q, it.hevc) }, cur, r.l("q").toInt(), r.l("hevc") == 1L, badVariants)
+        if (next == null) {
+            badVariants.clear(); copyRest = now + Unite.REST_MS
+            if (cur == curId) return false
+        } else event(kind, "altra versione del canale", "applicato", why)
+        stayReduced = true // quella di prima è guasta: non ci si torna da soli
+        modeWait = true; bufferingSince = 0L // come in [modeLighter]: fino alla riapertura non si conta altro
+        tune(next ?: curId, variant = true)
+        return true
     }
 
     /** 4.1.20: il canale si blocca di continuo: una versione più leggera dello stesso canale, se c'è ([Modo.lighter]) */
@@ -3618,6 +3653,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             drainSamples.clear()
             ritorno.clear()
             badVariants.clear()
+            copyRest = 0L; copyFrom = 0L
             quietId = 0L
             closeProblem() // problema del canale di prima: il cliente è passato oltre
             setSoft(false, null)
@@ -3703,6 +3739,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             var r = r0
             var full = r0
             var startReduced = false
+            var fromCopy = 0L
             if (!variant) {
                 // versione di partenza (QualityPolicy.start): con la linea buona quella scelta (sulle chiavette e sugli schermi
                 // non 4K il FHD invece del 4K); più leggera solo con la linea debole adesso o dopo un calo recente
@@ -3716,8 +3753,11 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 }
                 r = full
                 if (st.byLine) Db.one("live", st.start.id)?.let { r = it; startReduced = true }
+                // 4.1.38, lista ridotta: poco fa quella scelta non partiva e un'altra copia sì: si comincia da quella
+                else if (mode != Modo.OFF && Unite.now()) Unite.known(r0.s("k"), mono()).takeIf { it.isNotEmpty() }?.let { g ->
+                    vars.firstNotNullOfOrNull { v -> Db.one("live", v.id)?.takeIf { it.s("k") == g } }?.let { r = it; fromCopy = it.l("_id") } }
                 // 4.1.14: resta la versione che sta già andando nell'anteprima
-                if (lent != null) { full = Db.one("live", lent.playId) ?: r0; r = full; startReduced = false }
+                if (lent != null) { full = Db.one("live", lent.playId) ?: r0; r = full; startReduced = false; fromCopy = 0L }
             }
             val list = Play.liveUrls(r).let { l -> if (keepOrigin.isEmpty()) l else K.pl(r.s("pl"))?.let { Portals.keepOrigin(it, l, keepOrigin) } ?: l }
             // attesa prima dell'avvio (VPN «sempre attiva», limite di visioni del pannello): misurata e mandata al pannello («wait»)
@@ -3750,7 +3790,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     reduced = startReduced
                     reducedByLine = startReduced
                     reducedAt = if (reduced) mono() else 0L
-                    stayReduced = false
+                    stayReduced = fromCopy > 0L
+                    copyFrom = fromCopy
                     tryingFull = false
                     stalls.clear()
                     progs = emptyList()

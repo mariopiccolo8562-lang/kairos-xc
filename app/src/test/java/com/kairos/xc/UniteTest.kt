@@ -2,7 +2,9 @@ package com.kairos.xc
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UniteTest {
@@ -66,5 +68,20 @@ class UniteTest {
         val t = System.nanoTime()
         assertEquals(6_667, p(*n.toTypedArray()).map.size)
         assert((System.nanoTime() - t) / 1_000_000 < 3_000)
+    }
+
+    /** la copia nascosta fa da riserva: subito se il server dice «non c'è», al secondo guaio negli altri casi; la volta dopo si parte da quella che va */
+    @Test fun riserva() {
+        assertTrue(Unite.due(1, 404)); assertTrue(Unite.due(1, 410)); assertFalse(Unite.due(1, 502)); assertFalse("il server non risponde: può essere un singhiozzo", Unite.due(1, 0)); assertTrue(Unite.due(2, 0)); assertTrue(Unite.due(2, 502))
+        assertEquals("", Unite.known("a", 0)); Unite.works("a", "b", 1_000); assertEquals("b", Unite.known("a", 2_000)); assertEquals("dopo mezz'ora si torna a quella scelta", "", Unite.known("a", 1_001 + Unite.KEEP_MS))
+        Unite.works("a", "a", 3_000); assertEquals("quella scelta è tornata a posto", "", Unite.known("a", 3_001)); Unite.works("a", "b", 1_000); Unite.forget("a"); assertEquals("", Unite.known("a", 1_001)); Unite.works("", "b", 0); assertEquals("", Unite.known("", 1))
+        for (i in 0..80) Unite.works("k$i", "x", 0); assertEquals("ne tiene poche", "", Unite.known("k0", 1)); assertEquals("x", Unite.known("k80", 1))
+    }
+    /** nel lettore: solo con la lista ridotta, mai su un canale già visto, mai con la linea rifiutata o occupata */
+    @Test fun riservaNelLettore() {
+        val p = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        val i = p.indexOf("&& modeCopy(kind, why)) return"); assertTrue(i > 0); val c = p.substring(i - 420, i)
+        for (x in listOf("Unite.now()", "Unite.due(modeFails, http)", "!modePlayed", "!modeShown", "!refused", "!busy", "urlIdx == was", "!held")) assertTrue(x, c.contains(x))
+        assertTrue("canale nuovo: il giro delle copie ricomincia", p.contains("copyRest = 0L; copyFrom = 0L"))
     }
 }
