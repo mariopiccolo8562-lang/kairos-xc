@@ -160,6 +160,12 @@ object Remote {
      * Schermata del permesso (o, se manca, quelle di sicurezza o generali di Android) con il suggerimento [hint] a video:
      * false = non se n'è aperta nessuna.
      */
+    /** solo la schermata giusta del permesso; false = questo dispositivo non ce l'ha */
+    fun openInstallExact(): Boolean = try {
+        App.I.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + App.I.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Ui.toast("Attiva «Consenti da questa fonte», poi premi INDIETRO"); true
+    } catch (_: Exception) { false }
+
     fun openInstallPerm(hint: String = "Attiva «Consenti da questa fonte», poi premi INDIETRO"): Boolean {
         Ui.toast(hint)
         val tries = listOf(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + App.I.packageName)), Intent(Settings.ACTION_SECURITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
@@ -416,7 +422,7 @@ object Remote {
         val i = App.I.packageManager.getLaunchIntentForPackage(App.I.packageName) ?: Intent(App.I, ActivationActivity::class.java)
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         try { App.I.startActivity(i) } catch (t: Throwable) { Log.w("KairosXC", "restart", t); closing = false; return }
-        App.main.postDelayed({ exitProcess(0) }, 200)
+        App.main.postDelayed({ Chiusura.voluta(); exitProcess(0) }, 200)
     }
 
     /** chiusura decisa dall'app ([Idle]): come il comando «exit» del pannello, prima il «vado via» */
@@ -428,7 +434,7 @@ object Remote {
         val all = App.alive.toList()
         try { (App.top ?: all.lastOrNull())?.finishAffinity() } catch (_: Exception) {}
         for (a in all) try { if (!a.isFinishing) a.finish() } catch (_: Exception) {}
-        App.main.postDelayed({ exitProcess(0) }, 300)
+        App.main.postDelayed({ Chiusura.voluta(); exitProcess(0) }, 300)
     }
 
     /** liste, immagini e file temporanei: tutto da riscaricare */

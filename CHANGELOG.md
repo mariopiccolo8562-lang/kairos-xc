@@ -1,5 +1,13 @@
 # Novità di Kairos XC
 
+## 4.1.39 — prova (31 dicembre 2026): l'app dice perché si è chiusa, e il permesso degli aggiornamenti è obbligatorio
+
+Il titolare: «la XC prova si riavvia da sola durante la visione dopo 50 minuti»; «metti solo Apri, scelta obbligatoria». Contiene tutta la 4.1.38.
+
+1. **Perché si è chiusa.** Se l'app cade o la chiude Android mentre si usa, all'avvio dopo scrive al pannello il motivo, la memoria libera, il canale e da
+   quanti minuti si guardava (`Chiusura.kt`; prove: `ChiusuraTest`). Mai il testo dell'errore. Questa versione non corregge il riavvio: serve a trovarne la causa.
+2. **«Aggiornamenti automatici»: solo «Apri»**, e INDIETRO non la chiude. Dopo tre volte senza riuscirci, o se la TV non ha quella schermata, si entra lo stesso.
+
 ## 4.1.36 — per tutti (30 dicembre 2026), stesso codice della prova 4.1.34
 
 (I numeri 4.1.35 e 4.1.37 sono versioni per tornare indietro.) Il titolare: «Pubblica tutto pannello e tutte le applicazioni, per tutti i clienti

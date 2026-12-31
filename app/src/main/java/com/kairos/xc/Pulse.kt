@@ -204,6 +204,7 @@ object Pulse {
                     waitUntil = 0L
                     if (gen == fgSeq) fgDue = false
                     net { handle(j) }
+                    net { Chiusura.manda() } // 4.1.39
                 }
                 // troppo presto per il pannello: si riprova dopo «wait» secondi (o al giro successivo)
                 c == 429 -> {

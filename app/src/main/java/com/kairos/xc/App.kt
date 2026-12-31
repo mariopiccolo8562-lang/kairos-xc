@@ -30,6 +30,7 @@ class App : Application() {
         if (trailerProcess) return
         I = this
         Store.init(this)
+        Chiusura.start(this) // 4.1.39: l'ultima volta si è chiusa da sola? Il perché va al pannello
         FermoMemo.clean() // 4.1.27: via la memoria dei rimedi della prova 4.1.26
         Db.init(this)
         Tune.vodBack() // 3.6.20: film e serie fuori da «Migliora» (una volta sola)
@@ -64,13 +65,13 @@ class App : Application() {
             override fun onActivityCreated(a: Activity, b: Bundle?) { alive.add(a) }
             override fun onActivityStarted(a: Activity) {
                 started++
-                if (started == 1) { Pulse.foreground(true); Idle.foreground(true); TvGuardia.foreground(true) }
+                if (started == 1) { Pulse.foreground(true); Idle.foreground(true); TvGuardia.foreground(true); Chiusura.davanti(true) }
             }
             override fun onActivityResumed(a: Activity) { top = a; Idle.touch() }
             override fun onActivityPaused(a: Activity) { if (top === a) { if (isPlayer(a)) viewEnded(); top = null } }
             override fun onActivityStopped(a: Activity) {
                 started--
-                if (started <= 0) { started = 0; Area.close(); LiveStart.left(); Idle.foreground(false); TvGuardia.foreground(false); Pulse.foreground(false) }
+                if (started <= 0) { started = 0; Area.close(); LiveStart.left(); Idle.foreground(false); TvGuardia.foreground(false); Pulse.foreground(false); Chiusura.davanti(false) }
             }
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) { alive.remove(a) }

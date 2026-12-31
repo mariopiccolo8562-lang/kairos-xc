@@ -66,6 +66,7 @@ object Watchdog {
             val am = c.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
             am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 2_000L, pi)
         }
+        Chiusura.voluta() // già raccontata al pannello qui sopra
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 

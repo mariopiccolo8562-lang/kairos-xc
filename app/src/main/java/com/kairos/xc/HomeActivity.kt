@@ -361,17 +361,30 @@ class HomeActivity : BaseActivity() {
         evChipW = ((dm.widthPixels - 2 * resources.getDimension(R.dimen.home_pad)) * 0.27f).toInt()
     }
 
+    private var permDlg: android.app.AlertDialog? = null
+
+    /**
+     * «Aggiornamenti automatici» (4.1.39; il titolare: «metti solo Apri, scelta obbligatoria»): solo «Apri», e INDIETRO non la chiude. Si torna qui
+     * dopo la schermata di Android: con il permesso dato non compare più, senza ricompare. Chi non può darlo non resta fuori ([PermAsk]).
+     */
+    private fun askPerm() {
+        try { permDlg?.dismiss() } catch (_: Throwable) {}
+        permDlg = null
+        if (isFinishing || !PermAsk.due(Remote.canInstall(), ViaStore.available(this), Store.permAskT, System.currentTimeMillis(), PermAsk.tries)) return
+        permDlg = Ui.dialog(this, "Aggiornamenti automatici", "Per ricevere da sola le nuove versioni, Android chiede il tuo permesso una volta sola.\n\nPremi «Apri», attiva «Consenti da questa fonte» e poi torna indietro.", "Apri") {
+            PermAsk.tries++
+            // il dispositivo non ha quella schermata: si aprono le Impostazioni, e per una settimana non si chiede più
+            if (!Remote.openInstallExact()) { Store.permAskT = System.currentTimeMillis(); Remote.openInstallPerm() }
+        }?.also { it.setCancelable(false) }
+    }
+
     override fun onResume() {
         super.onResume()
         LiveStart.menu() // 4.1.16: dal menu la TV in diretta riparte dall'inizio
         if (isFinishing) return
         if (Temi.cur !== themed) { TemiActivity.home(this); return } // 4.1.18: il tema è cambiato mentre si guardava o si era in un'altra pagina
         paintPhoto()
-        // aggiornamenti: Android chiede al cliente il permesso una volta; lo guidiamo noi (al massimo una volta a settimana)
-        if (!isFinishing && PermAsk.due(Remote.canInstall(), ViaStore.available(this), Store.permAskT, System.currentTimeMillis())) {
-            Store.permAskT = System.currentTimeMillis()
-            Ui.dialog(this, "Aggiornamenti automatici", "Per ricevere da sola le nuove versioni, Android chiede il tuo permesso una volta sola.\n\nPremi «Apri», attiva «Consenti da questa fonte» e poi torna indietro.", "Apri", "Dopo") { Remote.openInstallPerm() }
-        }
+        askPerm()
         // 4.0.0: dopo un blocco con il Wi-Fi debole, un avviso alla Home (mai sopra al video), al massimo uno al giorno
         try { if (WifiWatch.homeWarn()) Ui.toast(WifiWatch.HOME_MSG) } catch (_: Throwable) {}
         fill()
