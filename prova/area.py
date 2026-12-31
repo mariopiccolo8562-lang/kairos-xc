@@ -31,7 +31,7 @@ def leak(t): return [x for x in t if any(a in x for a in ADULT) and x!='Area ris
 def pin(p,wait=2.5):
     typ(p); tap('OK',wait)
 def home():
-    sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
+    sh(f'appops get {P} REQUEST_INSTALL_PACKAGES | grep -q allow || appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
 def cur(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity|mResumedActivity"').strip().split('/')[-1][:40]
 home(); time.sleep(20); t=txt(); shot('home'); tap('DOPO',3) if 'DOPO' in [x.upper() for x in t] else None; print(cur(),t[:40]); ok(not leak(t),'Home senza adulti',leak(t))
 def section(i,name):
@@ -85,7 +85,7 @@ tap('Serie XXX',3); tap('Serie Riservata',6); t=txt(); shot('serie-scheda'); pri
 if 'Player' in cur(): key('KEYCODE_BACK')
 key('KEYCODE_BACK'); key('KEYCODE_BACK'); print('   ',cur())
 tap('query',1); typ('infiltrato',3); t=txt(); shot('cerca-area'); ok(any('XXX Infiltrato' in x for x in t) and any('Brazzers Infiltrato' in x for x in t),'ricerca dell area',t); ok(not any('Canale' in x and 'CANALE' not in x for x in t),'la ricerca dell area trova solo adulti',t)
-key('KEYCODE_HOME',3); sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5); t=txt(); shot('ritorno'); print('   ',cur()); ok('Area' not in cur() and not leak(t),'uscita e ritorno: area chiusa',t)
+key('KEYCODE_HOME',3); sh(f'appops get {P} REQUEST_INSTALL_PACKAGES | grep -q allow || appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5); t=txt(); shot('ritorno'); print('   ',cur()); ok('Area' not in cur() and not leak(t),'uscita e ritorno: area chiusa',t)
 goarea(); pin('0000'); ok('Area' not in cur(),'0000 non vale più')
 # tracce
 adb('root'); time.sleep(4); pr=sh(f'cat /data/data/{P}/shared_prefs/*.xml'); open('prefs.xml','w').write(pr)

@@ -15,11 +15,15 @@ def guarda_(): # apre il canale e lascia passare almeno due segni di vita
     if not p: shot('lista'); return False
     return muove(tocca(p),60)<999 and (time.sleep(45) or True)
 def riapri(): # come fa il cliente; Android può averla già riaperta da solo
-    time.sleep(6); home(); time.sleep(14)
+    time.sleep(6)
+    if any('has stopped' in x or 'keeps stopping' in x for x in txt()): tap('Open app again',3) if 'Open app again' in txt() else key('KEYCODE_BACK',2) # l'avviso di Android
+    home(); time.sleep(14)
 def in_lista():
     if 'Live' not in cur(): home(); time.sleep(3); tap('live',5)
 def caso(nome,colpo,atteso,no=()):
-    in_lista(); ok(guarda_(),nome+': il canale si vede'); l0=len(log()); vecchio=pid(); colpo(); riapri()
+    in_lista()
+    if not trova('Canale Vivo'): home(); time.sleep(4); tap('live',6)
+    ok(guarda_(),nome+': il canale si vede'); l0=len(log()); vecchio=pid(); colpo(); riapri()
     r=fino(lambda:righe(l0),75 if atteso else 40) or []; print('   ',nome,'→',[(i.get('problem'),i.get('err'),i.get('title'),i.get('k')) for i in r])
     if not atteso: ok(not r,nome+': niente da scrivere',r); return
     ok(len(r)==1,nome+': una riga sola',len(r)); i=(r or [{}])[-1]; e=i.get('err','')

@@ -29,7 +29,7 @@ manda(4,{'nero.go':4000,'cap.other':999999}); dice('3|4:non valida','un numero f
 # 3. mentre si guarda non cambia niente; appena si esce sì
 guardo('Canale Vivo','durante la visione'); manda(5,{'nero.go':6000}); l0=len(log()); time.sleep(50); ok((rg(l0) or '').startswith('3'),'mentre si guarda: restano da parte',rg(l0)); ok(simuove(),'mentre si guarda: il canale continua',scritte()); lista(); dice('5|4:non valida','usciti dal canale',210)
 # 4. due avvii finiti male: si torna indietro da soli, e la 5 non torna più
-for k in range(2): sh('am force-stop '+P); time.sleep(1); sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(2.5); sh(f'kill -9 $(pidof {P})'); time.sleep(1)
+for k in range(2): sh('am force-stop '+P); time.sleep(1); sh(f'appops get {P} REQUEST_INSTALL_PACKAGES | grep -q allow || appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(2.5); sh(f'kill -9 $(pidof {P})'); time.sleep(1)
 riapri(); l0=len(log()); r=fino(lambda:rg(l0),160,1); ok(rg(l0) and rg(l0).startswith('3|') and '5:avvio' in rg(l0),'due avvii finiti male: si torna alle regole di prima, e lo dice',rg(l0)); s=cambio('dopo il ritorno'); ok(s and base+1.5<=s<=base+4.5,'dopo il ritorno: valgono quelle di prima',(base,s))
 time.sleep(30); l0=len(log()); fino(lambda:rg(l0),160,1); ok((rg(l0) or '').startswith('3|'),'la versione rifiutata non torna, anche se il pannello la manda ancora',rg(l0))
 # 5. versione 0: i numeri dell'app
