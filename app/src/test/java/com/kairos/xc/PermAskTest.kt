@@ -14,7 +14,12 @@ class PermAskTest {
         assertFalse(PermAsk.due(false, true, now - 30 * day, now))
     }
 
-    @Test fun senzaStoreSiChiedeAlPiuUnaVoltaASettimana() {
+    @Test fun senzaPermessoSiChiedeSempreMaNessunoRestaFuori() {
+        assertTrue(PermAsk.due(false, false, 0L, now, 0)); assertTrue(PermAsk.due(false, false, 0L, now, 2))
+        assertFalse(PermAsk.due(false, false, 0L, now, 3))
+    }
+
+    @Test fun senzaQuellaSchermataSiAspettaUnaSettimana() {
         assertTrue(PermAsk.due(false, false, 0L, now))
         assertFalse(PermAsk.due(false, false, now - 6 * day, now))
         assertTrue(PermAsk.due(false, false, now - 8 * day, now))

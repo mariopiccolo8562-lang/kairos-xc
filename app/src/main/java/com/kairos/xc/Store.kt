@@ -441,8 +441,8 @@ object Store {
         set(v) = p.edit().putBoolean("dnsNeed", v).apply()
     /** ultima volta che l'app ha chiesto il permesso per installare gli aggiornamenti */
     var permAskT: Long
-        get() = p.getLong("permAskT", 0L)
-        set(v) = p.edit().putLong("permAskT", v).apply()
+        get() = p.getLong("permNoT", 0L)
+        set(v) = p.edit().putLong("permNoT", v).apply()
     var privacyOk: Boolean
         get() = p.getBoolean("privacyOk", false)
         set(v) = p.edit().putBoolean("privacyOk", v).apply()

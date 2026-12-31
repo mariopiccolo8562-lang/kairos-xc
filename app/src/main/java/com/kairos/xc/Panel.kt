@@ -480,9 +480,11 @@ object Panel {
         if (code !in 200..299) null else json?.opt("ok") as? Boolean
     } catch (_: Exception) { null }
 
-    fun errors(items: JSONArray) {
-        if (items.length() == 0) return
-        try { post("/api/player/errors", auth().put("items", items).put("ver", ver).put("model", model)) } catch (_: Exception) {}
+    fun errors(items: JSONArray) { errorsOk(items) }
+    /** true = il pannello le ha prese */
+    fun errorsOk(items: JSONArray): Boolean {
+        if (items.length() == 0) return true
+        return try { post("/api/player/errors", auth().put("items", items).put("ver", ver).put("model", model)).first == 200 } catch (_: Exception) { false }
     }
 
     /**
