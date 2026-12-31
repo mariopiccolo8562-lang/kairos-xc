@@ -122,6 +122,21 @@ if (process.env.CASI === 'ridotta') { cats.live = [['1', 'SPORT FHD'], ['2', 'CI
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
+// 31 dicembre, XC 4.1.38 «film e serie si riparano da soli» (film38.py): 131, 136 e 922 = il server dice sempre «no» (453); 134 = «no» (403) nei primi
+// due secondi e mezzo; 133 = stesso titolo ma un altro film (altro anno): non si deve aprire mai; «tace-135» = il film smette di arrivare
+const F38 = process.env.CASI === 'film38'; let primo134 = 0;
+if (F38) { V.splice(0, V.length, [131, 'Rifiutato Uno (2011)', '11'], [132, 'Rifiutato Uno FHD (2011)', '11'], [133, 'Rifiutato Uno (1990)', '11'], [134, 'Occupato Uno (2012)', '11'], [135, 'Fermo Uno (2013)', '11'], [136, 'Assente Uno (2014)', '11']);
+  S.splice(0, S.length, [211, 'Serie Doppia (2015)', '21'], [212, 'Serie Doppia FHD (2015)', '21']); }
+const film38 = (q, s, u) => { const m = F38 && /\/(?:movie|series)\/.*\/(\d+)\.\w+$/.exec(u.pathname); if (!m) return false;
+  const id = m[1], t = Date.now(), r = /bytes=(\d+)-/.exec(q.headers.range || ''); if (id === '134' && !primo134) primo134 = t;
+  const no = /^(131|136|922)$/.test(id) ? 453 : id === '134' && t - primo134 < 2500 ? 403 : 0;
+  const d = readFileSync('v.mp4'); let o = r ? Math.min(+r[1], d.length) : 0; console.log('APRE', id, (t / 1000).toFixed(1), no || 'da' + Math.round(100 * o / d.length));
+  if (no) { s.writeHead(no); s.end(); return true; }
+  // al passo di chi guarda: 8 secondi subito, poi un secondo di film al secondo
+  const step = Math.ceil(d.length / 480), tace = () => existsSync('tace-' + id);
+  s.writeHead(r ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - o, ...(r ? { 'Content-Range': `bytes ${o}-${d.length - 1}/${d.length}` } : {}) });
+  const manda = (n) => { s.write(d.subarray(o, Math.min(o + n, d.length))); o += n; }; if (!tace()) manda(step * 32);
+  const it = setInterval(() => { if (s.destroyed) return clearInterval(it); if (tace()) return; if (o >= d.length) { clearInterval(it); return s.end(); } manda(step); }, 250); s.on('close', () => clearInterval(it)); return true; };
 http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), J = (o) => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(o)); };
   if (existsSync('spento.txt') && u.pathname.endsWith('.php')) { console.log('SPENTO', a || ''); s.writeHead(503); return s.end(); }
   if (u.pathname.endsWith('player_api.php')) { if (!a) return J({ user_info: { auth: 1, status: 'Active', exp_date: '4070908800', active_cons: '0', max_connections: '1' }, server_info: {} });
@@ -129,11 +144,13 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     if (a === 'get_live_streams') return J(L.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c })));
     if (a === 'get_vod_streams') return J(V.map(([i, n, c, e]) => ({ num: i, stream_id: i, name: n, category_id: c, container_extension: e || 'mp4', added: String(i), stream_icon: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
     if (a === 'get_series') return J(S.map(([i, n, c]) => ({ series_id: i, name: n, category_id: c, cover: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
+    if (a === 'get_series_info' && F38) return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String((u.searchParams.get('series_id') === '212' ? 930 : 920) + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
     if (a === 'get_series_info') return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String(900 + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
     if (a === 'get_short_epg' && existsSync('lenta.txt')) { console.log('GUIDA lenta'); return setTimeout(() => J({ epg_listings: [] }), 20000); } // ingresso del fornitore lento, come nelle partite
     return J({ info: {} }); }
   if (u.pathname.startsWith('/loc/')) { console.log('FOTO', u.pathname, q.headers['user-agent']); s.writeHead(200, { 'Content-Type': 'image/png' }); return s.end(readFileSync('loc.png')); }
   if (existsSync('guasto.txt') && /\/movie\//.test(u.pathname) && +readFileSync('guasto.txt', 'utf8') > 0) { console.log('APRE', 'guasto', (Date.now() / 1000).toFixed(1)); writeFileSync('guasto.txt', String(+readFileSync('guasto.txt', 'utf8') - 1)); s.writeHead(200, { 'Content-Type': 'text/html' }); return s.end('<html><body>errore</body></html>'); }
+  if (film38(q, s, u)) return;
   if (guidata(q, s, u) || (G29 && filmata(q, s, u))) return;
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   // gruppo «fermo»: l'HLS di «Canale Due» va (lista e pezzi veri); quello degli altri canali no

@@ -83,6 +83,8 @@ NUOVI=[
  dict(p='pezzi34',api=30,profilo='mt'),dict(p='pezzi34',api=30,profilo='mxp'),dict(p='pezzi34',api=30,profilo='nop'),dict(p='pezzi34',api=28,profilo='mt'),dict(p='pezzi34',api=25,profilo='mt'),
  # 4.1.38: lista ridotta (ridotta.py). Controprova con la 4.1.36: il film dopo l'errore del server non parte più
  dict(p='ridotta',api=30),dict(p='ridotta',api=25),dict(p='ridotta',api=30,app='p36',contro='film: dopo due errori'),
+ # 4.1.38: film e serie si riparano da soli (film38.py). Controprova con la 4.1.36: un film che il server rifiuta non parte mai
+ dict(p='film38',api=30),dict(p='film38',api=25),dict(p='film38',api=30,app='p36',contro='film rifiutato: parte da solo'),
  dict(p='regole31',api=30,profilo='mt'),dict(p='regole31',api=30,profilo='mxp'),dict(p='peso31',api=30,profilo='mt',con='p29'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»

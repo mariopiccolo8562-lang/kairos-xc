@@ -19,7 +19,7 @@ def apri(c):
     sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return True
 def num(v): return re.sub(r'\D','',str(v))
 CFG={**MT,'preview':'off'}
-radice(); tutti(); start(CFG); time.sleep(3)
+installa('nuova.apk',False); radice(); tutti(); start(CFG); time.sleep(3)
 nn=[(a[0],a[1],a[2]) for a in nodes()]; shot('ridotta'); print('   schermo',nn[:60])
 LARGO=min([a[2][0] for a in nn if a[1]=='name' and a[0].startswith(('Sport Uno','Cinema Uno'))] or [400])
 c=cartelle(); print('   cartelle',c)
