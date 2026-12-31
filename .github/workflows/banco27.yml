@@ -44,11 +44,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: nuova, ver: 4.1.38, code: 40138, ref: '' }
+          - { n: nuova, ver: 4.1.39, code: 40139, ref: '' }
           - { n: p36, ver: 4.1.36, code: 40136, ref: 11dfe95 }
           - { n: p31, ver: 4.1.31, code: 40131, ref: a0531b0 }
           - { n: p29, ver: 4.1.29, code: 40129, ref: 996d0ce }
-          - { n: r29, ver: 4.1.39, code: 40139, ref: 996d0ce }
+          - { n: r29, ver: 4.1.40, code: 40140, ref: 996d0ce }
           - { n: v26, ver: 4.1.26, code: 40126, ref: 34362f3 }
           - { n: v24, ver: 4.1.24, code: 40124, ref: v4.1.24 }
           - { n: prima, ver: 4.1.27, code: 40127, ref: 231229b }
@@ -58,7 +58,7 @@ jobs:
           - { n: p5f, ver: 4.1.27, code: 40127, ref: 5fded4f }
           - { n: p9d, ver: 4.1.27, code: 40127, ref: 9d071f2 }
           - { n: p10, ver: 4.1.29, code: 40129, ref: 1cf5e0e }
-          - { n: cieca, ver: 4.1.38, code: 40138, ref: '' }
+          - { n: cieca, ver: 4.1.39, code: 40139, ref: '' }
           - { n: p1c, ver: 4.1.29, code: 40129, ref: 1cf5e0e }
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +126,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
       - name: Prove
-        env: { KAIROS_SERVER_URL: "https://pannello.example", XC_APP_ID: com.kairos.xc.locale, VERSION_NAME: 4.1.38, VERSION_CODE: '40138' }
+        env: { KAIROS_SERVER_URL: "https://pannello.example", XC_APP_ID: com.kairos.xc.locale, VERSION_NAME: 4.1.39, VERSION_CODE: '40139' }
         run: |
           export FFMPEG_NDK="$ANDROID_NDK_LATEST_HOME"
           # il sito da cui si scarica ffmpeg ogni tanto risponde 502: si riprova, invece di buttare via tutto il giro
@@ -139,7 +139,7 @@ jobs:
               a = E.parse(f).getroot().attrib; v = [int(a['tests']), int(a['failures']) + int(a['errors']), int(a['skipped'])]
               tot = [x + y for x, y in zip(tot, v)]; visti[a['name'].split('.')[-1]] = v
           print(f'PROVE: {len(visti)} classi, {tot[0]} prove, {tot[1]} fallite, {tot[2]} saltate')
-          for n in ('DirectDohTest', 'HlsFlaggedTest', 'XmltvTest', 'SessioneTest', 'AperturaTest', 'AnnuncioTest', 'AttesaTest', 'OccupataTest', 'InterventoTest', 'TvSpentaTest', 'NeroTest', 'HlsNoTest'):
+          for n in ('DirectDohTest', 'HlsFlaggedTest', 'XmltvTest', 'SessioneTest', 'AperturaTest', 'AnnuncioTest', 'AttesaTest', 'OccupataTest', 'InterventoTest', 'TvSpentaTest', 'NeroTest', 'HlsNoTest', 'ChiusuraTest', 'PermAskTest', 'WatchdogTest'):
               print('PROVE', n, 'prove, fallite, saltate:', visti.get(n, 'NON LANCIATA'))
           P
           exit $s
@@ -163,7 +163,7 @@ jobs:
           APP="nuova v26 v24"; case "${{ matrix.app }}" in prima|p8d|p09|pa5|p5f|p9d|p10|p1c|p29|p31|p36|r29|cieca) APP="$APP ${{ matrix.app }}";; esac; APP="$APP ${{ matrix.con }}" # «con»: un'app in più da avere accanto alla nuova, senza metterla al suo posto
           for n in $APP; do R="$(sed -n "s/^$n //p" prova/run27.txt 2>/dev/null || true)"; gh run download "${R:-$GITHUB_RUN_ID}" -n app-$n -D app27; done
           # Android 11 fa girare le app per ARM come quelle dei clienti; le TV simulate più vecchie no: lì la stessa app con in più il loro processore
-          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.38 > nuova.txt; ls -la *.apk
+          X=""; [ ${{ matrix.api }} = 30 ] || X="-x"; for n in $APP; do cp app27/$n$X.apk $n.apk; done; [ -z "${{ matrix.app }}" ] || cp ${{ matrix.app || 'nuova' }}.apk nuova.apk; echo 4.1.39 > nuova.txt; ls -la *.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null
           bash prova/file27.sh

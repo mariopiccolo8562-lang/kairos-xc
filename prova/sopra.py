@@ -31,7 +31,7 @@ def leak(t): return [x for x in t if any(a in x for a in ADULT) and x!='Area ris
 def pin(p,wait=2.5):
     typ(p); tap('OK',wait)
 def home():
-    sh(f'am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
+    sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
 def cur(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity|mResumedActivity"').strip().split('/')[-1][:40]
 def goarea():
     home(); tap('settings',4)

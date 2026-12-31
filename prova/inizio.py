@@ -28,7 +28,7 @@ def ok(c,name,extra=''):
     global bad; print(('OK   ' if c else 'ERRORE ')+name, '' if c else extra); bad+=0 if c else 1
 
 def cur(): return sh('dumpsys activity activities | grep -m1 -E "ResumedActivity|mResumedActivity"').strip().split('/')[-1][:40]
-def home(): sh(f'am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
+def home(): sh(f'appops set {P} REQUEST_INSTALL_PACKAGES allow; am start -n {P}/com.kairos.xc.ActivationActivity'); time.sleep(5)
 def opens(): return re.findall(r'^APRE (\S+)',open('srv.log').read(),re.M)
 def gray(name):
     shot(name); f=f'{n:02d}-'+re.sub(r'[^\w -]','',name)+'.png'
