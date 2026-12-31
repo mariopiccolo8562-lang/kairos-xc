@@ -1051,7 +1051,7 @@ class VistiTest {
         val speed = linkedMapOf("dl" to "9999.9", "ul" to "9999.9", "ping" to "99999", "jitter" to "99999", "t" to "1799999999999")
         val cfg = linkedMapOf("lite" to s(4), "liteOn" to s(3), "preview" to s(5), "bgupd" to s(3), "o.engLive" to s(4), "o.engMovie" to s(4), "o.engSeries" to s(4), "o.hw" to s(4), "o.adaptQ" to s(5),
             "o.drainQ" to s(5), "p.quality" to s(4), "p.buffer" to s(6), "x.stab" to s(3), "x.area" to s(3), "_pin" to s(1), "p.start" to s(4), "x.mode" to s(3), "x.vero" to s(3), "x.film" to s(3),
-            "x.fluid" to s(3), "x.fermo" to s(3), "_hz" to s(5), "p.solid" to s(3), "o.liveFmt" to s(4), "theme" to s(FREE.getValue("theme")), "x.temi" to s(3), "x.chiedi" to s(3), "x.idle" to s(4),
+            "x.fluid" to s(3), "x.fermo" to s(3), "x.unisci" to s(3), "_hz" to s(5), "p.solid" to s(3), "o.liveFmt" to s(4), "theme" to s(FREE.getValue("theme")), "x.temi" to s(3), "x.chiedi" to s(3), "x.idle" to s(4),
             "inst" to s(3), "_rx" to s(60), "_rxl" to s(60), "_tu" to s(4), "_sb" to "1799999999999", "_rg" to s(60)) // _rg: regole dal pannello ([Regole.tell])
         fun obj(m: Map<String, String>) = m.entries.joinToString(",", "{", "}") { q + it.key + q + ":" + it.value }
         val body = linkedMapOf("code" to s(FREE.getValue("code")), "secret" to s(FREE.getValue("secret")), "state" to s(6), "title" to s(FREE.getValue("title")), "ch" to s(FREE.getValue("ch")),
