@@ -83,6 +83,8 @@ object Chiusura {
     private lateinit var p: SharedPreferences
     @Volatile private var pronta = false
     @Volatile private var davanti = false
+    /** in diretta il nome è quello del canale (il titolo è il programma, e cambia mentre si guarda); per film e serie il titolo */
+    private fun nome(w: Pulse.Watch?): String = w?.ch?.ifEmpty { null } ?: w?.title ?: ""
     private var vista = "" // che cosa si guarda e da quando
     private var vistaDa = 0L
 
@@ -108,7 +110,7 @@ object Chiusura {
         Thread.setDefaultUncaughtExceptionHandler { th, e ->
             try {
                 val w = Pulse.watching
-                segna(riga(System.currentTimeMillis(), "crash", errore(e), w?.state ?: "", w?.title ?: ""))
+                segna(riga(System.currentTimeMillis(), "crash", errore(e), w?.state ?: "", nome(w)))
                 voluta()
             } catch (_: Throwable) {}
             prima?.uncaughtException(th, e)
@@ -136,14 +138,14 @@ object Chiusura {
         try {
             val c = App.I
             val w = Pulse.watching
-            val chiave = if (w == null) "" else "${w.state}|${w.chId}|${w.title}"
+            val chiave = if (w == null) "" else "${w.state}|${w.chId}|${nome(w)}"
             if (chiave != vista) { vista = chiave; vistaDa = SystemClock.elapsedRealtime() }
             val m = ActivityManager.MemoryInfo()
             (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(m)
             val acceso = try { (c.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive } catch (_: Throwable) { true }
             p.edit().putBoolean("viva", true).putLong("t", System.currentTimeMillis()).putInt("pid", android.os.Process.myPid()).putBoolean("davanti", davanti).putBoolean("acceso", acceso)
                 .putInt("boot", boot(c)).putLong("bootAt", bootAt()).putInt("ver", BuildConfig.VERSION_CODE).putLong("libera", m.availMem shr 20).putLong("totale", m.totalMem shr 20)
-                .putBoolean("riserva", m.lowMemory || App.memTight).putString("k", w?.state ?: "").putString("titolo", w?.title ?: "")
+                .putBoolean("riserva", m.lowMemory || App.memTight).putString("k", w?.state ?: "").putString("titolo", nome(w))
                 .putLong("minuti", if (w == null) 0L else (SystemClock.elapsedRealtime() - vistaDa) / 60_000L).apply()
         } catch (_: Throwable) {}
     }
