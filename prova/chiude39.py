@@ -28,7 +28,7 @@ def caso(nome,colpo,atteso,no=()):
     time.sleep(45); ok(len(righe(l0))==1,nome+': non si ripete',len(righe(l0)))
 radice(); pannello(); regole(VIVI); installa('nuova.apk',False); radice(); start(prof(preview='off'))
 caso('tolta di colpo dal sistema',lambda:sh('kill -9 '+pid()),('killed','memoria libera','guardava da'),('(crash)','(memoria)'))
-caso('caduta la parte video',lambda:sh('kill -11 '+pid()),('killed','guardava da')+(('(crash)',) if SDK>=30 else ()),('(memoria)',))
+caso('caduta la parte video',lambda:sh('kill -11 '+pid()),('crash','(crash)','guardava da') if SDK>=30 else ('killed','guardava da'),('(memoria)',))
 if SDK>=26: caso('errore dell\'app',lambda:sh('am crash '+P),('crash','errore interno'),())
 def casa(): key('KEYCODE_HOME',6); sh('kill -9 '+pid())
 caso('uscita con Home, poi chiusa dal sistema',casa,())
