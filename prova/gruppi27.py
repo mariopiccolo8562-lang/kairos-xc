@@ -81,12 +81,14 @@ NUOVI=[
  dict(p='finto31',api=30,profilo='mt'),dict(p='finto31',api=30,profilo='mxp'),dict(p='finto31',api=30,profilo='nop'),dict(p='finto31',api=30,profilo='mt',app='p29',contro='pagina: la lista si carica'),
  # 4.1.34: i canali TS letti un'immagine alla volta (pezzi34.py), anche sugli Android delle chiavette più vecchie
  dict(p='pezzi34',api=30,profilo='mt'),dict(p='pezzi34',api=30,profilo='mxp'),dict(p='pezzi34',api=30,profilo='nop'),dict(p='pezzi34',api=28,profilo='mt'),dict(p='pezzi34',api=25,profilo='mt'),
+ # 4.1.38: lista ridotta (ridotta.py). Controprova con la 4.1.36: il film dopo l'errore del server non parte più
+ dict(p='ridotta',api=30),dict(p='ridotta',api=25),dict(p='ridotta',api=30,app='p36',contro='film: dopo due errori'),
  dict(p='regole31',api=30,profilo='mt'),dict(p='regole31',api=30,profilo='mxp'),dict(p='peso31',api=30,profilo='mt',con='p29'),
 ]
 # i gruppi di sempre (quelli di build.yml), con la stessa app «nuova»
 VECCHI=[dict(p=x) for x in ('lento','nuove','area','filmi','blocchi','cadute','vero','modi','sopra24','fermo')]
 # 30 dicembre: la 31 sopra le versioni che i clienti hanno davvero (sopra24 da solo parte ancora dalla 4.1.19). «da» = app di prima, dai giri di run27.txt
-VECCHI+=[dict(p='sopra24',da='v24'),dict(p='sopra24',da='p29'),dict(p='sopra24',da='p31'),dict(p='sopra24',da='nuova',a='r29')] # l'ultima: dalla 34 si torna alla 29 (numero 4.1.35)
+VECCHI+=[dict(p='sopra24',da='v24'),dict(p='sopra24',da='p29'),dict(p='sopra24',da='p31'),dict(p='sopra24',da='p36'),dict(p='sopra24',da='nuova',a='r29')] # l'ultima: dalla 34 si torna alla 29 (numero 4.1.35)
 def nomev(g): return g['p']+('-'+g['da'] if g.get('da') else '')
 if __name__=='__main__':
     tutti=[nome(g) for g in NUOVI]+[nomev(g) for g in VECCHI]

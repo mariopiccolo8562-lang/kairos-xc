@@ -1,2 +1,12 @@
-# 4.1.34: solo il profilo MaxPlayer della scena nuova (la richiesta dell indice HLS dopo 3 secondi di nero non e un rimedio)
-pezzi34-30-mxp
+# 4.1.38: lista ridotta, più i gruppi che toccano lista, film e versioni dei canali
+prove
+ridotta-30
+ridotta-25
+ridotta-30-p36
+zapping-30
+area
+filmi
+blocchi
+nuove
+modi
+sopra24-p36

@@ -115,6 +115,10 @@ G27.hlsno = [[50, 'Canale Vivo', '1'], [401, 'Hls manca', '1'], [402, 'Hls vieta
 if (G29) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], [501, 'Canale Secondo', '1'], [502, 'Canale Tardi', '1'], [503, 'Canale Pieno', '1']];
 // giro del 29 dicembre sera, «cinque secondi di nero» (nero5, nero5ante, nero5due, nero5scorta, nero5casi): che cosa fa ogni canale è scritto in comuni5.py
 if (N5) G27[process.env.CASI] = [[50, 'Canale Vivo', '1'], ...['uno', 'due', 'tre', 'quattro', 'coda', 'grosso', 'goccia', 'lungo', 'tardi', 'solo', 'doppio', 'ritorna', 'cambia', 'esce', 'allarga', 'spento', 'assente', 'scorta', 'riserva', 'pieno', 'piano', 'lento', 'linea', 'vieta', 'manca', 'rifiuta', 'conta'].map((n, i) => [601 + i, 'Nero ' + n, '1'])];
+// 31 dicembre, XC 4.1.38 «Lista ridotta» (ridotta.py)
+if (process.env.CASI === 'ridotta') { cats.live = [['1', 'SPORT FHD'], ['2', 'CINEMA'], ['3', 'Sport'], ['4', 'Sport HD'], ['5', 'EVENTI'], ['6', 'SPORT +1']];
+  G27.ridotta = [[611, 'Sport Uno FHD', '1'], [612, 'Sport Due FHD', '1'], [613, 'Cinema Uno HD', '2'], [614, 'Cinema Uno FHD', '2'], [615, 'Cinema Uno +1 HD', '2'], [616, 'Sport Uno', '3'], [617, 'Sport Tre', '3'], [618, 'Sport Uno HD', '4'], [619, 'Sport Due 4K', '4'],
+    [620, 'Evento', '5'], [621, 'Evento', '5'], [622, 'Evento', '5'], [623, 'Evento', '5'], [624, 'Sport Uno +1', '6']]; }
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
@@ -129,6 +133,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     if (a === 'get_short_epg' && existsSync('lenta.txt')) { console.log('GUIDA lenta'); return setTimeout(() => J({ epg_listings: [] }), 20000); } // ingresso del fornitore lento, come nelle partite
     return J({ info: {} }); }
   if (u.pathname.startsWith('/loc/')) { console.log('FOTO', u.pathname, q.headers['user-agent']); s.writeHead(200, { 'Content-Type': 'image/png' }); return s.end(readFileSync('loc.png')); }
+  if (existsSync('guasto.txt') && /\/movie\//.test(u.pathname) && +readFileSync('guasto.txt', 'utf8') > 0) { console.log('APRE', 'guasto', (Date.now() / 1000).toFixed(1)); writeFileSync('guasto.txt', String(+readFileSync('guasto.txt', 'utf8') - 1)); s.writeHead(200, { 'Content-Type': 'text/html' }); return s.end('<html><body>errore</body></html>'); }
   if (guidata(q, s, u) || (G29 && filmata(q, s, u))) return;
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   // gruppo «fermo»: l'HLS di «Canale Due» va (lista e pezzi veri); quello degli altri canali no
