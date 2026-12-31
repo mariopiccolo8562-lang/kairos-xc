@@ -1268,7 +1268,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 return
             }
             // 4.1.38 ([FilmFix]): film o episodio, il server ha detto «no» prima della prima immagine: può essere il canale appena lasciato, che il
-            // fornitore conta ancora. Stesso indirizzo dopo 1, 2 e 3 secondi; poi i rimedi, a partire da un'altra copia dello stesso film
+            // fornitore conta ancora. Stesso indirizzo dopo un secondo (fino a tre volte se sembra «linea già in uso»); poi i rimedi, a partire da un'altra copia dello stesso film
             if (!live) {
                 filmHttp = if (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) httpCode(error) else 0
                 val wait = if (firstReady) 0L else FilmFix.waitMs(filmHttp, filmSlots)

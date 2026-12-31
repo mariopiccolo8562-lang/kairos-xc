@@ -9,7 +9,8 @@ class FilmFixTest {
     private fun t(n: String, y: String = "", i: String = "") = FilmFix.T(n, y, i)
 
     @Test fun ilNoDelServerSiAspettaPoco() {
-        assertEquals(listOf(1_000L, 2_000L, 3_000L, 0L), (0..3).map { FilmFix.waitMs(453, it) })
+        assertEquals("linea ancora occupata: passa da sola", listOf(1_000L, 2_000L, 3_000L, 0L), (0..3).map { FilmFix.waitMs(403, it) })
+        assertEquals("un «no» vero: una volta sola, poi un'altra copia", listOf(1_000L, 0L), (0..1).map { FilmFix.waitMs(453, it) })
         for (c in listOf(403, 405, 407, 451, 458, 503, 509)) assertTrue("$c", FilmFix.waitMs(c, 0) > 0)
         assertEquals("il file non c'è: aspettare non serve", 0L, FilmFix.waitMs(404, 0))
         assertEquals("non è una risposta del server", 0L, FilmFix.waitMs(0, 0))

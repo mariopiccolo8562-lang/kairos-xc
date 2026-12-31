@@ -19,9 +19,13 @@ object FilmFix {
     /** il server dice che quel file non c'è: aspettare non serve */
     private val GONE = setOf(404, 410)
 
+    /** risposte che di solito vogliono dire «la linea è già in uso»: passano da sole, si aspetta di più. Alle altre si concede una volta sola,
+     *  poi subito un'altra copia: il cliente non deve restare davanti alla rotellina */
+    private val BUSY = setOf(403, 407, 429, 458, 503, 509)
+
     /** quanto si aspetta prima di riaprire lo stesso indirizzo; 0 = non si aspetta. [n] = attese già fatte per questo film */
     fun waitMs(http: Int, n: Int): Long =
-        if (http !in 400..599 || http in GONE || n >= Regole.i(Reg.FILM_SLOT)) 0L else Regole.l(Reg.FILM_SLOT_MS) * (n + 1)
+        if (http !in 400..599 || http in GONE || n >= (if (http in BUSY) Regole.i(Reg.FILM_SLOT) else minOf(1, Regole.i(Reg.FILM_SLOT)))) 0L else Regole.l(Reg.FILM_SLOT_MS) * (n + 1)
 
     /* ---------------- quale rimedio, in che ordine ---------------- */
     private val STEP = mapOf('1' to "reload", '2' to "server", '3' to "copy", '4' to "soft", '5' to "vlc")

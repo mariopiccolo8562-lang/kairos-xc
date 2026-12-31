@@ -17,8 +17,8 @@ object GiveUp {
     fun more(done: Int, live: Boolean = true): Boolean = done < (if (live) MAX else Regole.i(Reg.FILM_MAX))
     fun delayMs(live: Boolean): Long = if (live) DELAY_MS else Regole.l(Reg.FILM_DELAY)
     /** il server ha detto «no» a questo film: non è un guasto della TV, e il cliente può scegliere altro */
-    const val FINAL_NO = "Questo film non è disponibile in questo momento.\nScegline un altro, oppure premi OK per riprovare."
-    const val WAIT_NO = "Questo film non è disponibile in questo momento.\nRiprovo da solo tra poco, oppure premi OK."
+    const val FINAL_NO = "Questo titolo non è disponibile in questo momento.\nScegline un altro, oppure premi OK per riprovare."
+    const val WAIT_NO = "Questo titolo non è disponibile in questo momento.\nRiprovo da solo tra poco, oppure premi OK."
 
     /**
      * Aprire un canale azzera il conteggio dei tentativi? Solo un canale scelto dal cliente. Mai un'altra versione dello stesso
