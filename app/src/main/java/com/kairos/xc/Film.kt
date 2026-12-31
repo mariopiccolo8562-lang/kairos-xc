@@ -20,8 +20,8 @@ object Film {
     fun now(): Boolean = on(Remote.value("x.film"))
 
     /** quanto si vuole guardare di fila dopo una pausa */
-    const val GOAL_MS = 10 * 60_000L
-    const val MAX_RESERVE_MS = 60_000L
+    val GOAL_MS: Long get() = Regole.l(Reg.FILM_GOAL) // 10 minuti
+    val MAX_RESERVE_MS: Long get() = Regole.l(Reg.FILM_CAP) // 60 secondi
     /** i blocchi si contano insieme se sono a meno di così l'uno dall'altro */
     const val WINDOW_MS = 10 * 60_000L
     /** sotto questa durata la misura non dice niente */
@@ -41,7 +41,7 @@ object Film {
     fun needMbps(mbps: Double, q: Double): Double = if (mbps > 0.0 && q > 0.0) mbps / q else 0.0
 
     /** scorta dopo l'n-esimo blocco in [WINDOW_MS], quando la misura non c'è o dice che il film arriva in fretta */
-    fun byCount(n: Int): Long = when { n <= 1 -> 10_000L; n == 2 -> 20_000L; n == 3 -> 30_000L; else -> 45_000L }
+    fun byCount(n: Int): Long = when { n <= 1 -> Regole.l(Reg.FILM_FIRST); n == 2 -> 20_000L; n == 3 -> 30_000L; else -> 45_000L }
 
     /** scorta che fa durare la visione [GOAL_MS] se il film continua ad arrivare a [q]; 0 se arriva alla pari o più in fretta */
     fun byRatio(q: Double): Long = if (q > 0.0 && q < 1.0) Math.round(GOAL_MS * (1.0 - q)) else 0L

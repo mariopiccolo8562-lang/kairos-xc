@@ -38,7 +38,12 @@ enum class Reg(val id: String, val def: Long, val min: Long, val max: Long) {
     /* indirizzo finto dell'operatore ([SmartDns]): 0 = come la 4.1.29; quanto si aspetta il DNS cifrato */
     DNS_FAKE("dns.fake", 1, 0, 1), DNS_WAIT("dns.wait", 2_500, 1_000, 6_000),
     /* 4.1.34, lettura dei canali TS ([TsReaders]): 1 = un pacchetto per immagine, il separatore dove manca lo mette l'app; 0 = come la 4.1.31 */
-    TS_SEP("ts.sep", 1, 0, 1);
+    TS_SEP("ts.sep", 1, 0, 1),
+    /* 4.1.38, film e serie ([FilmFix], [GiveUp], [Film]): quante attese e di quanto se il server dice «no», se si cerca un'altra copia, l'ordine dei rimedi
+     * (una cifra ciascuno, 0 = quello dell'app), le riprove da sole; e la scorta di «Film stabili»: quanto si vuole guardare di fila, la prima, la più lunga */
+    FILM_SLOT("film.slot", 3, 0, 8), FILM_SLOT_MS("film.slot.ms", 1_000, 500, 5_000), FILM_COPY("film.copy", 1, 0, 1), FILM_STEPS("film.steps", 0, 0, 9_999_999_999),
+    FILM_MAX("film.max", 3, 1, 10), FILM_DELAY("film.delay", 30_000, 5_000, 120_000),
+    FILM_GOAL("film.goal", 600_000, 120_000, 1_800_000), FILM_FIRST("film.first", 10_000, 5_000, 30_000), FILM_CAP("film.cap", 60_000, 20_000, 120_000);
 
     companion object { private val byId = values().associateBy { it.id }; fun of(id: String): Reg? = byId[id] }
 }
@@ -89,6 +94,7 @@ object Regole {
         return g(Reg.FERMO_ASK) < g(Reg.FERMO_FIRST) && g(Reg.FERMO_FIRST) <= g(Reg.FERMO_SEC) && g(Reg.FERMO_SEC) <= g(Reg.MODO_FREEZE) &&
             g(Reg.NERO_ASK) < g(Reg.NERO_GO) && g(Reg.NERO_GO) < g(Reg.NERO_DOUBT) && g(Reg.NERO_DOUBT) < g(Reg.NERO_SLOW) &&
             g(Reg.CAP_OTHER) < g(Reg.CAP_STOP) && g(Reg.NERO_GO) < g(Reg.CAP_STOP) - 4_000 &&
+            FilmFix.stepsOk(g(Reg.FILM_STEPS)) && g(Reg.FILM_FIRST) <= g(Reg.FILM_CAP) &&
             buf(g(Reg.MT_START), g(Reg.MT_BACK), g(Reg.MT_MIN), g(Reg.MT_MAX)) && buf(g(Reg.MX_START), g(Reg.MX_BACK), g(Reg.MX_MIN), g(Reg.MX_MAX))
     }
     private fun buf(start: Long, back: Long, min: Long, max: Long): Boolean = start <= back && back <= min && min <= max

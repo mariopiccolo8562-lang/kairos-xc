@@ -44,13 +44,43 @@ object Play {
     fun liveVlc(): Boolean = Remote.engine("live") == "vlc" || (liveByTs() && Modo.now() == Modo.OFF) // 4.1.14: «Come MaxPlayer» = ExoPlayer
 
     /** 4.1.29: com'è adesso ogni voce del pannello che conta per il lettore della diretta ([Intervento]) */
-    fun firma(): String = Intervento.firma { k ->
+    fun firma(voci: List<Pair<String, String>> = Intervento.VOCI): String = Intervento.firma(voci) { k ->
         when (k) {
+            "o.ua" -> Remote.streamUa().hashCode().toString() // solo «è cambiato»: il nome non serve
             "x.mode" -> Modo.now().toString()
             "x.vero" -> Vero.now().toString()
             "x.fermo" -> (Fermo.now() && Modo.now() != Modo.OFF).toString()
             else -> Remote.player(k, "")
         }
+    }
+
+    /** 4.1.38: le voci che contano per un film ([kind] = movie) o una serie */
+    fun firmaFilm(kind: String): String = Intervento.firma(Intervento.VOCI_FILM) { k ->
+        when (k) {
+            "eng" -> Remote.engine(kind)
+            "o.ua" -> Remote.streamUa().hashCode().toString()
+            "x.film" -> Film.now().toString()
+            else -> Remote.player(k, "")
+        }
+    }
+
+    /** 4.1.38 ([FilmFix]): gli indirizzi delle altre copie dello stesso film o episodio. Legge il database e per le serie chiede la scheda al server:
+     *  mai sul thread principale. [k] = il titolo nella lista, [sub] = «S1 E3 · …» */
+    fun copies(kind: String, k: String, sub: String): List<String> {
+        val out = ArrayList<String>()
+        try {
+            if (kind != "series") { for (r in Db.copies("vod", k)) movieUrl(r)?.let { out.add(it) }; return out }
+            val (s, n) = FilmFix.epOf(sub) ?: return out
+            for (r in Db.copies("series", k)) {
+                val p = K.pl(r.s("pl")) ?: continue
+                if (p.isXtream && r.s("sid").isNotEmpty()) {
+                    val api = p.api("get_series_info", "&series_id=" + r.s("sid")) ?: continue
+                    val j = try { JSONObject(Http.text(api, connectMs = 6_000, readMs = 12_000).text) } catch (_: Exception) { null }
+                    FilmFix.episode(j, s, n)?.let { e -> p.episodeUrl(e.first, e.second)?.let { out.add(it) } }
+                } else Db.episodes(r.l("_id")).firstOrNull { it.season == s && it.num == n }?.let { out.add(NetPolicy.fix(p.fix(it.url))) }
+            }
+        } catch (_: Exception) {}
+        return out
     }
 
     fun liveUrls(r: Db.Row): List<String> {
@@ -403,7 +433,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     /** dopo «non risponde»: nuovo tentativo automatico ogni 30 s, al massimo 3 (GiveUp), poi il messaggio chiaro */
     private var giveUps = 0
     private val giveUpR = Runnable {
-        if (!isFinishing && !blocked && gaveUp && player != null && GiveUp.more(giveUps)) {
+        if (!isFinishing && !blocked && gaveUp && player != null && GiveUp.more(giveUps, live)) {
             giveUps++
             step = 0; lastKind = ""
             capAgain(other = true)
@@ -642,7 +672,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 else {
                     showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco, oppure premi OK.")
                     App.main.removeCallbacks(giveUpR)
-                    App.main.postDelayed(giveUpR, GiveUp.DELAY_MS)
+                    App.main.postDelayed(giveUpR, GiveUp.delayMs(live))
                 }
                 if (live) loadIds()
             } else if (live) {
@@ -780,6 +810,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             // 4.1.29 ([Intervento]): in VLC il canale era fermo e il pannello ha scelto questo lettore: si riapre qui, senza scritte
             if (resultCode == VlcActivity.RESULT_RIAPRI) {
                 data?.getLongExtra("ch", 0L)?.takeIf { live && it > 0L }?.let { curId = it }
+                data?.getLongExtra("pos", 0L)?.takeIf { !live && it > 0L }?.let { startPos = it; lastGoodPos = it } // 4.1.38: il film, dal minuto a cui era in VLC
                 if (player == null && !stopped) startPlayback()
                 return
             }
@@ -1235,6 +1266,19 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 forceHls = true
                 startUrl(if (live) null else p.currentPosition)
                 return
+            }
+            // 4.1.38 ([FilmFix]): film o episodio, il server ha detto «no» prima della prima immagine: può essere il canale appena lasciato, che il
+            // fornitore conta ancora. Stesso indirizzo dopo 1, 2 e 3 secondi; poi i rimedi, a partire da un'altra copia dello stesso film
+            if (!live) {
+                filmHttp = if (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) httpCode(error) else 0
+                val wait = if (firstReady) 0L else FilmFix.waitMs(filmHttp, filmSlots)
+                if (wait > 0L) {
+                    filmSlots++
+                    showSpin()
+                    App.main.removeCallbacks(retryR)
+                    App.main.postDelayed(retryR, wait)
+                    return
+                }
             }
             // decoder audio che non parte (AC-3, MP2…): via la traccia audio, il video continua; niente decodifica software
             val mime = (error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: ""
@@ -2649,6 +2693,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // il rimedio permanente del dispositivo (SurfaceFix) si impara solo se la ricarica ha sbloccato il decoder hardware
         if (problem == "freeze" && lastAction == "ricaricato" && decoderName.isNotEmpty() && !swDecoder()) SurfaceFix.learn(this)
         event(problem, lastAction, "risolto", problemErr)
+        if (!live && filmHome.isNotEmpty()) FilmFix.works(vodId, vodUrl) // 4.1.38: la prossima volta il film parte subito dalla copia che va
         // se lo stesso problema torna entro 3 minuti si riparte dal passo successivo, non da capo
         lastKind = problem; lastStep = step; resolvedAt = now
         sameTries = 0
@@ -2701,7 +2746,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         // 6 dicembre 2026: l'ordine dei passi è in FixLadder (regole pure, provate a tavolino): con un errore di rete o un avvio
         // lento il server di riserva è al primo o al secondo posto, anche in modalità semplice; in diretta, quando il canale è
         // proprio fermo, l'ultimo passo è provare le altre versioni dello stesso canale (VariantPick)
-        val ladder = FixLadder.ladder(live, simple, problem, problemErr, longStall, Line.device(), netErr, connectErr, errStarted)
+        val ladder = FixLadder.ladder(live, simple, problem, problemErr, longStall, Line.device(), netErr, connectErr, errStarted, refused = !live && filmHttp > 0, decoder = decoderProblem)
         // stesso problema tornato dopo l'ultima soluzione possibile: si ricomincia (una volta) dal primo passo
         if (fresh && step >= ladder.size) step = 0
         while (step < ladder.size) {
@@ -2716,6 +2761,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             lastKind = ""
             return
         }
+        // 4.1.38: nemmeno le altre copie: VLC, «Riprovo da solo» e OK ripartono dal film scelto
+        if (filmHome.isNotEmpty()) { vodUrl = filmHome; filmHome = ""; FilmFix.forget(vodId) }
         // prima di VLC il controllo dell'operatore (IspProbe decide da solo se l'errore può essere un blocco; al massimo uno ogni 5 min).
         // VLC sempre come ultimo rimedio, come nella 3.4.59 (6 dicembre 2026, sera: senza, i FHD restavano neri)
         IspProbe.check(curUrl(), problemErr, eventTitle(), eventId(), if (live) "live" else kind)
@@ -2724,6 +2771,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (occupata.colpa(now)) { lineBusy(problemErr); return }
         // 4.1.29: canale mai partito, provati già tutti e due i formati: la scritta di sempre, senza altri giri a vuoto ([Nero.ends])
         if (neroOn && mode == Modo.OFF && pickAt > 0L && nero.ends(pickShown)) { capStop("non parte in ${(mono() - pickAt) / 1000} s"); return }
+        val no = !live && filmHttp > 0 // il server ha risposto «no»: al cliente si dice che il film non c'è, non che l'app non lo apre
         // provato tutto: ci si ferma, con nuovi tentativi automatici ogni 30 s (al massimo 3, GiveUp), poi il messaggio chiaro
         event(problem, lastAction.ifEmpty { "nessuna" }, "non risolto", problemErr)
         problem = ""
@@ -2737,10 +2785,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         Filo.presto()
         standDown() // 4.1.29: davanti alla scritta nessuno sta guardando
         App.main.removeCallbacks(giveUpR)
-        if (GiveUp.more(giveUps)) {
-            showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else "Il contenuto non si apre.\nRiprovo da solo tra poco, oppure premi OK.")
-            App.main.postDelayed(giveUpR, GiveUp.DELAY_MS)
-        } else showMsg(if (live) GiveUp.FINAL_LIVE else GiveUp.FINAL_VOD)
+        if (GiveUp.more(giveUps, live)) {
+            showMsg(if (live) "Il canale non risponde in questo momento.\nRiprovo da solo tra poco, oppure scegli un altro canale." else if (no) GiveUp.WAIT_NO else "Il contenuto non si apre.\nRiprovo da solo tra poco, oppure premi OK.")
+            App.main.postDelayed(giveUpR, GiveUp.delayMs(live))
+        } else showMsg(if (live) GiveUp.FINAL_LIVE else if (no) GiveUp.FINAL_NO else GiveUp.FINAL_VOD)
     }
 
     /**
@@ -2805,8 +2853,55 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
     }
 
+    /* 4.1.38 ([FilmFix]): un'altra copia dello stesso film o episodio */
+    private var filmHttp = 0
+    private var filmSlots = 0
+    /** le copie da provare; null = non ancora cercate */
+    private var filmCopies: ArrayList<String>? = null
+    /** l'indirizzo del film scelto, finché se ne sta provando una copia */
+    private var filmHome = ""
+    private var filmHomeId = ""
+    private fun filmReset() { filmHttp = 0; filmSlots = 0; filmCopies = null; filmHome = "" }
+
+    private fun filmCopy(): Boolean {
+        if (live || inArea || vodId.isEmpty()) return false
+        val c = filmCopies
+        if (c == null) {
+            // si cerca una volta sola per film; intanto il cliente vede la rotellina. Il film che non va si lascia subito
+            filmCopies = ArrayList()
+            val my = tuneSeq; val id = vodId; val k = recent?.optString("group").orEmpty().ifEmpty { vodId }; val sub = vodSub; val st = kind; val here = vodUrl; val home = filmHome
+            showSpin()
+            App.main.removeCallbacks(retryR)
+            if (!firstReady) try { player?.stop() } catch (_: Exception) {}
+            bg {
+                val found = (listOf(home) + Play.copies(st, k, sub)).filter { it.isNotEmpty() && it != here }.distinct()
+                ui {
+                    if (isFinishing || stopped || player == null || my != tuneSeq || id != vodId || problem.isEmpty()) return@ui
+                    filmCopies = ArrayList(found)
+                    if (!filmNext()) { fixAt = 0L; recover("error", problemErr) }
+                }
+            }
+            return true
+        }
+        return filmNext()
+    }
+    /** la prossima copia, dallo stesso minuto; falso = finite. Il passo si ripete finché ce ne sono */
+    private fun filmNext(): Boolean {
+        val c = filmCopies ?: return false
+        if (c.isEmpty()) return false
+        if (filmHome.isEmpty()) { filmHome = vodUrl; filmHomeId = vodId }
+        vodUrl = c.removeAt(0)
+        if (c.isNotEmpty() && step > 0) step--
+        lastAction = "altra copia dello stesso film"
+        fixAt = mono()
+        forceHls = false; forceHlsOk = false
+        startUrl((player?.currentPosition ?: 0L).takeIf { it > 0L } ?: lastGoodPos.takeIf { it > 0L } ?: startPos.coerceAtLeast(0L))
+        return true
+    }
+
     private fun applyFix(a: String): Boolean = when (a) {
         "other" -> switchOther()
+        "copy" -> filmCopy()
         "vlc" -> fallbackToVlc() // 3.5.4: immagine ferma/nera/a scatti → VLC subito dopo la ricarica (FixLadder)
         // stesso indirizzo: il flusso di prima si chiude subito (il fornitore la libera), poi si riapre dopo 2 - 3 - 4 s
         "same" -> {
@@ -3093,7 +3188,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     }
 
     /* ---------------- 4.1.29 il pannello interviene durante la visione ([Intervento]) ---------------- */
-    private val intervento = Intervento()
+    private val intervento by lazy { Intervento(voci = if (live) Intervento.VOCI_LIVE else Intervento.VOCI_FILM) }
     /** da quando il lettore si è arreso e resta la scritta (0 = no) */
     private var arresoDa = 0L
 
@@ -3101,26 +3196,44 @@ open class PlayerActivity : BaseActivity(), Stoppable {
      *  limite di visioni, linea in uso altrove, VPN, internet di casa assente) */
     private fun guaioSec(now: Long): Int {
         if (gaveUp) { if (arresoDa == 0L) arresoDa = now } else arresoDa = 0L
-        if (!live || player == null || blocked || kicked || stopped || isFinishing || diaWait || vlcHandoff || posto.aspetta || occupata.scritta) return 0
+        if (player == null || blocked || kicked || stopped || isFinishing || diaWait || vlcHandoff || posto.aspetta || occupata.scritta) return 0
         if (Vpns.gateClosed()) return 0
         if (gaveUp) return if (now - arresoDa < Intervento.ARRESO_MS) ((now - arresoDa) / 1000L).toInt() + 1 else 0
+        if (filmPaused()) return 0 // 4.1.38: film in pausa per volere del cliente
         if (annuncio.zitto) return 0 // un'altra scritta (canale tolto, solo https): riaprire non cambia niente
         val ms = maxOf(diario.nowMs(now), diario.avvioMs(now).takeIf { it >= Intervento.AVVIO_MS } ?: 0L)
         return if (ms > 0L && Net.type() != "none") (ms / 1000L).toInt() else 0
     }
 
     private fun checkIntervento() {
-        if (!live) return
         val now = mono()
         val guaio = guaioSec(now) > 0
         if (intervento.avvisa(guaio)) Pulse.beat(true) // il pannello lo sa subito, nei limiti di sempre (un battito ogni 15 secondi)
-        if (intervento.tocca(guaio, now)) riapriNuove()
+        if (intervento.tocca(guaio && !cushioning, now)) riapriNuove() // 4.1.38: mentre un film carica la sua scorta non si ricomincia
+    }
+
+    /** 4.1.38: come [riapriNuove], per un film o una serie: dallo stesso minuto, con il lettore scelto adesso dal pannello */
+    private fun riapriFilm() {
+        vodHere()
+        if (Remote.engine(kind) == "vlc") {
+            savePos(true)
+            try { player?.stop() } catch (_: Exception) {}
+            startActivity(Intent(this, VlcActivity::class.java).putExtra("kind", kind).putExtra("id", vodId).putExtra("title", vodTitle).putExtra("sub", vodSub).putExtra("url", vodUrl)
+                .putExtra("pos", startPos).putExtra("recent", recent?.toString().orEmpty()).putExtra("queue", queue.toString()).putExtra(Area.EXTRA, inArea))
+            finish()
+            return
+        }
+        giveUps = 0; vlcRetry = false; step = 0; lastKind = ""; problem = ""; fixAt = 0L
+        msg.visibility = View.GONE
+        rebuildPlayer()
+        startVod()
     }
 
     /** le impostazioni sono appena cambiate e il canale è fermo: si riapre una volta con quelle nuove */
     private fun riapriNuove() {
         wifiInfo(Intervento.RIGA, intervento.cambiate())
         for (r in arrayOf(retryR, slotR, giveUpR, netWaitR)) App.main.removeCallbacks(r)
+        if (!live) { riapriFilm(); return }
         if (Play.liveVlc()) {
             // il pannello ha scelto VLC: si continua là, sullo stesso canale. Prima si lascia il collegamento con il fornitore
             try { player?.stop() } catch (_: Exception) {}
@@ -3131,12 +3244,13 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         }
         giveUps = 0; vlcRetry = false
         pickAt = mono(); pickShown = false; pickOther = false; frzOther = false // di nuovo i secondi di sempre per partire
+        if (intervento.cambiate().contains("nome")) rebuildPlayer() // 4.1.38: il nome verso il server si legge quando nasce il lettore
         tune(curId, retry = true)
     }
 
     override fun onStateChanged() {
         super.onStateChanged()
-        if (live) { intervento.arriva(Play.firma(), mono()); checkIntervento() }
+        intervento.arriva(if (live) Play.firma(Intervento.VOCI_LIVE) else Play.firmaFilm(kind), mono()); checkIntervento()
     }
 
     /** 4.1.29: fin qui il canale non aveva colpa (internet di casa o VPN obbligatoria assenti): i secondi si contano da questo momento */
@@ -3526,7 +3640,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (!variant && id != pvId) pvId = 0L // 4.1.27: quello che si sa dall'anteprima vale solo per il suo canale
         if (!variant) clearUpgraded = false
         startCushionArmed = !variant
-        if (live && !variant) intervento.aperto(Play.firma()) // 4.1.29: le voci con cui si apre
+        if (live && !variant) intervento.aperto(Play.firma(Intervento.VOCI_LIVE)) // 4.1.29: le voci con cui si apre
         mode = if (live) Modo.now() else Modo.OFF
         vero = live && Vero.now()
         fermo = live && mode != Modo.OFF && Fermo.now() // 4.1.26: i rimedi per l'immagine ferma, solo con un profilo ([Fermo])
@@ -3888,6 +4002,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 reconnects = 0
                 cushionExtra = 0
                 forceHls = false; forceHlsOk = false
+                if (filmHome.isNotEmpty() && filmHomeId == vodId) vodUrl = filmHome // si riapre lo stesso film: dall'indirizzo suo
+                filmReset()
+                FilmFix.known(vodId).takeIf { it.isNotEmpty() && it != vodUrl && !inArea }?.let { filmHome = vodUrl; filmHomeId = vodId; vodUrl = it }
+                intervento.aperto(Play.firmaFilm(kind)) // 4.1.38: le voci con cui si apre
                 lastGoodPos = startPos.coerceAtLeast(0)
                 stalls.clear()
                 filmOn = Film.now(); filmBlocks.clear(); blkAt0 = 0L; blkMeasAt = 0L // 4.1.25 «Film stabili»: la voce si legge a ogni film o episodio

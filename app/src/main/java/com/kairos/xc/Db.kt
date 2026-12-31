@@ -550,6 +550,21 @@ object Db {
         return out
     }
 
+    /** 4.1.38 ([FilmFix]): le altre copie dello stesso film o della stessa serie nella stessa lista, prima quelle che ogni TV sa leggere. Si chiede solo
+     *  quando il titolo non parte, mai sul thread principale */
+    fun copies(table: String, k: String): List<Row> {
+        if (table != "vod" && table != "series") return emptyList()
+        val me = r.rawQuery("SELECT * FROM $table WHERE k = ? LIMIT 1", arrayOf(k)).use { c -> if (c.moveToFirst()) row(c) else null } ?: return emptyList()
+        val t = FilmFix.T(me.s("name"), me.s("year"), me.s("img"))
+        val w = FilmFix.word(me.s("name"))
+        if (t.key.isEmpty() || w.isEmpty()) return emptyList()
+        val out = ArrayList<Row>()
+        r.rawQuery("SELECT * FROM $table WHERE pl = ? AND adult = ? AND k <> ? AND name LIKE ? ESCAPE '\\' LIMIT 400", arrayOf(me.s("pl"), me.l("adult").toString(), k, "%" + like(w) + "%")).use { c ->
+            while (c.moveToNext()) { val o = row(c); if (FilmFix.same(t, FilmFix.T(o.s("name"), o.s("year"), o.s("img")))) out.add(o) }
+        }
+        return out.distinctBy { it.s("k") }.sortedBy { FilmFix.rank(it.s("name")) }.take(FilmFix.COPIES)
+    }
+
     class Ep(val season: Int, val num: Int, val title: String, val url: String)
 
     fun episodes(seriesRow: Long): List<Ep> {

@@ -8,13 +8,13 @@ package com.kairos.xc
  *
  * Il canale che va non si tocca mai: lì valgono dal canale dopo, come prima. Unica aggiunta: un blocco va e viene, e la risposta del pannello
  * può arrivare nell'attimo buono; per questo le impostazioni appena arrivate restano pronte per [FRESCHE_MS], e servono solo se in quel tempo il
- * canale si ferma di nuovo. Mai per film e serie, e mai più di una volta ogni [OGNI_MS], anche cambiando canale o lettore ([Freno]).
+ * canale si ferma di nuovo. Dalla 4.1.38 anche film e serie ([VOCI_FILM]), dal punto in cui erano. Mai più di una volta ogni [OGNI_MS], anche cambiando canale o lettore ([Freno]).
  *
  * Quando comincia la difficoltà il battito parte subito, una volta per ogni guaio ([avvisa]), così il pannello può rispondere.
  *
  * Logica pura (InterventoTest). Che cosa è «difficoltà» lo dice il diario dei blocchi ([Diario.nowMs], [Diario.avvioMs]).
  */
-class Intervento(private val freno: Freno = comune) {
+class Intervento(private val freno: Freno = comune, private val voci: List<Pair<String, String>> = VOCI) {
     /** quando si è riaperto l'ultima volta: uno solo per tutta l'app */
     class Freno { var ultimo = 0L }
 
@@ -43,7 +43,7 @@ class Intervento(private val freno: Freno = comune) {
     }
 
     /** che cosa è cambiato rispetto a com'è aperto il canale, per la riga al pannello */
-    fun cambiate(): String = cambiate(aperto, vista)
+    fun cambiate(): String = cambiate(aperto, vista, voci)
 
     /** da chiamare ogni secondo: vero una volta sola, quando il guaio comincia */
     fun avvisa(guaio: Boolean): Boolean {
@@ -65,14 +65,18 @@ class Intervento(private val freno: Freno = comune) {
         /** le voci del pannello che contano per il lettore della diretta, con il nome per la riga */
         val VOCI = listOf("o.liveFmt" to "formato", "p.buffer" to "scorta", "p.start" to "scorta", "x.stab" to "scorta", "p.quality" to "qualità", "o.adaptQ" to "qualità",
             "x.mode" to "profilo", "o.simple" to "profilo", "x.vero" to "profilo", "x.fermo" to "profilo", "o.engLive" to "motore", "o.hw" to "motore", "p.solid" to "tolleranza")
+        /** 4.1.38: a schermo intero anche il nome con cui l'app si presenta al server (lì il lettore si può rifare) */
+        val VOCI_LIVE = VOCI + ("o.ua" to "nome")
+        /** 4.1.38: quelle che contano per un film o una serie */
+        val VOCI_FILM = listOf("eng" to "motore", "o.hw" to "motore", "x.film" to "film stabili", "p.quality" to "qualità", "o.ua" to "nome")
 
         /** le voci di adesso in una riga sola, da confrontare; [valore] = com'è adesso la voce */
-        fun firma(valore: (String) -> String): String = VOCI.joinToString("|") { valore(it.first) }
+        fun firma(voci: List<Pair<String, String>> = VOCI, valore: (String) -> String): String = voci.joinToString("|") { valore(it.first) }
 
-        fun cambiate(prima: String, dopo: String): String {
+        fun cambiate(prima: String, dopo: String, voci: List<Pair<String, String>> = VOCI): String {
             val a = prima.split("|"); val b = dopo.split("|")
-            if (a.size != VOCI.size || b.size != VOCI.size) return ""
-            return VOCI.indices.filter { a[it] != b[it] }.map { VOCI[it].second }.distinct().joinToString(", ")
+            if (a.size != voci.size || b.size != voci.size) return ""
+            return voci.indices.filter { a[it] != b[it] }.map { voci[it].second }.distinct().joinToString(", ")
         }
     }
 }

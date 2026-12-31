@@ -69,10 +69,11 @@ class FixLadderTest {
         assertEquals(live("freeze", "video nero"), live("freeze", "video nero", simple = true))
     }
 
+    /** dalla 4.1.38 con «altra copia dello stesso film» ([FilmFix]) */
     @Test fun filmEdEpisodi() {
-        assertEquals(listOf("server", "reload", "soft"), FixLadder.ladder(false, false, "error", "x", false, "N", true, true, false))
-        assertEquals(listOf("reload", "server", "soft"), FixLadder.ladder(false, false, "error", "x", false, "N", false, false, true))
-        assertEquals(listOf("reload", "server", "reload"), FixLadder.ladder(false, false, "stall", "x", true, "N", false, false, true))
+        assertEquals(listOf("server", "reload", "copy", "soft"), FixLadder.ladder(false, false, "error", "x", false, "N", true, true, false))
+        assertEquals(listOf("reload", "server", "copy", "soft"), FixLadder.ladder(false, false, "error", "x", false, "N", false, false, true))
+        assertEquals(listOf("reload", "server", "copy", "reload"), FixLadder.ladder(false, false, "stall", "x", true, "N", false, false, true))
         assertEquals(listOf("cushion", "cushion"), FixLadder.ladder(false, false, "stall", "x", false, "N", false, false, true))
     }
 

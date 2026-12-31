@@ -87,13 +87,14 @@ class InterventoTest {
         d.leave(33 * s, "uscito"); assertEquals(0L, d.avvioMs(40 * s))
     }
 
-    /** nei lettori: solo diretta, e quello che conta si guarda nel punto in cui arrivano le impostazioni */
-    @Test fun iLettoriLoChiamanoSoloPerLaDiretta() {
+    /** nei lettori: diretta e, dalla 4.1.38, film e serie; quello che conta si guarda nel punto in cui arrivano le impostazioni */
+    @Test fun iLettoriLoChiamanoAncheperIFilm() {
         for (n in listOf("PlayerActivity", "VlcActivity")) {
             val t = java.io.File("src/main/java/com/kairos/xc/$n.kt").readText()
             val arr = t.substring(t.indexOf("override fun onStateChanged()"))
-            assertTrue(n, arr.substringBefore("\n    }").contains("if (live) { intervento.arriva(Play.firma(), mono()); checkIntervento() }"))
-            assertTrue(n, t.substring(t.indexOf("private fun checkIntervento()")).substringBefore("\n    }").contains("if (!live"))
+            assertTrue(n, arr.substringBefore("\n    }").contains(if (n == "VlcActivity") "intervento.arriva(firma(), mono()); checkIntervento()" else "intervento.arriva(if (live) Play.firma(Intervento.VOCI_LIVE) else Play.firmaFilm(kind), mono()); checkIntervento()"))
+            val chk = t.substring(t.indexOf("private fun checkIntervento()")).substringBefore("\n    }")
+            assertFalse("$n: non solo la diretta", chk.contains("if (!live")); assertTrue(n, chk.contains("intervento.tocca(guaio"))
         }
     }
 }

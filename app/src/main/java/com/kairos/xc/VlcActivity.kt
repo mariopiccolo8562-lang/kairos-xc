@@ -284,6 +284,7 @@ class VlcActivity : BaseActivity(), Stoppable {
         } else {
             showInfo()
             diario.open(mono())
+            intervento.aperto(firma())
             // dal lettore normale ([fromExo]) il permesso c'è già: è la stessa visione
             if (fromExo) { announceNow(); play(url, startPos) } else askThen { play(url, startPos) }
         }
@@ -429,12 +430,16 @@ class VlcActivity : BaseActivity(), Stoppable {
     }
 
     /* 4.1.29: il pannello interviene durante la visione ([Intervento]), come nel lettore normale */
-    private val intervento = Intervento()
+    private val intervento by lazy { Intervento(voci = if (live) Intervento.VOCI_LIVE else Intervento.VOCI_FILM) }
+    /** 4.1.38: anche per film e serie */
+    private fun firma(): String = if (live) Play.firma(Intervento.VOCI_LIVE) else Play.firmaFilm(kind)
+    /** film fermo perché il cliente l'ha messo in pausa: non è un guaio */
+    private fun inPausa(): Boolean = !live && playedOnce && try { !mp.isPlaying && mp.playerState == org.videolan.libvlc.interfaces.IMedia.State.Paused } catch (_: Throwable) { false }
     private var arresoDa = 0L
     private fun guaioSec(now: Long): Int {
         val arreso = vCapDone || (annuncio.zitto && giveUps > 0)
         if (arreso) { if (arresoDa == 0L) arresoDa = now } else arresoDa = 0L
-        if (!live || isFinishing || released || apertura.fermo || url.isEmpty() || posto.aspetta || askWaiting() || vpnHalted || Vpns.gateClosed()) return 0
+        if (isFinishing || released || ended || inPausa() || apertura.fermo || url.isEmpty() || posto.aspetta || askWaiting() || vpnHalted || Vpns.gateClosed()) return 0
         if (arreso) return if (now - arresoDa < Intervento.ARRESO_MS) ((now - arresoDa) / 1000L).toInt() + 1 else 0
         if (annuncio.zitto) return 0
         val ms = maxOf(diario.nowMs(now), diario.avvioMs(now).takeIf { it >= Intervento.AVVIO_MS } ?: 0L)
@@ -442,7 +447,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     }
 
     private fun checkIntervento() {
-        if (!live || isFinishing || released) return
+        if (isFinishing || released) return
         val now = mono()
         val guaio = guaioSec(now) > 0
         if (intervento.avvisa(guaio)) Pulse.beat(true)
@@ -452,12 +457,24 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun riapriNuove() {
         try {
             Telemetry.add(JSONObject().put("t", System.currentTimeMillis()).put("problem", "info").put("action", Intervento.RIGA).put("outcome", "applicato")
-                .put("err", intervento.cambiate()).put("title", if (inArea) Area.NAME else title).put("id", if (inArea) "" else row?.s("k") ?: "").put("k", "live").put("engine", "vlc")
-                .put("fmt", if (Players.isHls(url)) "hls" else "ts"))
+                .put("err", intervento.cambiate()).put("title", if (inArea) Area.NAME else title).put("id", if (inArea) "" else if (live) row?.s("k") ?: "" else vodId).put("k", if (live) "live" else kind).put("engine", "vlc")
+                .put("fmt", if (!live) "vod" else if (Players.isHls(url)) "hls" else "ts"))
         } catch (_: Throwable) {}
         App.main.removeCallbacks(retryR)
         // arrivati qui dal lettore normale come ultimo rimedio: ci si resta, a meno che il pannello non abbia cambiato motore o profilo
         val cambia = intervento.cambiate().let { it.contains("motore") || it.contains("profilo") }
+        if (!live) {
+            // 4.1.38: film o serie, dallo stesso minuto; con il lettore normale se il pannello ha scelto quello
+            intervento.aperto(firma())
+            if (Remote.engine(kind) == "vlc" || (fromExo && !cambia)) { errTries = 0; giveUps = 0; showInfo(); if (annuncio.zitto && Panel.streamLimited()) askThen(first = true) { play(url, resumePos()) } else play(url, resumePos()); return }
+            val pos = resumePos()
+            apertura.ferma()
+            halt()
+            if (fromExo) setResult(RESULT_RIAPRI, Intent().putExtra("pos", pos))
+            else startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent).putExtra("pos", pos).putExtra("fromVlc", true))
+            finish()
+            return
+        }
         if (Play.liveVlc() || (fromExo && !cambia)) { tune(curId, ancora = true); return }
         apertura.ferma()
         halt()
@@ -472,7 +489,7 @@ class VlcActivity : BaseActivity(), Stoppable {
 
     override fun onStateChanged() {
         super.onStateChanged()
-        if (live) { intervento.arriva(Play.firma(), mono()); checkIntervento() }
+        intervento.arriva(firma(), mono()); checkIntervento()
     }
 
     /** 4.1.3: il canale non mostra un'immagine entro 8 secondi: ci si ferma con il messaggio, niente altri tentativi da soli */
@@ -659,7 +676,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     /** [ancora] = lo riapre l'app da sola, sullo stesso canale ([riapriNuove]): per il cliente il blocco è sempre quello */
     private fun tune(id: Long, ancora: Boolean = false) {
         if (ancora) diario.reopened("impostazioni nuove del pannello") else { diario.leave(mono(), "cambiato canale")?.let { seen(it) }; diario.open(mono()) }
-        if (live) intervento.aperto(Play.firma())
+        if (live) intervento.aperto(firma())
         val prima = ancora && annuncio.zitto && Panel.streamLimited() // ci si era arresi, il posto è stato lasciato: si richiede prima di aprire
         curId = id
         posto.basta()

@@ -39,7 +39,7 @@ object FixLadder {
      * In diretta, salvo per i blocchi brevi, l'ultimo passo è «other» (un'altra versione dello stesso canale, VariantPick).
      */
     fun ladder(live: Boolean, simple: Boolean, problem: String, err: String, longStall: Boolean, device: String,
-               netErr: Boolean, connect: Boolean, started: Boolean): List<String> {
+               netErr: Boolean, connect: Boolean, started: Boolean, refused: Boolean = false, decoder: Boolean = false): List<String> {
         val slow = problem == "stall" && longStall && err == SLOW_START
         val base = if (live && simple && problem != "freeze") when (problem) {
             // modalità semplice: prima lo stesso indirizzo, con la connessione di prima chiusa (linee con 1 sola connessione), poi il resto.
@@ -78,11 +78,8 @@ object FixLadder {
                 else -> listOf("reload", "server", "alt", "soft", "lighter")
             }
         } else when (problem) {
-            "stall" -> if (longStall) listOf("reload", "server", "reload") else listOf("cushion", "cushion")
-            else -> when {
-                netErr && connect -> listOf("server", "reload", "soft")
-                else -> listOf("reload", "server", "soft")
-            }
+            "stall" -> if (longStall) FilmFix.stallSteps() else listOf("cushion", "cushion")
+            else -> FilmFix.errorSteps(refused, decoder, netErr && connect) // 4.1.38: con «altra copia», e l'ordine che può dire il pannello
         }
         return if (live && !(problem == "stall" && !longStall)) base + "other" else base
     }
