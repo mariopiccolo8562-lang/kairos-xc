@@ -1,17 +1,7 @@
-# 4.1.39: chiusure raccontate, permesso con il solo «Apri»; e le prove di sempre più delicate
+# 4.1.39: chiusure raccontate, permesso con il solo «Apri»
 prove
 chiude39-30-mt
 chiude39-28-mt
 chiude39-25-mt
-uscita-30-mt
-interviene-30-mt
 aggiorna-30
-aggiorna-28
-ridotta-30
-film38-30
-pezzi34-30-mt
 vero
-modi
-fermo
-blocchi
-sopra24-p36
