@@ -33,4 +33,50 @@ class HlsBrokenTest {
         assertFalse("chiavetta da 1 GB", HlsBroken.viaVlc("auto", "D"))
         assertFalse("ExoPlayer scelto", HlsBroken.viaVlc("exo", "B"))
     }
+
+    @Test fun codiciDelFlusso() {
+        assertEquals(PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, HlsBroken.CONTAINER_MALFORMED)
+        assertEquals(PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, HlsBroken.CONTAINER_UNSUPPORTED)
+    }
+
+    /** il lettore in piccolo: che cosa manda il server a ogni apertura → le aperture fatte («vod» o «hls») e se il video parte */
+    private fun apri(server: List<String>): Pair<List<String>, Boolean> {
+        val fatte = ArrayList<String>(); var forced = false; var worked = false
+        for (manda in server) {
+            fatte.add(if (forced) "hls" else "vod")
+            val code = when { manda == "film" && !forced -> 0; manda == "hls" && forced -> 0; forced -> 3002; else -> 3003 }
+            if (code == 0) { if (forced) worked = true; return fatte to true }
+            if (HlsBroken.wrongGuess(code, forced, worked)) forced = false
+            if (HlsBroken.mayGuess(code, forced, false)) forced = true
+        }
+        return fatte to false
+    }
+
+    @Test fun unErroreDelServerNonRovinaIlFilm() {
+        // il server sbaglia (pagina di errore) e poi torna a posto: il film parte
+        assertEquals(listOf("vod", "hls", "vod") to true, apri(listOf("errore", "errore", "film")))
+        assertEquals(listOf("vod", "hls", "vod", "hls", "vod") to true, apri(listOf("errore", "errore", "errore", "errore", "film")))
+        // un indirizzo senza estensione che è davvero HLS si apre come prima, anche dopo un errore
+        assertEquals(listOf("vod", "hls") to true, apri(listOf("hls", "hls")))
+        assertEquals(listOf("vod", "hls", "vod", "hls") to true, apri(listOf("errore", "errore", "hls", "hls")))
+    }
+
+    @Test fun aVisionePartitaNonSiCambiaFormato() {
+        assertFalse("un pezzo rovinato a metà film", HlsBroken.mayGuess(3001, false, true))
+        assertTrue(HlsBroken.mayGuess(3001, false, false))
+        assertFalse("altri errori", HlsBroken.mayGuess(2004, false, false))
+        assertFalse("con l'HLS era partito: resta HLS", HlsBroken.wrongGuess(3002, true, true))
+        assertFalse("errore di rete: non dice niente sul formato", HlsBroken.wrongGuess(2001, true, false))
+        assertFalse(HlsBroken.wrongGuess(3002, false, false))
+    }
+
+    @Test fun ilLettoreUsaLeRegole() {
+        val src = java.io.File("src/main/java/com/kairos/xc/PlayerActivity.kt").readText()
+        val torna = src.indexOf("if (HlsBroken.wrongGuess(code, forceHls, forceHlsOk)) forceHls = false")
+        val prova = src.indexOf("if (HlsBroken.mayGuess(code, forceHls, firstReady)) {")
+        assertTrue("prima si corregge, poi si riprova", torna in 1 until prova)
+        assertTrue("prima del passaggio al TS", torna < src.indexOf("val tsI = HlsBroken.tsIdx("))
+        assertEquals("film nuovo o canale nuovo: si riparte da capo", 2, src.split("forceHls = false; forceHlsOk = false").size - 1)
+        assertTrue(src.contains("if (forceHls) forceHlsOk = true"))
+    }
 }
