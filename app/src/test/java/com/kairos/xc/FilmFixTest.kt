@@ -85,6 +85,7 @@ class FilmFixTest {
         assertTrue("dopo «linea occupata»", a > s.indexOf("if (full && !neroTries()) { lineBusy(name); return }"))
         val g = s.indexOf("vodUrl = filmHome; filmHome = \"\"; FilmFix.forget(vodId)")
         assertTrue("finite le copie VLC prova il film scelto", g in 1 until s.indexOf("if (FixLadder.vlcAllowed(netErr) && fallbackToVlc()) return"))
+        assertTrue("il battito dice «fermo adesso» anche durante un film", s.contains("\n        guaioSec(now).let { if (it > 0) o.put(\"stuck\", it) }"))
         assertTrue("mai nell'Area riservata", s.contains("if (live || inArea || vodId.isEmpty()) return false"))
     }
 }

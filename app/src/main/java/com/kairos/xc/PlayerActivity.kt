@@ -3551,7 +3551,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         if (fmt.isNotEmpty()) o.put("fmt", fmt)
         if (live) o.put("var", variantLabel())
         if (waitMs >= 0) o.put("wait", waitMs) // attesa prima dell'avvio (VPN, limite visioni), prima invisibile al pannello
-        if (live) guaioSec(now).let { if (it > 0) o.put("stuck", it) } // 4.1.29: fermo proprio adesso, da quanti secondi ([Intervento])
+        guaioSec(now).let { if (it > 0) o.put("stuck", it) } // 4.1.29: fermo proprio adesso, da quanti secondi ([Intervento]); dalla 4.1.38 anche film e serie
         // (passo 3) i due numeri nuovi partono solo dove «l'app lo dice» è acceso ([Visti.wire]): con «x.fermo» spenta, senza profilo e nei
         // film il battito è quello della 4.1.24 campo per campo
         if (Visti.wire(fermo, vis[1], vis[2])) o.put("stallsOwn", vis[1]).put("stallsLeft", vis[2])
