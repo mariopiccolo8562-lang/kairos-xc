@@ -3475,8 +3475,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val kids = K.kids
         val favs = Store.favs("live")
         val c = cat
+        val cur = curId
         bg {
-            val a = Db.liveIds(c, pls, kids, favs, if (c == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
+            val a = Db.liveIds(c, pls, kids, favs, if (c == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList(), cur)
             ui {
                 ids = a
                 val i = a.indexOf(curId)
@@ -3837,6 +3838,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         resRefresh()
         if (n == null) return
         val pls = K.activeIds()
+        val c = cat
         bg {
             val ph = pls.joinToString(",") { "?" }
             val args = ArrayList(pls)
@@ -3844,9 +3846,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val id = try {
                 Db.r.rawQuery("SELECT _id FROM live WHERE pl IN ($ph)" + " AND adult = 0 AND num = ? ORDER BY _id LIMIT 1", args.toTypedArray()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
             } catch (_: Exception) { 0L }
+            // 4.1.38: il numero di una copia nascosta ([Unite]): canale su e giù ripartono da lì, non dal canale di prima
+            val giro = if (id > 0 && Unite.now() && id !in ids) try { Db.liveIds(c, pls, K.kids, Store.favs("live"), if (c == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList(), id) } catch (_: Exception) { null } else null
             ui {
                 if (id <= 0) { Ui.toast("Canale $n non trovato"); return@ui }
-                val i = ids.indexOf(id)
+                var i = ids.indexOf(id)
+                if (i < 0 && giro != null) { i = giro.indexOf(id); if (i >= 0) ids = giro }
                 if (i >= 0) idx = i
                 tune(id)
             }

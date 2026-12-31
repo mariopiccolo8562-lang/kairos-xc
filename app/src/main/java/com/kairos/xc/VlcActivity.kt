@@ -651,7 +651,7 @@ class VlcActivity : BaseActivity(), Stoppable {
     private fun canali(id: Long): LongArray {
         if (inArea) return longArrayOf(id)
         val pls = K.activeIds()
-        return Db.liveIds(cat, pls, K.kids, Store.favs("live"), if (cat == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
+        return Db.liveIds(cat, pls, K.kids, Store.favs("live"), if (cat == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList(), id)
     }
 
     private fun resumePos(): Long = if (live) 0L else lastTime.coerceAtLeast(0L)

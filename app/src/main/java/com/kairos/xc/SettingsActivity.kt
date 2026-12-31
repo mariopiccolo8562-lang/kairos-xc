@@ -145,6 +145,17 @@ class SettingsActivity : BaseActivity() {
         val liteFixed = Remote.imposed("lite") || !K.liteAllowed()
         val liteVal = when (Store.liteMode) { "on" -> "Sempre"; "max" -> "Leggerissima"; "off" -> "Mai"; else -> "Automatica" } + (if (liteFixed) " · fornitore" else "")
         row(R.drawable.ic_bolt, "Modalità leggera", "Per chiavette e TV vecchie: niente animazioni, immagini e memoria ridotte", liteVal) { if (liteFixed) Ui.toast("Impostazione scelta dal tuo fornitore") else chooseLite() }
+        // 4.1.38 «Lista ridotta» ([Unite]): la decide il fornitore dal pannello. Solo nelle prove si cambia anche da qui, e si legge che cosa è stato unito
+        if (BuildConfig.PROVA) {
+            val fixed = Remote.imposed("x.unisci")
+            row(R.drawable.ic_layers, "Lista dei canali (prova)", "Ridotta: cartelle doppie unite e ogni canale una volta", (if (Unite.now()) "Ridotta" else "Completa") + if (fixed) " · fornitore" else "") {
+                Ui.choose(this, "Lista dei canali", arrayOf("Ridotta", "Completa", "Quali cartelle ha unito"), if (Unite.now()) 0 else 1) { i ->
+                    if (i == 2) showUnited()
+                    else if (fixed) Ui.toast("Impostazione scelta dal tuo fornitore")
+                    else { Store.setPlayerOption("x.unisci", if (i == 0) "on" else "off"); build() }
+                }
+            }
+        }
         if (Area.on()) row(R.drawable.ic_shield, Area.NAME, "Si apre con il PIN", "") { Area.enter(this) }
         val upd = Updater.pending
         // «Aggiornamenti app» decisi dal pannello (UpdGate, 6 dicembre 2026): con «Bloccati» o «Solo con il mio via» niente controllo
@@ -164,6 +175,17 @@ class SettingsActivity : BaseActivity() {
             bg { val t = Panel.privacyText(); ui { Ui.dialog(this, "Privacy e condizioni", t.ifEmpty { "Nessuna informativa disponibile." }) } }
         }
         if (focusedIdx >= 0) rows.getChildAt(focusedIdx.coerceAtMost(rows.childCount - 1))?.requestFocus()
+    }
+
+    private fun showUnited() {
+        val pls = K.activeIds()
+        bg {
+            val l = try { Db.united(pls) } catch (_: Exception) { emptyList() }
+            ui {
+                if (!isFinishing) Ui.dialog(this, if (l.isEmpty()) "Cartelle unite" else "Cartelle unite: ${l.size}",
+                    if (l.isEmpty()) "In questa lista non ci sono cartelle doppie." else l.joinToString("\n") { it.first + "  ←  " + it.second.joinToString(" + ") })
+            }
+        }
     }
 
     private fun row(icon: Int, title: String, sub: String, value: String, click: (() -> Unit)?): TextView {

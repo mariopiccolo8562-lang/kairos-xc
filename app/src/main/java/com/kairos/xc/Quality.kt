@@ -10,6 +10,7 @@ import java.util.Locale
 object Quality {
     private val PREFIX = Regex("^\\s*[a-z]{2,3}\\s*[:|]\\s*")
     private val TOKENS = Regex("\\b(4k|uhd|2160p?|fhd|full\\s?hd|1080[pi]?|hd|720p?|sd|576[pi]?|480p?|hevc|h\\.?265|x265|h\\.?264|x264|50fps|60fps|backup|bk|alt|raw|vip)\\b")
+    private val PIU = Regex("\\+\\s*(\\d)")
     private val HEVC = Regex("(?i)\\b(hevc|h\\.?265|x265)\\b")
     private val NON = Regex("[^\\p{L}\\p{N}]+")
     private val R4K = Regex("\\b(4k|uhd|2160p?)\\b")
@@ -23,6 +24,7 @@ object Quality {
         val pre = PREFIX.find(n)?.value?.filter { it.isLetter() } ?: ""
         n = PREFIX.replace(n, "")
         n = TOKENS.replace(n, " ")
+        n = PIU.replace(n, " piu$1") // 4.1.38: «Cinema +1» non è una versione di «Cinema 1»
         n = NON.replace(n, "")
         return if (n.length >= 2) (if (pre.isNotEmpty()) "$pre|" else "") + n.take(60) else ""
     }

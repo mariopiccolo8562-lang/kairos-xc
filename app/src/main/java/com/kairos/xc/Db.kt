@@ -232,7 +232,87 @@ object Db {
                 if (n > 0) out.add(Cat(id, c.getString(1) ?: "", n, c.getInt(2) == 1))
             }
         }
-        return out
+        return if (kind == "live" && Unite.now()) try { reduced(pls, out) } catch (_: Exception) { out } else out
+    }
+
+    /* ---------------- lista ridotta (4.1.38, vedi [Unite]) ---------------- */
+    /** cartelle unite di [sig]; [main]: ogni cartella → quella in cui è finita */
+    private class Uni(val sig: String, val groups: List<Unite.Group>) {
+        val main: Map<String, Unite.Group> = HashMap<String, Unite.Group>().also { m -> groups.forEach { g -> g.ids.forEach { id -> m[id] = g } } }
+        /** quanti canali si vedono, cartella per cartella */
+        @Volatile var counts: Map<String, Int>? = null
+    }
+    @Volatile private var uni: Uni? = null
+
+    private fun uni(pls: List<String>): Uni {
+        val sig = pls.joinToString(",") + "|" + Sync.ver("live") + "|" + HomeCfg.key()
+        uni?.let { if (it.sig == sig) return it }
+        val list = ArrayList<Unite.F>()
+        val q = base(pls, false)
+        r.rawQuery("SELECT id, name, pl FROM cat WHERE kind = 'live' AND ${q.where} AND id IN (SELECT DISTINCT cat FROM live WHERE ${q.where}) ORDER BY ord", (q.args + q.args).toTypedArray()).use { c ->
+            while (c.moveToNext()) { val n = c.getString(1) ?: ""; list.add(Unite.F(c.getString(0) ?: continue, c.getString(2) ?: "", n, solo = HomeCfg.hidden(n))) }
+        }
+        return Uni(sig, Unite.folders(list)).also { uni = it }
+    }
+
+    private fun reduced(pls: List<String>, all: List<Cat>): List<Cat> {
+        val u = uni(pls)
+        val counts = u.counts ?: run {
+            val by = HashMap<String, ArrayList<Unite.Ch>>()
+            val q = base(pls, false)
+            r.rawQuery("SELECT cat, name, q, hevc FROM live WHERE ${q.where} ORDER BY num, _id", q.args.toTypedArray()).use { c ->
+                while (c.moveToNext()) { val id = c.getString(0) ?: ""; by.getOrPut(u.main[id]?.id ?: id) { ArrayList() }.add(Unite.ch(c.getString(1) ?: "", c.getInt(2), c.getInt(3) == 1)) }
+            }
+            by.mapValues { Unite.pick(it.value).map.size }.also { u.counts = it }
+        }
+        return all.mapNotNull { c ->
+            val g = u.main[c.id]
+            if (g != null && g.id != c.id) null else Cat(c.id, g?.name ?: c.name, counts[c.id] ?: c.count, c.adult)
+        }
+    }
+
+    /** la cartella che si vede al posto di [cat] (la stessa, se non è stata unita a un'altra) */
+    fun mainCat(cat: String, pls: List<String>): String =
+        if (cat.startsWith("*") || pls.isEmpty() || !Unite.now()) cat else try { uni(pls).main[cat]?.id ?: cat } catch (_: Exception) { cat }
+
+    /** cartelle unite, per la riga nelle Impostazioni della prova: nome e nomi di prima */
+    fun united(pls: List<String>): List<Pair<String, List<String>>> = if (pls.isEmpty()) emptyList() else uni(pls).groups.filter { it.ids.size > 1 }.map { it.name to it.names }
+
+    /** l'elenco di una cartella con ogni canale una volta sola: stesse righe del database, si saltano le copie */
+    private class Reduced(c: Cursor, private val pick: Unite.Pick) : android.database.CursorWrapper(c) {
+        private var pos = -1
+        override fun getCount() = pick.map.size
+        override fun getPosition() = pos
+        override fun moveToPosition(position: Int): Boolean {
+            if (position < 0) { pos = -1; return false }
+            if (position >= pick.map.size) { pos = pick.map.size; return false }
+            pos = position
+            return super.moveToPosition(pick.map[position])
+        }
+        override fun move(offset: Int) = moveToPosition(pos + offset)
+        override fun moveToFirst() = moveToPosition(0)
+        override fun moveToLast() = moveToPosition(pick.map.size - 1)
+        override fun moveToNext() = moveToPosition(pos + 1)
+        override fun moveToPrevious() = moveToPosition(pos - 1)
+        override fun isFirst() = pos == 0 && pick.map.isNotEmpty()
+        override fun isLast() = pos == pick.map.size - 1 && pick.map.isNotEmpty()
+        override fun isBeforeFirst() = pick.map.isEmpty() || pos < 0
+        override fun isAfterLast() = pick.map.isEmpty() || pos >= pick.map.size
+        /** riga che si vede per il canale [k], anche se è una copia nascosta; -1 = non è in questa cartella */
+        fun find(k: String): Int {
+            val c = wrappedCursor
+            c.moveToPosition(-1)
+            while (c.moveToNext()) if (c.getString(1) == k) return pick.at[c.position]
+            return -1
+        }
+    }
+
+    /** la riga del canale [k] in un elenco di [live]; -1 = non c'è */
+    fun posOf(c: Cursor, k: String): Int {
+        if (c is Reduced) return c.find(k)
+        c.moveToPosition(-1)
+        while (c.moveToNext()) if (c.getString(1) == k) return c.position
+        return -1
     }
 
     fun count(table: String, pls: List<String>, kids: Boolean): Int {
@@ -346,22 +426,33 @@ object Db {
                     order = sb.append(" ELSE 999 END").toString()
                 }
             }
-            else -> { q.where += " AND cat = ?"; q.args.add(cat) }
+            else -> {
+                val ids = if (Unite.now() && pls.isNotEmpty()) try { uni(pls).main[cat]?.ids } catch (_: Exception) { null } else null
+                if (ids == null || ids.size == 1) { q.where += " AND cat = ?"; q.args.add(cat) }
+                else { q.where += " AND cat IN (" + ids.joinToString(",") { "?" } + ")"; q.args.addAll(ids) }
+            }
         }
         val c = r.rawQuery("SELECT $LIVE_COLS FROM live WHERE ${q.where} ORDER BY $order", (q.args + orderArgs).toTypedArray())
         c.count // riempie la prima finestra qui, fuori dal thread dell'interfaccia
-        return c
+        if (cat.startsWith("*") || !Unite.now()) return c
+        val rows = ArrayList<Unite.Ch>(c.count)
+        while (c.moveToNext()) rows.add(Unite.ch(c.getString(5) ?: "", c.getInt(11), c.getInt(12) == 1))
+        c.moveToPosition(-1)
+        val p = Unite.pick(rows)
+        return if (p.map.size == rows.size) c else Reduced(c, p)
     }
 
     /** quanti canali ha la cartella «Ultimi visti»: quelli che la lista ha ancora, senza i canali per adulti */
     fun recentCount(pls: List<String>, kids: Boolean, recent: List<String>): Int =
         if (pls.isEmpty() || recent.isEmpty()) 0 else live(REC, pls, kids, emptySet(), recent).use { it.count }
 
-    fun liveIds(cat: String, pls: List<String>, kids: Boolean, favs: Set<String>, recent: List<String> = emptyList()): LongArray {
+    /** [cur] = il canale in onda: se è una copia nascosta (aperta dalla ricerca o dai preferiti) nell'elenco c'è lui al posto di quella che si vede */
+    fun liveIds(cat: String, pls: List<String>, kids: Boolean, favs: Set<String>, recent: List<String> = emptyList(), cur: Long = 0L): LongArray {
         live(cat, pls, kids, favs, recent).use { c ->
             val out = LongArray(c.count)
             var i = 0
             while (c.moveToNext()) out[i++] = c.getLong(0)
+            if (c is Reduced && cur > 0L && cur !in out) one("live", cur)?.s("k")?.let { c.find(it) }?.let { if (it in out.indices) out[it] = cur }
             return out
         }
     }
