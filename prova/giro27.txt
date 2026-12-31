@@ -1,15 +1,5 @@
-# 4.1.38: lista ridotta, più i gruppi che toccano lista, film e versioni dei canali
+# 4.1.38, conferma sul codice finale: lista ridotta e film (il resto è passato nel giro 52984063309)
 prove
 ridotta-30
-ridotta-25
-ridotta-30-p36
 film38-30
 film38-25
-film38-30-p36
-zapping-30
-area
-filmi
-blocchi
-nuove
-modi
-sopra24-p36

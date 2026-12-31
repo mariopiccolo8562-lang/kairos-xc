@@ -51,7 +51,15 @@ b=nap(); os.remove('tace-135'); t1=time.time(); t=partenza2(t1,60); o=ap(b); sho
 dopo=[int(q[1][2:]) for q in ap(a) if q[1].startswith('da')]; ok(dopo and max(dopo)>=8,'dallo stesso minuto, non da capo',ap(a))
 time.sleep(max(0,125-(time.time()-t1))); l1=len(log()); e=cur(); print('   dopo due minuti',e)
 esci(); a,t0=guarda('Fermo Uno (2013)'); t=partenza2(t0,40); time.sleep(8); l1=len(log()); open('tace-135','w').close(); fino(lambda:batt(l1,'stuck'),75); cambia(**{'o.engMovie':'vlc'}); v=fino(lambda:'Vlc' in cur(),60); print('   motore',cur(),nostre(l1,'Fermo Uno (2013)')); ok(v,'il pannello sceglie VLC: il film passa a VLC da solo',(cur(),righe27(l1,'Fermo Uno (2013)')))
-os.remove('tace-135'); t=partenza2(time.time(),60); shot('vlc'); ok(t<60,'e riprende',(t,txt()[:8],cur())); esci()
+# (la misura di comuni27 guarda solo il lettore di casa: qui si confrontano le foto di VLC, che deve restare aperto e muoversi)
+def vlcva(limite):
+    t0=time.time(); si=0
+    while time.time()-t0<limite:
+        a=foto(ZONA) if 'Vlc' in cur() else None; time.sleep(1.2); b_=foto(ZONA) if 'Vlc' in cur() else None
+        si=si+1 if a is not None and b_ is not None and not nero(a) and not nero(b_) and scarto(a,b_)>MUOVE else 0
+        if si>=4: return round(time.time()-t0,1)
+    return 999
+os.remove('tace-135'); t=vlcva(60); shot('vlc'); print('   vlc riprende in',t,ap(a)); ok(t<60,'e riprende',(t,txt()[:8],cur())); esci()
 # un numero dal pannello, senza aggiornare l'app
 json.dump({'v':7,'r':{'film.copy':0}},open('regs.json','w')); start(CFG); back(); time.sleep(25)
 a,t0=guarda('Rifiutato Uno (2011)'); m=fino(lambda:[x for x in txt() if 'non è disponibile' in x],75); o=ap(a); print('   senza copie',o,m); ok({q[0] for q in o}=={'131'} and m,'«altra copia» spenta dal pannello, senza aggiornare l\'app',(o,cur(),txt()[:10])); esci()
