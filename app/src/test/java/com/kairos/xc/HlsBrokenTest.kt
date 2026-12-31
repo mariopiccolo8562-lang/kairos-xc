@@ -76,7 +76,7 @@ class HlsBrokenTest {
         val prova = src.indexOf("if (HlsBroken.mayGuess(code, forceHls, firstReady)) {")
         assertTrue("prima si corregge, poi si riprova", torna in 1 until prova)
         assertTrue("prima del passaggio al TS", torna < src.indexOf("val tsI = HlsBroken.tsIdx("))
-        assertEquals("film nuovo o canale nuovo: si riparte da capo", 2, src.split("forceHls = false; forceHlsOk = false").size - 1)
+        assertEquals("film nuovo, un'altra copia dello stesso film o canale nuovo: si riparte da capo", 3, src.split("forceHls = false; forceHlsOk = false").size - 1)
         assertTrue(src.contains("if (forceHls) forceHlsOk = true"))
     }
 }

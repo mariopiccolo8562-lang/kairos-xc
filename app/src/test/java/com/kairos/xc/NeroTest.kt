@@ -530,7 +530,7 @@ class NeroTest {
         // l'altro formato non lascia in programma una seconda apertura
         assertTrue("alt", pa.substring(pa.indexOf("\"alt\" -> if (!live || urls.size < 2")).substringBefore("startUrl()").contains("for (r in arrayOf(retryR, slotR)) App.main.removeCallbacks(r)"))
         // senza profilo, provati tutti e due: la scritta che ferma il canale viene prima di «Riprovo da solo»
-        val fine = pa.indexOf("nero.ends(pickShown)) { capStop("); assertTrue("la scritta di sempre", fine >= 0 && fine < pa.indexOf("if (GiveUp.more(giveUps)) {\n            showMsg("))
+        val fine = pa.indexOf("nero.ends(pickShown)) { capStop("); assertTrue("la scritta di sempre", fine >= 0 && fine < pa.indexOf("if (GiveUp.more(giveUps, live)) {\n            showMsg("))
         // la domanda in viaggio si chiude dovunque il canale smette
         val chiusa = "askBasta()"
         for (f in listOf("private fun stopTimers()", "private fun lineBusy(", "private fun capStop(", "private fun neroRestart(", "private fun fermoGo(")) { val i = pa.indexOf(f); assertTrue(f, i >= 0 && pa.substring(i).substringBefore("\n    }\n").contains(chiusa)) }
