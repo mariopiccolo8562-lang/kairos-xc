@@ -46,7 +46,7 @@ a,t0=guarda('Serie Doppia (2015)','series'); t=partenza2(t0,60); o=ap(a); shot('
 # il pannello, mentre il film è fermo
 a,t0=guarda('Fermo Uno (2013)'); t=partenza2(t0,40); ok(t<20,'il film parte',(t,ap(a),txt()[:8])); time.sleep(20); l0=len(log()); open('tace-135','w').close()
 g=fino(lambda:batt(l0,'stuck'),75); print('   il battito dice fermo da',g,'s'); ok(g,'film fermo: il pannello lo sa',log()[l0:].count('heartbeat'))
-b=nap(); cambia(**{'x.film':'on'}); n=fino(lambda:nostre(l0,'Fermo Uno (2013)'),60); print('   righe',n,ap(b)); ok(n and len(n)==1,'il pannello cambia, il film si riapre una volta',(n,righe27(l0,'Fermo Uno (2013)')))
+b=nap(); cambia(**{'x.film':'on'}); rg=fino(lambda:nostre(l0,'Fermo Uno (2013)'),60); print('   righe',rg,ap(b)); ok(rg and len(rg)==1,'il pannello cambia, il film si riapre una volta',(rg,righe27(l0,'Fermo Uno (2013)')))
 b=nap(); os.remove('tace-135'); t1=time.time(); t=partenza2(t1,60); o=ap(b); shot('ripreso'); print('   ripreso',o,'in',t); ok(t<60,'il film riprende',(t,txt()[:8],cur()))
 dopo=[int(q[1][2:]) for q in ap(a) if q[1].startswith('da')]; ok(dopo and max(dopo)>=8,'dallo stesso minuto, non da capo',ap(a))
 time.sleep(max(0,125-(time.time()-t1))); l1=len(log()); e=cur(); print('   dopo due minuti',e)

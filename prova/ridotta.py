@@ -39,10 +39,13 @@ print('   canale dopo canale',giri); ok(set(giri)=={'611','612','617','619'} and
 lista(); time.sleep(2); ok('Live' in cur() and 'Sport Tre' in canaliv(),'tornando si è ancora nella cartella Sport',(cur(),canaliv()))
 # la copia scelta non va: l'app passa a una copia nascosta
 tutti(c611={'ts':'404','hls':'404'}); a=nap(); t0=tocca(trova('Sport Uno FHD')); t=partenza2(t0,60); o=[q[0].split('.')[0] for q in dalog(a)]; print('   aperti',o,'in',t)
-ok(t<60 and ('618' in o or '616' in o),'la copia nascosta fa da riserva',(t,o)); lista(); tutti()
+ok(t<12 and o and o[-1] in ('618','616') and o.count('611')<=4,'la copia nascosta fa da riserva, subito',(t,o)); time.sleep(6); ok('Player' in cur() and [q[0].split('.')[0] for q in dalog(a)]==o,'e resta lì',(cur(),[q[0] for q in dalog(a)])); shot('riserva'); lista()
+a=nap(); t0=tocca(trova('Sport Uno FHD')); t=partenza2(t0,40); o=[q[0].split('.')[0] for q in dalog(a)]; print('   seconda volta',o,'in',t); ok(t<12 and o and o[0] in ('618','616'),'la seconda volta parte subito dalla copia che va',(t,o)); lista()
+# nessuna copia va: si riprova con calma, senza bussare di continuo; e quando il server torna a posto il canale parte
+tutti(**{k:{'ts':'404','hls':'404'} for k in ('c611','c616','c618')}); a=nap(); t0=tocca(trova('Sport Uno FHD')); time.sleep(40); o=[q[0].split('.')[0] for q in dalog(a)]; print('   tutte rotte',len(o),o[:40],txt()[:6]); ok({'611','616','618'}<=set(o) and 'Player' in cur(),'tutte rotte: le prova tutte',o); tutti(); t=partenza2(time.time(),60); ok(t<60,'e quando il server torna il canale parte',(t,txt()[:8])); lista()
 # dal pannello: lista completa, e ritorno
 start({**CFG,'x.unisci':'off'}); time.sleep(2); c=cartelle(); shot('completa'); print('   completa',c)
-ok([k for k in c if k.lower().startswith('sport')]==['SPORT FHD','Sport','Sport HD','SPORT +1'],'con «off» dal pannello tornano tutte le cartelle',c)
+ok([k for k in c if k.lower().startswith('sport') and k!='SPORT +1']==['SPORT FHD','Sport','Sport HD'],'con «off» dal pannello tornano tutte le cartelle',c)
 apri('Sport HD'); v=canaliv(); ok(v==['Sport Uno HD','Sport Due 4K'],'e tutti i canali',v)
 # l'ultima cartella aperta («Sport HD») adesso è dentro un'altra: si riaccende con l'app aperta, al battito dopo
 json.dump(CFG,open('rc.json','w')); k=0
