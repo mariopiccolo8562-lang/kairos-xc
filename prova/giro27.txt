@@ -1,5 +1,4 @@
-# 4.1.38, conferma sul codice finale: lista ridotta e film (il resto è passato nel giro 52984063309)
-prove
-ridotta-30
-film38-30
-film38-25
+# visione lunga: la 4.1.38 e la 4.1.36, settanta minuti
+lunga38-30-mt
+lunga38-25-mt
+lunga38-30-mt-p36
