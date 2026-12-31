@@ -1067,10 +1067,10 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         override fun onRenderedFirstFrame() {
             chanShown = true
             if (live) modeShown = true // 4.1.26: da qui il canale «si è visto»
+            fermoFirstImage()
             // 4.1.38, lista ridotta: è partita un'altra copia: la prossima volta si comincia da quella
             if (live && mode != Modo.OFF && Unite.now()) { val h = baseRow; val r = row; val me = r?.l("_id") ?: 0L
                 if (h != null && r != null && h.l("_id") == curId && (me == curId || me == copyFrom || curId in badVariants)) Unite.works(h.s("k"), r.s("k"), mono()) }
-            fermoFirstImage()
             Players.openEnd() // 4.1.24: canale aperto, la guida TV può chiedere al fornitore
             if (ttff < 0 && startAt > 0) ttff = mono() - startAt
             if (live) resFlash(6_000) // canale aperto: risoluzione e FPS per qualche secondo
