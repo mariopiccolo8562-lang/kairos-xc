@@ -14,6 +14,21 @@ object HlsBroken {
 
     fun isListError(code: Int): Boolean = code == MANIFEST_MALFORMED || code == MANIFEST_UNSUPPORTED
 
+    /** codici di ExoPlayer per «questo flusso non lo riconosco» (PlaybackException.ERROR_CODE_PARSING_CONTAINER_*) */
+    const val CONTAINER_MALFORMED = 3001
+    const val CONTAINER_UNSUPPORTED = 3003
+
+    /**
+     * 4.1.38 (31 dicembre 2026, rapporto errori: film con parsing_manifest_malformed a ogni tentativo). Quando il lettore non riconosce il flusso
+     * l'app prova una volta a leggerlo come HLS (indirizzi senza estensione). Ma bastava che il server mandasse una volta sola una pagina di
+     * errore al posto del film: l'app lo credeva HLS e ci restava fino al film dopo, così falliva anche con il server tornato a posto.
+     * Si prova l'HLS solo se il video non è mai partito in questa apertura ([shown])
+     */
+    fun mayGuess(code: Int, forced: Boolean, shown: Boolean): Boolean = !forced && !shown && (code == CONTAINER_MALFORMED || code == CONTAINER_UNSUPPORTED)
+
+    /** l'HLS provato così non è HLS: si torna al formato vero. Non se con l'HLS il video era partito ([worked]): lì è la lista a essere rotta */
+    fun wrongGuess(code: Int, forced: Boolean, worked: Boolean): Boolean = forced && !worked && isListError(code)
+
     /** indirizzo TS a cui passare, oppure -1: solo in diretta, solo se si stava leggendo l'HLS e una volta sola per canale */
     fun tsIdx(code: Int, live: Boolean, fmt: String, done: Boolean, urls: List<String>, cur: Int): Int {
         if (!live || done || fmt != "hls" || !isListError(code)) return -1

@@ -187,7 +187,7 @@ class LiveActivity : BaseActivity() {
     }
 
     /** con la Home decisa dal fornitore (primo piano / nascoste): se il pannello la cambia, le categorie si riordinano */
-    private fun sig() = K.activeIds().joinToString(",") + "|" + K.kids + "|" + Store.profileId + "|" + HomeCfg.key()
+    private fun sig() = K.activeIds().joinToString(",") + "|" + K.kids + "|" + Store.profileId + "|" + HomeCfg.key() + "|" + Unite.now()
 
     override fun onPause() {
         super.onPause()
@@ -266,9 +266,13 @@ class LiveActivity : BaseActivity() {
             val list = HomeCfg.order(Db.cats("live", pls, kids)) { it.name }
             val total = Db.count("live", pls, kids)
             val seen = Db.recentCount(pls, kids, recent)
+            // 4.1.38: la cartella di prima può essere finita dentro un'altra ([Unite])
+            val was = curCat
+            val main = Db.mainCat(was, pls)
             ui {
                 if (isFinishing) return@ui
                 val all = fixedCats(this, "live", total, favs.count { f -> pls.any { f.startsWith("$it:") } }, seen) + list
+                if (curCat == was) curCat = main
                 var idx = all.indexOfFirst { it.id == curCat }
                 if (idx < 0) { idx = 0; curCat = Db.ALL }
                 // elenco delle categorie ridisegnato: se il cursore era lì, torna sulla categoria in uso (prima finiva sui pulsanti in alto)
@@ -300,10 +304,7 @@ class LiveActivity : BaseActivity() {
         bg {
             val cur = Db.live(c.id, pls, kids, favs, recent)
             var at = -1
-            if (want.isNotEmpty()) {
-                var n = 0
-                while (cur.moveToNext()) { if (cur.getString(1) == want) { at = n; break }; n++ }
-            }
+            if (want.isNotEmpty()) at = Db.posOf(cur, want)
             // la finestra del cursore si riempie qui, intorno al canale da mostrare (non sul thread dell'interfaccia)
             try { cur.moveToPosition(at.coerceAtLeast(0)) } catch (_: Exception) {}
             ui {

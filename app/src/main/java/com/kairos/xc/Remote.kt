@@ -69,6 +69,8 @@ object Remote {
         // 4.1.26 (prova) «Immagine ferma: rimedi veri»: con uno dei due profili l'immagine ferma ha rimedi diversi a ogni riapertura e un
         // canale già visto non finisce più in «Canale non disponibile» (vedi [Fermo]). Accesa di serie: il pannello la spegne con «off»
         "x.fermo" to listOf("on", "off"),
+        // 4.1.38 «Lista ridotta»: cartelle doppie unite e ogni canale una volta (vedi [Unite]). Accesa di serie: con «off» il pannello dà la lista completa
+        "x.unisci" to listOf("on", "off"),
         "x.unico" to listOf("on", "off"), // 4.1.14: l'anteprima si allarga a schermo intero senza riaprire il canale (PvLend)
         "x.stab" to listOf("off", "q", "10", "10l", "20", "20l", "30", "30l"),
         // «Formato TV in diretta» (10 dicembre 2026, come nella Ultimate): auto = come sempre (prima TS, HLS di scorta, poi
@@ -225,6 +227,7 @@ object Remote {
         .put("p.solid", player("p.solid", "off"))
         .put("o.liveFmt", liveFmt())
         .put("theme", Temi.now.id)
+        .put("x.unisci", if (Unite.now()) "on" else "off")
         .put("x.temi", if (temi) "on" else "off").put("x.chiedi", if (chiedi) "on" else "off").put("x.idle", if (idleMin > 0) "$idleMin" else "off")
         .put("inst", if (canInstall()) "on" else "off")
 

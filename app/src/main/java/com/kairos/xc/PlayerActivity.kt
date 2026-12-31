@@ -240,6 +240,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
     private var altTried = 0
     /** HLS senza estensione nell'indirizzo: si riprova dicendo a ExoPlayer che è HLS */
     private var forceHls = false
+    /** 4.1.38: con [forceHls] il video è partito davvero: l'indirizzo è HLS sul serio e lo resta ([HlsBroken.wrongGuess]) */
+    private var forceHlsOk = false
     /** 4.0.4: su questo canale si è già passati al TS per la lista HLS rotta (HlsBroken), una volta sola */
     private var hlsBrokenDone = false
     /** 4.0.4: il prossimo rimando a VLC apre il TS del canale, non l'HLS (HlsBroken) */
@@ -999,6 +1001,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                     Subito.close()
                     if (!firstReady) Players.onFullReady?.let { cb -> Players.onFullReady = null; try { cb() } catch (_: Throwable) {} } // l'anteprima tenuta accesa si spegne
                     firstReady = true
+                    if (forceHls) forceHlsOk = true
                     standUp() // 4.1.29: ci si era arresi e adesso va: il pannello lo sa
                     reconnects = 0
                     giveUps = 0
@@ -1200,6 +1203,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             }
             // discesa anticipata e la versione leggera dà errore prima di partire: si torna a quella di prima (stava ancora andando)
             if (live && ritorno.trying && !firstReady && drainBack(name.ifEmpty { "errore" })) return
+            // 4.1.38: «sarà HLS» era sbagliato ([HlsBroken.wrongGuess]): si torna al formato vero, se no ogni riprova falliva anche con il server a posto
+            if (HlsBroken.wrongGuess(code, forceHls, forceHlsOk)) forceHls = false
             // il server non ha questo formato (es. m3u8 non abilitato): subito l'altro, senza attese
             if (live && (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS || code == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) && urls.size > 1 && altTried < urls.size - 1) {
                 altTried++
@@ -1225,7 +1230,8 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 return
             }
             // indirizzo senza estensione che in realtà è HLS: si riprova una volta come HLS
-            if (!forceHls && (code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)) {
+            // (4.1.38: mai a visione partita: lì è un pezzo rovinato, non un altro formato, e si riapre dallo stesso punto con i rimedi di sempre)
+            if (HlsBroken.mayGuess(code, forceHls, firstReady)) {
                 forceHls = true
                 startUrl(if (live) null else p.currentPosition)
                 return
@@ -3469,8 +3475,9 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         val kids = K.kids
         val favs = Store.favs("live")
         val c = cat
+        val cur = curId
         bg {
-            val a = Db.liveIds(c, pls, kids, favs, if (c == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList())
+            val a = Db.liveIds(c, pls, kids, favs, if (c == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList(), cur)
             ui {
                 ids = a
                 val i = a.indexOf(curId)
@@ -3652,7 +3659,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 if (lent != null && loan === lent) PvLend.urls(list, lent.url).let { urls = it.first; urlIdx = it.second }
                 if (!variant) startAltDone = false
                 altTried = 0
-                forceHls = false
+                forceHls = false; forceHlsOk = false
                 hlsBrokenDone = false
                 behindLive = 0
                 if (GiveUp.resetsCount(variant, retry)) { giveUps = 0; App.main.removeCallbacks(giveUpR); pickAt = mono(); pickShown = false; pickOther = false; frzOther = false }
@@ -3831,6 +3838,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
         resRefresh()
         if (n == null) return
         val pls = K.activeIds()
+        val c = cat
         bg {
             val ph = pls.joinToString(",") { "?" }
             val args = ArrayList(pls)
@@ -3838,9 +3846,12 @@ open class PlayerActivity : BaseActivity(), Stoppable {
             val id = try {
                 Db.r.rawQuery("SELECT _id FROM live WHERE pl IN ($ph)" + " AND adult = 0 AND num = ? ORDER BY _id LIMIT 1", args.toTypedArray()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
             } catch (_: Exception) { 0L }
+            // 4.1.38: il numero di una copia nascosta ([Unite]): canale su e giù ripartono da lì, non dal canale di prima
+            val giro = if (id > 0 && Unite.now() && id !in ids) try { Db.liveIds(c, pls, K.kids, Store.favs("live"), if (c == Db.REC) RecentLive.of(Store.recentLive(), pls) else emptyList(), id) } catch (_: Exception) { null } else null
             ui {
                 if (id <= 0) { Ui.toast("Canale $n non trovato"); return@ui }
-                val i = ids.indexOf(id)
+                var i = ids.indexOf(id)
+                if (i < 0 && giro != null) { i = giro.indexOf(id); if (i >= 0) ids = giro }
                 if (i >= 0) idx = i
                 tune(id)
             }
@@ -3876,7 +3887,7 @@ open class PlayerActivity : BaseActivity(), Stoppable {
                 audioOn()
                 reconnects = 0
                 cushionExtra = 0
-                forceHls = false
+                forceHls = false; forceHlsOk = false
                 lastGoodPos = startPos.coerceAtLeast(0)
                 stalls.clear()
                 filmOn = Film.now(); filmBlocks.clear(); blkAt0 = 0L; blkMeasAt = 0L // 4.1.25 «Film stabili»: la voce si legge a ogni film o episodio
