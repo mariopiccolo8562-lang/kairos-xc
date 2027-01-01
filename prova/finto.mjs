@@ -163,8 +163,8 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (process.env.CASI === 'opzioni' && /\/hs\d+\.ts$/.test(u.pathname)) { s.writeHead(200, { 'Content-Type': 'video/mp2t' }); return s.end(readFileSync(u.pathname.split('/').pop())); }
   const f = /\/live\/|\/\d+(\.ts)?$/.test(u.pathname) && !/mp4$/.test(u.pathname) ? 'v.ts' : 'v.mp4'; console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1));
   const ch = u.pathname.split('/').pop().split('.')[0];
-  if (process.env.CASI === 'lento' && f === 'v.mp4') { // film che arriva più piano di quanto si guarda: 8 secondi subito, poi 0,8 secondi di film al secondo (un pezzetto ogni quarto di secondo, come un server vero)
-    const d = readFileSync('lungo.mp4'), r = /bytes=(\d+)-/.exec(q.headers.range || ''), from = r ? +r[1] : 0, sec = d.length / 600, step = Math.floor(sec * 0.8 / 4); let o = Math.min(d.length, from + Math.floor(sec * 8));
+  if (['lento', 'lentomet'].includes(process.env.CASI) && f === 'v.mp4') { // film che arriva più piano di quanto si guarda: 8 secondi subito, poi 0,8 secondi di film al secondo (un pezzetto ogni quarto di secondo, come un server vero)
+    const d = readFileSync('lungo.mp4'), r = /bytes=(\d+)-/.exec(q.headers.range || ''), from = r ? +r[1] : 0, sec = d.length / 600, step = Math.floor(sec * (existsSync('ritmo.txt') ? +readFileSync('ritmo.txt', 'utf8') : 0.8) / 4); let o = Math.min(d.length, from + Math.floor(sec * 8));
     s.writeHead(r ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': d.length - from, ...(r ? { 'Content-Range': `bytes ${from}-${d.length - 1}/${d.length}` } : {}) });
     s.write(d.subarray(from, o));
     const it = setInterval(() => { if (o >= d.length || s.destroyed) { clearInterval(it); return s.end(); } s.write(d.subarray(o, Math.min(o + step, d.length))); o += step; }, 250); q.on('close', () => clearInterval(it)); return; }

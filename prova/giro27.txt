@@ -1,5 +1,5 @@
-# 4.1.41: le due prove nuove, corrette
-cerca41-30
-cerca41-25
-agg41-30
-agg41-28
+# 2 gennaio 2027: misura dei film lenti
+lentomet-30
+lentomet-28
+lentomet-25
+lentomet-30-p36
