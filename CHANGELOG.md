@@ -1,6 +1,14 @@
 # Novità di Kairos XC
 
-## Prossima prova (1 gennaio 2027; numero da decidere): la ricerca nuova
+## 4.1.41 — per tutti (1 gennaio 2027): le prove 4.1.38, 4.1.39 e 4.1.40 insieme, e l'aggiornamento che dice a che punto è
+
+(Il numero 4.1.42 è una versione per tornare indietro alla 4.1.36.) Il titolare: «Pubblica per tutti».
+
+1. Tutto quello delle prove 4.1.38, 4.1.39 e 4.1.40 (qui sotto e più giù): lista ridotta, film che si riparano da soli, il motivo delle chiusure, ricerca nuova.
+2. **Schermata dell'aggiornamento**: la percentuale si vede sempre; se lo scaricamento si ferma dice perché; appena il file è pronto si apre l'installazione
+   (`UpdState.screen`; prove: `UpdStateTest`).
+
+## 4.1.40 — prova (1 gennaio 2027): la ricerca nuova
 
 Il titolare: la parola in qualunque punto del titolo, la parola scritta male, i titoli suggeriti; «premo invio mi apre il primo risultato, toglilo».
 Contiene tutta la 4.1.39. La regola è la stessa della Kairos Pro 2.8.63.
