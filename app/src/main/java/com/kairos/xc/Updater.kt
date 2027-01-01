@@ -264,7 +264,8 @@ object Updater {
         try {
             val out = fileFor(u)
             UpdState.set("dl", u.ver)
-            fetch(u.url, out, null, u.sha) { watching() }
+            lockText(UpdState.screen(0))
+            fetch(u.url, out, { p -> lockText(UpdState.screen(p)) }, u.sha) { watching() }
             ready = out
             prefetchFailed = 0
             UpdState.set("ready", u.ver)
@@ -272,7 +273,9 @@ object Updater {
             ui {
                 // il cliente aveva già premuto «Aggiorna ora»: si installa subito, senza chiederlo di nuovo
                 val a = App.top
-                if (installWhenReady && a != null && !App.isPlayer(a) && !a.isFinishing) { install(a, out); return@ui }
+                // 1 gennaio 2027: lo stesso con la schermata dell'aggiornamento obbligatorio aperta. Restava lì com'era, con il file già pronto
+                lockText(UpdState.screen(100)); try { lock?.getButton(AlertDialog.BUTTON_POSITIVE)?.text = "Installa ora" } catch (_: Exception) {}
+                if ((installWhenReady || lock?.isShowing == true) && a != null && !App.isPlayer(a) && !a.isFinishing) { install(a, out); return@ui }
                 askedCode = 0
                 offer(App.top)
                 if (App.started == 0) onBackground() // scaricata con l'app in background: si installa da sola (Android 12+)
@@ -283,6 +286,7 @@ object Updater {
             lastCheck = SystemClock.elapsedRealtime() - 55 * 60_000L // non è un errore: si riprova tra 5 minuti
         } catch (e: Exception) {
             UpdState.set("dlerr", u.ver, UpdState.whyOf(e))
+            lockText(UpdState.screen(-1, UpdState.whyOf(e)))
             prefetchFailAt = SystemClock.elapsedRealtime()
             prefetchFailed++ // si riprova al prossimo controllo (massimo tre volte per versione)
         } finally { busy.set(false) }
@@ -444,6 +448,9 @@ object Updater {
     @Volatile private var lock: AlertDialog? = null
     @Volatile private var lockAuto = false
 
+    /** scritta della schermata dell'aggiornamento obbligatorio, se è aperta: a che punto è lo scaricamento di nascosto, o perché si è fermato */
+    private fun lockText(t: String) = ui { try { lock?.takeIf { it.isShowing }?.setMessage(t) } catch (_: Exception) {} }
+
     private fun prompt(a: Activity, u: Upd) {
         if (a.isFinishing) return
         firstSeen(u)
@@ -549,6 +556,7 @@ object Updater {
                 ui { try { d?.dismiss() } catch (_: Exception) {}; install(if (a.isFinishing) App.top ?: a else a, out) }
             } catch (e: Exception) {
                 UpdState.set("dlerr", u?.ver ?: UpdState.ver, UpdState.whyOf(e))
+                lockText(UpdState.screen(-1, UpdState.whyOf(e)))
                 ui { try { d?.dismiss() } catch (_: Exception) {}; Ui.toast("Aggiornamento non riuscito: " + (e.message ?: "errore")) }
             } finally {
                 busy.set(false)
