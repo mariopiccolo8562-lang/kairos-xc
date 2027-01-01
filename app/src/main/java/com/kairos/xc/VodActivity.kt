@@ -88,14 +88,7 @@ class VodActivity : BaseActivity() {
                 App.main.postDelayed(loadR, 450)
             }
         })
-        query.setOnEditorActionListener { v, _, _ ->
-            // «Cerca» sulla tastiera: si chiude e si va ai risultati (se ce ne sono)
-            (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(v.windowToken, 0)
-            App.main.removeCallbacks(loadR)
-            pendingCat = catAdapter.items.getOrNull(catAdapter.selected)
-            load(focus = true)
-            true
-        }
+        EnterBox(query)
         favSet = Store.favs(table)
         verWas = Sync.ver(table)
         Sync.listen(syncL)

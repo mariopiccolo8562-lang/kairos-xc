@@ -1,5 +1,15 @@
 # Novità di Kairos XC
 
+## 4.1.40 — prova (1 gennaio 2027): la ricerca nuova
+
+Il titolare: la parola in qualunque punto del titolo, la parola scritta male, i titoli suggeriti; «premo invio mi apre il primo risultato, toglilo».
+Contiene tutta la 4.1.39. La regola è la stessa della Kairos Pro 2.8.63 e della STB 1.4.10.
+
+1. **Parole in qualunque ordine e senza accenti** anche per film e serie, con davanti i titoli più giusti (`SearchRule.rank`; prove: `SearchRuleTest`).
+2. **Parola scritta male**: «anellli» trova «Anelli», ma si prova solo se con le parole giuste non c'è niente (`SearchRule.fuzzy`). Non vale nell'Area riservata.
+3. **Titoli suggeriti**, al massimo cinque, sotto la casella: sceglierne uno completa la scritta, non apre niente.
+4. **Invio** chiude la tastiera e il cursore resta sulla casella, anche dentro Film, Serie e Area riservata (`EnterBox.kt`).
+
 ## 4.1.39 — prova (31 dicembre 2026): l'app dice perché si è chiusa, e il permesso degli aggiornamenti è obbligatorio
 
 Il titolare: «la XC prova si riavvia da sola durante la visione dopo 50 minuti»; «metti solo Apri, scelta obbligatoria». Contiene tutta la 4.1.38.

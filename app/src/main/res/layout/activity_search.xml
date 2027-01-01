@@ -31,6 +31,14 @@
             android:textColorHint="@color/dim"
             android:textSize="@dimen/text_m" />
     </LinearLayout>
+    <!-- titoli suggeriti (SearchActivity.showTips): nascosta finché non ce ne sono -->
+    <LinearLayout
+        android:id="@+id/tips"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap"
+        android:orientation="horizontal"
+        android:visibility="gone" />
     <TextView
         android:id="@+id/summary"
         android:layout_width="match_parent"
