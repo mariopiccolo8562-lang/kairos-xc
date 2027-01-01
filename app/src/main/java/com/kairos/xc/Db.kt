@@ -656,14 +656,23 @@ object Db {
         val allWords = t.words.joinToString(" AND ") { "name LIKE ? ESCAPE '\\'" }
         val out = ArrayList<Hit>()
         for (table in listOf("live", "vod", "series")) {
-            val q = base(pls, kids, byKey = true, area = area) // nome «contiene»: lettura in fila della tabella, come prima
-            q.where += " AND (($allWords) OR ${SearchRule.SQL_ACCENT}"
-            t.words.forEach { q.args.add("%" + like(it) + "%") }
-            if (t.sq.isNotEmpty()) { q.where += " OR ${SearchRule.SQL_SQUASH} LIKE ? ESCAPE '\\'"; q.args.add("%" + like(t.sq) + "%") }
-            q.where += ")"
-            val top = best(table, q, if (table == "live") SearchRule.MAX_LIVE else SearchRule.MAX_VOD, cancel) { n ->
-                val x = SearchRule.rank(n, t); if (x < 0) SearchRule.NO else x.toFloat()
+            val live = table == "live"
+            fun look(where: String, args: List<String>): List<Found> {
+                val q = base(pls, kids, byKey = true, area = area) // nome «contiene»: lettura in fila della tabella, come prima
+                q.where += " AND ($where)"
+                q.args.addAll(args)
+                return best(table, q, if (live) SearchRule.MAX_LIVE else SearchRule.MAX_VOD, cancel) { n ->
+                    val x = SearchRule.rank(n, t); if (x < 0) SearchRule.NO else x.toFloat()
+                }
             }
+            val plain = "($allWords) OR ${SearchRule.SQL_ACCENT}"
+            val args = t.words.map { "%" + like(it) + "%" }
+            val joined = "${SearchRule.SQL_SQUASH} LIKE ? ESCAPE '\\'"
+            val joinedArg = "%" + like(t.sq) + "%"
+            // il confronto senza spazi è il più lento: sui canali sempre («motogp» e «moto gp» insieme, come prima), su film e serie,
+            // che sono decine di migliaia, solo se con le parole non esce niente («spiderman»)
+            var top = if (live && t.sq.isNotEmpty()) look("$plain OR $joined", args + joinedArg) else look(plain, args)
+            if (top.isEmpty() && !live && t.sq.isNotEmpty()) top = look(joined, listOf(joinedArg))
             out.addAll(hits(table, top, catName, false, cancel))
         }
         if (out.isNotEmpty() || !near || !SearchRule.canFuzzy(t)) return out

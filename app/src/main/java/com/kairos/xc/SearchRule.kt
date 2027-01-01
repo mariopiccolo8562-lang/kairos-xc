@@ -59,7 +59,7 @@ object SearchRule {
     const val SQL_SQUASH = "REPLACE(REPLACE(REPLACE(REPLACE(name,' ',''),'-',''),'.',''),'_','')"
 
     /** per l'archivio: nomi con lettere fuori dall'alfabeto inglese (accenti): li controlla [rank], SQLite non li sa confrontare */
-    const val SQL_ACCENT = "name GLOB '*[^ -~]*'"
+    const val SQL_ACCENT = "length(name) <> length(CAST(name AS BLOB))"
 
     /** testo cercato pronto per il confronto */
     class Q(text: String) {
