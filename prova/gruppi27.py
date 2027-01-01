@@ -86,6 +86,8 @@ NUOVI=[
  # 4.1.38: film e serie si riparano da soli (film38.py). Controprova con la 4.1.36: un film che il server rifiuta non parte mai
  dict(p='film38',api=30),dict(p='film38',api=25),dict(p='film38',api=30,app='p36',contro='film rifiutato: parte da solo'),
  dict(p='regole31',api=30,profilo='mt'),dict(p='regole31',api=30,profilo='mxp'),dict(p='peso31',api=30,profilo='mt',con='p29'),
+ # 4.1.41: la schermata di ricerca vera (cerca41.py) e quella dell'aggiornamento obbligatorio dalla 4.1.41 alla 4.1.42 (agg41.py)
+ dict(p='cerca41',api=30),dict(p='cerca41',api=25),dict(p='agg41',api=30,con='r29'),dict(p='agg41',api=28,con='r29'),
  # 4.1.39: l'app dice perché si è chiusa, e il permesso con il solo «Apri» (chiude39.py)
  dict(p='chiude39',api=30,profilo='mt'),dict(p='chiude39',api=28,profilo='mt'),dict(p='chiude39',api=25,profilo='mt'),
  # 4.1.38: settanta minuti di fila sullo stesso canale (lunga38.py), accanto la stessa prova con la 4.1.36

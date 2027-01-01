@@ -68,7 +68,8 @@ http.createServer((q, s) => { let b = ''; q.on('data', (d) => (b += d)); q.on('e
 if (existsSync('dl.key')) { const { createServer } = await import('node:https'); const { createHash } = await import('node:crypto');
   createServer({ key: readFileSync('dl.key'), cert: readFileSync('dl.crt') }, (q, s) => { console.log('SCARICO', q.url, (Date.now() / 1000).toFixed(1));
     const a = readFileSync('nuova.apk'); if (q.url.startsWith('/get/xc.json')) { const v = readFileSync('nuova.txt', 'utf8').trim(); s.writeHead(200, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify({ version: v, versionCode: num(v), url: 'https://download.example:8809/get/xc.apk', sha256: createHash('sha256').update(a).digest('hex'), size: a.length })); }
-    if (q.url.startsWith('/get/xc.apk')) { s.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': a.length }); return s.end(a); } s.writeHead(404); s.end(); }).listen(8809); }
+    if (q.url.startsWith('/get/xc.apk')) { if (existsSync('rotto.txt')) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': a.length });
+      if (!existsSync('lento.txt')) return s.end(a); let i = 0; const t = setInterval(() => { if (i >= a.length) { clearInterval(t); return s.end(); } s.write(a.subarray(i, i += 600e3)); }, 1000); s.on('close', () => clearInterval(t)); return; } s.writeHead(404); s.end(); }).listen(8809); }
 const cats = { live: [['1', 'Generali'], ['2', 'XXX Adulti'], ['3', 'Notte Rosa']], vod: [['11', 'Film Azione'], ['12', '+18 Film'], ['13', 'Erotici'], ['14', 'Horror VM18']], series: [['21', 'Serie TV'], ['22', 'Serie XXX']] };
 const L = [[1, 'Canale Uno HD', '1'], [2, 'Canale Due', '1'], [3, 'Rosso Adulti Uno', '2'], [4, 'Rosso Adulti Due', '2'], [5, 'Nascosto Parola', '3'], [6, 'XXX Infiltrato', '1'], [7, 'Canale Fermo', '1'], [8, 'Canale Grande FHD', '1'], [9, 'Canale Grande HD', '1']];
 if (process.env.CASI === 'blocchi') L.splice(0, L.length, [2, 'Canale Due', '1'], [11, 'Canale Muto', '1'], [31, 'Canale Salta FHD', '1'], [32, 'Canale Salta HD', '1'], [12, 'Canale Rifiuta', '1']);
@@ -122,7 +123,7 @@ if (process.env.CASI === 'ridotta') { cats.live = [['1', 'SPORT FHD'], ['2', 'CI
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 // lunga38: una lista grande come quelle vere (seimila canali, ognuno in tre qualità), per la memoria della «lista ridotta»
 if (process.env.CASI === 'lunga38') for (let i = 0; i < 6000; i++) L.push([2000 + i, 'Rete ' + (1 + Math.floor(i / 3)) + ['', ' HD', ' FHD'][i % 3], i % 2 ? '1' : '3']);
-const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
+const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (process.env.CASI === 'cerca41') V.push([301, 'Il Signore degli Anelli (2001)', '11'], [302, 'Città Violenta (1970)', '11'], [303, 'Anelli di Fumo (2019)', '11']); if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
 // 31 dicembre, XC 4.1.38 «film e serie si riparano da soli» (film38.py): 131, 136 e 922 = il server dice sempre «no» (453); 134 = «no» (403) nei primi
 // due secondi e mezzo; 133 = stesso titolo ma un altro film (altro anno): non si deve aprire mai; «tace-135» = il film smette di arrivare
