@@ -16,8 +16,8 @@ def leggi(limite,basta):
         time.sleep(1)
     return v
 v=leggi(150,lambda v:any('fermato' in x for x in v)); shot('fermato'); print('   scarichi',re.findall(r'^SCARICO .*',log(),re.M)[-6:]); ok(any('fermato' in x and 'Aggiorna ora' in x for x in v),'il file non risponde: la schermata dice perché e che cosa premere',(v,txt()[:12]))
-os.remove('rotto.txt'); open('lento.txt','w').write('1'); tap('Aggiorna ora',2)
-v=leggi(240,lambda v:'nstall' in cur()); shot('in-corso'); n=[int(q) for x in v for q in re.findall(r'(\d+) ?%',x)]; ok(len(set(n))>=3 and n==sorted(n),'la percentuale si vede e sale',(n,v))
+os.remove('rotto.txt'); open('lento.txt','w').write('1'); sh('am force-stop '+P); time.sleep(2); home() # riaperta: lo scaricamento parte di nascosto e la schermata dell'obbligo dice a che punto è
+v=leggi(240,lambda v:'nstall' in cur()); shot('in-corso'); num=[int(q) for x in v for q in re.findall(r'(\d+) ?%',x)]; print('   percentuali',num); ok(len(set(num))>=3 and num==sorted(num),'la percentuale si vede e sale',(num,v))
 ok('nstall' in cur(),'finito lo scaricamento si apre da sola l\'installazione',(cur(),txt()[:12])); ok(installatore(),'si installa',ver()); os.remove('lento.txt'); os.remove('lock.json')
 for q in ('DONE','Done','FINE'):
     if q in txt(): tap(q,2)

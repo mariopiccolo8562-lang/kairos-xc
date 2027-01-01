@@ -1,22 +1,5 @@
-# 4.1.41 per tutti
-prove
+# 4.1.41: le due prove nuove, corrette
 cerca41-30
 cerca41-25
 agg41-30
 agg41-28
-aggiorna-30
-aggiorna-25
-ridotta-30
-ridotta-25
-film38-30
-film38-25
-chiude39-30-mt
-pezzi34-30-mt
-pezzi34-25-mt
-uscita-30-mt
-vero
-area
-fermo
-blocchi
-sopra24-p36
-sopra24-nuova

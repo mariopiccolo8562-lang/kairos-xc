@@ -19,7 +19,7 @@ scrivi('anelli'); t=nodes(); sug=[a for a in t if a[0].startswith('Anelli di Fum
 key('KEYCODE_ENTER',4); ok('Search' in cur(),'Invio non apre il primo risultato',cur()); ok(casella()=='anelli','dopo Invio la scritta è la stessa',casella())
 if sug: b=min(sug,key=lambda a:a[2][1])[2]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(5); shot('suggerito'); ok('Search' in cur() and len(casella())>6,'il titolo suggerito completa la scritta e non apre niente',(cur(),casella()))
 else: ok(False,'ci sono i titoli suggeriti')
-scrivi('canale due'); r=[a for a in nodes() if a[0]=='Canale Due' and a[1]!='query']; print('   ',[(a[1],a[2]) for a in r]); b=max(r,key=lambda a:a[2][1])[2] if r else None
+scrivi('canale due'); key('KEYCODE_ENTER',4); r=[a for a in nodes() if a[0]=='Canale Due' and a[1]!='query']; print('   ',[(a[1],a[2]) for a in r]); b=max(r,key=lambda a:a[2][1])[2] if r else None
 if b: sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(12); s,k=guarda(10); shot('canale'); ok('Search' not in cur(),'il canale scelto si apre',cur()); print('   in movimento',s,k,cur())
 else: ok(False,'il canale è nei risultati')
 fine('cerca41')
