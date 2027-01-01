@@ -21,4 +21,14 @@ class UpdStateTest {
         assertEquals("http", UpdState.whyOf(Exception("file non trovato (HTTP 404)")))
         assertEquals("rete", UpdState.whyOf(java.net.SocketTimeoutException("timeout")))
     }
+    /** la schermata dice sempre a che punto è, e se si ferma dice perché e che cosa premere */
+    @Test fun schermataDelloScaricamento() {
+        assertEquals("Sto scaricando la versione nuova: 42%. Poi premi «Installa».", UpdState.screen(42))
+        assertEquals("Versione nuova pronta: premi «Installa».", UpdState.screen(100))
+        for (w in listOf("spazio", "rete", "http", "file", "firma", "")) {
+            val t = UpdState.screen(-1, w)
+            assertEquals(true, t.startsWith("Lo scaricamento si è fermato: ") && t.endsWith("poi premi «Aggiorna ora»."))
+        }
+        assertEquals(true, "spazio" in UpdState.screen(-1, "spazio"))
+    }
 }

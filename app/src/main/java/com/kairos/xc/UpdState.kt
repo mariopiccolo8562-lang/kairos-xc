@@ -46,6 +46,18 @@ object UpdState {
         }
     }
 
+    /** che cosa legge il cliente mentre si scarica: [pct] 0-99, 100 = pronta, meno di 0 = si è fermata per [why] (1 gennaio 2027: senza, sembrava bloccata) */
+    fun screen(pct: Int, why: String = ""): String = when {
+        pct >= 100 -> "Versione nuova pronta: premi «Installa»."
+        pct >= 0 -> "Sto scaricando la versione nuova: $pct%. Poi premi «Installa»."
+        else -> "Lo scaricamento si è fermato: " + when (why) {
+            "spazio" -> "manca spazio sulla TV. Libera un po' di spazio"
+            "rete" -> "la connessione non ce l'ha fatta. Controlla Internet"
+            "http" -> "il file adesso non risponde. Aspetta un minuto"
+            else -> "il file arrivato non è buono. Si riscarica da capo"
+        } + ", poi premi «Aggiorna ora»."
+    }
+
     fun freeMb(): Long = try { App.I.cacheDir.usableSpace / (1024L * 1024L) } catch (_: Throwable) { -1L }
 
     fun json(): JSONObject? = if (st.isEmpty()) null else

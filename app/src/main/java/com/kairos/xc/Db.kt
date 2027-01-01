@@ -480,7 +480,7 @@ object Db {
             else -> { q.where += " AND cat = ?"; q.args.add(cat) }
         }
         val t = text.trim()
-        if (t.isNotEmpty()) { q.where += " AND name LIKE ? ESCAPE '\\'"; q.args.add("%" + like(t) + "%") }
+        if (t.isNotEmpty()) wordsIn(q, t)
         val limit = if (cat == NEW) " LIMIT 200" else ""
         val c = r.rawQuery("SELECT _id, k, pl, cat, name, img, sid, ext, url, rating, year FROM $table WHERE ${q.where} ORDER BY $order$limit", (q.args + orderArgs).toTypedArray())
         c.count
@@ -582,7 +582,8 @@ object Db {
 
     /* ---------------- ricerca ---------------- */
     /** [sub]: per i canali, il nome della cartella (due canali con lo stesso nome si distinguono così) */
-    class Hit(val table: String, val id: Long, val name: String, val img: String, val cat: String, val k: String, val sub: String = "")
+    /** [score] = quanto è giusto il nome (0 = il migliore); [near] = nome solo simile: la parola cercata era scritta male */
+    class Hit(val table: String, val id: Long, val name: String, val img: String, val cat: String, val k: String, val sub: String = "", val score: Float = 0f, val near: Boolean = false)
 
     /** testo cercato così com'è: % e _ sono lettere normali (es. «UK_BBC», «100%») */
     /** titoli di una classifica (titolo, anno) che la linea ha davvero, nell'ordine della classifica (vedi [Trend]) */
@@ -611,6 +612,19 @@ object Db {
         return out
     }
 
+    /**
+     * 1 gennaio 2027: casella dentro Film e Serie, tutte le parole in qualunque ordine e senza badare agli accenti. Qui l'elenco lo
+     * legge l'archivio riga per riga: nei nomi con lettere accentate ogni vocale cercata vale una lettera qualunque.
+     */
+    private fun wordsIn(q: Q, text: String) {
+        for (w in SearchRule.words(text)) {
+            q.where += " AND (name LIKE ? ESCAPE '\\' OR (${SearchRule.SQL_ACCENT} AND name LIKE ? ESCAPE '\\'))"
+            q.args.add("%" + like(w) + "%")
+            q.args.add("%" + like(w).replace(VOWELS, "_") + "%")
+        }
+    }
+    private val VOWELS = Regex("[aeiou]")
+
     private fun like(t: String) = t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     /** titolo cercato per chiave stabile (portale:numero), non cambia quando le liste si aggiornano */
@@ -624,44 +638,82 @@ object Db {
         if (k.isEmpty()) null else r.rawQuery("SELECT * FROM $table WHERE k = ? LIMIT 1", arrayOf(k)).use { c -> if (c.moveToFirst()) row(c) else null }
 
     /** [cancel]: la ricerca si ferma a metà se il testo è già cambiato (OperationCanceledException) */
-    /** Ricerca per nome: la regola è in [SearchRule] (parole in qualunque ordine; per i canali spazi e trattini non contano). */
-    fun search(text: String, pls: List<String>, kids: Boolean, cancel: android.os.CancellationSignal? = null, area: Boolean = false): List<Hit> {
+    /**
+     * Ricerca per nome: la regola è in [SearchRule] (parole in qualunque ordine; spazi, trattini e accenti non contano).
+     * L'archivio sceglie in fretta le righe possibili, poi [SearchRule.rank] tiene quelle giuste e le mette in ordine.
+     * [near]: se con le parole giuste non c'è niente si provano i nomi simili (parola scritta male).
+     */
+    fun search(text: String, pls: List<String>, kids: Boolean, cancel: android.os.CancellationSignal? = null, area: Boolean = false, near: Boolean = false): List<Hit> {
         if (!SearchRule.ok(text) || pls.isEmpty()) return emptyList()
-        val words = SearchRule.words(text)
-        val out = ArrayList<Hit>()
+        val t = SearchRule.Q(text)
+        if (t.words.isEmpty()) return emptyList()
         // i nomi delle cartelle dei canali: finiscono accanto a ogni canale trovato
         val catName = HashMap<String, String>()
         val qc = Q(if (pls.size == 1) "pl = ?" else "pl IN (" + pls.joinToString(",") { "?" } + ")", ArrayList(pls))
         r.rawQuery("SELECT id, name FROM cat WHERE kind = 'live' AND ${qc.where}", qc.args.toTypedArray(), cancel).use { c ->
             while (c.moveToNext()) catName[c.getString(0) ?: ""] = c.getString(1) ?: ""
         }
-        val allWords = words.joinToString(" AND ") { "name LIKE ? ESCAPE '\\'" }
-        val wordArgs = words.map { "%" + like(it) + "%" }
-        for ((table, img) in listOf("live" to "logo", "vod" to "img", "series" to "img")) {
+        val allWords = t.words.joinToString(" AND ") { "name LIKE ? ESCAPE '\\'" }
+        val out = ArrayList<Hit>()
+        for (table in listOf("live", "vod", "series")) {
             val live = table == "live"
-            val q = base(pls, kids, byKey = true, area = area) // nome «contiene»: lettura in fila della tabella, come prima
-            val args = ArrayList(q.args)
-            var order = "name"
-            if (live) {
-                // canali: tutte le parole, oppure il testo senza spazi dentro il nome senza spazi («moto gp» = «MotoGP»)
-                q.where += " AND (($allWords) OR ${SearchRule.SQL_SQUASH} LIKE ? ESCAPE '\\')"
-                args.addAll(wordArgs)
-                args.add("%" + like(SearchRule.squash(text)) + "%")
-                // davanti quelli il cui nome comincia con la prima parola cercata
-                order = "CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name"
-                args.add(like(words[0]) + "%")
-            } else {
-                q.where += " AND $allWords"
-                args.addAll(wordArgs)
-            }
-            val limit = if (live) SearchRule.MAX_LIVE else SearchRule.MAX_VOD
-            r.rawQuery("SELECT _id, name, $img, cat, k FROM $table WHERE ${q.where} ORDER BY $order LIMIT $limit", args.toTypedArray(), cancel).use { c ->
-                while (c.moveToNext()) {
-                    val cat = c.getString(3) ?: ""
-                    out.add(Hit(table, c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", cat, c.getString(4) ?: "", if (live) catName[cat].orEmpty() else ""))
+            fun look(where: String, args: List<String>): List<Found> {
+                val q = base(pls, kids, byKey = true, area = area) // nome «contiene»: lettura in fila della tabella, come prima
+                q.where += " AND ($where)"
+                q.args.addAll(args)
+                return best(table, q, if (live) SearchRule.MAX_LIVE else SearchRule.MAX_VOD, cancel) { n ->
+                    val x = SearchRule.rank(n, t); if (x < 0) SearchRule.NO else x.toFloat()
                 }
             }
+            val plain = "($allWords) OR ${SearchRule.SQL_ACCENT}"
+            val args = t.words.map { "%" + like(it) + "%" }
+            val joined = "${SearchRule.SQL_SQUASH} LIKE ? ESCAPE '\\'"
+            val joinedArg = "%" + like(t.sq) + "%"
+            // il confronto senza spazi è il più lento: sui canali sempre («motogp» e «moto gp» insieme, come prima), su film e serie,
+            // che sono decine di migliaia, solo se con le parole non esce niente («spiderman»)
+            var top = if (live && t.sq.isNotEmpty()) look("$plain OR $joined", args + joinedArg) else look(plain, args)
+            if (top.isEmpty() && !live && t.sq.isNotEmpty()) top = look(joined, listOf(joinedArg))
+            out.addAll(hits(table, top, catName, false, cancel))
         }
+        if (out.isNotEmpty() || !near || !SearchRule.canFuzzy(t)) return out
+        for (table in listOf("live", "vod", "series"))
+            out.addAll(hits(table, best(table, base(pls, kids, byKey = true, area = area), SearchRule.MAX_NEAR, cancel) { SearchRule.fuzzy(it, t) }, catName, true, cancel))
         return out
+    }
+
+    private class Found(val id: Long, val name: String, val score: Float)
+
+    /** i migliori [limit] nomi di [table] tra le righe di [q]; in memoria ne restano al più [limit], anche con 50.000 titoli */
+    private fun best(table: String, q: Q, limit: Int, cancel: android.os.CancellationSignal?, score: (String) -> Float): List<Found> {
+        val order = compareBy<Found>({ it.score }, { it.name })
+        val top = java.util.PriorityQueue<Found>(limit + 1, java.util.Collections.reverseOrder(order)) // in testa il peggiore
+        var n = 0
+        r.rawQuery("SELECT _id, name FROM $table WHERE ${q.where}", q.args.toTypedArray(), cancel).use { c ->
+            while (c.moveToNext()) {
+                if (++n and 255 == 0) cancel?.throwIfCanceled()
+                val name = c.getString(1) ?: continue
+                val s = score(SearchRule.fold(name))
+                if (s >= SearchRule.NO) continue
+                top.add(Found(c.getLong(0), name, s))
+                if (top.size > limit) top.poll()
+            }
+        }
+        return top.sortedWith(order)
+    }
+
+    /** le righe intere dei nomi scelti, nello stesso ordine */
+    private fun hits(table: String, top: List<Found>, catName: Map<String, String>, near: Boolean, cancel: android.os.CancellationSignal?): List<Hit> {
+        if (top.isEmpty()) return emptyList()
+        val img = if (table == "live") "logo" else "img"
+        val byId = HashMap<Long, Hit>()
+        val score = top.associate { it.id to it.score }
+        r.rawQuery("SELECT _id, name, $img, cat, k FROM $table WHERE _id IN (${top.joinToString(",") { it.id.toString() }})", null, cancel).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val cat = c.getString(3) ?: ""
+                byId[id] = Hit(table, id, c.getString(1) ?: "", c.getString(2) ?: "", cat, c.getString(4) ?: "", if (table == "live") catName[cat].orEmpty() else "", score[id] ?: 0f, near)
+            }
+        }
+        return top.mapNotNull { byId[it.id] }
     }
 }

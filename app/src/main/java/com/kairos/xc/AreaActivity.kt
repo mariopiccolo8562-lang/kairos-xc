@@ -51,7 +51,7 @@ class AreaActivity : BaseActivity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) { App.main.removeCallbacks(loadR); App.main.postDelayed(loadR, 350) }
         })
-        query.setOnEditorActionListener { _, _, _ -> list.focusVisible(); false }
+        EnterBox(query)
         if (!Area.open) { finish(); return }
         load(focus = 0)
     }

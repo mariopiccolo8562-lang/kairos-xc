@@ -59,4 +59,47 @@ class SearchRuleTest {
         // arrivati al massimo si dice che sono i primi
         assertEquals("300 canali (i primi)", SearchRule.summary(300, 0, 0))
     }
+
+    // ---- 1 gennaio 2027: parola in qualunque punto, accenti, parola scritta male, titoli suggeriti (stesse storie in pro-cerca.test.mjs) ----
+    private val films = listOf("Il Signore degli Anelli - Le due torri", "IT | Avatar (2009) FHD", "Avatar - La via dell'acqua", "La Città Incantata", "Spider-Man: No Way Home", "Interstellar", "Alla ricerca di Nemo", "Matrix", "Mare fuori", "Roma città aperta", "Aroma di caffè")
+    private fun order(text: String): List<String> { val q = SearchRule.Q(text); return films.map { it to SearchRule.rank(SearchRule.fold(it), q) }.filter { it.second >= 0 }.sortedBy { it.second }.map { it.first } }
+    private fun near(text: String): List<String> { val q = SearchRule.Q(text); return films.map { it to SearchRule.fuzzy(SearchRule.fold(it), q) }.filter { it.second < SearchRule.NO }.sortedBy { it.second }.map { it.first } }
+
+    @Test
+    fun parolaInMezzoEParoleSparse() {
+        assertEquals(listOf(films[0]), order("anelli"))
+        assertEquals(listOf(films[0]), order("anelli signore"))
+        assertEquals(listOf(films[4]), order("spiderman"))
+        assertEquals(listOf(films[2]), order("dell acqua"))
+        assertTrue(order("signore matrix").isEmpty())
+    }
+
+    @Test
+    fun accentiEOrdine() {
+        assertEquals(listOf(films[3], films[9]), order("citta"))
+        assertEquals(listOf(films[3], films[9]), order("CITTÀ"))
+        assertEquals(listOf(films[9], films[10]), order("roma")) // prima la parola intera, poi quella dentro un'altra
+        assertEquals(listOf(films[2], films[1]), order("avatar"))
+    }
+
+    @Test
+    fun parolaScrittaMale() {
+        assertEquals(listOf(films[0]), near("anellli"))
+        assertEquals(listOf(films[0]), near("signroe degli aneli"))
+        assertEquals(listOf(films[5]), near("intersellar"))
+        assertEquals(listOf(films[5]), near("interstelar"))
+        assertEquals(listOf(films[7]), near("matrxi"))
+        assertTrue(near("zzzzzz").isEmpty())
+        assertTrue(near("marx").none { it == "Mare fuori" && SearchRule.rank(SearchRule.fold(it), SearchRule.Q("marx")) >= 0 })
+        assertFalse(SearchRule.canFuzzy(SearchRule.Q("rai"))) // parole corte: nessun errore perdonato
+    }
+
+    @Test
+    fun titoliSuggeriti() {
+        assertEquals("Avatar", SearchRule.title("IT | Avatar (2009) FHD"))
+        assertEquals("4K", SearchRule.title("4K")) // se non resta niente, il nome com'è
+        assertEquals(listOf("Avatar - La via dell'acqua"), SearchRule.tips(order("avatar"), "avatar")) // quello già scritto non si ripete
+        assertEquals(listOf("Avatar - La via dell'acqua", "Avatar"), SearchRule.tips(order("avat"), "avat"))
+        assertEquals(5, SearchRule.tips((1..9).map { "Film $it" }, "film").size)
+    }
 }
