@@ -1,9 +1,9 @@
 # Novità di Kairos XC
 
-## 4.1.40 — prova (1 gennaio 2027): la ricerca nuova
+## Prossima prova (1 gennaio 2027; numero da decidere): la ricerca nuova
 
 Il titolare: la parola in qualunque punto del titolo, la parola scritta male, i titoli suggeriti; «premo invio mi apre il primo risultato, toglilo».
-Contiene tutta la 4.1.39. La regola è la stessa della Kairos Pro 2.8.63 e della STB 1.4.10.
+Contiene tutta la 4.1.39. La regola è la stessa della Kairos Pro 2.8.63.
 
 1. **Parole in qualunque ordine e senza accenti** anche per film e serie, con davanti i titoli più giusti (`SearchRule.rank`; prove: `SearchRuleTest`).
 2. **Parola scritta male**: «anellli» trova «Anelli», ma si prova solo se con le parole giuste non c'è niente (`SearchRule.fuzzy`). Non vale nell'Area riservata.
