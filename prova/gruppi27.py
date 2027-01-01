@@ -92,6 +92,8 @@ NUOVI=[
  dict(p='chiude39',api=30,profilo='mt'),dict(p='chiude39',api=28,profilo='mt'),dict(p='chiude39',api=25,profilo='mt'),
  # 2 gennaio 2027: film che arrivano piano, quanto serve «Film stabili» (lentomet.py), anche sulle TV da 1 GB e con la 4.1.36
  dict(p='lentomet',api=30),dict(p='lentomet',api=28,mem=1024),dict(p='lentomet',api=25,mem=1024),dict(p='lentomet',api=30,app='p36'),
+ # 2 gennaio 2027: chiavette da 1 GB, che cosa le alleggerisce davvero (giga.py)
+ dict(p='giga',api=28,mem=1024),dict(p='giga',api=25,mem=1024),dict(p='giga',api=28,mem=1024,profilo='bis'),
  # 4.1.38: settanta minuti di fila sullo stesso canale (lunga38.py), accanto la stessa prova con la 4.1.36
  dict(p='lunga38',api=30,profilo='mt'),dict(p='lunga38',api=30,profilo='mtc'),dict(p='lunga38',api=28,profilo='mt',mem=1536),dict(p='lunga38',api=25,profilo='mtc',mem=1024),dict(p='lunga38',api=30,profilo='mtc',app='p36'),
 ]
