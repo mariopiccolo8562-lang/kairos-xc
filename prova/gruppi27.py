@@ -93,11 +93,11 @@ NUOVI=[
  # 2 gennaio 2027: film che arrivano piano, quanto serve «Film stabili» (lentomet.py), anche sulle TV da 1 GB e con la 4.1.36
  dict(p='lentomet',api=30),dict(p='lentomet',api=28,mem=1024),dict(p='lentomet',api=25,mem=1024),dict(p='lentomet',api=30,app='p36'),
  # 2 gennaio 2027: la diretta che tace otto e dodici secondi ogni minuto, contata bene (gigad.py)
- *[dict(p='gigad',api=25,mem=1024,profilo=f'{q}-{n}') for q in ('oggi','legg','sc','scl','leggsc') for n in (1,2,3)],*[dict(p='gigad',api=30,profilo=f'{q}-1') for q in ('oggi','sc','sc20')],
+ *[dict(p='gigad',api=25,mem=1024,profilo=f'{q}-{n}') for q in ('oggi','legg','sc','scl','leggsc','piano','pianosc') for n in (1,2,3)],*[dict(p='gigad',api=30,profilo=f'{q}-1') for q in ('oggi','sc','sc20')],
 # 2 gennaio 2027: un film FHD che arriva a ondate, «Film stabili» spenta, accesa, accesa con l'attesa corta dal pannello (filmonde.py)
  *[dict(p='filmonde',api=a,profilo=q,**(dict(mem=1024,basso=1) if a==25 else {})) for a in (25,30) for q in ('off','on','on20')],
 # 2 gennaio 2027: fino a quanta memoria resiste l'app su una chiavetta da 1 GB («v»), e vuoti di 12 secondi («b»), più volte (gigac.py)
- *[dict(p='gigac',api=25,mem=1024,profilo=f'v-{q}-{n}') for q in ('oggi','legg','on','tutto') for n in (1,2,3,4)],*[dict(p='gigac',api=25,mem=1024,profilo=f'b-{q}-{n}') for q in ('oggi','legg','sc','leggsc') for n in (1,2)],
+ *[dict(p='gigac',api=25,mem=1024,profilo=f'v-{q}-{n}') for q in ('oggi','legg','on','tutto','leggsc') for n in (1,2,3,4)],*[dict(p='gigac',api=25,mem=1024,profilo=f'b-{q}-{n}') for q in ('oggi','legg','sc','leggsc') for n in (1,2)],
 # 2 gennaio 2027: la diretta che tace ogni tanto, quali impostazioni la reggono su una chiavetta da 1 GB (gigab.py), e su una TV normale
  *[dict(p='gigab',api=a,mem=1024,basso=1,profilo=q) for a in (28,25) for q in ('oggi','legg','sc','leggsc')],*[dict(p='gigab',api=30,profilo=q) for q in ('oggi','sc')],
 # 2 gennaio 2027: chiavette da 1 GB, che cosa le alleggerisce davvero (giga.py)

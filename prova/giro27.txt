@@ -1,18 +1,15 @@
-# 2 gennaio 2027: la diretta che tace otto e dodici secondi ogni minuto (adesso tace davvero)
-gigad-25-oggi-1
-gigad-25-oggi-2
-gigad-25-oggi-3
-gigad-25-legg-1
-gigad-25-legg-2
-gigad-25-legg-3
-gigad-25-sc-1
-gigad-25-sc-2
-gigad-25-sc-3
-gigad-25-leggsc-1
-gigad-25-leggsc-2
-gigad-25-leggsc-3
-gigad-25-scl-1
-gigad-25-scl-2
-gigad-30-oggi-1
-gigad-30-sc-1
-gigad-30-sc20-1
+# 2 gennaio 2027: con un canale FHD pesante l'app resta aperta quanto adesso? E la Scorta con il Piano serve?
+gigac-25-v-oggi-1
+gigac-25-v-oggi-2
+gigac-25-v-oggi-3
+gigac-25-v-oggi-4
+gigac-25-v-leggsc-1
+gigac-25-v-leggsc-2
+gigac-25-v-leggsc-3
+gigac-25-v-leggsc-4
+gigad-25-piano-1
+gigad-25-piano-2
+gigad-25-piano-3
+gigad-25-pianosc-1
+gigad-25-pianosc-2
+gigad-25-pianosc-3

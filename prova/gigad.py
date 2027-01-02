@@ -4,7 +4,7 @@
 exec(open('prova/comuni29.py').read())
 sp.run('ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=440 -t 420 -c:v libx264 -preset ultrafast -bf 0 -g 25 -b:v 4M -maxrate 4M -bufsize 4M -pix_fmt yuv420p -c:a aac -muxrate 5000k -f mpegts giga.ts',shell=True,check=True)
 BASE=prof('mt',**{'p.start':'5','epg2':'on'})
-C={'oggi':{},'legg':{'lite':'max'},'on':{'lite':'on'},'tutto':{'lite':'max','epg2':'off','o.homeArt':'off'},'sc':{'x.stab':'10'},'scl':{'x.stab':'10l'},'sc20':{'x.stab':'20'},'leggsc':{'lite':'max','x.stab':'10'}}
+C={'oggi':{},'legg':{'lite':'max'},'on':{'lite':'on'},'tutto':{'lite':'max','epg2':'off','o.homeArt':'off'},'sc':{'x.stab':'10'},'scl':{'x.stab':'10l'},'sc20':{'x.stab':'20'},'piano':{'lite':'max','p.start':'8'},'pianosc':{'lite':'max','p.start':'8','x.stab':'10'},'leggsc':{'lite':'max','x.stab':'10'}}
 NM,N=Q.split('-')
 def med(v): v=sorted(x for x in v if x is not None); return v[len(v)//2] if v else None
 def mem():

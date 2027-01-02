@@ -1,7 +1,7 @@
 # 2 gennaio 2027 (il titolare: la soluzione definitiva per le chiavette da 1 GB). «v»: il cliente guarda mentre la memoria della TV finisce a gradini; si scrive a quanti MB liberi Android chiude
 # l'app. «b»: la diretta tace dodici secondi ogni minuto; si contano i blocchi. Ogni impostazione più volte, su TV simulate diverse.
 exec(open('prova/comuni29.py').read())
-sp.run('ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=440 -t 540 -c:v libx264 -preset ultrafast -bf 0 -g 25 -b:v 4M -maxrate 4M -bufsize 4M -pix_fmt yuv420p -c:a aac -muxrate 5000k -f mpegts giga.ts',shell=True,check=True)
+sp.run('ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=440 -t 540 -c:v libx264 -preset ultrafast -bf 0 -g 25 -b:v 7M -maxrate 7M -bufsize 7M -pix_fmt yuv420p -c:a aac -muxrate 8000k -f mpegts giga.ts',shell=True,check=True)
 BASE=prof('mt',**{'p.start':'5','epg2':'on'})
 C={'oggi':{},'legg':{'lite':'max'},'on':{'lite':'on'},'tutto':{'lite':'max','epg2':'off','o.homeArt':'off'},'sc':{'x.stab':'10'},'leggsc':{'lite':'max','x.stab':'10'}}
 TIPO,NM,N=Q.split('-')
