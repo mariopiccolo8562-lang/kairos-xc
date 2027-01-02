@@ -1,7 +1,14 @@
-# 2 gennaio 2027: film FHD a ondate
-filmonde-25-off
-filmonde-25-on
-filmonde-25-on20
-filmonde-30-off
-filmonde-30-on
-filmonde-30-on20
+# 2 gennaio 2027: la diretta che tace otto e dodici secondi ogni minuto
+gigad-25-oggi-1
+gigad-25-oggi-2
+gigad-25-legg-1
+gigad-25-legg-2
+gigad-25-sc-1
+gigad-25-sc-2
+gigad-25-scl-1
+gigad-25-scl-2
+gigad-25-leggsc-1
+gigad-25-leggsc-2
+gigad-30-oggi-1
+gigad-30-sc-1
+gigad-30-sc20-1
