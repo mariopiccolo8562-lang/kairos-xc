@@ -1,14 +1,18 @@
-# 2 gennaio 2027: la diretta che tace otto e dodici secondi ogni minuto
+# 2 gennaio 2027: la diretta che tace otto e dodici secondi ogni minuto (adesso tace davvero)
 gigad-25-oggi-1
 gigad-25-oggi-2
+gigad-25-oggi-3
 gigad-25-legg-1
 gigad-25-legg-2
+gigad-25-legg-3
 gigad-25-sc-1
 gigad-25-sc-2
-gigad-25-scl-1
-gigad-25-scl-2
+gigad-25-sc-3
 gigad-25-leggsc-1
 gigad-25-leggsc-2
+gigad-25-leggsc-3
+gigad-25-scl-1
+gigad-25-scl-2
 gigad-30-oggi-1
 gigad-30-sc-1
 gigad-30-sc20-1

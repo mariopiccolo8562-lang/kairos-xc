@@ -154,7 +154,8 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (u.pathname.startsWith('/loc/')) { console.log('FOTO', u.pathname, q.headers['user-agent']); s.writeHead(200, { 'Content-Type': 'image/png' }); return s.end(readFileSync('loc.png')); }
   if (existsSync('guasto.txt') && /\/movie\//.test(u.pathname) && +readFileSync('guasto.txt', 'utf8') > 0) { console.log('APRE', 'guasto', (Date.now() / 1000).toFixed(1)); writeFileSync('guasto.txt', String(+readFileSync('guasto.txt', 'utf8') - 1)); s.writeHead(200, { 'Content-Type': 'text/html' }); return s.end('<html><body>errore</body></html>'); }
   if (film38(q, s, u)) return;
-  if (guidata(q, s, u) || (G29 && filmata(q, s, u))) return;
+  /* giga*.py: «Canale Vivo» in TS lo dà il video pesante che tace (qui sotto), non quello guidato: fino al 2 gennaio 2027 rispondeva quello guidato, e il silenzio non c'era mai */
+  if ((!(/^giga[bcd]?$/.test(process.env.CASI) && /\/50(\.ts)?$/.test(u.pathname)) && guidata(q, s, u)) || (G29 && filmata(q, s, u))) return;
   if (process.env.CASI === 'modi' && u.pathname.split('/').pop().split('.')[0] === '2') { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'video/mp2t' }); s.write(readFileSync('v.ts')); return; }
   // gruppo «fermo»: l'HLS di «Canale Due» va (lista e pezzi veri); quello degli altri canali no
   if (process.env.CASI === 'fermo' && /\/2\.m3u8$/.test(u.pathname)) { console.log('APRE', u.pathname.split('/').pop(), (Date.now() / 1000).toFixed(1)); s.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); return s.end(readFileSync('h.m3u8')); }
@@ -190,7 +191,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (/^giga[bcd]$/.test(process.env.CASI) && f === 'v.ts') { if (/m3u8$/.test(u.pathname)) { s.writeHead(404); return s.end(); }
     const d = globalThis.gigaTs = globalThis.gigaTs || readFileSync('giga.ts'), sec = Math.floor(d.length / (process.env.CASI === 'gigad' ? 420 : 540) / 188) * 188, [buco, ogni] = readFileSync('buco.txt', 'utf8').trim().split(' ').map(Number); let o = 0, k = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
     const dai = (n) => { const e = Math.min(d.length, o + n * sec); if (e > o) s.write(d.subarray(o, e)); o = e; }; dai(4);
-    const it = setInterval(() => { if (s.destroyed || o >= d.length) { clearInterval(it); return s.end(); } const r = ++k % ogni; if (buco && r >= ogni - buco) return; dai(buco && r === 0 ? buco + 1 : 1); }, 1000); q.on('close', () => clearInterval(it)); return; }
+    const it = setInterval(() => { if (s.destroyed || o >= d.length) { clearInterval(it); return s.end(); } const r = ++k % ogni; if (buco && r >= ogni - buco) { if (r === ogni - buco) console.log('SILENZIO', buco, (Date.now() / 1000).toFixed(1)); return; } dai(buco && r === 0 ? buco + 1 : 1); }, 1000); q.on('close', () => clearInterval(it)); return; }
   if (process.env.CASI === 'giga' && f === 'v.ts') { if (/m3u8$/.test(u.pathname)) { s.writeHead(404); return s.end(); }
     const d = globalThis.gigaTs = globalThis.gigaTs || readFileSync('giga.ts'), sec = Math.floor(d.length / 240 / 188) * 188, buco = existsSync('buco.txt') ? +readFileSync('buco.txt', 'utf8') : 0; let o = 0, k = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
     const dai = (n) => { const e = Math.min(d.length, o + n * sec); if (e > o) s.write(d.subarray(o, e)); o = e; }; dai(4);

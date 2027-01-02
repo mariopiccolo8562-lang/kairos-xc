@@ -44,5 +44,5 @@ for buco in (8,12):
     while time.time()-t0<370: m.append(mem()[0]); time.sleep(15)
     viva='Player' in cur(); back(); time.sleep(3); svuota(); home(); time.sleep(95); B=[x for x in blocchi()[n0:] if x.get('how')!='avvio']; D=[((x.get('t') or 0)/1000-t0,x.get('dur') or 0) for x in B]
     o=dict(parte=a,blocchi=len(D),sec=sum(d for _,d in D),dopo90=sum(1 for q,_ in D if q>90),secdopo90=sum(d for q,d in D if q>90),durate=[[round(q),d] for q,d in D],riaperture=nap()-a0,pss=med(m),libera=l0,viva=viva)
-    R.append(o); print('MISURA',Q,buco,json.dumps(o),flush=True)
+    R.append(o); print('MISURA',Q,buco,json.dumps(o),flush=True); print('   silenzi',log().count('SILENZIO'),flush=True)
 print('TUTTE',Q,json.dumps(R)); ok(not crash(),'nessun guasto dell\'app'); print('ERRORI:',bad); sys.exit(1 if bad else 0)
