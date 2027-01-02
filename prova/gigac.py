@@ -37,6 +37,10 @@ def guarda(sec): # apre il canale e lo guarda: memoria ogni dieci secondi
 radice(); pannello(); regole(VIVI); sh('settings put system screen_off_timeout 2147483647; svc power stayon true'); installa('nuova.apk',False); radice()
 open('buco.txt','w').write('12 60' if TIPO=='b' else '0 60'); E={**BASE,**C[NM]}; start(E); time.sleep(4); start(E); home(); time.sleep(8); tap('live',5); time.sleep(5)
 for _ in range(10): sh('input swipe 900 800 900 250 150'); time.sleep(0.4)
+for _ in range(40): # si torna in cima: il canale di prova è il primo
+    if any('Canale Vivo' in x for x in txt()): break
+    sh('input swipe 900 300 900 850 120')
+time.sleep(2)
 n0=len(blocchi()); k0=pid(); p=trova('Canale Vivo'); t0=tocca(p); time.sleep(3)
 if 'Player' not in cur(): tocca(p)
 a=muove(t0,45); o=dict(parte=a,libera0=libera(),pss0=mem()[0])
