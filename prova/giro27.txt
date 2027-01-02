@@ -1,4 +1,9 @@
-# 2 gennaio 2027: chiavette da 1 GB, che cosa le alleggerisce davvero
-giga-28
-giga-28-bis
-giga-25
+# 2 gennaio 2027: chiavette da 1 GB, che cosa le alleggerisce davvero (ogni TV una impostazione)
+giga-28-oggi
+giga-28-legg
+giga-28-tutto
+giga-28-senza
+giga-25-oggi
+giga-25-legg
+giga-25-tutto
+giga-25-senza
