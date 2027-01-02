@@ -10,7 +10,8 @@ ORDINE=[Q] # una impostazione per TV simulata: girano tutte insieme
 def med(v): v=sorted(x for x in v if x is not None); return v[len(v)//2] if v else None
 def mem():
     t=sh('dumpsys meminfo '+P); g=lambda k:int((re.findall(k+r':?\s+(\d+)',t) or [0])[0])//1024; return g(r'TOTAL(?: PSS)?'),g(r'Java Heap'),g(r'Native Heap'),g(r'Graphics')
-def libera(): return int((re.findall(r'MemAvailable:\s+(\d+)',sh('cat /proc/meminfo')) or [0])[0])//1024
+def libera(): # le TV più vecchie non dicono «MemAvailable»: libera più quella che si può riprendere
+    t=sh('cat /proc/meminfo'); v=lambda k:int((re.findall(r'^'+k+r':\s+(\d+)',t,re.M) or [0])[0])//1024; return v('MemAvailable') or v('MemFree')+max(0,v('Cached')-v('Shmem'))
 def pid(): return sh('pidof '+P).split()
 def blocchi():
     r={}

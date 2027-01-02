@@ -1,9 +1,11 @@
-# 2 gennaio 2027: chiavette da 1 GB, che cosa le alleggerisce davvero (ogni TV una impostazione)
-giga-28-oggi
-giga-28-legg
-giga-28-tutto
-giga-28-senza
-giga-25-oggi
-giga-25-legg
-giga-25-tutto
-giga-25-senza
+# 2 gennaio 2027: la diretta che tace ogni tanto, su chiavetta da 1 GB e su TV normale
+gigab-28-oggi
+gigab-28-legg
+gigab-28-sc
+gigab-28-leggsc
+gigab-25-oggi
+gigab-25-legg
+gigab-25-sc
+gigab-25-leggsc
+gigab-30-oggi
+gigab-30-sc
