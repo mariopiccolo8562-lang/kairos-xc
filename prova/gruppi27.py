@@ -92,7 +92,9 @@ NUOVI=[
  dict(p='chiude39',api=30,profilo='mt'),dict(p='chiude39',api=28,profilo='mt'),dict(p='chiude39',api=25,profilo='mt'),
  # 2 gennaio 2027: film che arrivano piano, quanto serve «Film stabili» (lentomet.py), anche sulle TV da 1 GB e con la 4.1.36
  dict(p='lentomet',api=30),dict(p='lentomet',api=28,mem=1024),dict(p='lentomet',api=25,mem=1024),dict(p='lentomet',api=30,app='p36'),
- # 2 gennaio 2027: la diretta che tace ogni tanto, quali impostazioni la reggono su una chiavetta da 1 GB (gigab.py), e su una TV normale
+ # 2 gennaio 2027: fino a quanta memoria resiste l'app su una chiavetta da 1 GB («v»), e vuoti di 12 secondi («b»), più volte (gigac.py)
+ *[dict(p='gigac',api=25,mem=1024,profilo=f'v-{q}-{n}') for q in ('oggi','legg','on','tutto') for n in (1,2,3,4)],*[dict(p='gigac',api=25,mem=1024,profilo=f'b-{q}-{n}') for q in ('oggi','legg','sc','leggsc') for n in (1,2)],
+# 2 gennaio 2027: la diretta che tace ogni tanto, quali impostazioni la reggono su una chiavetta da 1 GB (gigab.py), e su una TV normale
  *[dict(p='gigab',api=a,mem=1024,basso=1,profilo=q) for a in (28,25) for q in ('oggi','legg','sc','leggsc')],*[dict(p='gigab',api=30,profilo=q) for q in ('oggi','sc')],
 # 2 gennaio 2027: chiavette da 1 GB, che cosa le alleggerisce davvero (giga.py)
  *[dict(p='giga',api=a,mem=1024,basso=1,profilo=q) for a in (28,25) for q in ('oggi','legg','tutto','senza')],

@@ -1,11 +1,25 @@
-# 2 gennaio 2027: la diretta che tace ogni tanto, su chiavetta da 1 GB e su TV normale
-gigab-28-oggi
-gigab-28-legg
-gigab-28-sc
-gigab-28-leggsc
-gigab-25-oggi
-gigab-25-legg
-gigab-25-sc
-gigab-25-leggsc
-gigab-30-oggi
-gigab-30-sc
+# 2 gennaio 2027: memoria che finisce e vuoti di 12 secondi, chiavetta da 1 GB
+gigac-25-v-oggi-1
+gigac-25-v-oggi-2
+gigac-25-v-oggi-3
+gigac-25-v-oggi-4
+gigac-25-v-legg-1
+gigac-25-v-legg-2
+gigac-25-v-legg-3
+gigac-25-v-legg-4
+gigac-25-v-on-1
+gigac-25-v-on-2
+gigac-25-v-on-3
+gigac-25-v-on-4
+gigac-25-v-tutto-1
+gigac-25-v-tutto-2
+gigac-25-v-tutto-3
+gigac-25-v-tutto-4
+gigac-25-b-oggi-1
+gigac-25-b-oggi-2
+gigac-25-b-legg-1
+gigac-25-b-legg-2
+gigac-25-b-sc-1
+gigac-25-b-sc-2
+gigac-25-b-leggsc-1
+gigac-25-b-leggsc-2

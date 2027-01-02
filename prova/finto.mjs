@@ -18,7 +18,7 @@ const obbligo = (b) => { try { const o = JSON.parse(readFileSync('lock.json', 'u
 // dell'app. Mai il codice della TV né il segreto. Con pannello.json la prova decide che cosa risponde: { "no": "scritta" } = il posto è occupato
 // (stessa risposta del pannello vero: 200, ok:false, error), { "errore": 503 } = il pannello non ce la fa. Senza il file dice sempre sì
 const N5 = /^nero5/.test(process.env.CASI || ''); // giro del 29 dicembre sera, «cinque secondi di nero»: stessi registri della 4.1.29, canali suoi
-const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta|finto31|regole31|peso31|pezzi34|lunga38|chiude39|giga|gigab)$/.test(process.env.CASI || '');
+const G29 = N5 || /^(uscita|posto|piena|vlcrete|interviene|tvspenta|finto31|regole31|peso31|pezzi34|lunga38|chiude39|giga|gigab|gigac)$/.test(process.env.CASI || '');
 const pann = () => { try { return JSON.parse(readFileSync('pannello.json', 'utf8')); } catch { return {}; } };
 const conta29 = (p, B, o) => { const che = p.endsWith('/heartbeat') ? 'BATT' : p.endsWith('/stream') ? 'CHIEDE' : p.endsWith('/register') ? 'LEGGE' : ''; if (!G29 || !che) return;
   console.log(che, (Date.now() / 1000).toFixed(3), JSON.stringify({ sid: B.sid ?? '', sq: B.sq ?? 0, vis: B.vis ?? null, state: B.state ?? '', screen: B.screen ?? '', ch: B.ch || B.title || '', stuck: B.stats?.stuck ?? 0, rcv: B.rcv ?? '', ...o })); };
@@ -122,7 +122,7 @@ if (process.env.CASI === 'ridotta') { cats.live = [['1', 'SPORT FHD'], ['2', 'CI
     [620, 'Evento', '5'], [621, 'Evento', '5'], [622, 'Evento', '5'], [623, 'Evento', '5'], [624, 'Sport Uno +1', '6']]; }
 if (G27[process.env.CASI]) L.splice(0, L.length, ...G27[process.env.CASI]);
 // lunga38: una lista grande come quelle vere (seimila canali, ognuno in tre qualità), per la memoria della «lista ridotta»
-if (['lunga38', 'giga', 'gigab'].includes(process.env.CASI)) for (let i = 0; i < 6000; i++) L.push([2000 + i, 'Rete ' + (1 + Math.floor(i / 3)) + ['', ' HD', ' FHD'][i % 3], i % 2 ? '1' : '3']);
+if (['lunga38', 'giga', 'gigab', 'gigac'].includes(process.env.CASI)) for (let i = 0; i < 6000; i++) L.push([2000 + i, 'Rete ' + (1 + Math.floor(i / 3)) + ['', ' HD', ' FHD'][i % 3], i % 2 ? '1' : '3']);
 const V = [[101, 'Azione Pura (2024)', '11'], [102, 'Film Riservato Uno', '12'], [103, 'Film Riservato Due', '12'], [104, 'Brazzers Infiltrato', '11'], [105, 'xXx (2002)', '11'], [106, 'Notte Calda', '13'], [107, 'Paura', '14']]; if (process.env.CASI === 'cerca41') V.push([301, 'Il Signore degli Anelli (2001)', '11'], [302, 'Città Violenta (1970)', '11'], [303, 'Anelli di Fumo (2019)', '11']); if (G29) V.push([108, 'Film Strano (2020)', '11', 'wmv']);
 const S = [[201, 'Serie Normale', '21'], [202, 'Serie Riservata', '22']];
 // 31 dicembre, XC 4.1.38 «film e serie si riparano da soli» (film38.py): 131, 136 e 922 = il server dice sempre «no» (453); 134 = «no» (403) nei primi
@@ -144,7 +144,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
   if (existsSync('spento.txt') && u.pathname.endsWith('.php')) { console.log('SPENTO', a || ''); s.writeHead(503); return s.end(); }
   if (u.pathname.endsWith('player_api.php')) { if (!a) return J({ user_info: { auth: 1, status: 'Active', exp_date: '4070908800', active_cons: '0', max_connections: '1' }, server_info: {} });
     const C = { get_live_categories: 'live', get_vod_categories: 'vod', get_series_categories: 'series' }[a]; if (C) return J(cats[C].map(([i, n]) => ({ category_id: i, category_name: n })));
-    if (a === 'get_live_streams') return J(L.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c, ...(/^gigab?$/.test(process.env.CASI) ? { stream_icon: 'http://10.0.2.2:8808/loc/' + i + '.png' } : {}) })));
+    if (a === 'get_live_streams') return J(L.map(([i, n, c]) => ({ num: i, stream_id: i, name: n, category_id: c, ...(/^giga[bc]?$/.test(process.env.CASI) ? { stream_icon: 'http://10.0.2.2:8808/loc/' + i + '.png' } : {}) })));
     if (a === 'get_vod_streams') return J(V.map(([i, n, c, e]) => ({ num: i, stream_id: i, name: n, category_id: c, container_extension: e || 'mp4', added: String(i), stream_icon: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
     if (a === 'get_series') return J(S.map(([i, n, c]) => ({ series_id: i, name: n, category_id: c, cover: 'http://10.0.2.2:8808/loc/' + i + '.png' })));
     if (a === 'get_series_info' && F38) return J({ info: {}, episodes: { 1: [1, 2].map((n) => ({ id: String((u.searchParams.get('series_id') === '212' ? 930 : 920) + n), episode_num: n, title: 'Episodio ' + n, container_extension: 'mp4', season: 1 })) } });
@@ -183,7 +183,7 @@ http.createServer((q, s) => { const u = new URL(q.url, 'http://x'), a = u.search
     const it = setInterval(() => { if (o >= v.length || s.destroyed) { clearInterval(it); return s.end(); } s.write(v.subarray(o, o + step)); o += step; }, 1000); q.on('close', () => clearInterval(it)); return; }
   // giga.py: una diretta pesante come le FHD vere (giga.ts, 6 Mbit/s), a velocità vera con quattro secondi di vantaggio; ogni 40 secondi il server tace per «buco» secondi e poi recupera
   // gigab.py: «buco.txt» = «secondi ogni»: la diretta tace per tanti secondi ogni tanti, e poi recupera (giga.ts, nove minuti)
-  if (process.env.CASI === 'gigab' && f === 'v.ts') { if (/m3u8$/.test(u.pathname)) { s.writeHead(404); return s.end(); }
+  if (/^giga[bc]$/.test(process.env.CASI) && f === 'v.ts') { if (/m3u8$/.test(u.pathname)) { s.writeHead(404); return s.end(); }
     const d = globalThis.gigaTs = globalThis.gigaTs || readFileSync('giga.ts'), sec = Math.floor(d.length / 540 / 188) * 188, [buco, ogni] = readFileSync('buco.txt', 'utf8').trim().split(' ').map(Number); let o = 0, k = 0; s.writeHead(200, { 'Content-Type': 'video/mp2t' });
     const dai = (n) => { const e = Math.min(d.length, o + n * sec); if (e > o) s.write(d.subarray(o, e)); o = e; }; dai(4);
     const it = setInterval(() => { if (s.destroyed || o >= d.length) { clearInterval(it); return s.end(); } const r = ++k % ogni; if (buco && r >= ogni - buco) return; dai(buco && r === 0 ? buco + 1 : 1); }, 1000); q.on('close', () => clearInterval(it)); return; }
