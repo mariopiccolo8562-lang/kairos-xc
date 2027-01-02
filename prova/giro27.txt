@@ -1,24 +1,4 @@
-# 2 gennaio 2027: memoria che finisce e vuoti di 12 secondi, chiavetta da 1 GB; film a ondate
-gigac-25-v-oggi-1
-gigac-25-v-oggi-2
-gigac-25-v-oggi-3
-gigac-25-v-legg-1
-gigac-25-v-legg-2
-gigac-25-v-legg-3
-gigac-25-v-on-1
-gigac-25-v-on-2
-gigac-25-v-on-3
-gigac-25-v-tutto-1
-gigac-25-v-tutto-2
-gigac-25-v-tutto-3
-gigac-25-b-oggi-1
-gigac-25-b-oggi-2
-gigac-25-b-legg-1
-gigac-25-b-legg-2
-gigac-25-b-sc-1
-gigac-25-b-sc-2
-gigac-25-b-leggsc-1
-gigac-25-b-leggsc-2
+# 2 gennaio 2027: film FHD a ondate
 filmonde-25-off
 filmonde-25-on
 filmonde-25-on20

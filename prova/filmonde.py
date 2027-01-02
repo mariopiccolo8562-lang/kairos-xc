@@ -1,6 +1,7 @@
 # 2 gennaio 2027 (il titolare: «voglio vedere zero errori» anche sui film). Un film FHD che arriva a ondate, come la sera: quanti blocchi e quanto lunghi vede il cliente con «Film stabili»
 # spenta (off), accesa (on), accesa con la scorta più corta mandata dal pannello (on20: film.cap = 20 secondi). «piano» = sempre 0,8 secondi di film al secondo; «onde» = due minuti a 0,55 e uno a 3.
 exec(open('prova/comuni27.py').read())
+Q=os.environ.get('PROFILO','') or 'off'
 if not os.path.exists('lungo.mp4'): sp.run('ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=440 -t 600 -c:v libx264 -preset ultrafast -g 25 -b:v 4M -maxrate 4M -bufsize 4M -pix_fmt yuv420p -c:a aac -movflags faststart lungo.mp4',shell=True,check=True)
 CFG={**MT,'preview':'off','o.engMovie':'auto'}
 def blocchi(): # le righe del diario dei blocchi arrivate al pannello finto, una volta sola ciascuna
